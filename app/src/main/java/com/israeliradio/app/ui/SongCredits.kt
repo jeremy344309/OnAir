@@ -210,7 +210,7 @@ private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, show
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(p.name) }
-                if (age != null) withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" ").append(age) }
+                if (age != null) withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" "); append(age) }
             },
             style = MaterialTheme.typography.bodyMedium,
         )

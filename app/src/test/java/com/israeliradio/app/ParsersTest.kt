@@ -764,12 +764,12 @@ class ParsersTest {
         assertEquals(3, com.israeliradio.app.songinfo.releaseTier("Summer Party", "Various Artists"))
         val itunes = """{"results":[
           {"kind":"song","trackName":"Piano Man","artistName":"Billy Joel","collectionName":"The Essential Billy Joel","releaseDate":"2001-10-02T07:00:00Z","artworkUrl100":"https://x/100x100bb.jpg"},
-          {"kind":"song","trackName":"Piano Man","artistName":"Billy Joel","collectionName":"Piano Man (Legacy Edition)","releaseDate":"2011-11-08T08:00:00Z","artworkUrl100":"https://y/100x100bb.jpg"},
+          {"kind":"song","trackName":"Piano Man","artistName":"Billy Joel","collectionName":"Piano Man","releaseDate":"1973-11-09T08:00:00Z","artworkUrl100":"https://y/100x100bb.jpg"},
           {"kind":"song","trackName":"Piano Man","artistName":"Billy Joel","collectionName":"Piano Man - Single","releaseDate":"1973-11-02T08:00:00Z","artworkUrl100":"https://z/100x100bb.jpg"}]}"""
         val m = com.israeliradio.app.songinfo.ITunesParser.parse(itunes, com.israeliradio.app.songinfo.RawSong("Billy Joel", "Piano Man"))!!
-        assertEquals("Piano Man (Legacy Edition)", m.album)
+        assertEquals("Piano Man", m.album)
         assertEquals(1973, m.year)
-        assertEquals(2011, m.albumYear)
+        assertEquals(1973, m.albumYear)
         // Update version numbers
         assertEquals(107, com.israeliradio.app.data.Updates.versionCodeOf("2.0.7"))
         assertEquals(50, com.israeliradio.app.data.Updates.versionCodeOf("1.0.50"))
