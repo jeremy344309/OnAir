@@ -17,10 +17,12 @@ jobs:
     timeout-minutes: 40
     env:
       # Continues after the earlier 1.0.x builds (up to versionCode 50), so updates install over them.
-      VERSION_CODE: ${{ github.run_number + 100 }}
       VERSION_NAME: 2.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Version number
+        run: echo "VERSION_CODE=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
