@@ -1,0 +1,312 @@
+package com.israeliradio.app.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import com.israeliradio.app.songinfo.PersonInfo
+import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.songinfo.SongPerson
+import com.israeliradio.app.songinfo.normalizeTitle
+import java.time.LocalDate
+import kotlin.math.abs
+
+// ------------------------------------------------------------------ what the rows say
+
+/** "(27)" for a living person, "(1903–1967)" for one who has died, "(formed 1982)" for a band; null if unknown. */
+fun ageTag(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
+    p ?: return null
+    val born = p.born ?: return null
+    val by = born.take(4).toIntOrNull() ?: return null
+    val dy = p.died?.take(4)?.toIntOrNull()
+    if (p.isGroup) return if (dy != null) "($by–$dy)" else if (hebrew) "(הוקמה ב־$by)" else "(formed $by)"
+    if (dy != null) return "($by–$dy)"
+    // Exact age when the full birth date is known, otherwise from the year.
+    val date = runCatching { LocalDate.parse(born.take(10)) }.getOrNull()
+    val age = if (date != null) java.time.Period.between(date, today).years else today.year - by
+    return if (age in 0..120) "($age)" else null
+}
+
+data class CreditRow(val label: String, val people: List<SongPerson>, val text: String? = null)
+
+private data class RowLabels(val artist: String, val lyricsAndMusic: String, val lyrics: String, val music: String, val writtenBy: String, val album: String, val single: String)
+private val ROWS_EN = RowLabels("Artist", "Lyrics & music", "Lyrics", "Music", "Written by", "Album", "Single")
+private val ROWS_HE = RowLabels("ביצוע", "מילים ולחן", "מילים", "לחן", "כתיבה", "אלבום", "סינגל")
+
+/**
+ * The song's details as labelled rows: who sings it, who wrote the words and the music (one
+ * "Lyrics & music" row for people who did both), songwriters when the split isn't known, and
+ * the album. Rows with nothing to show are left out.
+ */
+fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<CreditRow> {
+    val l = if (hebrew) ROWS_HE else ROWS_EN
+    val rows = mutableListOf<CreditRow>()
+    val performers = people.filter { it.performer }
+    rows += if (performers.isNotEmpty()) CreditRow(l.artist, performers) else CreditRow(l.artist, emptyList(), song.displayArtist(hebrew))
+    val both = people.filter { it.words && it.music }
+    val words = people.filter { it.words && !it.music }
+    val music = people.filter { it.music && !it.words }
+    val writers = people.filter { it.writer && !it.words && !it.music }
+    if (both.isNotEmpty()) rows += CreditRow(l.lyricsAndMusic, both)
+    if (words.isNotEmpty()) rows += CreditRow(l.lyrics, words)
+    if (music.isNotEmpty()) rows += CreditRow(l.music, music)
+    if (writers.isNotEmpty()) rows += CreditRow(l.writtenBy, writers)
+    val album = song.album?.takeIf { it.isNotBlank() }
+    if (album != null) {
+        val single = song.isSingle || normalizeTitle(album) == normalizeTitle(song.title)
+        val name = album.removeSuffix(" - Single").removeSuffix(" - EP")
+        val year = song.albumYear?.takeIf { it != song.year }
+        val text = when {
+            // A single named after the song adds nothing but its year (if different).
+            single && normalizeTitle(name) == normalizeTitle(song.title) -> year?.toString()
+            else -> name + (year?.let { " ($it)" } ?: "")
+        }
+        if (text != null) rows += CreditRow(if (single) l.single else l.album, emptyList(), text)
+    }
+    return rows
+}
+
+// ------------------------------------------------------------------ larger pictures
+
+/** A bigger version of a picture link, where the site offers one (Apple, Wikipedia, Deezer). */
+fun hiResUrl(url: String): String = when {
+    "mzstatic.com" in url -> url.replace(Regex("/\\d+x\\d+bb\\."), "/1500x1500bb.")
+    "upload.wikimedia.org" in url && "/thumb/" in url -> {
+        val m = Regex("^(https?://upload\\.wikimedia\\.org/wikipedia/[^/]+)/thumb/(.+?)/[^/]+$").find(url)
+        val original = m?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
+        // Drawings (SVG) can't be shown as photos: keep the ready-made picture for those.
+        if (original == null || original.endsWith(".svg", ignoreCase = true)) url else original
+    }
+    "dzcdn.net" in url || "deezer" in url -> url.replace(Regex("/\\d+x\\d+-"), "/1000x1000-")
+    else -> url
+}
+
+data class ViewerImage(val url: String, val caption: String)
+
+/** The song's pictures for the full-screen viewer: the cover, then each person with a photo. */
+fun songImages(song: SongInfo, rows: List<CreditRow>, hebrew: Boolean): List<ViewerImage> = buildList {
+    song.artworkUrl?.let { add(ViewerImage(it, listOfNotNull(song.displayTitle(hebrew), song.album?.removeSuffix(" - Single")?.takeIf { a -> normalizeTitle(a) != normalizeTitle(song.title) }).joinToString(" · "))) }
+    val seen = HashSet<String>()
+    rows.forEach { r ->
+        r.people.forEach { p ->
+            val url = p.info?.imageUrl ?: return@forEach
+            if (seen.add(url)) add(ViewerImage(url, listOfNotNull(p.name, r.label, ageTag(p.info, hebrew)).joinToString(" · ")))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the rows on screen
+
+/**
+ * The song's details, one labelled row each (Artist, Lyrics, Music, Album…), with a small photo
+ * and the person's age or years by each name. Hebrew songs get Hebrew labels, right to left.
+ * Tapping a photo or name opens it full screen ([onOpen] gets the picture's link).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides if (hebrew) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            rows.forEach { row ->
+                var expanded by remember(row) { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        row.label,
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(96.dp).padding(top = if (showPhotos && row.people.any { it.info?.imageUrl != null }) 6.dp else 1.dp),
+                    )
+                    if (row.text != null) {
+                        Text(row.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    } else {
+                        val shown = if (expanded || row.people.size <= 3) row.people else row.people.take(3)
+                        FlowRow(
+                            Modifier.weight(1f),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                        ) {
+                            shown.forEach { p -> CreditName(p, hebrew, showPhotos, showYears, onOpen) }
+                            if (!expanded && row.people.size > 3) {
+                                Text(
+                                    if (hebrew) "+${row.people.size - 3} נוספים" else "+${row.people.size - 3} more",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { expanded = true }.padding(vertical = 4.dp, horizontal = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
+    val img = p.info?.imageUrl?.takeIf { showPhotos }
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .then(if (p.info?.imageUrl != null) Modifier.clickable { onOpen(p.info.imageUrl) } else Modifier)
+            .padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (img != null) {
+            AsyncImage(
+                model = img, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        val age = if (showYears) ageTag(p.info, hebrew) else null
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(p.name) }
+                if (age != null) withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" ").append(age) }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** The song's title with its first year: "Beautiful Things (2024)". */
+@Composable
+fun SongTitle(song: SongInfo, hebrew: Boolean) {
+    Text(
+        buildAnnotatedString {
+            append(song.displayTitle(hebrew))
+            song.year?.let { y -> withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" ($y)") } }
+        },
+        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
+}
+
+// ------------------------------------------------------------------ full-screen viewer
+
+/**
+ * Pictures full screen on black: swipe between them, pinch or double-tap to zoom, and tap,
+ * swipe down or Back to return. Shows the small version at once and the large one when it arrives.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ImageViewer(images: List<ViewerImage>, start: Int, onClose: () -> Unit) {
+    if (images.isEmpty()) return
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val pager = rememberPagerState(initialPage = start.coerceIn(0, images.lastIndex)) { images.size }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { images[it].url }) { page ->
+                ZoomableImage(images[page], onClose)
+            }
+            val cur = images.getOrNull(pager.currentPage)
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))
+                    .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                cur?.caption?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+                if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImage(img: ViewerImage, onClose: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val dismissPx = with(LocalDensity.current) { 140.dp.toPx() }
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClose() },
+                    onDoubleTap = { if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
+                )
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var vertical = 0f
+                    var horizontal = 0f
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        if (fingers >= 2 || scale > 1.01f) {
+                            // Zoomed in (or pinching): the picture moves; the pager doesn't page.
+                            scale = (scale * zoom).coerceIn(1f, 5f)
+                            offset = if (scale > 1.01f) offset + pan else Offset.Zero
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else {
+                            // One finger at normal size: sideways goes to the pager; straight down closes.
+                            vertical += pan.y; horizontal += pan.x
+                            if (abs(vertical) > abs(horizontal) * 1.5f) dragY = vertical.coerceAtLeast(0f)
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (dragY > dismissPx) onClose() else dragY = 0f
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val layer = Modifier.fillMaxSize().graphicsLayer {
+            scaleX = scale; scaleY = scale
+            translationX = offset.x; translationY = offset.y + dragY
+            alpha = 1f - (dragY / (dismissPx * 3)).coerceIn(0f, 0.6f)
+        }
+        // Small picture first (usually already loaded), the large one on top when it arrives.
+        AsyncImage(model = img.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = layer)
+        val big = hiResUrl(img.url)
+        if (big != img.url) AsyncImage(model = big, contentDescription = img.caption, contentScale = ContentScale.Fit, modifier = layer)
+    }
+}

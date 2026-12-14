@@ -1,0 +1,62 @@
+package com.israeliradio.app.data
+
+import java.security.MessageDigest
+
+/** Reads station lists from .m3u / .m3u8 / .pls files (the formats most radio apps export). */
+object PlaylistImport {
+    data class Entry(val name: String?, val url: String)
+
+    fun parse(text: String): List<Entry> {
+        val body = text.removePrefix("﻿")
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val isPls = lines.any { it.equals("[playlist]", true) } || lines.any { Regex("(?i)^File\\d+=").containsMatchIn(it) }
+        return (if (isPls) parsePls(lines) else parseM3u(lines))
+            .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
+            .distinctBy { it.url.lowercase() }
+    }
+
+    private fun parseM3u(lines: List<String>): List<Entry> {
+        val out = mutableListOf<Entry>()
+        var pendingName: String? = null
+        for (l in lines) {
+            when {
+                l.startsWith("#EXTINF", true) -> pendingName = extinfName(l)
+                l.startsWith("#") -> Unit
+                else -> { out += Entry(pendingName, l); pendingName = null }
+            }
+        }
+        return out
+    }
+
+    /** The name after the first comma that isn't inside quotes ('#EXTINF:-1 group-title="Pop, Rock",Kol Chai'). */
+    private fun extinfName(line: String): String? {
+        var quoted = false
+        for (i in line.indices) {
+            when (line[i]) {
+                '"' -> quoted = !quoted
+                ',' -> if (!quoted) return line.substring(i + 1).trim().ifEmpty { null }
+            }
+        }
+        return null
+    }
+
+    private fun parsePls(lines: List<String>): List<Entry> {
+        val files = HashMap<Int, String>()
+        val titles = HashMap<Int, String>()
+        val re = Regex("(?i)^(File|Title)(\\d+)=(.*)$")
+        for (l in lines) {
+            val m = re.find(l) ?: continue
+            val n = m.groupValues[2].toIntOrNull() ?: continue
+            val v = m.groupValues[3].trim()
+            if (m.groupValues[1].equals("File", true)) files[n] = v else titles[n] = v
+        }
+        return files.keys.sorted().map { n -> Entry(titles[n]?.ifEmpty { null }, files.getValue(n)) }
+    }
+
+    /** A station for a stream link (the id depends only on the link, so re-adding it is harmless). */
+    fun station(name: String?, url: String): Station = Station(
+        id = "custom:" + MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(16),
+        name = name?.trim()?.takeIf { it.isNotEmpty() } ?: url.substringAfter("://").substringBefore('/').substringBefore(':'),
+        streams = listOf(url),
+    )
+}

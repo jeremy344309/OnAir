@@ -1,0 +1,465 @@
+package com.israeliradio.app.ui
+
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImagePainter
+import com.israeliradio.app.R
+import com.israeliradio.app.data.SavedSong
+import com.israeliradio.app.data.Station
+import com.israeliradio.app.playback.NowPlaying
+import com.israeliradio.app.songinfo.HistoryEntry
+import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.songinfo.albumLine
+import com.israeliradio.app.songinfo.creditsLine
+import com.israeliradio.app.songinfo.lyricsUrl
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+
+/** Album art if available, otherwise the station logo. */
+@Composable
+fun SongArt(song: SongInfo?, station: Station?, size: Dp, corner: Dp = size * 0.12f, onClick: (() -> Unit)? = null) {
+    var failed by remember(song?.artworkUrl) { mutableStateOf(false) }
+    val url = song?.artworkUrl
+    if (url != null && !failed) {
+        Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.secondaryContainer)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
+            StationLogo(station, size, corner = corner)
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+            )
+        }
+    } else {
+        StationLogo(station, size, corner = corner)
+    }
+}
+
+private fun openUrl(ctx: android.content.Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+@Composable
+fun FullPlayer(
+    vm: PlayerViewModel,
+    player: PlayerUi,
+    now: NowPlaying?,
+    savedKeys: Set<String>,
+    isFavorite: Boolean,
+    onFavorite: () -> Unit,
+    onSchedule: (() -> Unit)?,
+) {
+    val ctx = LocalContext.current
+    val hebrew = isHebrew()
+    val station = player.station
+    if (station?.isOnDemand == true) {
+        // Podcast episode or recording: its own player (seek bar, skip, speed).
+        androidx.compose.foundation.layout.Box(Modifier.verticalScroll(rememberScrollState())) { EpisodePlayer(vm, player, station) }
+        return
+    }
+    val np = now?.takeIf { it.stationId == station?.id }
+    val song = np?.song
+    val he = vm.songHebrew(song)
+    val rec by vm.recordingState.collectAsStateWithLifecycle()
+    val recordingThis = station != null && rec?.stationId == station.id && rec?.error == null
+    var clock by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(recordingThis) { while (recordingThis) { clock = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    // The "Recording…" notification (with its Stop button) needs permission on Android 13+.
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { station?.let { vm.toggleRecording(it) } }
+    // Re-read history whenever it changes.
+    val version by vm.historyVersion.collectAsStateWithLifecycle()
+    val history = remember(version, station?.id) { station?.let { vm.history(it.id) } ?: emptyList() }
+    val streamInfo by vm.streamInfo.collectAsStateWithLifecycle()
+    val vizStyle by vm.visualizer.collectAsStateWithLifecycle()
+    val showPhotos by vm.peoplePhotos.collectAsStateWithLifecycle()
+    val showYears by vm.peopleYears.collectAsStateWithLifecycle()
+    val vizPrimary = MaterialTheme.colorScheme.primary
+    val vizSecondary = MaterialTheme.colorScheme.tertiary
+    var showInfo by remember { mutableStateOf(false) }
+    if (showInfo && station != null) {
+        StationInfoSheet(station, streamInfo, now, player.playing) { showInfo = false }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
+    ) {
+        item {
+            // Full-screen pictures (cover, singers, writers): opened by tapping one.
+            var viewerAt by remember { mutableStateOf<String?>(null) }
+            val openArt: (() -> Unit)? = song?.artworkUrl?.let { u -> { viewerAt = u } }
+            when (vizStyle) {
+                VisualizerStyle.RING -> VisualizerRing(
+                    vm.visualizerEngine, player.playing, vizPrimary, vizSecondary, 300.dp,
+                    Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { vm.nextVisualizer() },
+                ) { SongArt(song, station, 200.dp, corner = 100.dp, onClick = openArt) }
+                VisualizerStyle.OFF -> SongArt(song, station, 240.dp, corner = 28.dp, onClick = openArt)
+                else -> {
+                    SongArt(song, station, 240.dp, corner = 28.dp, onClick = openArt)
+                    Spacer(Modifier.height(10.dp))
+                    VisualizerStrip(
+                        vizStyle, vm.visualizerEngine, player.playing, vizPrimary, vizSecondary,
+                        Modifier.width(280.dp).height(52.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.nextVisualizer() },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StationLogo(station, 22.dp, corner = 6.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(station?.displayName(hebrew) ?: "", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                if (player.playing) { Spacer(Modifier.width(8.dp)); Equalizer(MaterialTheme.colorScheme.primary) }
+            }
+            // Stream quality; tap for the station info sheet.
+            Row(
+                Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable { showInfo = true }.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    qualityLabel(station, streamInfo) ?: stringResource(R.string.info_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painterResource(R.drawable.ic_info),
+                    contentDescription = stringResource(R.string.info_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            // Tap the song (or show) to re-check it: the station's feed, the details, and Shazam.
+            var refreshTick by remember { mutableStateOf(0) }
+            var refreshMsg by remember { mutableStateOf<Int?>(null) }
+            val tapToRefresh = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                when (vm.refreshSong()) {
+                    com.israeliradio.app.playback.RefreshStart.STARTED -> { refreshMsg = R.string.refresh_checking; refreshTick++ }
+                    // Still checking: keep showing that.
+                    com.israeliradio.app.playback.RefreshStart.TOO_SOON -> if (refreshMsg != R.string.refresh_checking) refreshMsg = R.string.refresh_too_soon
+                    com.israeliradio.app.playback.RefreshStart.NOTHING_PLAYING -> refreshMsg = R.string.refresh_not_playing
+                }
+            }.padding(horizontal = 8.dp, vertical = 4.dp)
+            val nowSong by rememberUpdatedState(song)
+            LaunchedEffect(refreshTick) {
+                if (refreshTick == 0) return@LaunchedEffect
+                val before = nowSong
+                // Shazam needs about 12 s of audio; give it up to 25 s, finishing early if the song changes.
+                var waited = 0
+                while (waited < 25 && nowSong?.key == before?.key) { kotlinx.coroutines.delay(1_000); waited++ }
+                refreshMsg = if (nowSong != before) R.string.refresh_updated else R.string.refresh_same
+                kotlinx.coroutines.delay(4_000)
+                refreshMsg = null
+            }
+            LaunchedEffect(refreshMsg) {
+                if (refreshMsg == R.string.refresh_too_soon || refreshMsg == R.string.refresh_not_playing) {
+                    kotlinx.coroutines.delay(3_000); refreshMsg = null
+                }
+            }
+            if (song != null) {
+                // People (singer and writers) are looked up once and shown without repeating anyone.
+                val people by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), song.key, song.complete, he, song.artistHe) {
+                    value = vm.people(song, he, lookUp = false)
+                    value = vm.people(song, he)
+                }
+                Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
+                    SongTitle(song, he)
+                }
+                RefreshNote(refreshMsg)
+                // One labelled row each: Artist, Lyrics & music / Lyrics / Music / Written by, Album.
+                val rows = remember(song, people, he) { creditRows(song, people, he) }
+                SongCredits(rows, he, showPhotos, showYears, onOpen = { viewerAt = it })
+                val images = remember(song, rows, he) { songImages(song, rows, he) }
+                viewerAt?.let { at ->
+                    ImageViewer(images, images.indexOfFirst { it.url == at }.coerceAtLeast(0), onClose = { viewerAt = null })
+                }
+                if (song.identifiedBy == "shazam") {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.identified_by_shazam), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                np?.program?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.on_air_fmt, it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        np?.program ?: player.title ?: "",
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                    // The show's host(s), with photo and age when Wikipedia knows them.
+                    np?.host?.let { host ->
+                        val hosts by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), host, refreshTick, showPhotos, showYears) {
+                            value = if (showPhotos || showYears) vm.hosts(host) else emptyList()
+                        }
+                        // Years only when the line names one host (not one of two).
+                        val oneHost = hosts.size == 1
+                        ArtistLine(host, hosts.filter { it.info != null }, showPhotos, showYears && oneHost)
+                    }
+                }
+                RefreshNote(refreshMsg)
+                np?.nextProgram?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.next_fmt, it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val status = player.error ?: if (player.buffering) stringResource(R.string.buffering) else null
+            if (status != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(status, style = MaterialTheme.typography.bodySmall, color = if (player.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Without notifications Android can't show the player on the lock screen: offer to turn them on.
+            val notifCtx = androidx.compose.ui.platform.LocalContext.current
+            val notifOn = remember(player.playing) { androidx.core.app.NotificationManagerCompat.from(notifCtx).areNotificationsEnabled() }
+            if (!notifOn && player.station != null) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.AssistChip(
+                    onClick = {
+                        runCatching {
+                            notifCtx.startActivity(
+                                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, notifCtx.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(R.string.notifications_off_hint)) },
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                // Previous/next: the station each button would switch to, under the button.
+                SkipButton(R.drawable.ic_skip_previous, stringResource(R.string.previous), player.hasPrevious, player.previousStation, vm::previous)
+                PlayButton(player, size = 76, onToggle = vm::togglePlay)
+                SkipButton(R.drawable.ic_skip_next, stringResource(R.string.next), player.hasNext, player.nextStation, vm::next)
+            }
+            Spacer(Modifier.height(16.dp))
+            // Actions: one row of equal tiles (icon + label) so nothing gets cut off.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (song != null) {
+                    val saved = song.key in savedKeys
+                    ActionTile(
+                        if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border,
+                        stringResource(if (saved) R.string.act_saved else R.string.act_save), saved,
+                    ) { vm.toggleSavedSong(song, station?.displayName(hebrew)) }
+                    ActionTile(R.drawable.ic_lyrics, stringResource(R.string.lyrics), false) { openUrl(ctx, lyricsUrl(song)) }
+                }
+                ActionTile(
+                    if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
+                    stringResource(if (isFavorite) R.string.act_in_favorites else R.string.act_add_favorite), isFavorite,
+                    onFavorite,
+                )
+                if (onSchedule != null) ActionTile(R.drawable.ic_schedule, stringResource(R.string.schedule_button), false, onSchedule)
+                if (station != null) ActionTile(
+                    if (recordingThis) R.drawable.ic_stop else R.drawable.ic_record,
+                    if (recordingThis) formatClock(clock - (rec?.startedAt ?: clock)) else stringResource(R.string.record),
+                    recordingThis,
+                ) {
+                    val needAsk = android.os.Build.VERSION.SDK_INT >= 33 && !recordingThis &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (needAsk) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.toggleRecording(station)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            HorizontalDivider()
+            Text(
+                stringResource(R.string.recently_played),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            )
+            if (history.isEmpty()) {
+                Text(stringResource(R.string.no_song_history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        items(history, key = { it.song.key + it.at.epochSecond }) { e ->
+            HistoryRow(e, station, vm.songHebrew(e.song), e.song.key in savedKeys,
+                onSave = { vm.toggleSavedSong(e.song, station?.displayName(hebrew)) },
+                onLyrics = { openUrl(ctx, lyricsUrl(e.song)) })
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: Boolean, onSave: () -> Unit, onLyrics: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SongArt(e.song, station, 44.dp, corner = 8.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.song.displayTitle(he), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                e.song.displayArtist(he) + " · " + e.at.atZone(ZoneId.systemDefault()).format(timeFmt),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onLyrics) { Icon(painterResource(R.drawable.ic_lyrics), stringResource(R.string.lyrics)) }
+        IconButton(onClick = onSave) {
+            Icon(
+                painterResource(if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border),
+                stringResource(if (saved) R.string.unsave_song else R.string.save_song),
+                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(R.string.saved_songs)) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
+        )
+        if (saved.isEmpty()) {
+            MessageBox(stringResource(R.string.saved_empty)); return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+            items(saved, key = { it.song.key }) { s ->
+                val he = vm.songHebrew(s.song)
+                Row(
+                    Modifier.fillMaxWidth().clickable { openUrl(ctx, lyricsUrl(s.song)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SongArt(s.song, null, 64.dp, corner = 10.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.song.displayTitle(he), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(s.song.displayArtist(he), style = MaterialTheme.typography.bodyMedium)
+                        albumLine(s.song, he)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        creditsLine(s.song, he)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Text(
+                            listOfNotNull(s.stationName, Instant.ofEpochMilli(s.savedAt).atZone(ZoneId.systemDefault()).format(dateFmt)).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { vm.removeSavedSong(s.song.key) }) {
+                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove))
+                    }
+                }
+                HorizontalDivider(Modifier.padding(start = 94.dp), thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp),
+                tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** A short line under the song after tapping it: "Checking…", "Updated", … */
+@Composable
+private fun RefreshNote(msg: Int?) {
+    androidx.compose.animation.AnimatedVisibility(msg != null) {
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (msg == R.string.refresh_checking) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(msg?.let { stringResource(it) } ?: "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** A previous/next button with the small logo and name of the station it switches to. */
+@Composable
+private fun SkipButton(icon: Int, label: String, enabled: Boolean, target: Station?, onClick: () -> Unit) {
+    // Top padding lines the 56 dp button up with the middle of the 76 dp play button.
+    Column(Modifier.width(84.dp).padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(56.dp)) {
+            Icon(painterResource(icon), label, Modifier.size(36.dp))
+        }
+        if (enabled && target != null) {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StationLogo(target, 16.dp, corner = 4.dp)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    target.displayName(isHebrew()), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}

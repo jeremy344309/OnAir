@@ -1,0 +1,420 @@
+{
+ "version": 1,
+ "defaultFavorites": [
+  "galgalatz",
+  "kan_bet",
+  "kan_gimel",
+  "galatz",
+  "fm103",
+  "fm102",
+  "eco99",
+  "fm100"
+ ],
+ "stations": [
+  {
+   "id": "galgalatz",
+   "name": "Galgalatz",
+   "nameHe": "גלגלצ",
+   "logoRes": "logo_galgalatz",
+   "streams": [
+    "https://glzwizzlv.bynetcdn.com/glglz_mp3",
+    "https://glzicylv01.bynetcdn.com/glglz_mp3",
+    "https://api.bynetcdn.com/Redirector/glz/glglz/ICE-LIVE"
+   ],
+   "tags": [
+    "music",
+    "hits",
+    "traffic"
+   ],
+   "homepage": "https://glz.co.il/גלגלצ",
+   "schedule": "glzweek:גלגלצ",
+   "live": "glzlive:1920",
+   "aliases": [
+    "galgalatz",
+    "glglz",
+    "גלגלצ",
+    "גלגל״צ",
+    "גלגל\"צ",
+    "army radio music"
+   ],
+   "codec": "MP3",
+   "bitrate": 128,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://glz.co.il/favicons/glglz/favicon-192x192.png",
+   "logoMode": "fill",
+   "logoBg": "#50305F"
+  },
+  {
+   "id": "kan_bet",
+   "name": "Kan Bet (Reshet Bet)",
+   "nameHe": "כאן ב (רשת ב)",
+   "logoRes": "logo_kan_bet",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_reshet_bet/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_reshet_bet/live.livx/playlist.m3u8?renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_reshet_bet/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_BET.mp3"
+   ],
+   "lowStreams": [
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_BET.mp3"
+   ],
+   "tags": [
+    "news",
+    "talk",
+    "current affairs"
+   ],
+   "homepage": "https://www.kan.org.il/content/kan/kan-b/",
+   "schedule": "kan:4483",
+   "aliases": [
+    "reshet bet",
+    "kan bet",
+    "reshet b",
+    "kan b",
+    "רשת ב",
+    "כאן ב",
+    "רשת ב׳",
+    "כאן ב׳"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/wgtfcyp2/%D7%91-%D7%9C%D7%95%D7%92%D7%95-%D7%9C%D7%91%D7%9F-2.svg",
+   "logoMode": "fit",
+   "logoBg": "#1C2A39",
+   "logoPad": 0.2
+  },
+  {
+   "id": "kan_gimel",
+   "name": "Kan Gimel (Reshet Gimel)",
+   "nameHe": "כאן גימל (רשת ג)",
+   "logoRes": "logo_kan_gimel",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_gimel/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_gimel/live.livx/playlist.m3u8?renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_gimel/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_GIMMEL.mp3"
+   ],
+   "lowStreams": [],
+   "tags": [
+    "israeli music",
+    "music"
+   ],
+   "homepage": "https://www.kan.org.il/content/kan/kan-gimel/",
+   "schedule": "kan:4490",
+   "aliases": [
+    "reshet gimel",
+    "kan gimel",
+    "reshet gimmel",
+    "kan gimmel",
+    "רשת ג",
+    "כאן גימל",
+    "רשת גימל"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/hnuc5kft/01white-logo-channel-header-kan-gimel-2026.svg",
+   "logoMode": "fit",
+   "logoBg": "#F57C00",
+   "logoPad": 0.14
+  },
+  {
+   "id": "galatz",
+   "name": "Galei Tzahal (Army Radio)",
+   "nameHe": "גלי צה״ל",
+   "logoRes": "logo_galatz",
+   "streams": [
+    "https://glzwizzlv.bynetcdn.com/glz_mp3",
+    "https://glzicylv01.bynetcdn.com/glz_mp3",
+    "https://api.bynetcdn.com/Redirector/glz/glz/ICE-LIVE"
+   ],
+   "tags": [
+    "news",
+    "talk",
+    "music"
+   ],
+   "homepage": "https://glz.co.il/גלצ",
+   "schedule": "glzweek:גלצ",
+   "live": "glzlive:1051",
+   "aliases": [
+    "galei tzahal",
+    "galei zahal",
+    "galatz",
+    "glz",
+    "army radio",
+    "גלי צהל",
+    "גלי צה״ל",
+    "גלצ",
+    "גל״צ"
+   ],
+   "codec": "MP3",
+   "bitrate": 128,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://glz.co.il/favicons/glz/favicon-192x192.png",
+   "logoMode": "fill",
+   "logoBg": "#FFFFFF"
+  },
+  {
+   "id": "fm103",
+   "name": "103FM",
+   "nameHe": "103FM",
+   "logoRes": "logo_fm103",
+   "streams": [
+    "https://cdn.cybercdn.live/103FM/Live/icecast.audio"
+   ],
+   "tags": [
+    "news",
+    "talk"
+   ],
+   "homepage": "https://103fm.maariv.co.il/",
+   "aliases": [
+    "103",
+    "103 fm",
+    "radio 103",
+    "רדיו 103",
+    "103 אף אם"
+   ],
+   "codec": "MP3",
+   "bitrate": 128,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://103fm.maariv.co.il/images/ic_launcher.png",
+   "logoMode": "fill",
+   "logoBg": "#3FCAC5",
+   "schedule": "fm103"
+  },
+  {
+   "id": "fm102",
+   "name": "Radio Tel Aviv 102FM",
+   "nameHe": "רדיו תל אביב 102FM",
+   "logoRes": "logo_fm102",
+   "streams": [
+    "https://102.livecdn.biz/102fm_aac",
+    "http://102.livecdn.biz/102fm_aac"
+   ],
+   "tags": [
+    "pop",
+    "talk"
+   ],
+   "homepage": "https://www.102fm.co.il/",
+   "aliases": [
+    "102",
+    "102 fm",
+    "tel aviv 102",
+    "radio tel aviv",
+    "רדיו תל אביב",
+    "102 אף אם"
+   ],
+   "codec": "HE-AAC",
+   "bitrate": 64,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.102fm.co.il/_next/static/media/header_logo.17b9e8d9.svg",
+   "logoMode": "fit",
+   "logoBg": "#080D69",
+   "logoPad": 0.06,
+   "schedule": "fm102"
+  },
+  {
+   "id": "eco99",
+   "name": "Eco 99FM",
+   "nameHe": "אקו 99FM",
+   "logoRes": "logo_eco99",
+   "streams": [
+    "https://eco01.livecdn.biz/ecolive/99fm_aac/icecast.audio",
+    "http://99.mediacast.co.il/99fm_aac"
+   ],
+   "tags": [
+    "pop",
+    "music"
+   ],
+   "homepage": "https://eco99fm.maariv.co.il/",
+   "aliases": [
+    "eco99",
+    "eco 99",
+    "99fm",
+    "99 fm",
+    "אקו 99",
+    "אקו"
+   ],
+   "codec": "HE-AAC",
+   "bitrate": 64,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://eco99fm.maariv.co.il/assets/images/broadcasters/99logo-black.png",
+   "logoMode": "fit",
+   "logoBg": "#FFFFFF",
+   "logoPad": 0.08
+  },
+  {
+   "id": "fm100",
+   "name": "Radius 100FM",
+   "nameHe": "רדיוס 100FM",
+   "logoRes": "logo_fm100",
+   "streams": [
+    "https://cdn.cybercdn.live/Radios_100FM/Audio/icecast.audio"
+   ],
+   "tags": [
+    "pop",
+    "hits"
+   ],
+   "homepage": "https://www.100fm.co.il/",
+   "schedule": "fm100",
+   "aliases": [
+    "100fm",
+    "100 fm",
+    "radius",
+    "radios 100",
+    "רדיוס",
+    "רדיוס 100"
+   ],
+   "codec": "MP3",
+   "bitrate": 128,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://d20x387xvo6jlt.cloudfront.net/wp-content/uploads/2020/12/SmallLogo.png",
+   "logoMode": "fit",
+   "logoBg": "#FFFFFF",
+   "logoPad": 0.04
+  },
+  {
+   "id": "kan_88",
+   "name": "Kan 88",
+   "nameHe": "כאן 88",
+   "logoRes": "logo_kan_88",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_88/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_88/live.livx/playlist.m3u8?renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_88/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_88.mp3"
+   ],
+   "lowStreams": [],
+   "tags": [
+    "music",
+    "rock",
+    "jazz"
+   ],
+   "homepage": "https://www.kan.org.il/",
+   "schedule": "kan:4504",
+   "aliases": [
+    "kan 88",
+    "88fm",
+    "88 fm",
+    "כאן 88"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/44oe24fl/01white-logo-channel-header-kan88-2026.svg",
+   "logoMode": "fit",
+   "logoBg": "#9B30F0",
+   "logoPad": 0.2
+  },
+  {
+   "id": "kan_tarbut",
+   "name": "Kan Tarbut",
+   "nameHe": "כאן תרבות",
+   "logoRes": "logo_kan_tarbut",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_tarbut/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_tarbut/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_TARBUT.mp3"
+   ],
+   "lowStreams": [
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_TARBUT.mp3"
+   ],
+   "tags": [
+    "culture",
+    "talk"
+   ],
+   "homepage": "https://www.kan.org.il/",
+   "schedule": "kan:4497",
+   "aliases": [
+    "kan tarbut",
+    "reshet aleph",
+    "כאן תרבות",
+    "רשת א"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/h4ofhahz/1logo_tarbut-2026.svg",
+   "logoMode": "fit",
+   "logoBg": "#161616",
+   "logoPad": 0.12
+  },
+  {
+   "id": "kan_moreshet",
+   "name": "Kan Moreshet",
+   "nameHe": "כאן מורשת",
+   "logoRes": "logo_kan_moreshet",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_moreshet/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_moreshet/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_MORESHET.mp3"
+   ],
+   "lowStreams": [
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_MORESHET.mp3"
+   ],
+   "tags": [
+    "religious",
+    "jewish"
+   ],
+   "homepage": "https://www.kan.org.il/",
+   "schedule": "kan:4511",
+   "aliases": [
+    "kan moreshet",
+    "moreshet",
+    "כאן מורשת",
+    "מורשת"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/awlll23n/live-image_kan-moreshet-new-white-logo.svg",
+   "logoMode": "fit",
+   "logoBg": "#5A3E2B",
+   "logoPad": 0.14
+  },
+  {
+   "id": "kan_reka",
+   "name": "Kan REKA",
+   "nameHe": "כאן רקע",
+   "logoRes": "logo_kan_reka",
+   "streams": [
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_reka/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions",
+    "https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_reka/live.livx/playlist.m3u8?renditions",
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_REKA.mp3"
+   ],
+   "lowStreams": [
+    "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_REKA.mp3"
+   ],
+   "tags": [
+    "multilingual",
+    "immigrants"
+   ],
+   "homepage": "https://www.kan.org.il/",
+   "schedule": "kan:4525",
+   "aliases": [
+    "kan reka",
+    "reka",
+    "כאן רקע",
+    "רקע"
+   ],
+   "codec": "AAC",
+   "bitrate": 192,
+   "countryCode": "IL",
+   "builtIn": true,
+   "logo": "https://www.kan.org.il/media/30rjrmjq/share-image_1200x630_kan_reka.jpg?rmode=pad&width=1200&height=630",
+   "logoMode": "crop",
+   "logoBg": "#017EFF"
+  }
+ ]
+}

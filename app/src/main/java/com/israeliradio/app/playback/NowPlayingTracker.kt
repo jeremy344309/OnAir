@@ -1,0 +1,353 @@
+package com.israeliradio.app.playback
+
+import com.israeliradio.app.data.Station
+import com.israeliradio.app.schedule.GlzLiveParser
+import com.israeliradio.app.schedule.ScheduleRepository
+import com.israeliradio.app.songinfo.RawSong
+import com.israeliradio.app.songinfo.SongEnricher
+import com.israeliradio.app.songinfo.SongHistory
+import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.songinfo.hasHebrew
+import com.israeliradio.app.songinfo.parseStreamTitle
+import com.israeliradio.app.songinfo.sameSong
+import com.israeliradio.app.songid.Identified
+import com.israeliradio.app.songid.SongIdMode
+import com.israeliradio.app.songid.SongIdentifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.Instant
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Kan's song recognition uses its own channel numbers (not the schedule ids), and is only
+ * switched on for its music channels. Found on kan.org.il/live (data-channel-id).
+ */
+fun Station.kanSongChannel(): String? = when (schedule) {
+    "kan:4490" -> "9"   // Kan Gimel
+    "kan:4504" -> "4"   // Kan 88
+    "kan:4518" -> "5"   // Kan Kol HaMusica
+    else -> null
+}
+
+/** Result of asking to re-check the song (tap on the song area). */
+enum class RefreshStart { STARTED, TOO_SOON, NOTHING_PLAYING }
+
+/** What is on air right now. Every field except [stationId] is optional. */
+data class NowPlaying(
+    val stationId: String,
+    val program: String? = null,
+    val host: String? = null,
+    val programImage: String? = null,
+    val nextProgram: String? = null,
+    val song: SongInfo? = null,
+    /** Where song names come from: "feed" (station's song list), "icy" (stream titles), "shazam", "listening" (Shazam, nothing yet), or null. */
+    val songSource: String? = null,
+)
+
+/**
+ * Keeps track of what is on air for the current station by combining:
+ *  - the station's schedule (current and next show),
+ *  - Galei Tzahal's live feed (includes the current Galgalatz song),
+ *  - Kan's song recognition (Kan Gimel, Kan 88 …),
+ *  - song titles embedded in the audio stream (ICY), used by many stations worldwide,
+ *  - song identification from the audio itself (Shazam), when the station doesn't say,
+ * then looks up details (album art, credits …) for the song in the background.
+ */
+class NowPlayingTracker(
+    private val scope: CoroutineScope,
+    private val schedules: ScheduleRepository,
+    private val enricher: SongEnricher,
+    private val history: SongHistory,
+    private val identifier: SongIdentifier? = null,
+    private val idMode: () -> SongIdMode = { SongIdMode.OFF },
+    private val playing: () -> Boolean = { false },
+    private val onChange: (NowPlaying) -> Unit,
+) {
+    private var job: Job? = null
+    private var idJob: Job? = null
+    /** The song as named by the station itself (feed or stream title), and since when. */
+    private var stationRaw: RawSong? = null
+    private var stationSince: Instant = Instant.EPOCH
+    /** The last song the station itself named (with details), to recognise it if Shazam hears it too. */
+    private var lastStationSong: SongInfo? = null
+    private var lastStationRaw: RawSong? = null
+    /** True while checking whether the news has replaced the feed's song (see loop). */
+    @Volatile private var newsCheck = false
+    private var newsSince: Instant = Instant.EPOCH
+    private var enrichJob: Job? = null
+    private var station: Station? = null
+    private var program: String? = null
+    private var host: String? = null
+    private var programImage: String? = null
+    private var nextProgram: String? = null
+    private var song: SongInfo? = null
+    private var songRaw: RawSong? = null
+    private var icyRaw: RawSong? = null
+    private var sourceHasSongs = false
+    private var last: NowPlaying? = null
+    /** When the listener last asked to re-check (Shazam heard after this wins over the station's feed). */
+    private var manualAt: Instant = Instant.EPOCH
+
+    val current: NowPlaying? get() = last
+
+    /**
+     * The listener tapped the song: ask the station's feed again now, look the song's details up
+     * again (ignoring what was saved), and listen to the audio to confirm the song.
+     * At most once every 20 seconds (Shazam's free service blocks apps that ask too often).
+     */
+    fun manualRefresh(): RefreshStart {
+        val st = station ?: return RefreshStart.NOTHING_PLAYING
+        if (job?.isActive != true) return RefreshStart.NOTHING_PLAYING
+        val now = Instant.now()
+        if (java.time.Duration.between(manualAt, now).seconds < 20) return RefreshStart.TOO_SOON
+        manualAt = now
+        com.israeliradio.app.Diag.log("song", "refresh asked (${songRaw?.let { "${it.artist} – ${it.title}" } ?: "no song"})")
+        job?.cancel()
+        job = scope.launch { loop(st, freshFirst = true) }
+        if (idMode() != SongIdMode.OFF && identifier?.available == true) identifier.requestNow()
+        songRaw?.let { raw -> enrichSong(st, raw, if (song?.identifiedBy == "shazam") song else null, null, fresh = true) }
+        return RefreshStart.STARTED
+    }
+
+    fun start(st: Station) {
+        if (station?.id == st.id && job?.isActive == true) return
+        if (station?.id != st.id) {
+            program = null; host = null; programImage = null; nextProgram = null
+            song = null; songRaw = null; icyRaw = null; sourceHasSongs = false; last = null
+            stationRaw = null; stationSince = Instant.EPOCH; lastStationSong = null; lastStationRaw = null
+            enrichJob?.cancel()
+            idJob?.cancel(); idJob = null
+            identifier?.reset()
+        }
+        job?.cancel()
+        station = st
+        job = scope.launch { loop(st) }
+        val ident = identifier
+        if (ident != null && idJob?.isActive != true) {
+            idJob = scope.launch { ident.run(st.id, { idWanted() }, playing) { applySong(st) } }
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        idJob?.cancel()
+        idJob = null
+    }
+
+    private fun idWanted(): Boolean = if (newsCheck) true else when (idMode()) {
+        SongIdMode.OFF -> false
+        // Stations with their own song feed often have short gaps between songs (or their feed
+        // runs a little ahead of the audio); only step in when the gap lasts.
+        SongIdMode.AUTO -> stationRaw == null &&
+            (!sourceHasSongs || java.time.Duration.between(stationSince, Instant.now()).seconds > 60)
+        SongIdMode.ALWAYS -> true
+    }
+
+    /** Re-evaluates the song after the identification setting changed. */
+    fun refresh() { station?.let { applySong(it) } }
+
+    /** Called with each stream title from the audio stream (ICY metadata). */
+    fun onStreamTitle(raw: String?) {
+        val st = station ?: return
+        icyRaw = parseStreamTitle(raw, st.searchKeys())
+        if (!sourceHasSongs) updateStationSong(st, icyRaw)
+    }
+
+    private fun kanChannel(st: Station): String? = st.kanSongChannel()
+
+    private suspend fun loop(st: Station, freshFirst: Boolean = false) {
+        var fresh = freshFirst
+        while (coroutineContext.isActive) {
+            val now = Instant.now()
+            var poll = 300_000L
+            var raw: RawSong? = null
+            var hasSongSource = false
+
+            val live = runCatching { schedules.live(st, fresh) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            fresh = false
+            if (live != null) {
+                hasSongSource = st.live?.startsWith("glzlive:1920") == true || live.segments.any { GlzLiveParser.looksLikeSong(it.desc) }
+                val prog = live.current(now)
+                program = prog?.title; programImage = prog?.image
+                host = prog?.desc?.takeIf { !GlzLiveParser.looksLikeSong(it) }
+                nextProgram = live.nextTitle
+                val seg = live.currentSong(now)
+                raw = seg?.desc?.let { parseStreamTitle(it) }
+                val wasChecking = newsCheck
+                newsCheck = false
+                if (seg != null && raw != null && seg.end == null && seg.start != null) {
+                    // The feed's latest song has no end time: it stays "current" until the next
+                    // item is posted, even through the news. End it once it must be over.
+                    val dur = song?.takeIf { it.key == raw!!.key }?.durationMs
+                    val limit = java.time.Duration.ofMillis((dur ?: 6 * 60_000L) + 45_000L)
+                    if (now.isAfter(seg.start.plus(limit))) raw = null
+                    // News is read on the hour: if the song began before the hour, check the
+                    // audio (Shazam) during the first minutes; two misses = it's not that song.
+                    val hour = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+                    val into = java.time.Duration.between(hour, now).seconds
+                    if (raw != null && seg.start.isBefore(hour) && into in 25..360 && identifier != null && idMode() != SongIdMode.OFF) {
+                        newsCheck = true
+                        newsSince = hour
+                        if (!wasChecking) identifier.poke()
+                        if (identifier.missesSince(hour) >= 2) raw = null
+                    }
+                }
+                // Fill "recently played" with songs the feed already lists.
+                live.pastSongs(now).forEach { seg ->
+                    parseStreamTitle(seg.desc)?.let { r ->
+                        val cached = enricher.cached(r) ?: basic(r)
+                        history.add(st.id, cached, seg.start ?: now)
+                    }
+                }
+                poll = if (hasSongSource) 20_000L else 90_000L
+            } else if (st.schedule != null) {
+                val p = runCatching { schedules.currentProgram(st, now) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                val next = runCatching { schedules.nextProgram(st, now)?.title }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                program = p?.title; host = p?.host; programImage = p?.image
+                nextProgram = next
+                poll = 60_000L
+            }
+
+            kanChannel(st)?.let { ch ->
+                val kt = enricher.kanTrack(ch)
+                if (kt != null) {
+                    hasSongSource = true
+                    raw = RawSong(kt.artists.joinToString(", "), kt.title)
+                    kt.program?.let { program = it }
+                    kt.programImage?.let { programImage = it }
+                }
+                // Ask again shortly after the current song is due to end.
+                val untilEnd = kt?.endTime?.let { java.time.Duration.between(now, it).toMillis() + 6_000L }
+                poll = minOf(poll, (untilEnd ?: 25_000L).coerceIn(8_000L, 30_000L))
+            }
+
+            // A loop that was replaced (station change, tap to re-check) must not overwrite the new one's state.
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            sourceHasSongs = hasSongSource
+            updateStationSong(st, if (hasSongSource) raw else icyRaw)
+            publish(st)
+            delay(poll)
+        }
+    }
+
+    private fun basic(r: RawSong) = SongInfo(
+        artist = r.artist, title = r.title,
+        artistHe = r.artist.takeIf { hasHebrew(it) }, artistEn = r.artist.takeIf { !hasHebrew(it) },
+        titleHe = r.title.takeIf { hasHebrew(it) }, titleEn = r.title.takeIf { !hasHebrew(it) },
+    )
+
+    private fun updateStationSong(st: Station, raw: RawSong?) {
+        if (raw?.key != stationRaw?.key) {
+            stationRaw = raw
+            stationSince = Instant.now()
+            // Double-check mode: listen to the new song once a full clip of it has played.
+            if (raw != null && idMode() == SongIdMode.ALWAYS) identifier?.poke()
+        }
+        applySong(st)
+    }
+
+    /** Picks between what the station says and what was recognised from the audio. */
+    private fun applySong(st: Station) {
+        if (station?.id != st.id) return
+        val mode = idMode()
+        val id = identifier?.current?.takeIf { it.stationId == st.id && mode != SongIdMode.OFF }
+        val useId = id != null && (
+            stationRaw == null ||
+                (mode == SongIdMode.ALWAYS && id.at.isAfter(stationSince)) ||
+                // During the on-the-hour check, what Shazam hears now wins.
+                (newsCheck && id.at.isAfter(newsSince.plusSeconds(20))) ||
+                // After a tap to re-check, what Shazam hears wins until the station names a new song.
+                (manualAt.isAfter(stationSince) && id.at.isAfter(manualAt))
+            )
+        if (useId && id != null) {
+            val (raw, base) = shazamSong(id)
+            val prev = lastStationSong
+            val prevRaw = lastStationRaw
+            if (prev != null && prevRaw != null && sameSong(prev, base) &&
+                java.time.Duration.between(stationSince, Instant.now()).toMinutes() < 15
+            ) {
+                // Shazam hears the song the station already named (e.g. "Yaldonet" vs "ילדונת"):
+                // keep the station's version so it isn't listed twice.
+                setSong(st, prevRaw)
+            } else {
+                setSong(st, raw, base, id.match.title)
+            }
+        } else {
+            setSong(st, stationRaw)
+        }
+    }
+
+    private fun shazamSong(id: Identified): Pair<RawSong, SongInfo> {
+        val m = id.match
+        val (he, en) = com.israeliradio.app.songinfo.splitBilingualTitle(m.title)
+        val titleHe = he
+        val titleEn = en
+        val title = titleHe ?: titleEn ?: m.title
+        val raw = RawSong(m.artist, title)
+        val base = SongInfo(
+            artist = m.artist, title = title,
+            artistHe = m.artist.takeIf { hasHebrew(it) }, artistEn = m.artist.takeIf { !hasHebrew(it) },
+            titleHe = titleHe, titleEn = titleEn,
+            album = m.album, year = m.year, artworkUrl = m.artworkUrl, genre = m.genre,
+            isSingle = m.album != null && m.album == m.title,
+            identifiedBy = "shazam",
+        )
+        return raw to base
+    }
+
+    private fun setSong(st: Station, raw: RawSong?, base: SongInfo? = null, matchTitle: String? = null) {
+        if (raw?.key == songRaw?.key) return
+        songRaw = raw
+        enrichJob?.cancel()
+        if (raw == null) {
+            song = null
+            publish(st)
+            return
+        }
+        song = base ?: basic(raw)
+        history.add(st.id, song!!)
+        publish(st)
+        enrichSong(st, raw, base, matchTitle)
+    }
+
+    private fun enrichSong(st: Station, raw: RawSong, base: SongInfo?, matchTitle: String?, fresh: Boolean = false) {
+        enrichJob?.cancel()
+        enrichJob = scope.launch {
+            val me = coroutineContext[Job]
+            runCatching {
+                enricher.enrich(raw, base, israeli = st.builtIn || st.countryCode == "IL", fresh = fresh) { found ->
+                    val info = found.copy(identifiedBy = base?.identifiedBy)
+                    // A replaced lookup (e.g. by a tap to re-check) keeps quiet.
+                    if (me?.isActive == true && songRaw?.key == raw.key && station?.id == st.id) {
+                        song = info
+                        if (base == null) { lastStationSong = info; lastStationRaw = raw }
+                        history.update(st.id, info)
+                        publish(st)
+                        if (matchTitle != null) identifier?.setDuration(matchTitle, info.durationMs)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun publish(st: Station) {
+        val source = when {
+            song?.identifiedBy == "shazam" -> "shazam"
+            sourceHasSongs -> "feed"
+            icyRaw != null -> "icy"
+            identifier != null && idMode() != SongIdMode.OFF -> "listening"
+            else -> null
+        }
+        val np = NowPlaying(st.id, program, host, programImage, nextProgram, song, source)
+        if (np != last) {
+            last = np
+            onChange(np)
+        }
+    }
+}

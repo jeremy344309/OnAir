@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  /* Pinned to the window's edges (a percentage height can come out as 0 inside the app). */
+  #map { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+  body { background: var(--bg, #e9e9e9); }
+  .maplibregl-ctrl-attrib { font-size: 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+  // Runs before the map library loads: report a failing background worker instead of a silent blank map.
+  (function () {
+    var t0 = Date.now();
+    var A = window.Android, log = function (m) { try { A.log(String(m).replace(/^step: /, 'step: +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ')); } catch (e) {} };
+    window.__log = log;
+    window.addEventListener('error', function (e) { log('page error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+    var W = window.Worker;
+    window.Worker = function (url, opts) {
+      log('step: worker ' + String(url).split('/').pop() + (opts && opts.type ? ' (' + opts.type + ')' : ''));
+      var w = new W(url, opts);
+      w.addEventListener('error', function (e) { log('worker error: ' + (e.message || 'could not load')); });
+      return w;
+    };
+    window.Worker.prototype = W.prototype;
+    log('step: page started');
+  })();
+</script>
+<script src="maplibre-gl.js"></script>
+<script>
+// Radio map for the OnAir app. Free OpenFreeMap vector tiles, drawn by MapLibre GL JS 5
+// (bundled with the app; v5 also runs on older Android WebViews). Talks to the app through
+// window.Android (see StationMap in Kotlin).
+const A = window.Android;
+const log = window.__log || ((m) => { try { A.log(String(m)); } catch (e) {} });
+const q = new URLSearchParams(location.search);
+const dark = q.get('dark') === '1';
+const color = (k, d) => q.get(k) || d;
+const primary = color('primary', '#6750a4'), dot = color('dot', '#7d5260'), onPrimary = color('onPrimary', '#ffffff');
+document.body.style.setProperty('--bg', dark ? '#1b1b1f' : '#e9e9e9');
+
+let pending = null, ready = false;
+window.setStations = (list) => {
+  // list: [[id, lon, lat, name, order], ...]  (order 0 = most popular: wins a label when space is short)
+  const fc = { type: 'FeatureCollection', features: list.map(([id, lon, lat, name, order]) => ({
+    type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
+    properties: { id, name: name || '', order: order || 0, icon: 'st-' + id } })) };
+  list.forEach(([id, , , name]) => { names[id] = name || ''; });
+  if (!ready) { pending = fc; return; }
+  map.getSource('stations').setData(fc);
+};
+
+// ---- station pictures: the logo (fetched by the app, so any website's logo works), drawn as a
+// round badge; until it arrives, or if there is none, a colored badge with the station's initials.
+const BADGE = 64; // pixels (shown at 32 on screen)
+const names = {};
+const hue = (id) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h) % 360; };
+function initials(name) {
+  const w = (name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  return ((w[0] || '?')[0] + (w[1] ? w[1][0] : (w[0] || '')[1] || '')).toUpperCase();
+}
+function badge(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = BADGE;
+  const g = c.getContext('2d');
+  g.save(); g.beginPath(); g.arc(BADGE / 2, BADGE / 2, BADGE / 2 - 3, 0, Math.PI * 2); g.closePath(); g.clip();
+  draw(g); g.restore();
+  g.lineWidth = 4; g.strokeStyle = '#ffffff';
+  g.beginPath(); g.arc(BADGE / 2, BADGE / 2, BADGE / 2 - 2, 0, Math.PI * 2); g.stroke();
+  return g.getImageData(0, 0, BADGE, BADGE);
+}
+function initialsBadge(id, name) {
+  return badge((g) => {
+    g.fillStyle = `hsl(${hue(id)}, 45%, ${dark ? 38 : 48}%)`; g.fillRect(0, 0, BADGE, BADGE);
+    g.fillStyle = '#ffffff'; g.font = 'bold 24px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(initials(name), BADGE / 2, BADGE / 2 + 1);
+  });
+}
+let loading = 0; const queue = [];
+function loadLogo(id) {
+  if (loading >= 6) { queue.push(id); return; }
+  loading++;
+  const img = new Image();
+  const done = () => { loading--; const n = queue.shift(); if (n) loadLogo(n); };
+  img.onload = () => {
+    try {
+      const data = badge((g) => {
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, BADGE, BADGE);
+        const k = Math.min(BADGE / img.width, BADGE / img.height) * 0.86;
+        const w = img.width * k, h = img.height * k;
+        g.drawImage(img, (BADGE - w) / 2, (BADGE - h) / 2, w, h);
+      });
+      if (map.hasImage('st-' + id)) map.updateImage('st-' + id, data);
+    } catch (e) {}
+    done();
+  };
+  img.onerror = done; // keeps the initials badge
+  img.src = '/logo/' + encodeURIComponent(id);
+}
+
+// Colors for the dark map: the plain dark style made easier to read (blue sea, lighter land,
+// visible borders and names). The light map uses the colorful "Liberty" style as it is.
+function recolorDark() {
+  const set = (id, k, v) => { try { map.setPaintProperty(id, k, v); } catch (e) {} };
+  for (const l of map.getStyle().layers) {
+    const id = l.id.toLowerCase();
+    if (l.type === 'background') set(l.id, 'background-color', '#232a35');
+    else if (l.type === 'fill' && id.includes('water')) set(l.id, 'fill-color', '#1b3f66');
+    else if (l.type === 'fill' && /(park|wood|forest|grass|landcover|landuse)/.test(id)) { set(l.id, 'fill-color', '#2b3d33'); set(l.id, 'fill-opacity', 0.6); }
+    else if (l.type === 'line' && id.includes('water')) set(l.id, 'line-color', '#2a5788');
+    else if (l.type === 'line' && id.includes('boundary')) { set(l.id, 'line-color', '#8d97ad'); set(l.id, 'line-opacity', 0.9); }
+    else if (l.type === 'line' && /(road|highway|motorway|street)/.test(id)) set(l.id, 'line-color', '#4a5263');
+    else if (l.type === 'symbol' && id.includes('water')) { set(l.id, 'text-color', '#8fb6e0'); set(l.id, 'text-halo-color', '#14243a'); }
+    else if (l.type === 'symbol' && /(country|place|state|city|town|label)/.test(id)) { set(l.id, 'text-color', '#dfe4ec'); set(l.id, 'text-halo-color', '#1a1f28'); }
+  }
+}
+
+let map;
+try {
+  if (!window.maplibregl) throw new Error('map library missing');
+  map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'liberty'),
+    center: [20, 32], zoom: 1.3, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
+    // Sharp enough on a phone, and far less work than full resolution (2.6× on a Pixel).
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    attributionControl: { compact: true },
+    canvasContextAttributes: q.get('diag') === '1' ? { preserveDrawingBuffer: true } : undefined,
+  });
+} catch (e) {
+  log('map failed to start: ' + e);
+  A.failed(String(e && e.message || e));
+  throw e;
+}
+log('step: map created');
+map.once('styledata', () => log('step: style loaded'));
+map.once('render', () => log('step: first frame'));
+map.once('idle', () => log('step: idle (all drawn)'));
+map.touchZoomRotate.disableRotation();
+map.keyboard.disable();
+map.on('error', (e) => log('map error: ' + (e && e.error && e.error.message || e)));
+window.addEventListener('unhandledrejection', (e) => log('page error: ' + (e.reason && e.reason.message || e.reason)));
+
+// No connection: if even the map's style hasn't arrived after 30 s, say so instead of a blank map.
+// (Once the style is in, the map is working and just slow to fill in: let it.)
+const loadTimer = setTimeout(() => { if (!ready) { log('map style did not load within 30 s'); A.failed('timeout'); } }, 30000);
+map.once('styledata', () => clearTimeout(loadTimer));
+
+// Diagnostics (device test only, ?diag=1): what the map thinks it drew, and test squares
+// drawn with WebGL and with plain 2D, to tell "nothing drawn" from "drawn but not shown".
+if (q.get('diag') === '1') {
+  let k = 0;
+  const size = () => {
+    const cv = map.getCanvas(), box = document.getElementById('map');
+    log(`step: size canvas ${cv.width}x${cv.height} css ${cv.clientWidth}x${cv.clientHeight} box ${box.clientWidth}x${box.clientHeight} win ${innerWidth}x${innerHeight} loaded=${map.loaded()} styleLoaded=${map.isStyleLoaded()} tiles=${map.areTilesLoaded()}`);
+    if (++k < 12) setTimeout(size, 5000);
+  };
+  setTimeout(size, 1000);
+  let dl = 0, ok = 0;
+  map.on('dataloading', () => { dl++; });
+  map.on('data', () => { ok++; });
+  map.on('sourcedataabort', () => log('step: source data aborted'));
+  setInterval(() => { if (k < 12) log(`step: data events loading=${dl} done=${ok}`); }, 10000);
+  const sq = (id, left, color, webgl) => {
+    const c = document.createElement('canvas'); c.id = id; c.width = 60; c.height = 60;
+    c.style.cssText = `position:absolute;left:${left}px;top:60px;width:60px;height:60px;z-index:9`;
+    document.body.appendChild(c);
+    if (webgl) { const g = c.getContext('webgl2') || c.getContext('webgl'); if (g) { g.clearColor(1, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); } else log('diag: no webgl for test square'); }
+    else { const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 60, 60); }
+  };
+  sq('t2d', 10, '#00c000', false); sq('tgl', 80, null, true);
+  map.once('idle', () => {
+    const cv = map.getCanvas();
+    const gl = map.painter && map.painter.context && map.painter.context.gl;
+    let renderer = '?';
+    try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); renderer = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER); } catch (e) {}
+    const n = (l) => { try { return map.queryRenderedFeatures({ layers: [l] }).length; } catch (e) { return 'err'; } };
+    try {
+      const all = map.queryRenderedFeatures();
+      const by = {}; all.forEach(f => { by[f.layer.id] = (by[f.layer.id] || 0) + 1; });
+      log('diag: features drawn ' + all.length + ' ' + JSON.stringify(by).slice(0, 300));
+      const src = map.getSource('openmaptiles');
+      log('diag: layers ' + map.getStyle().layers.length + ' sources ' + Object.keys(map.getStyle().sources).join(','));
+    } catch (e) { log('diag: features failed ' + e); }
+    log(`diag: canvas ${cv.width}x${cv.height} css ${cv.clientWidth}x${cv.clientHeight} dpr ${devicePixelRatio} webgl2=${gl instanceof WebGL2RenderingContext} renderer=${renderer} clusters=${n('clusters')} points=${n('points')} tiles=${map.areTilesLoaded()} zoom=${map.getZoom().toFixed(2)}`);
+    map.once('render', () => {
+      try {
+        const px = new Uint8Array(4);
+        gl.readPixels(Math.floor(cv.width / 2), Math.floor(cv.height / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        log('diag: center pixel ' + Array.from(px).join(','));
+      } catch (e) { log('diag: pixel read failed ' + e); }
+    });
+    map.triggerRepaint();
+  });
+}
+
+map.on('styleimagemissing', (e) => {
+  if (!e.id || !e.id.startsWith('st-')) return;
+  const id = e.id.slice(3);
+  try { map.addImage(e.id, initialsBadge(id, names[id] || '')); } catch (err) { return; }
+  loadLogo(id);
+});
+
+map.on('load', () => {
+  clearTimeout(loadTimer);
+  if (dark) recolorDark();
+  map.addSource('stations', { type: 'geojson', data: pending || { type: 'FeatureCollection', features: [] },
+    cluster: true, clusterMaxZoom: 11, clusterRadius: 44 });
+  map.addLayer({ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'],
+    paint: { 'circle-color': primary, 'circle-opacity': 0.9,
+      'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 50, 24, 200, 30],
+      'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'count', type: 'symbol', source: 'stations', filter: ['has', 'point_count'],
+    layout: { 'text-field': '{point_count_abbreviated}', 'text-font': ['Noto Sans Bold'], 'text-size': 12,
+      'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': onPrimary } });
+  // Every single station is a small dot; where there's room it gets its logo and name on top.
+  map.addLayer({ id: 'points', type: 'circle', source: 'stations', filter: ['!', ['has', 'point_count']],
+    paint: { 'circle-color': dot, 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'labels', type: 'symbol', source: 'stations', filter: ['!', ['has', 'point_count']],
+    layout: {
+      'icon-image': ['get', 'icon'], 'icon-size': 0.5,
+      'icon-allow-overlap': false, 'icon-padding': 2,
+      // Names only when zoomed in a little, and never on top of each other: a name that
+      // doesn't fit is left out (the logo stays), and more popular stations are placed first.
+      'text-field': ['step', ['zoom'], '', 4, ['get', 'name']],
+      'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-max-width': 8,
+      'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-optional': true, 'text-padding': 3,
+      'symbol-sort-key': ['get', 'order'],
+    },
+    paint: {
+      'text-color': dark ? '#f1f3f7' : '#1d2433',
+      'text-halo-color': dark ? '#11151c' : '#ffffff', 'text-halo-width': 1.6,
+    } });
+  ready = true;
+  pending = null;
+  // Credits folded into the small "i" button so they don't cover the station card.
+  setTimeout(() => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e => e.classList.remove('maplibregl-compact-show')), 2500);
+  log('step: loaded');
+  A.ready();
+});
+
+// A finger is less precise than a mouse: look a few pixels around the tap.
+const around = (p, r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
+const unique = (fs) => [...new Set(fs.map(f => String(f.properties.id)))];
+map.on('click', async (e) => {
+  if (!ready) return;
+  // Single stations (logo or dot) under the finger: one plays/opens, several open a list.
+  const singles = unique(map.queryRenderedFeatures(around(e.point, 14), { layers: ['labels', 'points'] }));
+  if (singles.length === 1) { A.pick(singles[0]); return; }
+  if (singles.length > 1) { A.list(JSON.stringify(singles.slice(0, 100))); return; }
+  const cl = map.queryRenderedFeatures(around(e.point, 6), { layers: ['clusters'] })[0];
+  if (cl) {
+    const src = map.getSource('stations');
+    let z = map.getZoom() + 2;
+    try { z = await src.getClusterExpansionZoom(cl.properties.cluster_id); } catch (err) {}
+    // Stations at (almost) the same spot never separate: list them instead of zooming forever.
+    if (z > 15 || map.getZoom() >= 11) {
+      try {
+        const leaves = await src.getClusterLeaves(cl.properties.cluster_id, 100, 0);
+        A.list(JSON.stringify(unique(leaves)));
+        return;
+      } catch (err) {}
+    }
+    map.easeTo({ center: cl.geometry.coordinates, zoom: Math.min(z + 0.5, 16) });
+    return;
+  }
+  A.empty();
+});
+</script>
+</body>
+</html>

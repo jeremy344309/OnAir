@@ -1,0 +1,77 @@
+name: Device check
+# Installs the app on an Android emulator, runs DeviceCheckTest (logos, song
+# lookups, album art, playback, screenshots) and saves the report and
+# screenshots to the "device-check-results" branch.
+on:
+  push:
+    branches: [device-check, map-check]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: device-check-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build app and test APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot -skin 1080x2340
+          script: |
+            adb shell settings put global hide_error_dialogs 1 || true
+            adb shell wm density 420 || true
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb logcat -c || true
+            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.MapCheckTest' || 'com.israeliradio.app.DeviceCheckTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
+            mkdir -p /tmp/check
+            adb pull /sdcard/Android/data/com.israeliradio.app/files/check /tmp/check || true
+            adb logcat -d > /tmp/check/logcat_full.txt || true
+
+      - name: Save results
+        if: always()
+        run: |
+          mkdir -p /tmp/check
+          cp /tmp/instrument.txt /tmp/check/ 2>/dev/null || true
+          grep -E "StationLogos|AndroidRuntime|FATAL|ExoPlayer|israeliradio|coil|Coil" /tmp/check/logcat_full.txt 2>/dev/null | tail -600 > /tmp/check/logcat.txt || true
+          rm -f /tmp/check/logcat_full.txt
+          git config user.name "device-bot"
+          git config user.email "device-bot@users.noreply.github.com"
+          git checkout --orphan ${{ github.ref_name }}-results
+          git rm -rf --quiet . || true
+          rm -rf ./* .gradle || true
+          cp -r /tmp/check/. .
+          echo "${GITHUB_SHA}" > SOURCE.txt
+          git add -A
+          git commit -qm "Device check for ${GITHUB_SHA}"
+          git push -f origin ${{ github.ref_name }}-results

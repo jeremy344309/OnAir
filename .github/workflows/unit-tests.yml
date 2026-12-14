@@ -1,0 +1,33 @@
+name: Unit tests only
+# Compiles the app and runs its unit tests. Builds no APK and publishes nothing.
+on:
+  push:
+    branches: [unit-tests]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee test.log
+      - name: Show failures
+        if: failure()
+        run: |
+          grep -E "^e: |FAILED|AssertionError|expected" -A3 test.log | head -80

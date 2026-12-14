@@ -1,0 +1,482 @@
+package com.israeliradio.app.songinfo
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+// Compiled once (used for every name looked up).
+private val FIRST_ARTIST_SPLIT = Regex("\\s+(?:feat\\.?|ft\\.?|featuring|&|x|vs\\.?)\\s+|,\\s*", RegexOption.IGNORE_CASE)
+private val ARTIST_SPLIT = Regex("\\s*,\\s*|\\s*[,،]\\s*|\\s+(?:feat\\.?|ft\\.?|featuring|x|Feat\\.?)\\s+", RegexOption.IGNORE_CASE)
+private val QUALIFIER = Regex("\\s*\\([^)]*\\)\\s*$")
+
+/** What Wikipedia/Wikidata know about a performer or songwriter. Dates are "yyyy-MM-dd" or "yyyy". */
+@Serializable
+data class PersonInfo(
+    val query: String,
+    val found: Boolean = false,
+    val qid: String? = null,
+    val nameHe: String? = null,
+    val nameEn: String? = null,
+    val imageUrl: String? = null,
+    val isGroup: Boolean = false,
+    val born: String? = null,
+    val died: String? = null,
+    val checkedAt: Long = 0,
+    /** Deezer was already asked for a photo. */
+    val deezerTried: Boolean = false,
+)
+
+/** One card in the full player: a person (or band) and what they did on this song. */
+data class SongPerson(
+    val name: String,
+    val performer: Boolean = false,
+    val words: Boolean = false,
+    val music: Boolean = false,
+    val writer: Boolean = false,
+    val info: PersonInfo? = null,
+)
+
+/** Short "years" line: "1930–2004", "b. 1947 · age 79", "formed 1996" (bands), "1987–2010". */
+fun yearsLine(p: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
+    val by = p.born?.take(4)?.toIntOrNull() ?: return null
+    val dy = p.died?.take(4)?.toIntOrNull()
+    if (p.isGroup) {
+        return if (dy != null) "$by–$dy" else if (hebrew) "הוקמה ב־$by" else "formed $by"
+    }
+    if (dy != null) return "$by–$dy"
+    val age = p.born.let { b ->
+        val d = runCatching { LocalDate.parse(b) }.getOrNull()
+        if (d != null) java.time.Period.between(d, today).years else today.year - by
+    }
+    return if (hebrew) "נ. $by · גיל $age" else "b. $by · age $age"
+}
+
+/**
+ * Finds photos and life dates of artists and songwriters on Wikipedia + Wikidata, carefully:
+ * a result is used only if the Wikidata entry is a person or a music group AND its name matches
+ * (in Hebrew or English). Results (including "not found") are cached on the phone.
+ */
+class PeopleLookup(context: Context, baseClient: OkHttpClient) {
+    private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val json = Json { ignoreUnknownKeys = true }
+    private val file = File(context.filesDir, "people_cache_v3.json") // new version: re-checks everyone (Wikidata search added)
+    private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
+    private val lock = Mutex()
+    private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private var loaded = false
+
+    /** Occupations that fit someone credited on a song (music, or writing for lyricists). */
+    private val musicJobs = setOf(
+        "Q177220", "Q639669", "Q753110", "Q36834", "Q822146", "Q488205", "Q183945", "Q49757", "Q855091", "Q486748",
+        "Q2252262", "Q130857", "Q1259917", "Q158852", "Q36180", "Q482980", "Q28389", "Q1028181", "Q2643890", "Q386854",
+        "Q806349", "Q1075651", "Q1198887", "Q10800557", "Q2865819", "Q584301", "Q4351403", "Q6168364", "Q1350157",
+        "Q12800682", "Q15981151", "Q2405480", "Q1327329", "Q19723482", "Q20669622", "Q55960555",
+    )
+
+    /** Extra occupations accepted only for radio hosts (never for people credited on songs). */
+    private val hostJobs = musicJobs + setOf(
+        "Q1930187", // journalist
+        "Q2722764", // radio personality
+        "Q947873", // television presenter
+        "Q13590141", // presenter
+        "Q1371925", // announcer
+        "Q33999", // actor
+        "Q245068", // comedian
+        "Q6625963", // novelist
+        "Q1607826", // editor
+        "Q578109", // television producer
+        "Q2986228", // sports commentator
+    )
+
+    private val groupTypes = setOf(
+        "Q215380", "Q5741069", "Q2088357", "Q216337", "Q9212979", "Q281643", "Q641066", "Q56816954", "Q105543609",
+    )
+
+    /** People on a song (performer first), merged when one person has several roles. */
+    suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true): List<SongPerson> {
+        val list = mutableListOf<SongPerson>()
+        fun add(name: String?, alt: String?, mark: (SongPerson) -> SongPerson) {
+            val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+            val i = list.indexOfFirst { same(it.name, n) || (alt != null && same(it.name, alt)) }
+            if (i >= 0) list[i] = mark(list[i]) else list += mark(SongPerson(n))
+        }
+        val artist = if (hebrew) song.artistHe ?: song.artist else song.artistEn ?: song.artist
+        val artistAlt = if (hebrew) song.artistEn else song.artistHe
+        // "אבנר טואג,שי המבר" or "A feat. B": one card per artist.
+        val parts = splitArtists(artist)
+        val altParts = splitArtists(artistAlt).takeIf { it.size == parts.size }
+        parts.forEachIndexed { i, a -> add(a, altParts?.get(i)) { it.copy(performer = true) } }
+        song.lyricists.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(words = true) } }
+        song.composers.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(music = true) } }
+        song.writers.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(writer = true) } }
+        val alts = HashMap<String, String?>()
+        parts.forEachIndexed { i, a -> alts[a] = altParts?.get(i) }
+        (song.lyricists + song.composers + song.writers).forEach { p -> p.name(hebrew)?.let { alts[it] = p.name(!hebrew) } }
+        if (!lookUp) return mergeSamePeople(list.take(6))
+        return mergeSamePeople(list.take(6).map { sp -> sp.copy(info = runCatching { lookup(sp.name, alts[sp.name], sp.performer) }.getOrNull()) })
+    }
+
+    private fun same(a: String, b: String) = normalizeName(a) == normalizeName(b)
+
+    /**
+     * The hosts of a show ("אפי טריגר", "עם אסף ליברמן וקובי מידן"), each with a photo and
+     * years when Wikipedia knows them. Hosts may be journalists or presenters, but the name
+     * must still match the Wikipedia entry exactly.
+     */
+    suspend fun forHosts(text: String): List<SongPerson> = hostNames(text).map { n ->
+        SongPerson(n, performer = true, info = runCatching { lookupHost(n) }.getOrNull())
+    }
+
+    private suspend fun lookupHost(name: String): PersonInfo? {
+        if (isGarbled(name) || name.isBlank()) return null
+        val key = "host:" + normalizeName(name)
+        return keyLocks.getOrPut(key) { Mutex() }.withLock {
+            cacheGet(key)?.let { c ->
+                if (c.found || System.currentTimeMillis() - c.checkedAt < 7 * 24 * 3600_000L) return@withLock c.takeIf { it.found }
+            }
+            val found = runCatching { find(name, name, hostJobs, hostOnly = true) }.getOrNull()
+                ?: runCatching { wikidataSearch(name, name, hostJobs, hostOnly = true) }.getOrNull()
+            val info = (found ?: PersonInfo(query = key)).copy(query = key, checkedAt = System.currentTimeMillis())
+            com.israeliradio.app.Diag.log("people", "host $name → found=${info.found} photo=${info.imageUrl != null} ${info.qid ?: ""}")
+            cachePut(key, info)
+            info.takeIf { it.found }
+        }
+    }
+
+    /** Forgets earlier "not found" results for these names, so they're looked up again. */
+    suspend fun forgetMisses(names: Collection<String>) {
+        val keys = names.flatMap { n -> (splitArtists(n) + n).map { normalizeName(it) } + hostNames(n).map { "host:" + normalizeName(it) } }.toSet()
+        lock.withLock {
+            load()
+            keys.forEach { k -> cache[k]?.let { if (!it.found || it.imageUrl == null) cache.remove(k) } }
+        }
+    }
+
+    /** Finds one person/band, trying [name] and then [alt] (the other language). */
+    /**
+     * The Hebrew name of an artist or band known by an English name (e.g. "The High Windows" →
+     * "החלונות הגבוהים"), from Wikipedia/Wikidata. Several artists ("A, B") need all of them found.
+     */
+    suspend fun hebrewName(artist: String): String? {
+        val parts = splitArtists(artist).ifEmpty { listOf(artist) }
+        val he = parts.map { p -> lookup(p, performer = true)?.nameHe?.takeIf { hasHebrew(it) } ?: return null }
+        return he.joinToString(", ")
+    }
+
+    /** Each credited artist with their Hebrew name, or null where none was found. */
+    suspend fun hebrewNames(artist: String): List<Pair<String, String?>> =
+        splitArtists(artist).ifEmpty { listOf(artist) }.take(4)
+            .map { p -> p to runCatching { lookup(p, performer = true) }.getOrNull()?.nameHe?.takeIf { hasHebrew(it) } }
+
+    /**
+     * Finds one person/band. Different names are looked up at the same time; the same name
+     * asked for twice at once is looked up only once. The cache is locked only briefly.
+     */
+    suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false): PersonInfo? {
+        if (isGarbled(name) || name.isBlank()) return null
+        val key = normalizeName(name)
+        return keyLocks.getOrPut(key) { Mutex() }.withLock { lookupOne(name, alt, performer, key) }
+    }
+
+    private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }
+
+    private suspend fun cachePut(key: String, info: PersonInfo) = lock.withLock {
+        cache[key] = info
+        while (cache.size > 800) cache.remove(cache.keys.first())
+        save()
+    }
+
+    private suspend fun lookupOne(name: String, alt: String?, performer: Boolean, key: String): PersonInfo? {
+        cacheGet(key)?.let { c ->
+            // A performer still without a photo: try Deezer once.
+            if (performer && c.imageUrl == null && !c.deezerTried) {
+                val withPhoto = deezerPhoto(c, name, alt)
+                cachePut(key, withPhoto)
+                return withPhoto.takeIf { it.found }
+            }
+            // Retry "not found" after a week.
+            if (c.found || System.currentTimeMillis() - c.checkedAt < 7 * 24 * 3600_000L) return c.takeIf { it.found }
+        }
+        val tries = buildList {
+            // Hebrew first when we have it: "Hi Five" alone finds an American band of the same
+            // name, while "היי פייב" finds the Israeli one.
+            alt?.takeIf { hasHebrew(it) && !hasHebrew(name) }?.let { add(it) }
+            add(name)
+            // "Simon & Garfunkel" is one act, but "A feat. B" or "A & B" may be found only by the first name.
+            FIRST_ARTIST_SPLIT.split(name).first().trim()
+                .takeIf { it != name && it.length > 1 }?.let { add(it) }
+            alt?.takeIf { it.isNotBlank() && it != name && !hasHebrew(it) }?.let { add(it) }
+            // Short or common names ("Five") need a hint to find the act rather than the word.
+            if (!hasHebrew(name)) { add("$name band"); add("$name singer") }
+        }
+        var result: PersonInfo? = null
+        for (q in tries) {
+            result = runCatching { find(q, name) }.getOrNull()
+            if (result != null) break
+        }
+        // Last: Wikidata itself (Israeli artists with only a Hebrew Wikipedia page).
+        if (result == null) {
+            result = listOfNotNull(name, alt?.takeIf { !hasHebrew(it) }).distinct().firstNotNullOfOrNull { n ->
+                runCatching { wikidataSearch(n, name, musicJobs, hostOnly = false) }.getOrNull()
+            }
+        }
+        var info = (result ?: PersonInfo(query = name)).copy(query = name, checkedAt = System.currentTimeMillis())
+        // Singers and bands missing a Wikipedia photo usually have one on Deezer.
+        if (info.imageUrl == null && (performer || info.found)) info = deezerPhoto(info, name, alt)
+        com.israeliradio.app.Diag.log("people", "$name${alt?.let { " / $it" } ?: ""} → found=${info.found} he=${info.nameHe ?: "-"} en=${info.nameEn ?: "-"} photo=${info.imageUrl != null} ${info.qid ?: ""}")
+        cachePut(key, info)
+        return info.takeIf { it.found }
+    }
+
+    /**
+     * Artist photo from Deezer's public catalog, used only when Deezer's artist name matches.
+     * Deezer's grey placeholder (no real photo) is ignored.
+     */
+    private suspend fun deezerPhoto(info: PersonInfo, name: String, alt: String?): PersonInfo {
+        val names = listOfNotNull(name, alt, info.nameEn, info.nameHe).distinct()
+        for (n in names) {
+            // Exact-name search first ("The The" otherwise finds The Weeknd, The Who…), then a plain search.
+            val hits = listOf("artist:\"$n\"", n).flatMap { q ->
+                runCatching { get("https://api.deezer.com/search/artist", mapOf("q" to q, "limit" to "25")) }.getOrNull()
+                    ?.let { r -> (r["data"] as? JsonArray)?.mapNotNull { it as? JsonObject } }.orEmpty()
+            }
+            if (hits.isEmpty()) continue
+            val exact = hits.filter { a -> a.s("name")?.let { an -> names.any { normalizeName(it) == normalizeName(an) } } == true }
+                .maxByOrNull { (it["nb_fan"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L }
+            val hit = exact ?: hits.firstOrNull { a -> a.s("name")?.let { an -> names.any { nameMatches(it, an) && nameMatches(an, it) } } == true }
+            val pic = hit?.let { it.s("picture_big") ?: it.s("picture_medium") }
+                ?.takeIf { !it.contains("/artist//") && !it.contains("/images/artist/d41d8cd98f00b204e9800998ecf8427e") }
+            if (pic != null) return info.copy(found = true, imageUrl = pic, deezerTried = true)
+        }
+        return info.copy(deezerTried = true)
+    }
+
+    private suspend fun find(q: String, original: String, jobs: Set<String> = musicJobs, hostOnly: Boolean = false): PersonInfo? {
+        val lang = if (hasHebrew(q)) "he" else "en"
+        val search = get("https://$lang.wikipedia.org/w/api.php", mapOf(
+            "action" to "query", "list" to "search", "srsearch" to q, "srlimit" to "4", "format" to "json",
+        ))
+        val titles = ((search["query"] as? JsonObject)?.get("search") as? JsonArray)
+            ?.mapNotNull { (it as? JsonObject)?.s("title") }.orEmpty()
+        if (titles.isEmpty()) return null
+        val pages = get("https://$lang.wikipedia.org/w/api.php", mapOf(
+            "action" to "query", "prop" to "pageprops|pageimages", "titles" to titles.joinToString("|"),
+            "piprop" to "thumbnail", "pithumbsize" to "240", "format" to "json", "redirects" to "1",
+        ))
+        val byTitle = ((pages["query"] as? JsonObject)?.get("pages") as? JsonObject)?.values
+            ?.mapNotNull { it as? JsonObject }
+            ?.associateBy { it.s("title") ?: "" }.orEmpty()
+        // Keep Wikipedia's ranking.
+        val ordered = titles.mapNotNull { t -> byTitle[t] ?: byTitle.values.firstOrNull { it.s("title")?.equals(t, true) == true } }
+            .ifEmpty { byTitle.values.toList() }
+        val qids = ordered.mapNotNull { (it["pageprops"] as? JsonObject)?.s("wikibase_item") }.distinct()
+        val thumbs = ordered.mapNotNull { p ->
+            val id = (p["pageprops"] as? JsonObject)?.s("wikibase_item") ?: return@mapNotNull null
+            id to (p["thumbnail"] as? JsonObject)?.s("source")
+        }.toMap()
+        return pick(qids, thumbs, q, original, jobs, hostOnly)
+    }
+
+    /**
+     * Wikidata's own search, tried last: finds Israeli artists known by an English name who have
+     * only a Hebrew Wikipedia page ("Dikla"). Only entries with a Hebrew Wikipedia page count,
+     * so a foreign namesake isn't picked.
+     */
+    private suspend fun wikidataSearch(q: String, original: String, jobs: Set<String>, hostOnly: Boolean): PersonInfo? {
+        if (hasHebrew(q)) return null
+        val r = get("https://www.wikidata.org/w/api.php", mapOf(
+            "action" to "wbsearchentities", "search" to q, "language" to "en", "uselang" to "en",
+            "type" to "item", "limit" to "7", "format" to "json",
+        ))
+        val qids = (r["search"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("id") }.orEmpty()
+        return pick(qids, emptyMap(), q, original, jobs, hostOnly, needHebrewPage = true)
+    }
+
+    /** The first of [qids] that is a person (with a fitting occupation) or a band, and whose name matches. */
+    private suspend fun pick(
+        qids: List<String>, thumbs: Map<String, String?>, q: String, original: String, jobs: Set<String>, hostOnly: Boolean,
+        needHebrewPage: Boolean = false,
+    ): PersonInfo? {
+        if (qids.isEmpty()) return null
+        val ents = (get("https://www.wikidata.org/w/api.php", mapOf(
+            "action" to "wbgetentities", "ids" to qids.joinToString("|"), "props" to "claims|labels|aliases|sitelinks",
+            "sitefilter" to "hewiki", "languages" to "he|en", "format" to "json",
+        ))["entities"] as? JsonObject) ?: return null
+        for (qid in qids) {
+            val e = ents[qid] as? JsonObject ?: continue
+            if (needHebrewPage && ((e["sitelinks"] as? JsonObject)?.get("hewiki") == null)) continue
+            val claims = e["claims"] as? JsonObject ?: continue
+            val types = claims.ids("P31")
+            val human = "Q5" in types
+            val group = !human && (types.any { it in groupTypes } || ("P527" in claims && "P571" in claims))
+            if (!human && !group) continue
+            if (hostOnly && !human) continue
+            // People must have a music/writing occupation listed (avoids e.g. a 1902-born naval
+            // officer who shares a songwriter's name). Better no photo than the wrong person.
+            if (human && claims.ids("P106").none { it in jobs }) continue
+            val labels = listOfNotNull(e.label("he"), e.label("en")) + e.aliases("he") + e.aliases("en")
+            if (labels.none { nameMatches(q, it) || nameMatches(original, it) }) continue
+            // A host's name must be the person's full name (shows' texts can hold other names).
+            if (hostOnly && labels.none { normalizeName(it.substringBefore(" (")) == normalizeName(original) }) continue
+            val thumb = thumbs[qid]
+            val p18 = claims.strings("P18").firstOrNull()
+            val image = thumb ?: p18?.let {
+                "https://commons.wikimedia.org/wiki/Special:FilePath/" + java.net.URLEncoder.encode(it.replace(' ', '_'), "UTF-8").replace("+", "%20") + "?width=240"
+            }
+            return PersonInfo(
+                query = original, found = true, qid = qid,
+                nameHe = e.label("he")?.let(::stripQualifier), nameEn = e.label("en")?.let(::stripQualifier), imageUrl = image, isGroup = group,
+                born = claims.date(if (human) "P569" else "P571"), died = claims.date(if (human) "P570" else "P576"),
+            )
+        }
+        return null
+    }
+
+    private suspend fun get(url: String, params: Map<String, String>): JsonObject = withContext(Dispatchers.IO) {
+        val u = url.toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        http.newCall(Request.Builder().url(u).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            json.parseToJsonElement(r.body?.string() ?: "{}") as? JsonObject ?: JsonObject(emptyMap())
+        }
+    }
+
+    private suspend fun load() {
+        if (loaded) return
+        loaded = true
+        withContext(Dispatchers.IO) {
+            runCatching { file.parentFile?.listFiles { f -> f.name.startsWith("people_cache_v") && f.name != file.name }?.forEach { it.delete() } }
+            runCatching {
+                if (file.exists()) json.decodeFromString(ListSerializer(PersonInfo.serializer()), file.readText())
+                    .forEach { cache[if (it.query.startsWith("host:")) it.query else normalizeName(it.query)] = it }
+            }
+        }
+    }
+
+    private suspend fun save() = withContext(Dispatchers.IO) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(json.encodeToString(ListSerializer(PersonInfo.serializer()), cache.values.toList()))
+            tmp.renameTo(file)
+        }
+    }
+
+    companion object {
+        private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+        private fun JsonObject.label(lang: String): String? = ((this["labels"] as? JsonObject)?.get(lang) as? JsonObject)?.s("value")
+
+        private fun JsonObject.aliases(lang: String): List<String> =
+            ((this["aliases"] as? JsonObject)?.get(lang) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("value") }.orEmpty()
+
+        private fun JsonObject.values(pid: String): List<JsonObject> =
+            (this[pid] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("mainsnak") as? JsonObject)?.get("datavalue") as? JsonObject }.orEmpty()
+
+        private fun JsonObject.ids(pid: String): List<String> = values(pid).mapNotNull { (it["value"] as? JsonObject)?.s("id") }
+
+        private fun JsonObject.strings(pid: String): List<String> = values(pid).mapNotNull { (it["value"] as? JsonPrimitive)?.content }
+
+        /** Wikidata time "+1947-02-06T00:00:00Z" with precision 11 (day) / 9 (year) → "1947-02-06" / "1947". */
+        private fun JsonObject.date(pid: String): String? {
+            val v = values(pid).firstOrNull()?.get("value") as? JsonObject ?: return null
+            val time = v.s("time") ?: return null
+            val precision = (v["precision"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 9
+            val m = Regex("^\\+?(\\d{4})-(\\d{2})-(\\d{2})").find(time) ?: return null
+            val (y, mo, d) = m.destructured
+            return if (precision >= 11 && mo != "00" && d != "00") "$y-$mo-$d" else y
+        }
+
+        /** "A, B", "A feat. B", "A ft. B", "A x B" → separate artists ("A & B" stays: often one act). */
+        /**
+         * One entry per real person: a singer credited as writer under another name
+         * (sombr = Shane Boose) is the same Wikipedia entry, same photo or same name in the other language.
+         */
+        fun mergeSamePeople(list: List<SongPerson>): List<SongPerson> {
+            val out = mutableListOf<SongPerson>()
+            for (p in list) {
+                val i = out.indexOfFirst { samePerson(it, p) }
+                if (i < 0) out += p
+                else {
+                    val o = out[i]
+                    out[i] = o.copy(
+                        performer = o.performer || p.performer, words = o.words || p.words,
+                        music = o.music || p.music, writer = o.writer || p.writer, info = o.info ?: p.info,
+                    )
+                }
+            }
+            return out
+        }
+
+        private fun samePerson(a: SongPerson, b: SongPerson): Boolean {
+            val qa = a.info?.qid
+            if (qa != null && qa == b.info?.qid) return true
+            val img = a.info?.imageUrl
+            if (img != null && img == b.info?.imageUrl) return true
+            val na = listOfNotNull(a.name, a.info?.nameHe, a.info?.nameEn).map { normalizeName(it) }.filter { it.isNotEmpty() }.toSet()
+            return listOfNotNull(b.name, b.info?.nameHe, b.info?.nameEn).any { normalizeName(it) in na }
+        }
+
+        /** Names in a show's host line: "עם אסף ליברמן וקובי מידן" → [אסף ליברמן, קובי מידן]. */
+        fun hostNames(text: String?): List<String> {
+            var t = text?.replace(Regex("\\s+"), " ")?.trim() ?: return emptyList()
+            if (t.isEmpty() || t.length > 120) return emptyList()
+            t = t.replace(Regex("^(?:עם|בהגשת|הגשה:|מגיש(?:ה|ים|ות)?:?|hosted by|host:|with)\\s+", RegexOption.IGNORE_CASE), "")
+            val chunks = t.split(Regex("\\s*[,;/&|]\\s*|\\s+and\\s+", RegexOption.IGNORE_CASE))
+            val names = chunks.flatMap { c ->
+                // Hebrew "and" is a prefix: "אסף ליברמן וקובי מידן" (split only between two full names).
+                val m = Regex("^(\\S+\\s+\\S+(?:\\s+\\S+)?)\\s+ו(\\S+\\s+\\S+.*)$").find(c)
+                if (m != null) listOf(m.groupValues[1], m.groupValues[2]) else listOf(c)
+            }.map { it.trim().trim('-', '–', '.', ' ') }
+            return names.filter { n ->
+                val words = n.split(' ').size
+                n.length >= 3 && words in 1..4 && n.none { it.isDigit() } && !isGarbled(n)
+            }.distinct().take(3)
+        }
+
+        fun splitArtists(s: String?): List<String> {
+            if (s.isNullOrBlank()) return emptyList()
+            return s.split(ARTIST_SPLIT)
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }
+
+        /** "ג'יימי מילר (זמר)" → "ג'יימי מילר". */
+        fun stripQualifier(s: String): String = s.replace(QUALIFIER, "").trim().ifEmpty { s }
+
+        /** "Talma Alyagon" matches "Talma Alyagon-Rose"; "עוזי פוקס" matches "Uzi Fux". */
+        private val DESCRIPTORS = setOf(
+            "singer", "band", "musician", "rapper", "group", "israeli", "duo", "artist", "composer", "songwriter",
+            "זמר", "זמרת", "להקה", "מוזיקאי", "ראפר", "הרכב", "צמד", "יוצר", "יוצרת", "מלחין",
+        )
+
+        fun nameMatches(query: String, label: String): Boolean {
+            val a = normalizeName(query); val b = normalizeName(label)
+            if (a.isEmpty() || b.isEmpty()) return false
+            if (a == b) return true
+            val qa = a.split(" ").filter { it.length > 1 }.toSet()
+            val qb = b.split(" ").filter { it.length > 1 }.toSet()
+            // One-word names ("Eden") only match a label that adds a description ("Eden (singer)"), not another name.
+            val extra = qb - qa
+            val subset = qa.isNotEmpty() && qb.containsAll(qa) && (qa.size >= 2 || extra.all { it in DESCRIPTORS })
+            if (subset || (qb.size >= 2 && qa.containsAll(qb))) return true
+            if (hasHebrew(query) != hasHebrew(label)) {
+                val x = consonantSkeleton(query); val y = consonantSkeleton(label)
+                return x.length >= 3 && x == y
+            }
+            return false
+        }
+    }
+}

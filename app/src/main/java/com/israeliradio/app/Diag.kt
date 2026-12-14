@@ -1,0 +1,181 @@
+package com.israeliradio.app
+
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentLinkedQueue
+
+/**
+ * A small diagnostic log kept on the phone: what played, stream errors, which songs were
+ * identified (and by what), photo lookups, and crashes. "Send diagnostic report" bundles it
+ * (with Android's own record of recent crashes) into one text file to share.
+ * Nothing is sent anywhere unless you share the file yourself.
+ */
+object Diag {
+    private lateinit var file: File
+    private lateinit var crashFile: File
+    private val pending = ConcurrentLinkedQueue<String>()
+    private val time = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")
+    @Volatile var enabled = true
+        private set
+    private const val MAX_BYTES = 1_500_000L
+
+    fun init(context: Context) {
+        file = File(context.filesDir, "diag.log")
+        crashFile = File(context.filesDir, "crashes.log")
+        enabled = context.getSharedPreferences("diag", Context.MODE_PRIVATE).getBoolean("on", true)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching {
+                val sw = StringWriter(); e.printStackTrace(PrintWriter(sw))
+                crashFile.appendText("\n=== CRASH ${LocalDateTime.now()} on ${thread.name} ===\n$sw\n")
+                flush()
+            }
+            previous?.uncaughtException(thread, e)
+        }
+        log("app", "started v${BuildConfig.VERSION_NAME}")
+    }
+
+    fun setEnabled(context: Context, on: Boolean) {
+        enabled = on
+        context.getSharedPreferences("diag", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
+        if (!on) runCatching { file.delete(); pending.clear() }
+    }
+
+    /** One line in the log, e.g. log("song", "Shazam: Bryan Adams – Heaven"). */
+    fun log(tag: String, message: String) {
+        if (!enabled || !::file.isInitialized) return
+        pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(600)}")
+        // Write to disk within about a second, off the calling thread, so a crash loses little.
+        if (scheduled.compareAndSet(false, true)) writer.schedule({ scheduled.set(false); flush() }, 800, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private val scheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "diag-log").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+
+    @Synchronized
+    fun flush() {
+        if (!::file.isInitialized || pending.isEmpty()) return
+        runCatching {
+            val sb = StringBuilder()
+            while (true) sb.append(pending.poll() ?: break).append('\n')
+            file.appendText(sb.toString())
+            if (file.length() > MAX_BYTES) {
+                // Keep the newest two-thirds.
+                val text = file.readText()
+                file.writeText(text.substring(text.length - (MAX_BYTES * 2 / 3).toInt()).substringAfter('\n'))
+            }
+        }
+    }
+
+    /** Builds the report file: app and phone details, recent crashes, the log, and the app's recent system log. */
+    suspend fun buildReport(context: Context, details: String): File = withContext(Dispatchers.IO) {
+        flush()
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+        val out = File(dir, "OnAir-report-$stamp.txt")
+        out.bufferedWriter().use { w ->
+            w.appendLine("OnAir diagnostic report")
+            w.appendLine("App ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            w.appendLine("Created ${LocalDateTime.now()} · time zone ${ZoneId.systemDefault()}")
+            w.appendLine()
+            w.appendLine("== Settings and state"); w.appendLine(details)
+            w.appendLine("Notifications: " + runCatching { com.israeliradio.app.playback.PlaybackNotifications.describe(context) }.getOrElse { "?" })
+            w.appendLine()
+            w.appendLine("== Recent app exits (from Android)")
+            w.appendLine(exitReasons(context)); w.appendLine()
+            w.appendLine("== Crashes recorded by the app")
+            w.appendLine(if (crashFile.exists()) crashFile.readText().takeLast(60_000) else "(none)"); w.appendLine()
+            w.appendLine("== Log (newest last)")
+            w.appendLine(if (file.exists()) file.readText() else "(empty — the log is off or new)"); w.appendLine()
+            w.appendLine("== System log for this app (since it last started)")
+            w.appendLine(logcat())
+        }
+        out
+    }
+
+    private fun exitReasons(context: Context): String {
+        if (Build.VERSION.SDK_INT < 30) return "(needs Android 11+)"
+        val am = context.getSystemService(ActivityManager::class.java)
+        val list = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 8) }.getOrElse { return "(unavailable: $it)" }
+        if (list.isEmpty()) return "(none)"
+        return list.joinToString("\n") { e ->
+            val reason = when (e.reason) {
+                ApplicationExitInfo.REASON_CRASH -> "CRASH (Java)"
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH (native)"
+                ApplicationExitInfo.REASON_ANR -> "NOT RESPONDING"
+                ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+                ApplicationExitInfo.REASON_USER_REQUESTED -> "closed by user"
+                ApplicationExitInfo.REASON_USER_STOPPED -> "force-stopped"
+                ApplicationExitInfo.REASON_EXIT_SELF -> "exited"
+                ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${e.status})"
+                ApplicationExitInfo.REASON_OTHER -> "other"
+                else -> "reason ${e.reason}"
+            }
+            val at = Instant.ofEpochMilli(e.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+            val trace = when {
+                e.reason == ApplicationExitInfo.REASON_ANR || e.reason == ApplicationExitInfo.REASON_CRASH ->
+                    runCatching { e.traceInputStream?.bufferedReader()?.readText()?.take(8_000) }.getOrNull()
+                // Android 12+: the native crash record ("tombstone"), stored in a binary format;
+                // its readable parts (signal, libraries and function names) are enough to see where it failed.
+                (e.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || e.reason == ApplicationExitInfo.REASON_SIGNALED) && Build.VERSION.SDK_INT >= 31 ->
+                    runCatching { e.traceInputStream?.use { tombstoneText(it.readBytes()) } }.getOrNull()
+                else -> null
+            }
+            "$at  $reason  ${e.description ?: ""}" + (trace?.let { "\n$it" } ?: "")
+        }
+    }
+
+    /** Readable text from a native crash record: runs of printable characters, repeats dropped. */
+    fun tombstoneText(bytes: ByteArray, max: Int = 40_000): String {
+        val out = StringBuilder()
+        val seen = HashSet<String>()
+        val run = java.io.ByteArrayOutputStream()
+        fun end() {
+            if (run.size() >= 4) {
+                val t = run.toString(Charsets.US_ASCII.name()).trim()
+                if (t.length >= 4 && seen.add(t) && out.length < max) out.append("  ").append(t.take(300)).append('\n')
+            }
+            run.reset()
+        }
+        for (b in bytes) {
+            val c = b.toInt() and 0xFF
+            if (c in 0x20..0x7E) run.write(c) else end()
+        }
+        end()
+        return out.toString().take(max)
+    }
+
+    private fun logcat(): String = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "3000", "--pid=${android.os.Process.myPid()}"))
+        p.inputStream.bufferedReader().readText().takeLast(400_000)
+    }.getOrElse { "(unavailable: $it)" }
+
+    /** Copies the report to Downloads (Android 10+). Returns where it went. */
+    suspend fun saveToDownloads(context: Context, report: File): Uri? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < 29) return@withContext null
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, report.name)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@withContext null
+        context.contentResolver.openOutputStream(uri)?.use { o -> report.inputStream().use { it.copyTo(o) } }
+        uri
+    }
+}

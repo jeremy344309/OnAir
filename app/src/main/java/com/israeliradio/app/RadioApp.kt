@@ -1,0 +1,114 @@
+package com.israeliradio.app
+
+import android.app.Application
+import android.content.Context
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
+import com.israeliradio.app.data.RadioBrowserClient
+import com.israeliradio.app.data.StationCatalog
+import com.israeliradio.app.data.StationDirectory
+import com.israeliradio.app.data.StationRegistry
+import com.israeliradio.app.data.UserRepository
+import com.israeliradio.app.logos.StationLogos
+import com.israeliradio.app.playback.NowPlaying
+import com.israeliradio.app.schedule.ScheduleRepository
+import com.israeliradio.app.songinfo.SongEnricher
+import com.israeliradio.app.songinfo.SongHistory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class RadioApp : Application(), SingletonImageLoader.Factory {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        Diag.init(this)
+        com.israeliradio.app.ui.MapMarker.checkAtStart(this)
+        container = AppContainer(this)
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { container.http }))
+                add(SvgDecoder.Factory())
+            }
+            .build()
+}
+
+/** Simple manual dependency container shared by the UI, the player service and the widget. */
+class AppContainer(context: Context) {
+    /** Background work for the whole app; an unexpected error is logged instead of crashing the app. */
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Diag.log("error", "background task failed: $e") },
+    )
+    private val ScheduleBrowserUa = com.israeliradio.app.schedule.ScheduleRepository.BROWSER_UA
+    val userAgent = "OnAir/${BuildConfig.VERSION_NAME} (Android)"
+    /** Set by the playback service; exposed for diagnostics. */
+    @Volatile var songIdentifier: com.israeliradio.app.songid.SongIdentifier? = null
+    /** Live stream details of the current station (from the playback service). */
+    val streamInfo = kotlinx.coroutines.flow.MutableStateFlow<com.israeliradio.app.playback.StreamInfo?>(null)
+
+    /** The audio being played, shared by song recognition and the visualizer. */
+    val audioTap = com.israeliradio.app.songid.AudioTap()
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        // Wikipedia/Wikimedia ask apps to identify themselves; other sites keep the default.
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val host = req.url.host
+            if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org"))) {
+                chain.proceed(req.newBuilder().header("User-Agent", "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})").build())
+            } else chain.proceed(req)
+        }
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    val catalog: StationCatalog = StationCatalog.load(context)
+    val registry = StationRegistry(catalog.stations)
+    val radioBrowser = RadioBrowserClient(http, userAgent)
+    val tuneIn = com.israeliradio.app.data.TuneInClient(http, ScheduleBrowserUa)
+    val directory = StationDirectory(catalog, radioBrowser, registry, tuneIn)
+    val resolver = com.israeliradio.app.playback.StreamResolver(http, tuneIn)
+    val streamMemory = com.israeliradio.app.playback.StreamMemory(context)
+    val warmer = com.israeliradio.app.playback.StreamWarmer(http, resolver, streamMemory)
+    val user = UserRepository(context.applicationContext, catalog, registry, appScope)
+    val schedules = ScheduleRepository(http)
+    val logos = StationLogos(context.applicationContext)
+    val songs = SongEnricher(context.applicationContext, http, "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
+    val history = SongHistory()
+    val people = com.israeliradio.app.songinfo.PeopleLookup(context.applicationContext, http).also { p ->
+        songs.hebrewName = { name -> p.hebrewName(name) }
+        songs.hebrewNames = { name -> p.hebrewNames(name) }
+    }
+    private val countryShapes by lazy {
+        runCatching {
+            com.israeliradio.app.data.CountryShapes.parse(context.assets.open("geo/countries.json").bufferedReader().use { it.readText() })
+        }.onFailure { Diag.log("map", "country outlines unreadable: $it") }.getOrNull()
+    }
+    val discover = com.israeliradio.app.data.Discover(catalog, radioBrowser, directory, registry) { countryShapes }
+    val updates = com.israeliradio.app.data.Updates(context.applicationContext, http)
+    val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, userAgent)
+    val recorder = com.israeliradio.app.playback.StreamRecorder(context.applicationContext, http, userAgent, appScope)
+    /** The stream link playing right now: station id → link (used by the recorder). */
+    val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
+
+    /** What's on air for the playing station (published by the player service). */
+    val nowPlaying = MutableStateFlow<NowPlaying?>(null)
+
+    /** Set by the player service while it runs: re-check the current song now (tap on the song). */
+    @Volatile var refreshNowPlaying: (() -> com.israeliradio.app.playback.RefreshStart)? = null
+}
+
+val Context.container: AppContainer get() = (applicationContext as RadioApp).container

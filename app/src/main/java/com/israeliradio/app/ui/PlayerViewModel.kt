@@ -1,0 +1,364 @@
+package com.israeliradio.app.ui
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.israeliradio.app.R
+import com.israeliradio.app.container
+import com.israeliradio.app.data.Quality
+import com.israeliradio.app.data.Station
+import com.israeliradio.app.data.UserState
+import com.israeliradio.app.playback.PlaybackService
+import com.israeliradio.app.playback.kanSongChannel
+import com.israeliradio.app.data.SongLanguage
+import com.israeliradio.app.playback.NowPlaying
+import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.songinfo.parseStreamTitle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class PlayerUi(
+    val station: Station? = null,
+    val title: String? = null,
+    val subtitle: String? = null,
+    val playing: Boolean = false,
+    val wantsToPlay: Boolean = false,
+    val buffering: Boolean = false,
+    val error: String? = null,
+    val hasNext: Boolean = false,
+    val hasPrevious: Boolean = false,
+    /** The stations the previous/next buttons would switch to (shown under the buttons). */
+    val previousStation: Station? = null,
+    val nextStation: Station? = null,
+)
+
+class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+    private val c = app.container
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
+    val user: StateFlow<UserState> = c.user.state
+    val quality: StateFlow<Quality> = c.user.quality
+    val nowPlaying: StateFlow<NowPlaying?> = c.nowPlaying
+    val songLanguage: StateFlow<SongLanguage> = c.user.songLanguage
+    val leveler: StateFlow<Boolean> = c.user.leveler
+    val songIdMode: StateFlow<com.israeliradio.app.songid.SongIdMode> = c.user.songIdMode
+    val streamInfo: StateFlow<com.israeliradio.app.playback.StreamInfo?> = c.streamInfo
+    val visualizer: StateFlow<VisualizerStyle> = c.user.visualizer
+    val peoplePhotos: StateFlow<Boolean> = c.user.peoplePhotos
+    val peopleYears: StateFlow<Boolean> = c.user.peopleYears
+    val visualizerEngine by lazy { VisualizerEngine(c.audioTap) }
+    fun setVisualizer(s: VisualizerStyle) = viewModelScope.launch { c.user.setVisualizer(s) }
+    fun nextVisualizer() = setVisualizer(VisualizerStyle.entries[(visualizer.value.ordinal % (VisualizerStyle.entries.size - 1)) + 1])
+    fun setPeoplePhotos(on: Boolean) = viewModelScope.launch { c.user.setPeoplePhotos(on) }
+    fun setPeopleYears(on: Boolean) = viewModelScope.launch { c.user.setPeopleYears(on) }
+    suspend fun people(song: com.israeliradio.app.songinfo.SongInfo, he: Boolean, lookUp: Boolean = true) = c.people.forSong(song, he, lookUp)
+
+    /** Hosts of the show on air (photo and years when Wikipedia knows them). */
+    suspend fun hosts(names: String) = c.people.forHosts(names)
+
+    // ---------------------------------------------------------------- app updates
+
+    val updateState = c.updates.state
+    suspend fun checkForUpdate() = c.updates.check()
+    suspend fun installUpdate(r: com.israeliradio.app.data.Updates.Release) = c.updates.downloadAndInstall(r)
+    fun openInstaller(f: java.io.File) = c.updates.install(f)
+
+    init {
+        // Once a day, quietly: the Home screen shows a banner if there's a newer version.
+        viewModelScope.launch { runCatching { c.updates.checkIfDue() } }
+    }
+
+    /** Tap on the song: re-check what's playing and look its details up again. */
+    fun refreshSong(): com.israeliradio.app.playback.RefreshStart {
+        val r = c.refreshNowPlaying?.invoke() ?: com.israeliradio.app.playback.RefreshStart.NOTHING_PLAYING
+        if (r == com.israeliradio.app.playback.RefreshStart.STARTED) {
+            val np = c.nowPlaying.value
+            val s = np?.song
+            val names = buildList {
+                if (s != null) {
+                    addAll(listOfNotNull(s.artist, s.artistHe, s.artistEn))
+                    (s.lyricists + s.composers + s.writers).forEach { p -> addAll(listOfNotNull(p.name(true), p.name(false))) }
+                }
+                np?.host?.let { add(it) }
+            }
+            viewModelScope.launch { c.people.forgetMisses(names) }
+        }
+        return r
+    }
+    val historyVersion: StateFlow<Int> = c.history.version
+    private val _favNow = MutableStateFlow<Map<String, String>>(emptyMap())
+    val favoritesNow: StateFlow<Map<String, String>> = _favNow.asStateFlow()
+
+    fun history(stationId: String) = c.history.list(stationId)
+
+    /** Whether song details should use Hebrew (labels and names), per the setting. */
+    fun songHebrew(song: com.israeliradio.app.songinfo.SongInfo? = null): Boolean =
+        com.israeliradio.app.songinfo.songInHebrew(c.user.songLanguage.value, song, isHebrew())
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+    private var pending: (MediaController) -> Unit = {}
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = refresh()
+    }
+
+    init {
+        connect()
+    }
+
+    private fun connect() {
+        val ctx = getApplication<Application>()
+        val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        val f = MediaController.Builder(ctx, token).buildAsync()
+        controllerFuture = f
+        f.addListener({
+            runCatching { f.get() }.getOrNull()?.let { mc ->
+                controller = mc
+                mc.addListener(listener)
+                refresh()
+                pending(mc); pending = {}
+            }
+        }, ContextCompat.getMainExecutor(ctx))
+    }
+
+    private fun withController(block: (MediaController) -> Unit) {
+        val mc = controller
+        if (mc != null) block(mc) else pending = block
+    }
+
+    private fun refresh() {
+        val p = controller ?: return
+        val id = p.currentMediaItem?.mediaId
+        val st = id?.let { c.registry[it] }
+        val meta = p.mediaMetadata
+        val name = st?.displayName(isHebrew())
+        val title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: name
+        val artist = meta.artist?.toString()?.takeIf { it.isNotBlank() && it != title }
+        _ui.value = PlayerUi(
+            station = st,
+            title = title,
+            subtitle = artist ?: if (title != name) name else null,
+            playing = p.isPlaying,
+            wantsToPlay = p.playWhenReady,
+            buffering = p.playWhenReady && p.playbackState == Player.STATE_BUFFERING,
+            error = p.playerError?.let { describe(it) },
+            hasNext = p.hasNextMediaItem(),
+            hasPrevious = p.hasPreviousMediaItem(),
+            previousStation = runCatching { p.previousMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let { c.registry[p.getMediaItemAt(it).mediaId] } }.getOrNull(),
+            nextStation = runCatching { p.nextMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let { c.registry[p.getMediaItemAt(it).mediaId] } }.getOrNull(),
+        )
+    }
+
+    private fun isHebrew(): Boolean {
+        val lang = getApplication<Application>().resources.configuration.locales[0].language
+        return lang == "iw" || lang == "he"
+    }
+
+    private fun describe(e: PlaybackException): String {
+        val ctx = getApplication<Application>()
+        return when (e.errorCode) {
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> ctx.getString(R.string.error_network)
+            else -> ctx.getString(R.string.error_stream)
+        }
+    }
+
+    val discover get() = c.discover
+    val homeHidden: StateFlow<Set<com.israeliradio.app.data.HomeSection>> = c.user.homeHidden
+    fun setHomeSection(s: com.israeliradio.app.data.HomeSection, visible: Boolean) = viewModelScope.launch { c.user.setHomeSection(s, visible) }
+    val carInfoTab: StateFlow<Boolean> = c.user.carInfoTab
+    val carQuality: StateFlow<Boolean> = c.user.carQuality
+    val carPhotos: StateFlow<Boolean> = c.user.carPhotos
+    fun setCarInfoTab(on: Boolean) = viewModelScope.launch { c.user.setCarInfoTab(on) }
+    fun setCarQuality(on: Boolean) = viewModelScope.launch { c.user.setCarQuality(on) }
+    fun setCarPhotos(on: Boolean) = viewModelScope.launch { c.user.setCarPhotos(on) }
+    val eq: StateFlow<com.israeliradio.app.data.EqSettings> = c.user.eq
+    fun setEq(s: com.israeliradio.app.data.EqSettings) = viewModelScope.launch { c.user.setEq(s) }
+
+    /** Adds a stream link to "My streams" (and favorites) and plays it. */
+    fun addStream(name: String, url: String) = viewModelScope.launch {
+        val st = com.israeliradio.app.data.PlaylistImport.station(name, url)
+        c.user.addMyStreams(listOf(st))
+        if (!c.user.isFavorite(st.id)) c.user.toggleFavorite(st)
+        play(st)
+    }
+
+    /** Reads an .m3u / .pls file and adds its stations to "My streams". Returns (found, newly added). */
+    suspend fun importPlaylist(uri: android.net.Uri): Pair<Int, Int> {
+        val ctx = getApplication<Application>()
+        val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ctx.contentResolver.openInputStream(uri)?.use { s ->
+                val buf = java.io.ByteArrayOutputStream(); val chunk = ByteArray(64 * 1024); var total = 0
+                while (total < 2_000_000) { val n = s.read(chunk); if (n < 0) break; buf.write(chunk, 0, n); total += n }
+                buf.toByteArray().toString(Charsets.UTF_8)
+            }
+        } ?: return 0 to 0
+        val entries = com.israeliradio.app.data.PlaylistImport.parse(text)
+        val added = c.user.addMyStreams(entries.map { com.israeliradio.app.data.PlaylistImport.station(it.name, it.url) })
+        return entries.size to added
+    }
+
+    fun removeMyStream(id: String) = viewModelScope.launch { c.user.removeMyStream(id) }
+
+    // ---------------------------------------------------------- tabs and Home order
+    val homeOrder: StateFlow<List<com.israeliradio.app.data.HomeSection>> = c.user.homeOrder
+    fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
+    fun resetHome() = viewModelScope.launch { c.user.resetHome() }
+    val podcastsTab: StateFlow<Boolean> = c.user.podcastsTab
+    val scheduleTab: StateFlow<Boolean> = c.user.scheduleTab
+    fun setPodcastsTab(on: Boolean) = viewModelScope.launch { c.user.setPodcastsTab(on) }
+    fun setScheduleTab(on: Boolean) = viewModelScope.launch { c.user.setScheduleTab(on) }
+
+    // ---------------------------------------------------------- podcasts
+    val podcastState: StateFlow<com.israeliradio.app.data.PodcastState> = c.podcasts.state
+    suspend fun topPodcasts(country: String) = c.podcasts.top(country)
+    suspend fun searchPodcasts(q: String) = c.podcasts.search(q)
+    suspend fun podcastFeed(p: com.israeliradio.app.data.Podcast, force: Boolean = false) = c.podcasts.feed(p, force)
+    suspend fun episodeFor(mediaId: String) = if (mediaId.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(mediaId) else null
+    @Suppress("UNUSED_PARAMETER")
+    fun continueListening(state: com.israeliradio.app.data.PodcastState) = c.podcasts.continueListening()
+    fun toggleSubscription(p: com.israeliradio.app.data.Podcast) = viewModelScope.launch { c.podcasts.toggleSubscription(p) }
+    fun playEpisode(e: com.israeliradio.app.data.Episode) {
+        viewModelScope.launch { c.podcasts.started(e) }
+        play(e.toStation())
+    }
+    private val speeds = listOf(0.8f, 1f, 1.2f, 1.5f, 1.75f, 2f)
+    fun nextSpeed() = viewModelScope.launch {
+        val cur = c.podcasts.state.value.speed
+        val next = speeds.firstOrNull { it > cur + 0.01f } ?: speeds.first()
+        c.podcasts.setSpeed(next)
+        withController { mc -> if (mc.currentMediaItem?.mediaId?.startsWith(com.israeliradio.app.data.Episode.PREFIX) == true) mc.setPlaybackSpeed(next) }
+    }
+    fun seekBy(ms: Long) = withController { mc -> mc.seekTo((mc.currentPosition + ms).coerceIn(0, mc.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    fun seekTo(ms: Long) = withController { mc -> mc.seekTo(ms.coerceAtLeast(0)) }
+    /** Position and length of what's playing (ms). */
+    fun position(): Pair<Long, Long> = controller?.let { it.currentPosition to it.duration.coerceAtLeast(0) } ?: (0L to 0L)
+
+    // ---------------------------------------------------------- recorder
+    val recordingState = c.recorder.state
+    val recordingsVersion = c.recorder.version
+    suspend fun recordings() = c.recorder.list()
+    suspend fun deleteRecording(r: com.israeliradio.app.playback.Recording) = c.recorder.delete(r)
+    fun stopRecording() = c.recorder.stop()
+    fun clearRecordingError() = c.recorder.clearError()
+    fun isRecording(stationId: String?) = c.recorder.isRecording(stationId)
+    /** Starts recording [station] (the link it's playing now, or its first link). */
+    fun toggleRecording(station: Station) = viewModelScope.launch {
+        if (c.recorder.isRecording(station.id)) { c.recorder.stop(); return@launch }
+        val url = c.playingUri.value?.takeIf { it.first == station.id }?.second
+            ?: runCatching { c.resolver.resolve(station.streams.first()) }.getOrDefault(station.streams.first())
+        c.recorder.start(station, url, station.displayName(isHebrew()))
+    }
+
+    // ---------------------------------------------------------- diagnostics
+    val diagOn = kotlinx.coroutines.flow.MutableStateFlow(com.israeliradio.app.Diag.enabled)
+    fun setDiag(on: Boolean) { com.israeliradio.app.Diag.setEnabled(getApplication(), on); diagOn.value = on }
+
+    /** A snapshot of settings and what's playing, for the diagnostic report. */
+    private suspend fun details(): String = buildString {
+        val u = c.user
+        appendLine("Playing: ${controller?.currentMediaItem?.mediaId ?: "-"} (playing=${controller?.isPlaying})")
+        appendLine("Now playing: ${c.nowPlaying.value}")
+        appendLine("Stream: ${c.streamInfo.value}")
+        appendLine("Favorites: ${u.current().favorites.joinToString { it.id }}")
+        appendLine("My streams: ${u.current().myStreams.size} · Recents: ${u.current().recents.size}")
+        appendLine("Quality=${u.quality.value} leveler=${u.leveler.value} eq=${u.eq.value}")
+        appendLine("Song language=${u.songLanguage.value} song ID=${u.songIdMode.value} photos=${u.peoplePhotos.value} years=${u.peopleYears.value}")
+        appendLine("Home order=${u.homeOrder.value} hidden=${u.homeHidden.value}")
+        appendLine("Tabs: podcasts=${u.podcastsTab.value} schedule=${u.scheduleTab.value} · open player=${u.openPlayer.value}")
+        appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value}")
+        appendLine("Podcasts: following=${c.podcasts.state.value.subscriptions.size} speed=${c.podcasts.state.value.speed}")
+        appendLine("Recorder: ${c.recorder.state.value}")
+    }
+
+    suspend fun buildReport(): java.io.File = com.israeliradio.app.Diag.buildReport(getApplication(), runCatching { details() }.getOrElse { "(error: $it)" })
+    suspend fun saveReportToDownloads(f: java.io.File) = com.israeliradio.app.Diag.saveToDownloads(getApplication(), f)
+
+    /** Fires when the full player should open (a station was started from the app). */
+    val openPlayerEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val openPlayer: StateFlow<Boolean> = c.user.openPlayer
+    fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
+
+    fun play(station: Station) {
+        if (c.user.openPlayer.value) openPlayerEvents.tryEmit(Unit)
+        c.registry.remember(station)
+        withController { mc ->
+            // Already playing this station: just show it, don't restart the stream.
+            if (mc.currentMediaItem?.mediaId == station.id && mc.playWhenReady) return@withController
+            mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).build())
+            mc.prepare()
+            mc.play()
+        }
+    }
+
+    fun togglePlay() = withController { mc ->
+        if (mc.playWhenReady) mc.pause()
+        else {
+            if (mc.mediaItemCount == 0) {
+                val s = c.user.state.value
+                val id = s.lastStationId ?: s.favorites.firstOrNull()?.id ?: return@withController
+                mc.setMediaItem(MediaItem.Builder().setMediaId(id).build())
+            }
+            mc.prepare(); mc.play()
+        }
+    }
+
+    fun next() = withController { it.seekToNextMediaItem() }
+    fun previous() = withController { it.seekToPreviousMediaItem() }
+
+    fun toggleFavorite(station: Station) = viewModelScope.launch { c.user.toggleFavorite(station) }
+    fun moveFavorite(id: String, delta: Int) = viewModelScope.launch { c.user.moveFavorite(id, delta) }
+    fun removeFavorite(id: String) = viewModelScope.launch { c.user.removeFavorite(id) }
+    fun resetFavorites() = viewModelScope.launch { c.user.resetFavorites() }
+    fun setQuality(q: Quality) = viewModelScope.launch { c.user.setQuality(q) }
+    fun setSongLanguage(l: SongLanguage) = viewModelScope.launch { c.user.setSongLanguage(l) }
+    fun setLeveler(on: Boolean) = viewModelScope.launch { c.user.setLeveler(on) }
+    fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) = viewModelScope.launch { c.user.setSongIdMode(m) }
+    fun toggleSavedSong(song: SongInfo, stationName: String?) = viewModelScope.launch { c.user.toggleSavedSong(song, stationName) }
+    fun removeSavedSong(key: String) = viewModelScope.launch { c.user.removeSavedSong(key) }
+
+    /** Refreshes the "what's on now" line shown under each favorite. */
+    suspend fun refreshFavoritesNow(favorites: List<Station>) = coroutineScope {
+        val he = songHebrew()
+        val now = java.time.Instant.now()
+        val lines = favorites.map { st ->
+            async { st.id to runCatching { lineFor(st, now, he)?.substringBefore(" | ")?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull() }
+        }.awaitAll()
+        _favNow.value = lines.mapNotNull { (id, line) -> line?.let { id to it } }.toMap()
+    }
+
+    private suspend fun lineFor(st: Station, now: java.time.Instant, he: Boolean): String? {
+        c.nowPlaying.value?.takeIf { it.stationId == st.id }?.let { np ->
+            np.song?.let { s -> val sh = songHebrew(s); return "${s.displayArtist(sh)} – ${s.displayTitle(sh)}" }
+            np.program?.let { return it }
+        }
+        c.schedules.live(st)?.let { live ->
+            live.currentSong(now)?.desc?.let { parseStreamTitle(it) }?.let { return "${it.artist} – ${it.title}" }
+            live.current(now)?.title?.let { return it }
+        }
+        st.kanSongChannel()?.let { ch ->
+            c.songs.kanTrack(ch)?.let { return "${it.artists.joinToString(", ")} – ${it.title}" }
+        }
+        return c.schedules.currentProgram(st, now)?.title
+    }
+
+    override fun onCleared() {
+        controller?.removeListener(listener)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        super.onCleared()
+    }
+}

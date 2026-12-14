@@ -1,0 +1,1048 @@
+package com.israeliradio.app.playback
+
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Bundle
+import androidx.annotation.OptIn
+import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.israeliradio.app.data.SongLanguage
+import com.israeliradio.app.songinfo.albumLine
+import com.israeliradio.app.songinfo.yearsLine
+import com.israeliradio.app.data.GENRES
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.israeliradio.app.MainActivity
+import com.israeliradio.app.R
+import com.israeliradio.app.container
+import com.israeliradio.app.data.Quality
+import com.israeliradio.app.data.Station
+import com.israeliradio.app.data.UserState
+import com.israeliradio.app.widget.WidgetBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaLibraryService() {
+
+    private lateinit var player: ExoPlayer
+    private lateinit var session: MediaLibrarySession
+    private lateinit var resolver: StreamResolver
+    private lateinit var tracker: NowPlayingTracker
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> com.israeliradio.app.Diag.log("error", "player task failed: $e") },
+    )
+    private val c by lazy { applicationContext.container }
+
+    /** Per-station stream fallback state. */
+    private class StreamState(var candidates: List<String>, var index: Int = 0, var round: Int = 0, var failingSince: Long = 0L, var low: Boolean = false)
+    private val streams = ConcurrentHashMap<String, StreamState>()
+    private var retryJob: Job? = null
+    private val rebuffers = ArrayDeque<Long>()
+    @Volatile private var wasReady = false
+    private var pausedAt = 0L
+    private var lastRecordedId: String? = null
+    private var lastItemId: String? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val searchResults = ConcurrentHashMap<String, List<Station>>()
+    private val eqEngine = EqualizerEngine()
+    /** Android Auto (or a car's own media app) is connected to the player. */
+    private val carControllers = java.util.concurrent.atomic.AtomicInteger(0)
+    private val inCar get() = carControllers.get() > 0
+    /** Song key → album art with people photos, for the car. */
+    private val composites = ConcurrentHashMap<String, android.net.Uri>()
+    private val composing = ConcurrentHashMap.newKeySet<String>()
+    private var lastInfoKey: String? = null
+    private var lastCarKbps: Int? = null
+    private var progressTick = 0
+    /** The episode/recording playing (id, position, length), so its spot is kept when you switch away. */
+    private var lastOnDemand: Triple<String, Long, Long>? = null
+    private var lastLoggedSong: String? = null
+
+    /** Remembers where you are in a podcast episode or recording. */
+    private fun saveProgress() {
+        val st = currentStation() ?: return
+        if (!st.isOnDemand) return
+        val pos = player.currentPosition
+        val dur = player.duration.takeIf { it > 0 } ?: ((st.durationSec ?: 0) * 1000L)
+        if (pos < 1_000) return
+        c.appScope.launch { c.podcasts.saveProgress(st.id, pos, dur) }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        resolver = c.resolver
+        player = buildPlayer()
+        session = MediaLibrarySession.Builder(this, SessionPlayer(player), LibraryCallback())
+            .setSessionActivity(
+                PendingIntent.getActivity(
+                    this, 0, Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .build()
+        // The playing notification (also what Android shows on the lock screen): its own channel,
+        // marked to be shown on the lock screen, and every notification posted as public.
+        PlaybackNotifications.ensureChannel(this)
+        setMediaNotificationProvider(
+            PlaybackNotifications.PublicProvider(
+                DefaultMediaNotificationProvider.Builder(this)
+                    .setChannelId(PlaybackNotifications.CHANNEL_ID)
+                    .setChannelName(R.string.notification_channel_playing)
+                    .build().apply { setSmallIcon(R.drawable.ic_stat_radio) },
+            ),
+        )
+        tracker = NowPlayingTracker(
+            scope, c.schedules, c.songs, c.history,
+            identifier = identifier,
+            idMode = { c.user.songIdMode.value },
+            playing = { isPlayingNow },
+        ) { np -> applyNowPlaying(np) }
+        c.refreshNowPlaying = { tracker.manualRefresh() }
+        player.addListener(PlayerEvents())
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) { monitor.audioFormat = format }
+        })
+        // Station info sheet: refresh the live stream details every 2 seconds.
+        scope.launch {
+            while (true) {
+                runCatching {
+                    val cur = currentStation()
+                    val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                    c.playingUri.value = if (cur != null && curUri != null && !cur.isOnDemand) cur.id to curUri else null
+                    if (cur?.isOnDemand == true) {
+                        lastOnDemand = Triple(cur.id, player.currentPosition, player.duration.takeIf { it > 0 } ?: ((cur.durationSec ?: 0) * 1000L))
+                        if (player.isPlaying && ++progressTick % 5 == 0) saveProgress()
+                    }
+                    val info = cur?.takeIf { !it.isOnDemand }?.let { buildStreamInfo(it) }
+                    c.streamInfo.value = info
+                    // The car's subtitle shows the bitrate: refresh it once the stream reports it.
+                    if (inCar && info?.kbps != lastCarKbps) { lastCarKbps = info?.kbps; tracker.current?.let { applyNowPlaying(it) }; notifyInfo(force = true) }
+                }
+                kotlinx.coroutines.delay(2_000)
+            }
+        }
+        registerNetworkCallback()
+        scope.launch { c.user.quality.collect { applyQuality(it) } }
+        scope.launch { c.user.state.collect { updateCustomLayout() } }
+        scope.launch { c.user.leveler.collect { leveler.enabled = it } }
+        scope.launch { c.user.eq.collect { eqEngine.set(it.enabled, it.gains) } }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(c.user.carQuality, c.user.carPhotos) { a, b -> a to b }.collect { tracker.current?.let { applyNowPlaying(it) } }
+        }
+        scope.launch { c.user.carInfoTab.collect { if (::session.isInitialized) session.notifyChildrenChanged(MediaIds.ROOT, 4, null) } }
+        scope.launch {
+            c.user.state.map { s -> Triple(s.favorites.map { it.id }, s.recents.map { it.id }, s.myStreams.map { it.id }) }
+                .distinctUntilChanged()
+                .collect { (f, r, m) ->
+                    if (!::session.isInitialized) return@collect
+                    session.notifyChildrenChanged(MediaIds.FAVORITES, f.size, null)
+                    session.notifyChildrenChanged(MediaIds.RECENT, r.size, null)
+                    session.notifyChildrenChanged(MediaIds.MY_STREAMS, m.size, null)
+                    session.notifyChildrenChanged(MediaIds.BROWSE, 5, null)
+                }
+        }
+        scope.launch { c.user.songIdMode.collect { tracker.refresh() } }
+        scope.launch { c.user.songLanguage.collect { tracker.current?.let { applyNowPlaying(it) } } }
+        // Prepare official logos for favorites so they're ready in the car.
+        c.appScope.launch { c.user.current().favorites.forEach { runCatching { c.logos.ensure(it) } } }
+        c.appScope.launch { runCatching { c.warmer.warm(c.user.current().favorites) } }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
+
+    override fun onDestroy() {
+        networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        c.refreshNowPlaying = null
+        tracker.stop()
+        scope.cancel()
+        c.nowPlaying.value = null
+        WidgetBridge.publish(this, null, null, null, false)
+        session.release()
+        player.release()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ player
+
+    private val leveler = Leveler()
+    private val audioTap get() = c.audioTap
+    private val identifier by lazy {
+        com.israeliradio.app.songid.SongIdentifier(audioTap, com.israeliradio.app.songid.ShazamClient(c.http, c.userAgent))
+            .also { c.songIdentifier = it }
+    }
+    @Volatile private var isPlayingNow = false
+    private val monitor = StreamMonitor()
+    /** Per-station counters for the info sheet (reset when the station changes). */
+    private var sessionDropouts = 0
+    private var sessionReconnects = 0
+    private var playingSince: Long? = null
+
+    private fun buildPlayer(): ExoPlayer {
+        val okFactory = OkHttpDataSource.Factory(
+            c.http.newBuilder().readTimeout(25, TimeUnit.SECONDS).build(),
+        ).setUserAgent(c.userAgent).setTransferListener(monitor)
+        val dataSourceFactory = DefaultDataSource.Factory(this, okFactory)
+        val errorPolicy = object : DefaultLoadErrorHandlingPolicy(6) {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val e = loadErrorInfo.exception
+                // A dead link won't come back by retrying it: fail fast so we switch to a backup stream.
+                if (e is HttpDataSource.InvalidResponseCodeException && e.responseCode in setOf(400, 401, 403, 404, 410)) return C.TIME_UNSET
+                // Before a stream has started, don't spend ~20 s retrying a link that won't connect:
+                // retry once, then move on to the station's next link.
+                if (!wasReady && loadErrorInfo.errorCount >= 2) return C.TIME_UNSET
+                return (loadErrorInfo.errorCount * 1000L).coerceAtMost(5000L)
+            }
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory).setLoadErrorHandlingPolicy(errorPolicy)
+        // Generous buffer: start fast (2.5 s) but keep up to 90 s in reserve to ride out weak signal.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 90_000, 2_500, 6_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf<AudioProcessor>(com.israeliradio.app.songid.AudioTapProcessor(audioTap), EqualizerAudioProcessor(eqEngine), LevelerAudioProcessor(leveler)))
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }
+        return ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(15_000)
+            .setSeekForwardIncrementMs(30_000)
+            .build()
+    }
+
+    private fun candidatesFor(st: Station, q: Quality, forceLow: Boolean = false): List<String> =
+        if ((q == Quality.DATA_SAVER || forceLow) && st.lowStreams.isNotEmpty()) (st.lowStreams + st.streams).distinct()
+        else (st.streams + st.lowStreams).distinct()
+
+    private fun streamState(st: Station): StreamState {
+        val q = c.user.quality.value
+        return streams.getOrPut(st.id) {
+            val list = candidatesFor(st, q)
+            // Start with the link that worked last time (unless the user chose Data saver).
+            StreamState(if (q == Quality.DATA_SAVER) list else c.streamMemory.order(st.id, list))
+        }
+    }
+
+    /** A ready-to-play media item for [st], using its current best stream. */
+    private suspend fun playable(st: Station): MediaItem {
+        c.registry.remember(st)
+        if (st.isOnDemand) return stationItem(this, st, st.streams.first())
+        val s = streamState(st)
+        val uri = resolver.resolve(s.candidates[s.index.coerceIn(0, s.candidates.lastIndex)])
+        return stationItem(this, st, uri)
+    }
+
+    private suspend fun switchStream(st: Station, index: Int) {
+        sessionReconnects++
+        val s = streamState(st)
+        s.index = index.coerceIn(0, s.candidates.lastIndex)
+        if (player.currentMediaItem?.mediaId != st.id) return
+        resolvingId = st.id
+        val uri = try { resolver.resolve(s.candidates[s.index]) } finally { if (resolvingId == st.id) resolvingId = null }
+        // The queue may have changed while resolving: find the station's slot again.
+        val i = player.currentMediaItemIndex
+        val current = player.currentMediaItem ?: return
+        if (current.mediaId != st.id) return
+        com.israeliradio.app.Diag.log("stream", "${st.id}: switching to link #${s.index + 1}/${s.candidates.size} $uri")
+        val np = tracker.current
+        val item = stationItem(this, st, uri).buildUpon().setMediaMetadata(current.mediaMetadata).build()
+        player.replaceMediaItem(i, item)
+        player.prepare()
+        np?.let { applyNowPlaying(it) }
+    }
+
+    private fun buildStreamInfo(st: Station): StreamInfo {
+        val h = monitor.headers
+        val fmt = monitor.audioFormat
+        val s = streams[st.id]
+        val link = s?.candidates?.getOrNull(s.index)
+        val uri = player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
+        val hls = monitor.hls || uri.substringBefore('?').endsWith(".m3u8")
+        val fromFormat = (fmt?.averageBitrate?.takeIf { it > 0 } ?: fmt?.bitrate?.takeIf { it > 0 })?.div(1000)
+        val fromUrl = Regex("[?&]bitrate=(\\d{4,7})").find(uri)?.groupValues?.get(1)?.toIntOrNull()?.div(1000)
+        val directory = st.bitrate.takeIf { it > 0 && (link == null || link in st.streams) }
+        return StreamInfo(
+            stationId = st.id,
+            format = StreamMonitor.formatName(fmt, h["content-type"]) ?: st.codec?.uppercase(),
+            kbps = StreamMonitor.announcedKbps(h) ?: fromFormat ?: fromUrl ?: directory,
+            measuredKbps = monitor.measuredKbps(),
+            sampleRateHz = fmt?.sampleRate?.takeIf { it > 0 } ?: StreamMonitor.announcedInt(h, "samplerate"),
+            // Trust the decoder over the server's label (Galgalatz's server claims mono, but sends stereo).
+            channels = fmt?.channelCount?.takeIf { it > 0 } ?: StreamMonitor.announcedInt(h, "channels"),
+            stereoSideDb = audioTap.stereoSideDb,
+            streamType = if (uri.isBlank() && monitor.host == null) null else if (hls) "HLS" else "Continuous",
+            server = StreamMonitor.serverName(h),
+            host = monitor.host,
+            linkNumber = (s?.index ?: 0) + 1,
+            linkCount = s?.candidates?.size ?: st.streams.size,
+            savingData = link != null && link in st.lowStreams && link !in st.streams,
+            bufferSeconds = (player.totalBufferedDuration / 1000).toInt().takeIf { playingSince != null },
+            playingSinceMs = playingSince,
+            dropouts = sessionDropouts,
+            reconnects = sessionReconnects,
+            bytes = monitor.bytes,
+            streamName = h["icy-name"]?.trim()?.takeIf { it.isNotEmpty() && it != "-" },
+            streamGenre = h["icy-genre"]?.trim()?.takeIf { it.isNotEmpty() && it != "-" },
+            streamDescription = h["icy-description"]?.trim()?.takeIf { it.isNotEmpty() && it != "-" },
+        )
+    }
+
+    private fun currentStation(): Station? = player.currentMediaItem?.mediaId?.let { c.registry[it] }
+
+    /** A station whose link is being looked up right now (errors from the old link are expected meanwhile). */
+    private var resolvingId: String? = null
+    /** Recent "the server ended the stream" events, to stop reconnecting to a link that keeps ending. */
+    private val endedAt = ArrayDeque<Long>()
+
+    /**
+     * A live stream "ended" (the server closed it). Reconnect to the same link; if that keeps
+     * happening (3 times in a minute), treat it as a failure so the next link is tried, with backoff.
+     */
+    private fun onLiveEnded(st: Station) {
+        val now = System.currentTimeMillis()
+        endedAt.addLast(now)
+        while (endedAt.isNotEmpty() && now - endedAt.first() > 60_000L) endedAt.removeFirst()
+        if (endedAt.size >= 3) {
+            endedAt.clear()
+            com.israeliradio.app.Diag.log("stream", "${st.id} keeps ending; trying another link")
+            onPlaybackFailed(PlaybackException("stream keeps ending", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+            return
+        }
+        com.israeliradio.app.Diag.log("stream", "${st.id} ended by the server; reconnecting")
+        player.seekToDefaultPosition()
+        player.prepare()
+    }
+
+    private fun onPlaybackFailed(error: PlaybackException) {
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            return
+        }
+        val st = currentStation() ?: return
+        if (resolvingId == st.id) return // the right link is on its way
+        com.israeliradio.app.Diag.log("error", "${st.id}: ${error.errorCodeName} ${error.message ?: ""} ${error.cause?.message ?: ""} uri=${player.currentMediaItem?.localConfiguration?.uri}")
+        if (!player.playWhenReady || st.isOnDemand) return
+        val s = streamState(st)
+        val now = System.currentTimeMillis()
+        if (s.failingSince == 0L) s.failingSince = now
+        if (now - s.failingSince > 10 * 60_000L) {
+            // Give up after 10 minutes of failures; the error stays visible to the user.
+            s.failingSince = 0L; s.round = 0
+            return
+        }
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            var next = s.index + 1
+            if (next >= s.candidates.size) {
+                next = 0
+                s.round++
+                delay(listOf(2_000L, 5_000L, 10_000L, 20_000L, 30_000L)[(s.round - 1).coerceIn(0, 4)])
+            }
+            s.candidates.getOrNull(s.index)?.let { resolver.forget(it) }
+            if (player.playWhenReady && player.currentMediaItem?.mediaId == st.id) switchStream(st, next)
+        }
+    }
+
+    private fun retryNow() {
+        val st = currentStation() ?: return
+        if (player.playerError == null || !player.playWhenReady) return
+        retryJob?.cancel()
+        retryJob = scope.launch { switchStream(st, streamState(st).index) }
+    }
+
+    private fun registerNetworkCallback() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                scope.launch { delay(1500); retryNow() }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); networkCallback = cb }
+    }
+
+    private fun applyQuality(q: Quality) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setMaxAudioBitrate(if (q == Quality.DATA_SAVER) 96_000 else Int.MAX_VALUE)
+            .build()
+        // Rebuild stream lists; restart the current station if its first choice changed.
+        val st = currentStation()
+        streams.clear()
+        if (st != null && player.playWhenReady) {
+            val s = streamState(st)
+            val currentUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (currentUri != null && s.candidates.firstOrNull() != currentUri) scope.launch { switchStream(st, 0) }
+        }
+    }
+
+    /** In Auto mode, repeated stutters switch the station to its lower-bitrate stream. */
+    private fun onRebuffer() {
+        sessionDropouts++
+        com.israeliradio.app.Diag.log("stream", "${currentStation()?.id}: buffering (dropout #$sessionDropouts)")
+        val now = System.currentTimeMillis()
+        rebuffers.addLast(now)
+        while (rebuffers.isNotEmpty() && now - rebuffers.first() > 4 * 60_000L) rebuffers.removeFirst()
+        if (rebuffers.size < 3 || c.user.quality.value != Quality.AUTO) return
+        val st = currentStation() ?: return
+        val s = streamState(st)
+        if (s.low || st.lowStreams.isEmpty()) return
+        s.low = true
+        s.candidates = candidatesFor(st, Quality.AUTO, forceLow = true)
+        rebuffers.clear()
+        scope.launch { switchStream(st, 0) }
+    }
+
+    private fun songHebrew(song: com.israeliradio.app.songinfo.SongInfo? = null): Boolean =
+        com.israeliradio.app.songinfo.songInHebrew(c.user.songLanguage.value, song, isHebrewUi(this))
+
+    private fun applyNowPlaying(np: NowPlaying) {
+        val item = player.currentMediaItem ?: return
+        if (item.mediaId != np.stationId) return
+        val st = c.registry[np.stationId] ?: return
+        c.nowPlaying.value = np
+        val logKey = "${np.stationId}|${np.song?.key}|${np.song?.complete}|${np.program}"
+        if (logKey != lastLoggedSong) {
+            lastLoggedSong = logKey
+            val s = np.song
+            com.israeliradio.app.Diag.log(
+                "song",
+                if (s == null) "${np.stationId}: no song (program: ${np.program ?: "-"})"
+                else "${np.stationId}: [${s.identifiedBy ?: "station"}] ${s.artist} – ${s.title}" +
+                    " | he=${s.artistHe ?: "-"} – ${s.titleHe ?: "-"} | en=${s.artistEn ?: "-"} – ${s.titleEn ?: "-"}" +
+                    " | album=${s.album ?: "-"} ${s.year ?: ""} | lyrics=${s.lyricists} music=${s.composers} writers=${s.writers}" +
+                    (if (s.complete) " | done" else ""),
+            )
+        }
+        val he = songHebrew(np.song)
+        val name = st.displayName(isHebrewUi(this))
+        val song = np.song
+        val title = song?.displayTitle(he) ?: np.program ?: name
+        val artist = when {
+            song != null -> song.displayArtist(he)
+            np.program != null -> name
+            else -> null
+        }
+        var art = song?.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
+        var subtitle = if (song != null) listOfNotNull(song.displayArtist(he), name).joinToString(" · ") else artist
+        var shownArtist = artist
+        if (inCar) {
+            // The car shows one subtitle line: add the stream quality to it.
+            if (c.user.carQuality.value) {
+                val q = carQuality(st)
+                if (q != null) { subtitle = listOfNotNull(subtitle, q).joinToString(" · "); shownArtist = subtitle }
+            }
+            if (song != null && c.user.carPhotos.value) {
+                val comp = composites[song.key]
+                if (comp != null) art = comp else composeCarArt(st, song, art)
+            }
+        }
+        val meta = item.mediaMetadata.buildUpon()
+            .setTitle(title).setDisplayTitle(title)
+            .setArtist(shownArtist)
+            .setSubtitle(subtitle)
+            .setAlbumTitle(song?.let { albumLine(it, he) } ?: np.program)
+            .setArtworkUri(art)
+            .build()
+        if (meta != item.mediaMetadata) {
+            // Same stream, new metadata: Media3 updates this in place without re-buffering.
+            player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(meta).build())
+        }
+        if (song?.complete == true) c.appScope.launch { c.user.refreshSavedSong(song) }
+        publishWidget()
+        notifyInfo()
+    }
+
+    /** "MP3 128 kbps" for the car's subtitle. */
+    private fun carQuality(st: Station): String? {
+        val info = c.streamInfo.value?.takeIf { it.stationId == st.id }
+        val kbps = info?.kbps ?: st.bitrate.takeIf { it > 0 } ?: return null
+        return "$kbps kbps"
+    }
+
+    /** Builds the car's album art with people photos in the background, then shows it. */
+    private fun composeCarArt(st: Station, song: com.israeliradio.app.songinfo.SongInfo, base: android.net.Uri?) {
+        if (!composing.add(song.key)) return
+        c.appScope.launch {
+            try {
+                val people = runCatching { c.people.forSong(song, songHebrew(song)) }.getOrElse { emptyList() }
+                val photos = people.mapNotNull { p -> p.info?.imageUrl?.let { ArtworkProvider.remoteUri(this@PlaybackService, it) } }
+                val uri = CarArt.compose(this@PlaybackService, song.key, base, photos) ?: return@launch
+                composites[song.key] = uri
+                if (composites.size > 40) composites.keys.take(10).forEach { composites.remove(it) }
+                scope.launch {
+                    val np = tracker.current
+                    if (np?.song?.key == song.key && np.stationId == st.id) applyNowPlaying(np)
+                    notifyInfo(force = true)
+                }
+            } finally {
+                composing.remove(song.key)
+            }
+        }
+    }
+
+    /** Tells the car to reload the "Song info" tab when the song or show changes. */
+    private fun notifyInfo(force: Boolean = false) {
+        if (!::session.isInitialized || !inCar) return
+        val np = c.nowPlaying.value
+        val key = "${player.currentMediaItem?.mediaId}|${np?.song?.key}|${np?.program}"
+        if (!force && key == lastInfoKey) return
+        lastInfoKey = key
+        session.notifyChildrenChanged(MediaIds.NOW_INFO, 8, null)
+    }
+
+    /** Rows for the car's "Song info" tab: the song, each person with photo and years, the stream. */
+    private suspend fun nowInfoItems(): List<MediaItem> {
+        val ui = isHebrewUi(this)
+        val st = currentStation() ?: return listOf(infoItem("none", getString(R.string.car_info_nothing), null, null))
+        if (st.isOnDemand) return listOf(infoItem("episode", st.name, st.show, ArtworkProvider.artworkUri(this, st)))
+        val np = c.nowPlaying.value?.takeIf { it.stationId == st.id }
+        val he = songHebrew(np?.song)
+        val out = mutableListOf<MediaItem>()
+        val song = np?.song
+        if (song != null) {
+            val people = kotlinx.coroutines.withTimeoutOrNull(8_000) { c.people.forSong(song, he) }
+                ?: c.people.forSong(song, he, lookUp = false)
+            val rows = com.israeliradio.app.ui.creditRows(song, people, he)
+            val years = c.user.peopleYears.value
+            val art = song.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
+            // The song with its first year, then the album row, as list lines.
+            val title = song.displayTitle(he) + (song.year?.let { " ($it)" } ?: "")
+            out += infoItem("song", title, song.displayArtist(he), art)
+            rows.filter { it.text != null && it.people.isEmpty() && it !== rows.first() }.forEachIndexed { i, r ->
+                out += infoItem("row$i", r.text!!, r.label, art)
+            }
+            // Each person once, as a large tile with their photo: "Name (27)" over "Artist · Lyrics".
+            val creditsTitle = if (he) "קרדיטים" else "Credits"
+            val seen = LinkedHashMap<String, MutableList<String>>()
+            val byName = HashMap<String, com.israeliradio.app.songinfo.SongPerson>()
+            rows.forEach { r -> r.people.forEach { p -> seen.getOrPut(p.name) { mutableListOf() }.add(r.label); byName.putIfAbsent(p.name, p) } }
+            seen.entries.forEachIndexed { i, (name, labels) ->
+                val p = byName[name]!!
+                val age = if (years) com.israeliradio.app.ui.ageTag(p.info, he) else null
+                out += infoItem(
+                    "p$i", listOfNotNull(name, age).joinToString(" "), labels.joinToString(" · "),
+                    p.info?.imageUrl?.let { ArtworkProvider.remoteUri(this, it) },
+                    grid = p.info?.imageUrl != null && c.user.carPhotos.value, group = creditsTitle,
+                )
+            }
+            if (song.lyricists.isEmpty() && song.composers.isEmpty() && song.writers.isEmpty()) {
+                out += infoItem("nowriters", getString(R.string.car_info_no_writers), null, null)
+            }
+        } else {
+            val program = np?.program
+            out += infoItem(
+                "program",
+                program ?: getString(R.string.car_info_no_song),
+                np?.host ?: st.displayName(ui),
+                np?.programImage?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st),
+            )
+        }
+        val si = c.streamInfo.value?.takeIf { it.stationId == st.id }
+        val quality = listOfNotNull(
+            si?.format,
+            (si?.kbps ?: st.bitrate.takeIf { it > 0 })?.let { "$it kbps" },
+            si?.channels?.let { ch ->
+                when {
+                    ch >= 2 && (si.stereoSideDb ?: 0.0) < -40.0 -> getString(R.string.info_mono_in_stereo)
+                    ch >= 2 -> getString(R.string.info_stereo)
+                    else -> getString(R.string.info_mono)
+                }
+            },
+        ).joinToString(" · ")
+        out += infoItem("stream", st.displayName(ui), quality.ifBlank { null }, ArtworkProvider.artworkUri(this, st))
+        np?.nextProgram?.let { out += infoItem("next", getString(R.string.next_fmt, it), null, null) }
+        return out
+    }
+
+    /**
+     * The player as seen by controllers (phone UI, Android Auto, Bluetooth): asking to play the
+     * station that's already playing keeps it going instead of restarting the stream.
+     */
+    private inner class SessionPlayer(p: Player) : ForwardingPlayer(p) {
+        private fun same(items: List<MediaItem>, start: Int): Boolean {
+            val want = items.getOrNull(start.coerceAtLeast(0))?.mediaId ?: return false
+            return want == player.currentMediaItem?.mediaId && player.playbackState != Player.STATE_IDLE && player.playerError == null
+        }
+        override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+            if (!same(mediaItems, startIndex)) super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+        override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+            if (!same(mediaItems, 0)) super.setMediaItems(mediaItems, resetPosition)
+        }
+        override fun setMediaItems(mediaItems: List<MediaItem>) {
+            if (!same(mediaItems, 0)) super.setMediaItems(mediaItems)
+        }
+        override fun setMediaItem(mediaItem: MediaItem) {
+            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem)
+        }
+        override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
+            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem, startPositionMs)
+        }
+        override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) {
+            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem, resetPosition)
+        }
+    }
+
+    private fun publishWidget() {
+        val st = currentStation()
+        val title = player.mediaMetadata.title?.toString()
+        WidgetBridge.publish(this, st?.id, st?.displayName(isHebrewUi(this)), title?.takeIf { it != st?.displayName(isHebrewUi(this)) }, player.playWhenReady)
+    }
+
+    private inner class PlayerEvents : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Metadata updates replace the item in place; only react to a real station change.
+            if (mediaItem?.mediaId == lastItemId) return
+            val prevId = lastItemId
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && prevId != null && c.registry[prevId]?.isOnDemand != true) {
+                val back = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == prevId }
+                if (back != null) {
+                    // Don't move on to the next favorite: go back and reconnect (or try another link).
+                    player.seekTo(back, C.TIME_UNSET)
+                    c.registry[prevId]?.let { onLiveEnded(it) } ?: player.prepare()
+                    return
+                }
+            }
+            // Save where you were in the episode you just left.
+            lastOnDemand?.takeIf { it.first != mediaItem?.mediaId }?.let { (id, pos, dur) ->
+                if (pos > 1_000) c.appScope.launch { c.podcasts.saveProgress(id, pos, dur) }
+                lastOnDemand = null
+            }
+            lastItemId = mediaItem?.mediaId
+            com.israeliradio.app.Diag.log("play", "${mediaItem?.mediaId} ${mediaItem?.localConfiguration?.uri ?: ""}")
+            rebuffers.clear(); wasReady = false
+            monitor.reset(); sessionDropouts = 0; sessionReconnects = 0; playingSince = null
+            leveler.reset()
+            c.nowPlaying.value = null
+            val st = currentStation()
+            // A favorite queued without its final link (a .pls/.m3u or TuneIn link): resolve it now.
+            val newUri = mediaItem?.localConfiguration?.uri?.toString()
+            if (st != null && !st.isOnDemand && newUri != null &&
+                (resolver.needsResolving(newUri) || com.israeliradio.app.data.TuneInClient.isTuneIn(newUri))
+            ) scope.launch { switchStream(st, streamState(st).index) }
+            // Podcasts play at your chosen speed; radio always at normal speed.
+            player.setPlaybackSpeed(if (st?.kind == "episode") c.podcasts.state.value.speed else 1f)
+            if (st?.kind == "episode") c.appScope.launch { c.podcasts.findEpisode(st.id)?.let { c.podcasts.started(it) } }
+            if (st != null && !st.isOnDemand && player.playWhenReady) tracker.start(st) else tracker.stop()
+            lastCarKbps = null
+            notifyInfo()
+            updateCustomLayout()
+            publishWidget()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            isPlayingNow = isPlaying
+            val st = currentStation() ?: return
+            if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
+            if (isPlaying && lastRecordedId != st.id) {
+                lastRecordedId = st.id
+                scope.launch { c.user.addRecent(st) }
+                c.appScope.launch { c.radioBrowser.reportClick(st.id) }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val st = currentStation()
+            if (playWhenReady) {
+                // Coming back from a long pause: jump to the live broadcast instead of old buffered audio.
+                if (st?.isOnDemand != true && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L) player.seekToDefaultPosition()
+                pausedAt = 0
+                if (st != null && !st.isOnDemand) tracker.start(st)
+                if (player.playerError != null) retryNow()
+            } else {
+                pausedAt = System.currentTimeMillis()
+                tracker.stop()
+                retryJob?.cancel()
+            }
+            publishWidget()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_READY -> {
+                    wasReady = true
+                    if (playingSince == null) playingSince = System.currentTimeMillis()
+                    currentStation()?.let { st ->
+                        val s = streamState(st).apply { failingSince = 0L; round = 0 }
+                        s.candidates.getOrNull(s.index)?.takeIf { it in st.streams }?.let { c.streamMemory.remember(st.id, it) }
+                        // Get the other favorites ready for a quick switch.
+                        c.appScope.launch { runCatching { c.warmer.warm(c.user.current().favorites) } }
+                    }
+                }
+                Player.STATE_BUFFERING -> if (wasReady && player.playWhenReady && currentStation()?.isOnDemand != true) onRebuffer()
+                Player.STATE_ENDED -> currentStation()?.let { st ->
+                    if (st.isOnDemand) {
+                        val d = player.duration.takeIf { it > 0 } ?: 0L
+                        c.appScope.launch { c.podcasts.saveProgress(st.id, d, d) }
+                        lastOnDemand = null
+                    } else if (player.playWhenReady) {
+                        onLiveEnded(st)
+                    }
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) = onPlaybackFailed(error)
+
+        override fun onMetadata(metadata: Metadata) {
+            for (i in 0 until metadata.length()) {
+                val e = metadata.get(i)
+                if (e is IcyInfo) tracker.onStreamTitle(e.title)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- favorites button
+
+    private fun favoriteButton(): CommandButton {
+        val id = player.currentMediaItem?.mediaId
+        val fav = id != null && c.user.isFavorite(id)
+        @Suppress("DEPRECATION")
+        return CommandButton.Builder()
+            .setDisplayName(getString(if (fav) R.string.remove_favorite else R.string.add_favorite))
+            .setIconResId(if (fav) R.drawable.ic_star else R.drawable.ic_star_border)
+            .setSessionCommand(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
+            .build()
+    }
+
+    private fun updateCustomLayout() {
+        if (!::session.isInitialized) return
+        val st = currentStation()
+        @Suppress("DEPRECATION")
+        if (st?.isOnDemand == true) {
+            // Podcasts and recordings: back 15 s / forward 30 s (also in the car).
+            session.setCustomLayout(
+                ImmutableList.of(
+                    CommandButton.Builder().setDisplayName(getString(R.string.back_15)).setIconResId(R.drawable.ic_replay)
+                        .setPlayerCommand(Player.COMMAND_SEEK_BACK).build(),
+                    CommandButton.Builder().setDisplayName(getString(R.string.forward_30)).setIconResId(R.drawable.ic_forward)
+                        .setPlayerCommand(Player.COMMAND_SEEK_FORWARD).build(),
+                ),
+            )
+        } else {
+            session.setCustomLayout(ImmutableList.of(favoriteButton()))
+        }
+    }
+
+    // ------------------------------------------------------------- library (Android Auto)
+
+    private suspend fun userState(): UserState = c.user.current()
+
+    private suspend fun children(parentId: String): List<MediaItem> {
+        val he = isHebrewUi(this)
+        fun stations(list: List<Station>) = list.take(150).map { stationItem(this, it) }
+        return when {
+            parentId == MediaIds.ROOT -> listOfNotNull(
+                browsableItem(MediaIds.FAVORITES, getString(R.string.tab_favorites), grid = true),
+                if (c.user.carInfoTab.value) browsableItem(MediaIds.NOW_INFO, getString(R.string.car_info_tab)) else null,
+                browsableItem(MediaIds.RECENT, getString(R.string.tab_recent)),
+                browsableItem(MediaIds.BROWSE, getString(R.string.tab_browse)),
+            )
+            parentId == MediaIds.NOW_INFO -> nowInfoItems()
+            parentId == MediaIds.MY_STREAMS -> stations(userState().myStreams)
+            parentId == MediaIds.PODCASTS -> {
+                val cont = c.podcasts.continueListening().take(10).map { stationItem(this, it.toStation()) }
+                val subs = c.podcasts.state.value.subscriptions.map {
+                    browsableItem(MediaIds.PODCAST_PREFIX + it.id, it.title, it.author, it.artwork?.let { a -> ArtworkProvider.remoteUri(this, a) })
+                }
+                cont + subs
+            }
+            parentId.startsWith(MediaIds.PODCAST_PREFIX) -> {
+                val id = parentId.removePrefix(MediaIds.PODCAST_PREFIX)
+                val p = c.podcasts.state.value.subscriptions.firstOrNull { it.id == id }
+                if (p == null) emptyList() else c.podcasts.feed(p).episodes.take(60).map { e ->
+                    c.registry.remember(e.toStation())
+                    stationItem(this, e.toStation())
+                }
+            }
+            parentId == MediaIds.FAVORITES -> stations(userState().favorites)
+            parentId == MediaIds.RECENT -> stations(userState().recents)
+            parentId == MediaIds.ISRAEL -> stations(c.directory.israel())
+            parentId == MediaIds.BROWSE -> listOfNotNull(
+                browsableItem(MediaIds.ISRAEL, "${flagEmoji("IL")} " + getString(R.string.israel)),
+                browsableItem(MediaIds.USA, "${flagEmoji("US")} " + getString(R.string.usa)),
+                if (userState().myStreams.isNotEmpty()) browsableItem(MediaIds.MY_STREAMS, getString(R.string.my_streams)) else null,
+                if (c.user.podcastsTab.value) browsableItem(MediaIds.PODCASTS, getString(R.string.tab_podcasts)) else null,
+                browsableItem(MediaIds.CATEGORIES, getString(R.string.genres)),
+                browsableItem(MediaIds.COUNTRIES, getString(R.string.countries)),
+            )
+            parentId == MediaIds.USA -> stations(c.directory.country("US"))
+            parentId == MediaIds.CATEGORIES -> GENRES.map { browsableItem(MediaIds.TAG_PREFIX + it.id, "${it.emoji} ${it.label(he)}") }
+            parentId == MediaIds.COUNTRIES -> c.directory.countries().take(80).map {
+                browsableItem(MediaIds.COUNTRY_PREFIX + it.code, "${flagEmoji(it.code)} ${countryName(it.code, it.name)}")
+            }
+            parentId.startsWith(MediaIds.COUNTRY_PREFIX) -> stations(c.directory.country(parentId.removePrefix(MediaIds.COUNTRY_PREFIX)))
+            parentId.startsWith(MediaIds.TAG_PREFIX) -> {
+                val id = parentId.removePrefix(MediaIds.TAG_PREFIX)
+                val g = GENRES.firstOrNull { it.id == id }
+                stations(if (g != null) c.discover.genre(g) else c.directory.category(id))
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun countryName(code: String, fallback: String): String {
+        val loc = resources.configuration.locales[0]
+        return java.util.Locale("", code).getDisplayCountry(loc).takeIf { it.isNotBlank() && it != code } ?: fallback
+    }
+
+    private suspend fun resolveStation(id: String): Station? =
+        c.registry[id]
+            ?: (if (id.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(id)?.toStation()?.also { c.registry.remember(it) } else null)
+            ?: (if (id.startsWith("rec:")) Station(id = id, name = getString(R.string.recording), streams = listOf(id.removePrefix("rec:")), kind = "recording").also { c.registry.remember(it) } else null)
+            ?: userState().let { s -> (s.favorites + s.recents + s.myStreams).firstOrNull { it.id == id } }
+            ?: c.directory.resolve(id)
+
+    private suspend fun playlistFor(st: Station): MediaSession.MediaItemsWithStartPosition {
+        if (st.isOnDemand) {
+            // Pick up where you left off (unless you finished it).
+            val start = c.podcasts.progress(st.id)?.takeIf { !it.finished }?.positionMs ?: 0L
+            c.registry.remember(st)
+            return MediaSession.MediaItemsWithStartPosition(listOf(stationItem(this, st, st.streams.first())), 0, start)
+        }
+        val favs = userState().favorites
+        val idx = favs.indexOfFirst { it.id == st.id }
+        return if (idx >= 0) {
+            // Playing a favorite queues all favorites, so next/previous (and steering-wheel buttons) switch stations.
+            // Only the chosen station must be ready now; the others get a short, parallel try (any
+            // still unresolved are resolved when you switch to them).
+            val items = kotlinx.coroutines.coroutineScope {
+                favs.mapIndexed { i, f ->
+                    async {
+                        if (i == idx) playable(f)
+                        else kotlinx.coroutines.withTimeoutOrNull(2_500) { playable(f) }
+                            ?: stationItem(this@PlaybackService, f, f.streams.first()).also { c.registry.remember(f) }
+                    }
+                }.awaitAll()
+            }
+            MediaSession.MediaItemsWithStartPosition(items, idx, C.TIME_UNSET)
+        } else {
+            MediaSession.MediaItemsWithStartPosition(listOf(playable(st)), 0, C.TIME_UNSET)
+        }
+    }
+
+    private suspend fun stationForRequest(item: MediaItem): Station? {
+        if (item.mediaId.startsWith(MediaIds.INFO_PREFIX)) {
+            // A row in "Song info": keep playing what's on.
+            currentStation()?.let { return it }
+            val user = userState()
+            return user.lastStationId?.let { resolveStation(it) } ?: user.favorites.firstOrNull()
+        }
+        if (item.mediaId.isNotBlank()) return resolveStation(item.mediaId)
+        val query = item.requestMetadata.searchQuery
+        val user = userState()
+        if (!query.isNullOrBlank()) c.directory.findForVoice(query, user.favorites)?.let { return it }
+        return user.lastStationId?.let { resolveStation(it) } ?: user.favorites.firstOrNull()
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (isCar(controller) && carControllers.decrementAndGet() <= 0) {
+                carControllers.set(0)
+                scope.launch { tracker.current?.let { applyNowPlaying(it) } }
+            }
+        }
+
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (isCar(controller) && carControllers.incrementAndGet() == 1) {
+                scope.launch { tracker.current?.let { applyNowPlaying(it) } }
+            }
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
+                .build()
+            @Suppress("DEPRECATION")
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .setCustomLayout(ImmutableList.of(favoriteButton()))
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == CMD_TOGGLE_FAVORITE) {
+                return scope.future {
+                    currentStation()?.let { c.user.toggleFavorite(it) }
+                    updateCustomLayout()
+                    SessionResult(SessionResult.RESULT_SUCCESS)
+                }
+            }
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val extras = Bundle().apply {
+                putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+            }
+            val root = browsableItem(MediaIds.ROOT, getString(R.string.app_name))
+            return Futures.immediateFuture(LibraryResult.ofItem(root, LibraryParams.Builder().setExtras(extras).build()))
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            val st = resolveStation(mediaId)
+            if (st != null) LibraryResult.ofItem(stationItem(this@PlaybackService, st), null)
+            else LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            try {
+                val all = children(parentId)
+                val paged = if (pageSize in 1 until Int.MAX_VALUE) all.drop(page * pageSize).take(pageSize) else all
+                LibraryResult.ofItemList(paged, params)
+            } catch (e: Exception) {
+                LibraryResult.ofError(SessionError.ERROR_IO)
+            }
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = scope.future {
+            val results = runCatching { c.directory.search(query) }.getOrElse { emptyList() }
+            searchResults[query] = results
+            session.notifySearchResultChanged(browser, query, results.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val results = searchResults[query] ?: runCatching { c.directory.search(query) }.getOrElse { emptyList() }
+            val paged = if (pageSize in 1 until Int.MAX_VALUE) results.drop(page * pageSize).take(pageSize) else results
+            LibraryResult.ofItemList(paged.map { stationItem(this@PlaybackService, it) }, params)
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> = scope.future {
+            mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }.toMutableList()
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            if (mediaItems.size == 1) {
+                val st = stationForRequest(mediaItems[0]) ?: throw IllegalArgumentException("Unknown station")
+                playlistFor(st)
+            } else {
+                val items = mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }
+                MediaSession.MediaItemsWithStartPosition(items, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), C.TIME_UNSET)
+            }
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val user = userState()
+            val st = user.lastStationId?.let { resolveStation(it) } ?: user.favorites.firstOrNull()
+                ?: throw IllegalStateException("Nothing to resume")
+            playlistFor(st)
+        }
+    }
+
+    private fun isCar(controller: MediaSession.ControllerInfo): Boolean =
+        controller.packageName in setOf("com.google.android.projection.gearhead", "com.android.car.media", "com.google.android.carassistant")
+
+    companion object {
+        const val CMD_TOGGLE_FAVORITE = "com.israeliradio.app.TOGGLE_FAVORITE"
+    }
+}

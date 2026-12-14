@@ -1,0 +1,197 @@
+package com.israeliradio.app.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.israeliradio.app.R
+import com.israeliradio.app.data.Station
+import com.israeliradio.app.playback.flagEmoji
+
+/** Header above a Home/Browse row: bold title, optional subtitle and "See all". */
+@Composable
+fun RowHeader(title: String, subtitle: String? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        }
+        if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+/** Short line under a station card: flag and first genre, or its bitrate. */
+fun cardLine(st: Station): String = buildList {
+    st.countryCode?.let { add(flagEmoji(it)) }
+    val tag = st.tags.firstOrNull { it.length in 2..18 && !it.contains("kbps") }
+    when {
+        tag != null -> add(tag.replaceFirstChar { it.uppercase() })
+        st.bitrate > 0 -> add("${st.bitrate} kbps")
+    }
+}.joinToString(" ")
+
+/** A square station card (logo, name, one line), long-press to add or remove from favorites. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun StationCard(
+    station: Station,
+    isCurrent: Boolean,
+    playing: Boolean,
+    isFavorite: Boolean,
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    size: Dp = 116.dp,
+    extraMenu: (@Composable (close: () -> Unit) -> Unit)? = null,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val hebrew = isHebrew()
+    Column(Modifier.width(size)) {
+        Box {
+            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
+            Box(
+                Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).clip(RoundedCornerShape(16.dp))
+                    .combinedClickable(onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }),
+            ) {
+                StationLogo(station, size = size, modifier = Modifier.fillMaxWidth().height(size), corner = 16.dp)
+                if (playing) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 5.dp),
+                    ) { Equalizer() }
+                } else if (isFavorite) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50))
+                            .background(Color(0x99000000)).padding(4.dp),
+                    ) { Icon(painterResource(R.drawable.ic_star), null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)) },
+                    leadingIcon = { Icon(painterResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border), null) },
+                    onClick = { menu = false; onToggleFavorite() },
+                )
+                extraMenu?.invoke { menu = false }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            station.displayName(hebrew), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+        )
+        val line = cardLine(station)
+        if (line.isNotBlank()) {
+            Text(line, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A horizontal row of station cards. */
+@Composable
+fun StationCardRow(
+    stations: List<Station>,
+    player: PlayerUi,
+    favoriteIds: Set<String>,
+    vm: PlayerViewModel,
+    extraMenu: (@Composable (Station, () -> Unit) -> Unit)? = null,
+) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(stations, key = { it.id }) { st ->
+            StationCard(
+                station = st,
+                isCurrent = player.station?.id == st.id,
+                playing = player.station?.id == st.id && player.wantsToPlay,
+                isFavorite = st.id in favoriteIds,
+                onPlay = { vm.play(st) },
+                onToggleFavorite = { vm.toggleFavorite(st) },
+                extraMenu = extraMenu?.let { m -> { close -> m(st, close) } },
+            )
+        }
+    }
+}
+
+/** Grey placeholders while a row loads. */
+@Composable
+fun PlaceholderRow(size: Dp = 116.dp) {
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(4) {
+            Column {
+                Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.width(size * 0.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+            }
+        }
+    }
+}
+
+/** A colorful tile used for collections and genres. */
+@Composable
+fun GradientTile(
+    title: String,
+    emoji: String,
+    from: Long,
+    to: Long,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    height: Dp = 96.dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.height(height).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(Color(from), Color(to))))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            emoji, fontSize = 40.sp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 10.dp),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+        }
+    }
+}
