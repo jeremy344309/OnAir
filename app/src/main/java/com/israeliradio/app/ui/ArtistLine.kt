@@ -42,20 +42,6 @@ import com.israeliradio.app.songinfo.SongInfo
 import com.israeliradio.app.songinfo.SongPerson
 import com.israeliradio.app.songinfo.yearsLine
 
-/** Cards for the songwriters who aren't the singer: photo, name, role and years. */
-@Composable
-fun PeopleRow(people: List<SongPerson>, he: Boolean, photos: Boolean, years: Boolean) {
-    if (people.isEmpty()) return
-    Spacer(Modifier.height(10.dp))
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        items(people, key = { it.name }) { p -> PersonCard(p, he, photos, years) }
-    }
-}
-
 /**
  * The artist under the song title, shown once: small round photo(s), the name, and below it
  * the years and any songwriting roles (when the singer also wrote the song).
@@ -105,59 +91,4 @@ fun ArtistLine(text: String, performers: List<SongPerson>, photos: Boolean, year
             }
         }
     }
-}
-
-@Composable
-private fun PersonCard(p: SongPerson, he: Boolean, photos: Boolean, years: Boolean) {
-    val info = p.info
-    val name = (if (he) info?.nameHe else info?.nameEn)?.takeIf { it.isNotBlank() } ?: p.name
-    val roles = buildList {
-        if (p.performer) add(stringResource(if (info?.isGroup == true) R.string.people_band else R.string.people_artist))
-        when {
-            p.words && p.music -> add(stringResource(R.string.people_words_music))
-            p.words -> add(stringResource(R.string.people_words))
-            p.music -> add(stringResource(R.string.people_music))
-        }
-        if (p.writer && !p.words && !p.music) add(stringResource(R.string.people_writer))
-    }.joinToString(" · ")
-    Column(Modifier.width(132.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (photos) {
-            var failed by remember(info?.imageUrl) { mutableStateOf(false) }
-            Box(
-                Modifier.size(74.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    initials(name),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (info?.imageUrl != null && !failed) {
-                    AsyncImage(
-                        model = info.imageUrl,
-                        contentDescription = name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        onState = { if (it is AsyncImagePainter.State.Error) failed = true },
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-        Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        if (roles.isNotEmpty()) {
-            Text(roles, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        }
-        if (years) {
-            info?.let { yearsLine(it, isHebrew()) }?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 1.dp))
-            }
-        }
-    }
-}
-
-private fun initials(name: String): String {
-    val words = name.split(Regex("[\\s\\-]+")).filter { it.isNotEmpty() }
-    return words.take(2).joinToString("") { it.take(1) }.uppercase()
 }

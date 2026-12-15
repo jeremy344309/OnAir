@@ -204,7 +204,8 @@ fun FullPlayer(
                 val before = nowSong
                 // Shazam needs about 12 s of audio; give it up to 25 s, finishing early if the song changes.
                 var waited = 0
-                while (waited < 25 && nowSong?.key == before?.key) { kotlinx.coroutines.delay(1_000); waited++ }
+                // Done as soon as anything changed: a new song, or new details for the same one.
+                while (waited < 25 && nowSong == before) { kotlinx.coroutines.delay(1_000); waited++ }
                 refreshMsg = if (nowSong != before) R.string.refresh_updated else R.string.refresh_same
                 kotlinx.coroutines.delay(4_000)
                 refreshMsg = null

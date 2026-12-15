@@ -15,10 +15,30 @@ stations. No ads, no accounts.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
   station data are recognised from the audio (Shazam). Tap the song to re-check.
-- **Podcasts, recording, equalizer, sleep timer, schedules** for Kan and
+- **Podcasts, recording, equalizer, schedules** for Kan and
   Galgalatz/Galei Tzahal.
 - **Android Auto:** favorites, recent stations, browse, search, song info.
 - **Updates:** Settings → App updates checks this repository's releases.
+- **Backup:** Settings → Backup saves favorites, your stations, settings, saved songs and
+  podcasts to a file you choose, and restores them (e.g. on a new phone).
+- **Station list:** the built-in stations' links are refreshed from this repository once a
+  day, so a dead link can be fixed without a new version.
+
+## What leaves your phone
+
+No account, no ads, no tracking. The app talks to these services, only for what you use:
+
+- **The stations' streams and websites** (audio, program schedules, what's playing).
+- **Station directories:** radio-browser.info and TuneIn (search, browsing; radio-browser also
+  counts a "click" when you play one of its stations).
+- **Song details:** iTunes, Deezer, MusicBrainz, Wikipedia and Wikidata receive the song's
+  title and artist names.
+- **Song recognition** (Settings → Identify songs; on "Auto" by default): when a station doesn't
+  say what's playing, a short audio *fingerprint* (not the audio itself) is sent to Shazam.
+- **Map:** map tiles from OpenFreeMap.
+- **This repository on GitHub:** a daily check for a new version and for updated station links.
+
+Diagnostic reports stay on the phone unless you share one yourself.
 
 ## Install
 

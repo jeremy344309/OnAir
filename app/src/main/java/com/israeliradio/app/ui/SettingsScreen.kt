@@ -251,6 +251,10 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionHeader(stringResource(R.string.backup_title))
+            BackupSection(vm)
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionHeader(stringResource(R.string.updates_title))
             UpdatesSection(vm)
 
@@ -312,6 +316,64 @@ private fun Choice(selected: Boolean, title: String, desc: String?, onClick: () 
         }
     }
     Spacer(Modifier.height(2.dp))
+}
+
+/** Back up to a file / restore from a file (favorites, settings, saved songs, podcasts). */
+@Composable
+private fun BackupSection(vm: PlayerViewModel) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<com.israeliradio.app.data.Backup.Contents?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val failed = stringResource(R.string.backup_failed_fmt)
+    val saved = stringResource(R.string.backup_saved)
+    val restored = stringResource(R.string.backup_restored)
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            message = runCatching { vm.writeBackup(uri) }.fold({ saved }, { failed.format(it.message ?: "?") })
+            busy = false
+        }
+    }
+    val open = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            runCatching { vm.readBackup(uri) }.fold({ pending = it; message = null }, { message = failed.format(it.message ?: "?") })
+            busy = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(stringResource(R.string.backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Row {
+            OutlinedButton(enabled = !busy, onClick = { save.launch("OnAir-backup-${java.time.LocalDate.now()}.json") }) { Text(stringResource(R.string.backup_save)) }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(enabled = !busy, onClick = { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }) { Text(stringResource(R.string.backup_restore)) }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+    }
+    pending?.let { c ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.backup_confirm_title)) },
+            text = { Text(stringResource(R.string.backup_confirm_fmt, c.createdAt.replace('T', ' '), c.favorites, c.myStations, c.savedSongs, c.podcastCount)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    scope.launch {
+                        busy = true
+                        message = runCatching { vm.restoreBackup(c) }.fold({ restored }, { failed.format(it.message ?: "?") })
+                        busy = false
+                    }
+                }) { Text(stringResource(R.string.backup_restore_button)) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /** Current version, "Check for updates", and download/install of a newer one. */

@@ -16,16 +16,26 @@ import com.israeliradio.app.R
 
 /** The "now playing" notification: what the notification shade and the lock screen show. */
 object PlaybackNotifications {
-    const val CHANNEL_ID = "playing"
+    /**
+     * "playing2" replaces the first "playing" channel, which was "silent" (low importance): phones
+     * set to hide silent notifications on the lock screen hid the player there too. This one is
+     * normal importance but makes no sound or vibration and shows no badge.
+     */
+    const val CHANNEL_ID = "playing2"
+    private const val OLD_CHANNEL_ID = "playing"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching { if (nm.getNotificationChannel(OLD_CHANNEL_ID) != null) nm.deleteNotificationChannel(OLD_CHANNEL_ID) }
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, context.getString(R.string.notification_channel_playing), NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.notification_channel_playing), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
             },
         )
     }

@@ -73,6 +73,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val updateState = c.updates.state
     suspend fun checkForUpdate() = c.updates.check()
+    suspend fun writeBackup(uri: android.net.Uri) = c.backup.write(uri)
+    suspend fun readBackup(uri: android.net.Uri) = c.backup.read(uri)
+    suspend fun restoreBackup(contents: com.israeliradio.app.data.Backup.Contents) = c.backup.restore(contents)
     suspend fun installUpdate(r: com.israeliradio.app.data.Updates.Release) = c.updates.downloadAndInstall(r)
     fun openInstaller(f: java.io.File) = c.updates.install(f)
 

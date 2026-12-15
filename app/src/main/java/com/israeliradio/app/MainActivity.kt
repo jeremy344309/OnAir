@@ -19,4 +19,10 @@ class MainActivity : AppCompatActivity() {
             RadioTheme { MainScreen(vm) }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from "allow installing updates": carry on with the update that was waiting.
+        runCatching { container.updates.resumeIfWaiting() }
+    }
 }

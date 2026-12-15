@@ -74,7 +74,8 @@ fun ageTag(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()):
     // Exact age when the full birth date is known, otherwise from the year.
     val date = runCatching { LocalDate.parse(born.take(10)) }.getOrNull()
     val age = if (date != null) java.time.Period.between(date, today).years else today.year - by
-    return if (age in 0..120) "($age)" else null
+    // Only the birth year known: the age may be one less, so it's shown as approximate.
+    return if (age !in 0..120) null else if (date != null) "($age)" else "(~$age)"
 }
 
 data class CreditRow(val label: String, val people: List<SongPerson>, val text: String? = null)
@@ -286,7 +287,10 @@ private fun ZoomableImage(img: ViewerImage, onClose: () -> Unit) {
                         if (fingers >= 2 || scale > 1.01f) {
                             // Zoomed in (or pinching): the picture moves; the pager doesn't page.
                             scale = (scale * zoom).coerceIn(1f, 5f)
-                            offset = if (scale > 1.01f) offset + pan else Offset.Zero
+                            // Keep the picture on screen: it can move only as far as it's been enlarged.
+                            val maxX = size.width * (scale - 1f) / 2f
+                            val maxY = size.height * (scale - 1f) / 2f
+                            offset = if (scale > 1.01f) (offset + pan).let { Offset(it.x.coerceIn(-maxX, maxX), it.y.coerceIn(-maxY, maxY)) } else Offset.Zero
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         } else {
                             // One finger at normal size: sideways goes to the pager; straight down closes.

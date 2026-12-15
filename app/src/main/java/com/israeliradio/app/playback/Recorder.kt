@@ -278,7 +278,12 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
             // Start at the live edge (last 2 segments), then take each new one once.
             val todo = if (lastSeq < 0) segs.takeLast(2) else segs.filter { it.first > lastSeq }
             for ((n, segUrl) in todo) {
-                val bytes = try { getBytes(segUrl) } catch (e: IOException) { lastSeq = n; continue }
+                // Stopped: write nothing more.
+                if (!currentCoroutineContext().isActive || timeUp()) return
+                val bytes = try { getBytes(segUrl) } catch (e: IOException) {
+                    if (!currentCoroutineContext().isActive) return
+                    lastSeq = n; continue
+                }
                 val audio = ByteArrayOutputStream()
                 val path = segUrl.substringBefore('?').lowercase()
                 when {
@@ -298,14 +303,15 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
 
     private fun resolve(base: String, ref: String): String = base.toHttpUrl().resolve(ref)?.toString() ?: ref
 
+    // Both go through [cancellable], so Stop also aborts a download that's waiting on the network.
     private fun get(url: String): Pair<String, String> =
-        http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
+        cancellable(http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build())) { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             r.request.url.toString() to (r.body?.string() ?: "")
         }
 
     private fun getBytes(url: String): ByteArray =
-        http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
+        cancellable(http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build())) { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             r.body?.bytes() ?: ByteArray(0)
         }

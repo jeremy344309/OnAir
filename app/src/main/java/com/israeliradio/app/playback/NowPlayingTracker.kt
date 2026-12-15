@@ -122,13 +122,15 @@ class NowPlayingTracker(
             enrichJob?.cancel()
             idJob?.cancel(); idJob = null
             identifier?.reset()
+            // State from the previous station's news check or tap-to-refresh doesn't carry over.
+            newsCheck = false; newsSince = Instant.EPOCH; manualAt = Instant.EPOCH
         }
         job?.cancel()
         station = st
         job = scope.launch { loop(st) }
         val ident = identifier
         if (ident != null && idJob?.isActive != true) {
-            idJob = scope.launch { ident.run(st.id, { idWanted() }, playing) { applySong(st) } }
+            idJob = scope.launch { ident.run(st.id, { idWanted() }, playing, { idMode() != SongIdMode.OFF }) { applySong(st) } }
         }
     }
 
@@ -137,9 +139,11 @@ class NowPlayingTracker(
         job = null
         idJob?.cancel()
         idJob = null
+        newsCheck = false
     }
 
-    private fun idWanted(): Boolean = if (newsCheck) true else when (idMode()) {
+    // "Off" comes first: nothing is identified then, not even during the news check.
+    private fun idWanted(): Boolean = if (idMode() == SongIdMode.OFF) false else if (newsCheck) true else when (idMode()) {
         SongIdMode.OFF -> false
         // Stations with their own song feed often have short gaps between songs (or their feed
         // runs a little ahead of the audio); only step in when the gap lasts.

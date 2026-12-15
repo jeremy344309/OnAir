@@ -71,7 +71,14 @@ class StreamWarmer(
             runCatching { InetAddress.getAllByName(host) }
             if (url.substringBefore('?').endsWith(".m3u8")) {
                 runCatching {
-                    http.newCall(Request.Builder().url(url).build()).execute().use { it.body?.bytes() }
+                    // A playlist is a few KB; stop early if the link sends something else (e.g. audio).
+                    http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                        r.body?.byteStream()?.use { input ->
+                            val buf = ByteArray(16 * 1024)
+                            var total = 0
+                            while (total < 256 * 1024) { val n = input.read(buf); if (n < 0) break; total += n }
+                        }
+                    }
                 }
             }
         }

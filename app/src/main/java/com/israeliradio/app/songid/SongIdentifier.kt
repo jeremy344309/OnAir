@@ -91,7 +91,11 @@ class SongIdentifier(
      * @param playing whether audio is actually playing
      * @param onChange called when [current] changes
      */
-    suspend fun run(stationId: String, wanted: () -> Boolean, playing: () -> Boolean, onChange: () -> Unit) {
+    /**
+     * @param allowed false when the listener turned identification off: nothing is sent then,
+     *   not even a request made earlier with a tap.
+     */
+    suspend fun run(stationId: String, wanted: () -> Boolean, playing: () -> Boolean, allowed: () -> Boolean = { true }, onChange: () -> Unit) {
         // (Reset happens when the station changes, so a pause doesn't wipe the identified song.)
         var misses = 0
         var dueAt = System.currentTimeMillis()
@@ -100,6 +104,7 @@ class SongIdentifier(
             delay(2_000)
             val now = System.currentTimeMillis()
             if (now < pausedUntil) continue
+            if (!allowed()) { forced = false; pokeAt = 0L; continue }
             if (!playing() || !(wanted() || forced)) continue
             val poked = pokeAt in 1..now
             if (now < dueAt && !poked) continue

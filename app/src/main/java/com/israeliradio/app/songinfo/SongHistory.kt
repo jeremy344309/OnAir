@@ -1,6 +1,7 @@
 package com.israeliradio.app.songinfo
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
@@ -25,7 +26,7 @@ class SongHistory(private val max: Int = 30) {
             list.sortByDescending { it.at }
             while (list.size > max) list.removeAt(list.lastIndex)
         }
-        _version.value++
+        _version.update { it + 1 }
     }
 
     /** Replaces a song with a more detailed version of itself. */
@@ -47,7 +48,7 @@ class SongHistory(private val max: Int = 30) {
                 }
             }
         }
-        if (changed) _version.value++
+        if (changed) _version.update { it + 1 }
     }
 
     fun list(stationId: String): List<HistoryEntry> = synchronized(lock) { byStation[stationId]?.toList() ?: emptyList() }

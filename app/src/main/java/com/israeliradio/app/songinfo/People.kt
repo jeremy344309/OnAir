@@ -1,7 +1,11 @@
 package com.israeliradio.app.songinfo
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -18,6 +22,9 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 
 // Compiled once (used for every name looked up).
 private val FIRST_ARTIST_SPLIT = Regex("\\s+(?:feat\\.?|ft\\.?|featuring|&|x|vs\\.?)\\s+|,\\s*", RegexOption.IGNORE_CASE)
@@ -59,10 +66,11 @@ fun yearsLine(p: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()
         return if (dy != null) "$by–$dy" else if (hebrew) "הוקמה ב־$by" else "formed $by"
     }
     if (dy != null) return "$by–$dy"
-    val age = p.born.let { b ->
-        val d = runCatching { LocalDate.parse(b) }.getOrNull()
-        if (d != null) java.time.Period.between(d, today).years else today.year - by
-    }
+    // Only the birth year known: the age may be one less, so mark it as approximate.
+    val d = runCatching { LocalDate.parse(p.born.take(10)) }.getOrNull()
+    val years = if (d != null) java.time.Period.between(d, today).years else today.year - by
+    if (years !in 0..120) return if (hebrew) "נ. $by" else "b. $by"
+    val age = if (d != null) "$years" else "~$years"
     return if (hebrew) "נ. $by · גיל $age" else "b. $by · age $age"
 }
 
@@ -79,6 +87,33 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private var loaded = false
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Changes arriving while a save waits or runs are folded into one more save.
+    private val saveSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    init {
+        io.launch { for (u in saveSignal) { delay(3_000); writeCache() } }
+    }
+    /** Wikipedia/Wikidata ask apps to send requests one at a time, not in bursts. */
+    private val wikiGate = Mutex()
+    @Volatile private var wikiLast = 0L
+    @Volatile private var wikiPauseUntil = 0L
+
+    /** Set when a request in this lookup failed (network, rate limit, server error): don't remember "not found". */
+    private class Trouble : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Trouble>
+        @Volatile var failed = false
+    }
+
+    /** Runs [block] holding the lock for [key]; the lock is dropped afterwards so the map doesn't grow forever. */
+    private suspend fun <T> withKey(key: String, block: suspend () -> T): T {
+        val m = keyLocks.getOrPut(key) { Mutex() }
+        try {
+            return m.withLock { block() }
+        } finally {
+            if (!m.isLocked) keyLocks.remove(key, m)
+        }
+    }
 
     /** Occupations that fit someone credited on a song (music, or writing for lyricists). */
     private val musicJobs = setOf(
@@ -145,12 +180,19 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
     private suspend fun lookupHost(name: String): PersonInfo? {
         if (isGarbled(name) || name.isBlank()) return null
         val key = "host:" + normalizeName(name)
-        return keyLocks.getOrPut(key) { Mutex() }.withLock {
+        return withKey(key) hostLookup@{
             cacheGet(key)?.let { c ->
-                if (c.found || System.currentTimeMillis() - c.checkedAt < 7 * 24 * 3600_000L) return@withLock c.takeIf { it.found }
+                if (c.found || System.currentTimeMillis() - c.checkedAt < 7 * 24 * 3600_000L) return@hostLookup c.takeIf { it.found }
             }
-            val found = runCatching { find(name, name, hostJobs, hostOnly = true) }.getOrNull()
-                ?: runCatching { wikidataSearch(name, name, hostJobs, hostOnly = true) }.getOrNull()
+            val trouble = Trouble()
+            val found = kotlinx.coroutines.withContext(trouble) {
+                runCatching { find(name, name, hostJobs, hostOnly = true) }.getOrNull()
+                    ?: runCatching { wikidataSearch(name, name, hostJobs, hostOnly = true) }.getOrNull()
+            }
+            if (found == null && trouble.failed) {
+                com.israeliradio.app.Diag.log("people", "host $name → lookup failed (will retry)")
+                return@hostLookup null
+            }
             val info = (found ?: PersonInfo(query = key)).copy(query = key, checkedAt = System.currentTimeMillis())
             com.israeliradio.app.Diag.log("people", "host $name → found=${info.found} photo=${info.imageUrl != null} ${info.qid ?: ""}")
             cachePut(key, info)
@@ -167,7 +209,6 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
         }
     }
 
-    /** Finds one person/band, trying [name] and then [alt] (the other language). */
     /**
      * The Hebrew name of an artist or band known by an English name (e.g. "The High Windows" →
      * "החלונות הגבוהים"), from Wikipedia/Wikidata. Several artists ("A, B") need all of them found.
@@ -190,7 +231,7 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
     suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false): PersonInfo? {
         if (isGarbled(name) || name.isBlank()) return null
         val key = normalizeName(name)
-        return keyLocks.getOrPut(key) { Mutex() }.withLock { lookupOne(name, alt, performer, key) }
+        return withKey(key) { lookupOne(name, alt, performer, key) }
     }
 
     private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }
@@ -198,7 +239,7 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
     private suspend fun cachePut(key: String, info: PersonInfo) = lock.withLock {
         cache[key] = info
         while (cache.size > 800) cache.remove(cache.keys.first())
-        save()
+        scheduleSave()
     }
 
     private suspend fun lookupOne(name: String, alt: String?, performer: Boolean, key: String): PersonInfo? {
@@ -224,16 +265,24 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
             // Short or common names ("Five") need a hint to find the act rather than the word.
             if (!hasHebrew(name)) { add("$name band"); add("$name singer") }
         }
+        val trouble = Trouble()
         var result: PersonInfo? = null
-        for (q in tries) {
-            result = runCatching { find(q, name) }.getOrNull()
-            if (result != null) break
-        }
-        // Last: Wikidata itself (Israeli artists with only a Hebrew Wikipedia page).
-        if (result == null) {
-            result = listOfNotNull(name, alt?.takeIf { !hasHebrew(it) }).distinct().firstNotNullOfOrNull { n ->
-                runCatching { wikidataSearch(n, name, musicJobs, hostOnly = false) }.getOrNull()
+        kotlinx.coroutines.withContext(trouble) {
+            for (q in tries) {
+                result = runCatching { find(q, name) }.getOrNull()
+                if (result != null) break
             }
+            // Last: Wikidata itself (Israeli artists with only a Hebrew Wikipedia page).
+            if (result == null) {
+                result = listOfNotNull(name, alt?.takeIf { !hasHebrew(it) }).distinct().firstNotNullOfOrNull { n ->
+                    runCatching { wikidataSearch(n, name, musicJobs, hostOnly = false) }.getOrNull()
+                }
+            }
+        }
+        // A failed request is not "not found": don't remember it, try again next time.
+        if (result == null && trouble.failed) {
+            com.israeliradio.app.Diag.log("people", "$name → lookup failed (will retry)")
+            return null
         }
         var info = (result ?: PersonInfo(query = name)).copy(query = name, checkedAt = System.currentTimeMillis())
         // Singers and bands missing a Wikipedia photo usually have one on Deezer.
@@ -248,6 +297,13 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
      * Deezer's grey placeholder (no real photo) is ignored.
      */
     private suspend fun deezerPhoto(info: PersonInfo, name: String, alt: String?): PersonInfo {
+        val trouble = Trouble()
+        val out = kotlinx.coroutines.withContext(trouble) { deezerPhotoInner(info, name, alt) }
+        // Deezer couldn't be reached: leave "tried" unset so it's asked again later.
+        return if (out.imageUrl == null && trouble.failed) out.copy(deezerTried = info.deezerTried) else out
+    }
+
+    private suspend fun deezerPhotoInner(info: PersonInfo, name: String, alt: String?): PersonInfo {
         val names = listOfNotNull(name, alt, info.nameEn, info.nameHe).distinct()
         for (n in names) {
             // Exact-name search first ("The The" otherwise finds The Weeknd, The Who…), then a plain search.
@@ -261,7 +317,12 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
             val hit = exact ?: hits.firstOrNull { a -> a.s("name")?.let { an -> names.any { nameMatches(it, an) && nameMatches(an, it) } } == true }
             val pic = hit?.let { it.s("picture_big") ?: it.s("picture_medium") }
                 ?.takeIf { !it.contains("/artist//") && !it.contains("/images/artist/d41d8cd98f00b204e9800998ecf8427e") }
-            if (pic != null) return info.copy(found = true, imageUrl = pic, deezerTried = true)
+            // A photo may be added to someone already identified on Wikipedia/Wikidata. Deezer alone
+            // may only identify someone by an exact name of two words or more ("Eden" or "Five"
+            // could be any of several artists): better no photo than the wrong person.
+            val trusted = info.found || (exact != null && hit === exact &&
+                normalizeName(exact.s("name").orEmpty()).split(' ').count { it.isNotBlank() } >= 2)
+            if (pic != null && trusted) return info.copy(found = true, imageUrl = pic, deezerTried = true)
         }
         return info.copy(deezerTried = true)
     }
@@ -347,31 +408,59 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
         return null
     }
 
-    private suspend fun get(url: String, params: Map<String, String>): JsonObject = withContext(Dispatchers.IO) {
+    private suspend fun get(url: String, params: Map<String, String>): JsonObject {
         val u = url.toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        val wiki = u.host.endsWith("wikipedia.org") || u.host.endsWith("wikidata.org") || u.host.endsWith("wikimedia.org")
+        val trouble = coroutineContext[Trouble]
+        return try {
+            if (wiki) wikiGate.withLock {
+                // One request at a time, at most ~4 a second, and a pause after "too many requests".
+                val wait = maxOf(wikiLast + 250L, wikiPauseUntil) - System.currentTimeMillis()
+                if (wait > 0) delay(minOf(wait, 30_000L))
+                try { fetch(u) } finally { wikiLast = System.currentTimeMillis() }
+            } else fetch(u)
+        } catch (e: IOException) {
+            if (isTemporary(e)) trouble?.failed = true
+            throw e
+        }
+    }
+
+    private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(u).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val wiki = u.host.endsWith("wikipedia.org") || u.host.endsWith("wikidata.org") || u.host.endsWith("wikimedia.org")
+            if (wiki && (r.code == 429 || r.code == 503)) {
+                val after = r.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: 10
+                wikiPauseUntil = System.currentTimeMillis() + after * 1000
+            }
+            if (!r.isSuccessful) throw HttpStatus(r.code)
             json.parseToJsonElement(r.body?.string() ?: "{}") as? JsonObject ?: JsonObject(emptyMap())
         }
     }
 
     private suspend fun load() {
         if (loaded) return
-        loaded = true
         withContext(Dispatchers.IO) {
             runCatching { file.parentFile?.listFiles { f -> f.name.startsWith("people_cache_v") && f.name != file.name }?.forEach { it.delete() } }
-            runCatching {
-                if (file.exists()) json.decodeFromString(ListSerializer(PersonInfo.serializer()), file.readText())
-                    .forEach { cache[if (it.query.startsWith("host:")) it.query else normalizeName(it.query)] = it }
+            if (file.exists()) {
+                val text = runCatching { file.readText() }.getOrElse { return@withContext } // try again next time
+                runCatching { json.decodeFromString(ListSerializer(PersonInfo.serializer()), text) }
+                    .onSuccess { list -> list.forEach { cache[if (it.query.startsWith("host:")) it.query else normalizeName(it.query)] = it } }
+                    // Unreadable: set it aside rather than failing on every lookup.
+                    .onFailure { runCatching { file.renameTo(File(file.parentFile, file.name + ".bad")) } }
             }
+            loaded = true
         }
     }
 
-    private suspend fun save() = withContext(Dispatchers.IO) {
+    /** Writes the cache a few seconds after a change (not on every lookup). */
+    private fun scheduleSave() { saveSignal.trySend(Unit) }
+
+    private suspend fun writeCache() {
+        val list = lock.withLock { cache.values.toList() }
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(ListSerializer(PersonInfo.serializer()), cache.values.toList()))
-            tmp.renameTo(file)
+            tmp.writeText(json.encodeToString(ListSerializer(PersonInfo.serializer()), list))
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         }
     }
 

@@ -52,7 +52,31 @@ object Diag {
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
         context.getSharedPreferences("diag", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
-        if (!on) runCatching { file.delete(); pending.clear() }
+        if (!on) runCatching { file.delete(); crashFile.delete(); pending.clear(); sources.clear() }
+    }
+
+    /** Last good answer and last problem per website the app talked to (for the report). */
+    private class SourceState(@Volatile var okAt: Long = 0L, @Volatile var failAt: Long = 0L, @Volatile var failWhy: String = "", @Volatile var fails: Int = 0)
+    private val sources = java.util.concurrent.ConcurrentHashMap<String, SourceState>()
+
+    /** Records how a request to [host] went (called for every request the app makes). */
+    fun source(host: String, ok: Boolean, why: String = "") {
+        if (!enabled || sources.size > 200 && !sources.containsKey(host)) return
+        val s = sources.getOrPut(host) { SourceState() }
+        val now = System.currentTimeMillis()
+        if (ok) s.okAt = now else { s.failAt = now; s.failWhy = why.take(80); s.fails++ }
+    }
+
+    private fun sourcesText(): String {
+        if (sources.isEmpty()) return "(none yet)"
+        val fmt = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+        fun at(t: Long) = if (t == 0L) "never" else Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(fmt)
+        // Problems first (most recent problem newer than the last success), then the rest.
+        return sources.entries.sortedWith(compareByDescending<Map.Entry<String, SourceState>> { it.value.failAt > it.value.okAt }.thenBy { it.key })
+            .joinToString("\n") { (h, s) ->
+                val flag = if (s.failAt > s.okAt) "PROBLEM" else "ok"
+                "$flag  $h — last ok ${at(s.okAt)}" + if (s.fails > 0) " · last problem ${at(s.failAt)} (${s.failWhy}) · problems since start: ${s.fails}" else ""
+            }
     }
 
     /** One line in the log, e.g. log("song", "Shazam: Bryan Adams – Heaven"). */
@@ -76,9 +100,12 @@ object Diag {
             while (true) sb.append(pending.poll() ?: break).append('\n')
             file.appendText(sb.toString())
             if (file.length() > MAX_BYTES) {
-                // Keep the newest two-thirds.
-                val text = file.readText()
-                file.writeText(text.substring(text.length - (MAX_BYTES * 2 / 3).toInt()).substringAfter('\n'))
+                // Keep the newest two-thirds, counted in bytes (Hebrew letters take two), from the
+                // start of a line. A line break is one byte that never occurs inside a letter.
+                val bytes = file.readBytes()
+                var from = (bytes.size - (MAX_BYTES * 2 / 3).toInt()).coerceAtLeast(0)
+                while (from < bytes.size && bytes[from] != '\n'.code.toByte()) from++
+                file.writeBytes(bytes.copyOfRange((from + 1).coerceAtMost(bytes.size), bytes.size))
             }
         }
     }
@@ -98,6 +125,8 @@ object Diag {
             w.appendLine("== Settings and state"); w.appendLine(details)
             w.appendLine("Notifications: " + runCatching { com.israeliradio.app.playback.PlaybackNotifications.describe(context) }.getOrElse { "?" })
             w.appendLine()
+            w.appendLine("== Websites and services (since the app started)")
+            w.appendLine(sourcesText()); w.appendLine()
             w.appendLine("== Recent app exits (from Android)")
             w.appendLine(exitReasons(context)); w.appendLine()
             w.appendLine("== Crashes recorded by the app")

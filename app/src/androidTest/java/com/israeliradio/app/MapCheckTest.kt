@@ -48,8 +48,8 @@ class MapCheckTest {
         val geo = runCatching { app.container.discover.geoStations() }
         log("geoStations: ${geo.getOrNull()?.size} stations in ${System.currentTimeMillis() - t0} ms ${geo.exceptionOrNull() ?: ""}")
         val t1 = System.currentTimeMillis()
-        repeat(300_000) { com.israeliradio.app.data.Station.normalize("Radio Station 101.5 FM – Tel Aviv") }
-        log("300,000 name checks: ${System.currentTimeMillis() - t1} ms")
+        repeat(20_000) { com.israeliradio.app.data.Station.normalize("Radio Station 101.5 FM – Tel Aviv") }
+        log("20,000 name checks: ${System.currentTimeMillis() - t1} ms")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         delay(6_000)
         val dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())

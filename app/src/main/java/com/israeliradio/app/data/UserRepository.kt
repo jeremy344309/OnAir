@@ -298,4 +298,56 @@ class UserRepository(
     }
 
     fun isFavorite(id: String): Boolean = state.value.favorites.any { it.id == id }
+
+    // ------------------------------------------------------------------ backup
+
+    /** Everything saved in the app's settings store, as JSON (name, type, value) for a backup file. */
+    suspend fun exportSettings(): kotlinx.serialization.json.JsonArray {
+        val prefs = context.userStore.data.first()
+        return kotlinx.serialization.json.buildJsonArray {
+            prefs.asMap().forEach { (k, v) ->
+                val type = when (v) {
+                    is String -> "s"; is Int -> "i"; is Long -> "l"; is Boolean -> "b"; is Float -> "f"; is Double -> "d"
+                    is Set<*> -> "ss"; else -> return@forEach
+                }
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("k", kotlinx.serialization.json.JsonPrimitive(k.name))
+                    put("t", kotlinx.serialization.json.JsonPrimitive(type))
+                    put("v", if (v is Set<*>) kotlinx.serialization.json.JsonArray(v.map { kotlinx.serialization.json.JsonPrimitive(it.toString()) })
+                        else when (v) {
+                            is String -> kotlinx.serialization.json.JsonPrimitive(v)
+                            is Boolean -> kotlinx.serialization.json.JsonPrimitive(v)
+                            else -> kotlinx.serialization.json.JsonPrimitive(v as Number)
+                        })
+                })
+            }
+        }
+    }
+
+    /** Replaces all saved settings with those from a backup (made by [exportSettings]). */
+    suspend fun importSettings(items: kotlinx.serialization.json.JsonArray) {
+        // Read everything first, so a damaged backup changes nothing.
+        val parsed = items.map { e ->
+            val o = e as kotlinx.serialization.json.JsonObject
+            val k = (o["k"] as kotlinx.serialization.json.JsonPrimitive).content
+            val t = (o["t"] as kotlinx.serialization.json.JsonPrimitive).content
+            val v = o["v"]!!
+            Triple(k, t, v)
+        }
+        context.userStore.edit { p ->
+            p.clear()
+            for ((k, t, v) in parsed) {
+                val prim = v as? kotlinx.serialization.json.JsonPrimitive
+                when (t) {
+                    "s" -> p[stringPreferencesKey(k)] = prim!!.content
+                    "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(k)] = prim!!.content.toInt()
+                    "l" -> p[androidx.datastore.preferences.core.longPreferencesKey(k)] = prim!!.content.toLong()
+                    "b" -> p[booleanPreferencesKey(k)] = prim!!.content.toBooleanStrict()
+                    "f" -> p[androidx.datastore.preferences.core.floatPreferencesKey(k)] = prim!!.content.toFloat()
+                    "d" -> p[androidx.datastore.preferences.core.doublePreferencesKey(k)] = prim!!.content.toDouble()
+                    "ss" -> p[stringSetPreferencesKey(k)] = (v as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }.toSet()
+                }
+            }
+        }
+    }
 }

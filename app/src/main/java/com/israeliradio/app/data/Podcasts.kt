@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -73,7 +74,8 @@ data class Episode(
 
 @Serializable
 data class EpisodeProgress(val positionMs: Long, val durationMs: Long = 0, val updatedAt: Long = System.currentTimeMillis()) {
-    val finished: Boolean get() = durationMs > 0 && positionMs >= durationMs - 30_000
+    // The last 30 s count as finished, but never more than the last 5% (a 45 s clip isn't "done" at 15 s).
+    val finished: Boolean get() = durationMs > 0 && positionMs >= durationMs - minOf(30_000L, durationMs / 20)
     val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
@@ -174,8 +176,32 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
     private val chartDir = File(context.filesDir, "charts").apply { mkdirs() }
     private val newServiceDownUntil = ConcurrentHashMap<String, Long>()
     private val lock = Mutex()
-    private val _state = MutableStateFlow(load())
+    // Read from the phone in the background (not while the app is starting up); anything that
+    // changes or depends on saved progress waits for it, so nothing is overwritten by an empty list.
+    private val _state = MutableStateFlow(PodcastState())
     val state: StateFlow<PodcastState> = _state
+    private val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    init {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            try { _state.value = load() } finally { ready.complete(Unit) }
+        }
+    }
+
+    /** Waits until the saved subscriptions and progress have been read. */
+    suspend fun awaitLoaded() = ready.await()
+
+    /** Subscriptions, listening progress and speed, for a backup file. */
+    suspend fun exportState(): kotlinx.serialization.json.JsonElement {
+        ready.await()
+        return json.encodeToJsonElement(PodcastState.serializer(), _state.value)
+    }
+
+    /** Reads podcasts from a backup (throws if damaged; changes nothing). */
+    fun decodeState(e: kotlinx.serialization.json.JsonElement): PodcastState = json.decodeFromJsonElement(PodcastState.serializer(), e)
+
+    /** Replaces subscriptions and progress with those from a backup. */
+    suspend fun replaceState(restored: PodcastState) = update { restored }
     private data class Cached<T>(val at: Long, val value: T)
     private val charts = ConcurrentHashMap<String, Cached<List<Podcast>>>()
     private val feeds = ConcurrentHashMap<String, Cached<PodcastFeed.Parsed>>()
@@ -183,7 +209,7 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
     private fun load(): PodcastState =
         runCatching { json.decodeFromString(PodcastState.serializer(), file.readText()) }.getOrElse { PodcastState() }
 
-    private suspend fun update(block: (PodcastState) -> PodcastState) = lock.withLock {
+    private suspend fun update(block: (PodcastState) -> PodcastState) = ready.await().let { lock.withLock {
         val next = block(_state.value)
         _state.value = next
         withContext(Dispatchers.IO) {
@@ -193,7 +219,7 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
                 tmp.renameTo(file)
             }.onFailure { com.israeliradio.app.Diag.log("podcasts", "couldn't save: $it") }
         }
-    }
+    } }
 
     private suspend fun getText(url: String, maxBytes: Long = 4_000_000, client: OkHttpClient = http): String = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
@@ -309,6 +335,7 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
         val merged = parsed.copy(podcast = parsed.podcast.copy(artwork = p.artwork ?: parsed.podcast.artwork, author = parsed.podcast.author ?: p.author, genre = p.genre))
         feeds[p.id] = Cached(System.currentTimeMillis(), merged)
         // Keep the feed files of shows you don't follow from piling up.
+        ready.await()
         val keep = _state.value.subscriptions.map { PodcastFeed.hash(it.id) + ".xml" }.toSet()
         feedDir.listFiles()?.takeIf { it.size > 60 }?.filter { it.name !in keep }?.sortedBy { it.lastModified() }?.take(20)?.forEach { it.delete() }
         return merged
@@ -344,6 +371,7 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
 
     /** Finds an episode by its media id (from recent plays or saved feeds), e.g. after a restart in the car. */
     suspend fun findEpisode(mediaId: String): Episode? {
+        ready.await()
         val rest = mediaId.removePrefix(Episode.PREFIX)
         val podcastId = rest.substringBefore(':')
         val episodeId = rest.substringAfter(':')

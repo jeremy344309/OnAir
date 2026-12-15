@@ -50,7 +50,7 @@ class SongEnricher(context: Context, baseClient: OkHttpClient, private val userA
         extra.forEach { (k, v) -> b.header(k, v) }
         val req = b.build()
         http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            if (!r.isSuccessful) throw HttpStatus(r.code)
             r.body?.string() ?: ""
         }
     }
@@ -116,6 +116,8 @@ class SongEnricher(context: Context, baseClient: OkHttpClient, private val userA
             previous = cacheLock.withLock { cache[raw.key] }
             artistTitles.clear()
         }
+        // An earlier lookup that hit a network problem was saved unfinished: continue from it.
+        if (previous == null) previous = cached(raw)?.takeIf { !it.complete }
         cached(raw)?.takeIf { it.complete && !fresh }?.let { c ->
             // Details already known from the recognition (e.g. Shazam's cover) fill any gaps.
             val merged = if (base == null) c else c.copy(
@@ -146,7 +148,11 @@ class SongEnricher(context: Context, baseClient: OkHttpClient, private val userA
         }
 
         // 1) Album art, album, year from iTunes (Deezer fallback).
-        val catalog = runCatching { itunesLookup(query) }.getOrNull() ?: runCatching { deezerLookup(query) }.getOrNull()
+        var troubled = false
+        val itunes = attempt { itunesLookup(query) }
+        val deezer = if (itunes.value == null) attempt { deezerLookup(query) } else Attempt(null, false)
+        val catalog = itunes.value ?: deezer.value
+        if (catalog == null && (itunes.failed || deezer.failed)) troubled = true
         if (catalog != null) {
             // The catalog's pick is the original release; it replaces an album we already had only
             // when that one is a less original release (e.g. Shazam named a greatest-hits album).
@@ -169,16 +175,23 @@ class SongEnricher(context: Context, baseClient: OkHttpClient, private val userA
 
         // 2) Credits: MusicBrainz, then Wikipedia.
         val alt = if (hasHebrew(raw.artist)) info.artistEn else info.artistHe
-        var credits = runCatching { musicBrainzCredits(query, alt) }.getOrNull()
+        val mbTry = attempt { musicBrainzCredits(query, alt) }
+        var credits = mbTry.value
+        var wikiFailed = false
         if (credits == null || !credits.hasCredits) {
-            val wiki = runCatching { wikipediaCredits(query, alt, info.isHebrewSong) }.getOrNull()
+            val wikiTry = attempt { wikipediaCredits(query, alt, info.isHebrewSong) }
+            wikiFailed = wikiTry.failed
+            val wiki = wikiTry.value
             if (wiki != null) credits = mergeCredits(credits, wiki)
         }
+        if ((credits == null || !credits.hasCredits) && (mbTry.failed || wikiFailed)) troubled = true
         if (credits != null) {
+            // Keep credits found earlier if this lookup came back with fewer (e.g. a refresh while a site was down).
+            val keepOld = !credits.hasCredits
             info = info.copy(
-                lyricists = credits.lyricists,
-                composers = credits.composers,
-                writers = credits.writers,
+                lyricists = if (keepOld) info.lyricists else credits.lyricists,
+                composers = if (keepOld) info.composers else credits.composers,
+                writers = if (keepOld) info.writers else credits.writers,
                 year = listOfNotNull(info.year, credits.year).minOrNull(),
                 album = info.album ?: credits.album,
                 artistHe = info.artistHe ?: credits.artistName?.takeIf { hasHebrew(it) },
@@ -191,8 +204,24 @@ class SongEnricher(context: Context, baseClient: OkHttpClient, private val userA
         }
         info = info.copy(complete = true)
         onUpdate(info)
-        saveCache(info)
+        // A lookup that failed (offline, site down, rate limit) is not "nothing found": save it
+        // unfinished so the next time this song plays the missing parts are looked up again.
+        if (troubled) com.israeliradio.app.Diag.log("song", "${raw.artist} – ${raw.title}: a lookup failed; will retry next time")
+        saveCache(if (troubled) info.copy(complete = false) else info)
         return info
+    }
+
+    private class Attempt<T>(val value: T?, val failed: Boolean)
+
+    /** Runs one lookup: its result, or whether it failed for a network reason (worth retrying). */
+    private suspend fun <T> attempt(block: suspend () -> T?): Attempt<T> = try {
+        Attempt(block(), false)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: java.io.IOException) {
+        Attempt(null, isTemporary(e))
+    } catch (e: Exception) {
+        Attempt(null, false)
     }
 
     private fun mergeCredits(a: Credits?, b: Credits): Credits = if (a == null) b else Credits(

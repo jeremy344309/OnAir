@@ -21,7 +21,10 @@ private fun JsonObject.arr(k: String): JsonArray? = this[k] as? JsonArray
 private val yearRe = Regex("\\b(19[0-9]{2}|20[0-9]{2})\\b")
 fun firstYear(s: String?): Int? = s?.let { yearRe.find(it)?.value?.toInt() }
 
-private val versionWords = listOf("live", "remix", "karaoke", "instrumental", "acoustic", "cover", "לייב", "רמיקס", "הופעה", "גרסה", "edit", "mix")
+// Whole words only: "cover" must not match "Discovery", nor "live" match "Believe" or "Alive".
+private val VERSION_LATIN = Regex("(?<![\\p{L}\\p{N}])(live|remix|karaoke|instrumental|acoustic|cover|edit|mix)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+// Hebrew words often carry a prefix letter (ה, ב, ו…), so these are matched anywhere.
+private val versionWordsHe = listOf("לייב", "רמיקס", "הופעה", "גרסה")
 private val compilationWords = listOf(
     "greatest", "best of", "hits", "collection", "anthology", "essential", "definitive", "ultimate",
     "number ones", "retrospective", "the very best", "now that's what",
@@ -32,7 +35,9 @@ private val soundtrackWords = listOf("soundtrack", "o.s.t", "ost)", "motion pict
 /** True when [candidate] looks like a live/remix/karaoke version that the station didn't play. */
 fun isOtherVersion(candidate: String, raw: String): Boolean {
     val c = candidate.lowercase(); val r = raw.lowercase()
-    return versionWords.any { c.contains(it) && !r.contains(it) }
+    val inRaw = VERSION_LATIN.findAll(r).map { it.value }.toSet()
+    if (VERSION_LATIN.findAll(c).any { it.value !in inRaw }) return true
+    return versionWordsHe.any { c.contains(it) && !r.contains(it) }
 }
 
 fun isCompilation(album: String?): Boolean = album != null && compilationWords.any { album.lowercase().contains(it) }
@@ -340,3 +345,12 @@ object KanTrackParser {
 
 @Suppress("unused")
 private fun JsonElement.safeObj(): JsonObject? = this as? JsonObject
+
+/** A website answered with an error code (kept apart from network failures). */
+class HttpStatus(val code: Int) : java.io.IOException("HTTP $code")
+
+/**
+ * True when a failed request is worth trying again later (no connection, timeout, "too many
+ * requests", server error) rather than a real "not found" (e.g. 404, 400).
+ */
+fun isTemporary(e: Throwable): Boolean = e is java.io.IOException && (e !is HttpStatus || e.code == 429 || e.code >= 500)

@@ -60,7 +60,7 @@
     <string name="reset_favorites">שחזור מועדפי ברירת המחדל</string>
     <string name="reset_confirm">להחליף את המועדפים ברשימת ברירת המחדל?</string>
     <string name="car_title">שימוש ברכב</string>
-    <string name="car_steps">Android Auto מציג רק אפליקציות מחנות Play, אלא אם מאשרים אחרות (פעם אחת):\n1. בטלפון: הגדרות ← מכשירים מחוברים ← העדפות חיבור ← Android Auto.\n2. גללו למטה והקישו כ־10 פעמים על “גרסה”, ואשרו הפעלת הגדרות מפתחים.\n3. הקישו על ⋮ (בפינה) ← הגדרות מפתחים ← הפעילו “מקורות לא ידועים”.\n4. חברו מחדש את הטלפון לרכב. רדיו ישראלי יופיע עם שאר אפליקציות המדיה.</string>
+    <string name="car_steps">Android Auto מציג רק אפליקציות מחנות Play, אלא אם מאשרים אחרות (פעם אחת):\n1. בטלפון: הגדרות ← מכשירים מחוברים ← העדפות חיבור ← Android Auto.\n2. גללו למטה והקישו כ־10 פעמים על “גרסה”, ואשרו הפעלת הגדרות מפתחים.\n3. הקישו על ⋮ (בפינה) ← הגדרות מפתחים ← הפעילו “מקורות לא ידועים”.\n4. חברו מחדש את הטלפון לרכב. OnAir יופיע עם שאר אפליקציות המדיה.</string>
     <string name="about_title">אודות</string>
     <string name="version_fmt">גרסה %1$s</string>
     <string name="sources_credit">מאגר התחנות: radio-browser.info ו-TuneIn. זיהוי שירים: Shazam, באמצעות ספריית הקוד הפתוח songprint ‏(MIT). פרטי שירים: Apple iTunes,‏ Deezer,‏ MusicBrainz וויקיפדיה. לוחות שידורים, לוגואים ומידע על מה שמתנגן מגיעים מאתרי התחנות, וייתכן שיחסרו אם אתר משתנה.</string>
@@ -276,4 +276,16 @@
     <string name="map_stack_fmt">%1$d תחנות כאן</string>
     <string name="notification_channel_playing">מתנגן עכשיו</string>
     <string name="notifications_off_hint">הפעילו התראות כדי לראות מה מתנגן במסך הנעילה</string>
+    <string name="car_hint">ברכב, שנת השיר, האלבום והכותבים נמצאים בלשונית \"פרטי השיר\": מקישים על החץ אחורה במסך הניגון, ואז על הלשונית למעלה.</string>
+    <string name="got_it">הבנתי</string>
+    <string name="backup_title">גיבוי</string>
+    <string name="backup_desc">שמירת המועדפים, התחנות שהוספת, ההגדרות, השירים השמורים והפודקאסטים בקובץ (למשל ב-Google Drive), ושחזורם בהמשך או בטלפון חדש.</string>
+    <string name="backup_save">גיבוי לקובץ</string>
+    <string name="backup_restore">שחזור מקובץ</string>
+    <string name="backup_saved">הגיבוי נשמר.</string>
+    <string name="backup_restored">שוחזר.</string>
+    <string name="backup_failed_fmt">לא הצלחנו: %1$s</string>
+    <string name="backup_confirm_title">לשחזר את הגיבוי?</string>
+    <string name="backup_confirm_fmt">גיבוי מ-%1$s: %2$d מועדפים, %3$d תחנות שהוספת, %4$d שירים שמורים, %5$d פודקאסטים.\n\nהשחזור מחליף את המועדפים, ההגדרות, השירים השמורים והפודקאסטים שבאפליקציה עכשיו.</string>
+    <string name="backup_restore_button">שחזור</string>
 </resources>

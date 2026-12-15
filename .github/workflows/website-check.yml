@@ -1,0 +1,55 @@
+name: Website check
+# Weekly: checks every outside website and service the app depends on (station schedules and
+# song feeds, directories, song-info sites, podcasts, map tiles, updates) with the app's own
+# reading code, plus the station streams. Opens a GitHub issue when something stopped working.
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # Mondays 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check websites and services
+        env:
+          LIVE_CHECK: "1"
+          LIVE_REPORT: ${{ runner.temp }}/live.md
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest --tests "com.israeliradio.app.LiveSourcesCheck" || true
+      - name: Check station streams
+        continue-on-error: true
+        run: python3 tools/check_streams.py app/src/main/assets/stations.json "$RUNNER_TEMP/streams.md"
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## Websites and services"
+            cat "$RUNNER_TEMP/live.md" 2>/dev/null || echo "(the check itself didn't run — see the log)"
+            echo
+            cat "$RUNNER_TEMP/streams.md" 2>/dev/null || echo "(stream check unavailable)"
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          PROBLEMS=$(( $(grep -c "| FAIL |" report.md || true) + $(grep -c "Main stream failed" report.md || true) ))
+          if [ ! -s "$RUNNER_TEMP/live.md" ]; then PROBLEMS=$((PROBLEMS + 1)); fi
+          TITLE="Weekly check: something stopped working"
+          OPEN=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number' || true)
+          if [ "$PROBLEMS" -gt 0 ]; then
+            if [ -n "$OPEN" ]; then gh issue comment "$OPEN" --body-file report.md
+            else gh issue create --title "$TITLE" --body-file report.md; fi
+          elif [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --comment "All checks passed again on $(date -u +%F)."
+          fi

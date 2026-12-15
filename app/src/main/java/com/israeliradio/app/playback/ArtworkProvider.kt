@@ -21,7 +21,12 @@ import java.util.concurrent.TimeUnit
  * so remote images are downloaded and cached here.
  *
  *  content://<pkg>.artwork/station/<id>   official logo square (bundled tile as fallback)
- *  content://<pkg>.artwork/img/<hash>?u=… any remote image (album art, directory logos)
+ *  content://<pkg>.artwork/img/<sig>?u=…  a remote image this app asked for (album art, directory logos)
+ *
+ * The provider has to be open to other apps (the car's media host reads it), so an image link is
+ * only served when its signature was made with this install's private key: other apps can't make
+ * the app fetch addresses of their choosing. Addresses on the phone or the home network are never
+ * fetched, and only real pictures (checked by decoding) up to 4 MB are served.
  */
 class ArtworkProvider : ContentProvider() {
 
@@ -29,6 +34,7 @@ class ArtworkProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val ctx = context ?: throw FileNotFoundException()
+        if (mode != "r") throw FileNotFoundException("read only")
         val segments = uri.pathSegments
         val file = if (segments.firstOrNull() == "station" && segments.size >= 2) {
             stationFile(ctx, segments[1])
@@ -37,8 +43,9 @@ class ArtworkProvider : ContentProvider() {
             File(File(ctx.cacheDir, "artwork"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
         } else {
             val url = uri.getQueryParameter("u") ?: throw FileNotFoundException("no url")
-            // Only links this app made (the path holds the link's hash), and only web images.
-            if (!(url.startsWith("https://") || url.startsWith("http://")) || segments.getOrNull(1) != sha1(url)) throw FileNotFoundException()
+            // Only links this app made (signed with this install's key), and only web images.
+            if (segments.firstOrNull() != "img" || !(url.startsWith("https://") || url.startsWith("http://")) ||
+                segments.getOrNull(1) != sign(ctx, url)) throw FileNotFoundException()
             remoteFile(ctx, url)
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -63,13 +70,22 @@ class ArtworkProvider : ContentProvider() {
         val dir = File(ctx.cacheDir, "artwork").apply { mkdirs() }
         val file = File(dir, sha1(url))
         if (file.exists() && file.length() > 0L) return file
-        val client = ctx.container.http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+        val client = ctx.container.http.newBuilder().callTimeout(8, TimeUnit.SECONDS).dns(PublicOnlyDns).build()
         try {
             client.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 val type = r.header("Content-Type") ?: ""
                 if (!r.isSuccessful || type.contains("svg") || type.contains("html")) throw FileNotFoundException("bad image")
-                val bytes = r.body?.bytes() ?: throw FileNotFoundException("empty")
-                if (bytes.size > 4_000_000) throw FileNotFoundException("too big")
+                val body = r.body ?: throw FileNotFoundException("empty")
+                if (body.contentLength() > MAX_BYTES) throw FileNotFoundException("too big")
+                // Read at most 4 MB (a link that sends more is not a picture we want).
+                val buf = okio.Buffer()
+                val src = body.source()
+                while (buf.size <= MAX_BYTES && src.read(buf, 64 * 1024) != -1L) { /* keep reading */ }
+                if (buf.size > MAX_BYTES) throw FileNotFoundException("too big")
+                val bytes = buf.readByteArray()
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw FileNotFoundException("not a picture")
                 val tmp = File(dir, file.name + ".tmp")
                 tmp.writeBytes(bytes)
                 tmp.renameTo(file)
@@ -90,7 +106,49 @@ class ArtworkProvider : ContentProvider() {
     override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int = 0
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?): Int = 0
 
+    /** Looks up web addresses, refusing ones on this phone or the local network (also after redirects). */
+    private object PublicOnlyDns : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            val all = okhttp3.Dns.SYSTEM.lookup(hostname)
+            val ok = all.filter { isPublic(it) }
+            if (ok.isEmpty()) throw java.net.UnknownHostException("not a public address: $hostname")
+            return ok
+        }
+    }
+
     companion object {
+        private const val MAX_BYTES = 4_000_000L
+        @Volatile private var key: javax.crypto.spec.SecretKeySpec? = null
+
+        /** True for addresses on the internet; false for this phone, the home network and the like. */
+        fun isPublic(a: java.net.InetAddress): Boolean {
+            if (a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return false
+            val b = a.address
+            if (a is java.net.Inet6Address && (b[0].toInt() and 0xfe) == 0xfc) return false // unique local (fc00::/7)
+            if (a is java.net.Inet4Address && (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64) return false // carrier NAT
+            return true
+        }
+
+        /** This install's private key for signing image links (made once, kept in the app's private storage). */
+        private fun key(context: Context): javax.crypto.spec.SecretKeySpec = key ?: synchronized(this) {
+            key ?: run {
+                val prefs = context.applicationContext.getSharedPreferences("artwork", Context.MODE_PRIVATE)
+                val saved = prefs.getString("k", null)?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }.getOrNull() }
+                val bytes = saved?.takeIf { it.size == 32 } ?: ByteArray(32).also {
+                    java.security.SecureRandom().nextBytes(it)
+                    prefs.edit().putString("k", android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)).commit()
+                }
+                javax.crypto.spec.SecretKeySpec(bytes, "HmacSHA256").also { key = it }
+            }
+        }
+
+        /** Signature of [url] with this install's key (HMAC-SHA256, hex). */
+        fun sign(context: Context, url: String): String {
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            mac.init(key(context))
+            return mac.doFinal(url.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+
         fun sha1(s: String): String =
             MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
@@ -121,6 +179,6 @@ class ArtworkProvider : ContentProvider() {
         /** Content URI for any remote image (e.g. album art). */
         fun remoteUri(context: Context, url: String): Uri =
             Uri.Builder().scheme("content").authority(authority(context))
-                .appendPath("img").appendPath(sha1(url)).appendQueryParameter("u", url).build()
+                .appendPath("img").appendPath(sign(context, url)).appendQueryParameter("u", url).build()
     }
 }

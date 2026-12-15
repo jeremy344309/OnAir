@@ -291,23 +291,27 @@ private fun MapWebView(
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { web })
     LaunchedEffect(pageReady, stations) {
         if (!pageReady) return@LaunchedEffect
-        // Popularity order decides which names win when labels would overlap (built-in stations first).
-        val order = stations.sortedWith(compareByDescending<Station> { it.builtIn }.thenByDescending { it.votes + it.clicks * 5 })
-            .withIndex().associate { (i, st) -> st.id to i }
-        val js = buildString {
-            append("setStations([")
+        // Built off the main thread (thousands of stations): the screen stays smooth meanwhile.
+        val (js, count) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // Popularity order decides which names win when labels would overlap (built-in stations first).
+            val order = stations.sortedWith(compareByDescending<Station> { it.builtIn }.thenByDescending { it.votes + it.clicks * 5 })
+                .withIndex().associate { (i, st) -> st.id to i }
             var n = 0
-            stations.forEach { st ->
-                val la = st.lat ?: return@forEach
-                val lo = st.lon ?: return@forEach
-                if (n++ > 0) append(',')
-                append('[').append(org.json.JSONObject.quote(st.id)).append(',').append(lo).append(',').append(la)
-                    .append(',').append(org.json.JSONObject.quote(st.displayName(hebrew).trim().take(40)))
-                    .append(',').append(order[st.id] ?: 99999).append(']')
+            val text = buildString {
+                append("setStations([")
+                stations.forEach { st ->
+                    val la = st.lat ?: return@forEach
+                    val lo = st.lon ?: return@forEach
+                    if (n++ > 0) append(',')
+                    append('[').append(org.json.JSONObject.quote(st.id)).append(',').append(lo).append(',').append(la)
+                        .append(',').append(org.json.JSONObject.quote(st.displayName(hebrew).trim().take(40)))
+                        .append(',').append(order[st.id] ?: 99999).append(']')
+                }
+                append("])")
             }
-            append("])")
-            MapStatus.shown = n
+            text to n
         }
+        MapStatus.shown = count
         web.evaluateJavascript(js, null)
         com.israeliradio.app.Diag.log("map", "showing ${MapStatus.shown} stations")
     }

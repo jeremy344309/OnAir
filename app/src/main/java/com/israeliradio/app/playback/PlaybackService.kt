@@ -1,7 +1,5 @@
 package com.israeliradio.app.playback
 
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import android.app.PendingIntent
@@ -97,7 +95,7 @@ class PlaybackService : MediaLibraryService() {
     private val carControllers = java.util.concurrent.atomic.AtomicInteger(0)
     private val inCar get() = carControllers.get() > 0
     /** Song key → album art with people photos, for the car. */
-    private val composites = ConcurrentHashMap<String, android.net.Uri>()
+    private val composites = ConcurrentHashMap<String, Pair<android.net.Uri, java.io.File>>()
     private val composing = ConcurrentHashMap.newKeySet<String>()
     private var lastInfoKey: String? = null
     private var lastCarKbps: Int? = null
@@ -286,6 +284,14 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** [st] for the queue without any network request: its current best link as is. */
+    private fun queued(st: Station): MediaItem {
+        c.registry.remember(st)
+        if (st.isOnDemand || st.streams.isEmpty()) return stationItem(this, st, st.streams.firstOrNull() ?: "")
+        val s = streamState(st)
+        return stationItem(this, st, s.candidates[s.index.coerceIn(0, s.candidates.lastIndex)])
+    }
+
     /** A ready-to-play media item for [st], using its current best stream. */
     private suspend fun playable(st: Station): MediaItem {
         c.registry.remember(st)
@@ -356,6 +362,7 @@ class PlaybackService : MediaLibraryService() {
     private var resolvingId: String? = null
     /** Recent "the server ended the stream" events, to stop reconnecting to a link that keeps ending. */
     private val endedAt = ArrayDeque<Long>()
+    private var endedFor: String? = null
 
     /**
      * A live stream "ended" (the server closed it). Reconnect to the same link; if that keeps
@@ -363,6 +370,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun onLiveEnded(st: Station) {
         val now = System.currentTimeMillis()
+        // Counted per station: endings on other stations don't count toward this one.
+        if (endedFor != st.id) { endedAt.clear(); endedFor = st.id }
         endedAt.addLast(now)
         while (endedAt.isNotEmpty() && now - endedAt.first() > 60_000L) endedAt.removeFirst()
         if (endedAt.size >= 3) {
@@ -434,7 +443,14 @@ class PlaybackService : MediaLibraryService() {
         if (st != null && player.playWhenReady) {
             val s = streamState(st)
             val currentUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
-            if (currentUri != null && s.candidates.firstOrNull() != currentUri) scope.launch { switchStream(st, 0) }
+            val first = s.candidates.firstOrNull()
+            // Compare final links (a playlist or TuneIn link resolves to the link that's playing):
+            // restart only if the stream really changes, since every reconnect costs a gap (and
+            // on some stations an ad).
+            if (currentUri != null && first != null && first != currentUri) scope.launch {
+                val resolved = runCatching { resolver.resolve(first) }.getOrNull()
+                if (resolved != null && resolved != currentUri && currentStation()?.id == st.id) switchStream(st, 0)
+            }
         }
     }
 
@@ -488,19 +504,25 @@ class PlaybackService : MediaLibraryService() {
         var art = song?.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
         var subtitle = if (song != null) listOfNotNull(song.displayArtist(he), name).joinToString(" · ") else artist
         var shownArtist = artist
+        var shownTitle = title
         if (inCar) {
-            // The car shows one subtitle line: add the stream quality to it.
-            if (c.user.carQuality.value) {
-                val q = carQuality(st)
-                if (q != null) { subtitle = listOfNotNull(subtitle, q).joinToString(" · "); shownArtist = subtitle }
-            }
+            // The car's playing screen shows only the title and one line under it, so the song's
+            // year goes into the title ("Sugar (2014)") — in the car only.
+            val year = song?.year?.takeIf { it in 1900..2100 }
+            if (year != null && !title.contains(year.toString())) shownTitle = carTitle(title, year)
+            // One subtitle line: artist · station (· stream quality). Each part keeps its own
+            // reading direction, so Hebrew and English parts don't get reordered.
+            val q = if (c.user.carQuality.value) carQuality(st) else null
+            val parts = if (song != null) listOfNotNull(song.displayArtist(he), name, q) else listOfNotNull(artist, q)
+            if (parts.isNotEmpty()) { subtitle = bidiLine(parts); shownArtist = subtitle }
             if (song != null && c.user.carPhotos.value) {
-                val comp = composites[song.key]
-                if (comp != null) art = comp else composeCarArt(st, song, art)
+                val key = compositeKey(song)
+                val comp = composites[key]?.takeIf { it.second.exists() }
+                if (comp != null) art = comp.first else { composites.remove(key); composeCarArt(st, song, art, key) }
             }
         }
         val meta = item.mediaMetadata.buildUpon()
-            .setTitle(title).setDisplayTitle(title)
+            .setTitle(shownTitle).setDisplayTitle(shownTitle)
             .setArtist(shownArtist)
             .setSubtitle(subtitle)
             .setAlbumTitle(song?.let { albumLine(it, he) } ?: np.program)
@@ -515,6 +537,17 @@ class PlaybackService : MediaLibraryService() {
         notifyInfo()
     }
 
+    /** "Sugar (2014)"; for a Hebrew title the year goes at the end of the Hebrew text. */
+    private fun carTitle(title: String, year: Int): String {
+        val t = stripBidi(title)
+        // Hebrew: the title stays a right-to-left line and the year follows it on the left
+        // (the closing mark keeps the brackets on the Hebrew side). Other titles: isolated.
+        return if (com.israeliradio.app.songinfo.hasHebrew(t)) "$t ($year)\u200F" else "\u2068$t\u2069 ($year)"
+    }
+
+    /** Parts joined with " · ", each kept in its own reading direction (Hebrew/English mixed lines). */
+    private fun bidiLine(parts: List<String>): String = bidiJoin(parts)
+
     /** "MP3 128 kbps" for the car's subtitle. */
     private fun carQuality(st: Station): String? {
         val info = c.streamInfo.value?.takeIf { it.stationId == st.id }
@@ -522,15 +555,36 @@ class PlaybackService : MediaLibraryService() {
         return "$kbps kbps"
     }
 
-    /** Builds the car's album art with people photos in the background, then shows it. */
-    private fun composeCarArt(st: Station, song: com.israeliradio.app.songinfo.SongInfo, base: android.net.Uri?) {
-        if (!composing.add(song.key)) return
+    /**
+     * The car picture depends on the song, its cover (which may arrive after the first picture
+     * was made) and the layout: a later cover makes a new picture instead of reusing the old one.
+     */
+    private fun compositeKey(song: com.israeliradio.app.songinfo.SongInfo) =
+        song.key + "|" + (song.artworkUrl ?: "-") + "|" + CarArt.LAYOUT_VERSION
+
+    /**
+     * Builds the car's picture in the background, then shows it: the album cover with round photos
+     * of the singer and songwriters. With no cover, the singer's photo becomes the picture, with
+     * the station's logo in a corner (better than the station logo with a tiny face).
+     */
+    private fun composeCarArt(st: Station, song: com.israeliradio.app.songinfo.SongInfo, base: android.net.Uri?, key: String) {
+        if (!composing.add(key)) return
         c.appScope.launch {
             try {
                 val people = runCatching { c.people.forSong(song, songHebrew(song)) }.getOrElse { emptyList() }
-                val photos = people.mapNotNull { p -> p.info?.imageUrl?.let { ArtworkProvider.remoteUri(this@PlaybackService, it) } }
-                val uri = CarArt.compose(this@PlaybackService, song.key, base, photos) ?: return@launch
-                composites[song.key] = uri
+                    .filter { it.info?.imageUrl != null }
+                val singer = if (song.artworkUrl == null) people.firstOrNull { it.performer } else null
+                val faces = people.filter { it !== singer }
+                    .mapNotNull { p -> p.info?.imageUrl?.let { ArtworkProvider.remoteUri(this@PlaybackService, it) } }
+                val made = if (singer != null) CarArt.compose(
+                    this@PlaybackService, key,
+                    base = ArtworkProvider.remoteUri(this@PlaybackService, singer.info!!.imageUrl!!),
+                    photos = faces,
+                    badge = ArtworkProvider.artworkUri(this@PlaybackService, st),
+                    baseIsPhoto = true,
+                ) else CarArt.compose(this@PlaybackService, key, base, faces, baseIsPhoto = false)
+                made ?: return@launch
+                composites[key] = made
                 if (composites.size > 40) composites.keys.take(10).forEach { composites.remove(it) }
                 scope.launch {
                     val np = tracker.current
@@ -538,7 +592,7 @@ class PlaybackService : MediaLibraryService() {
                     notifyInfo(force = true)
                 }
             } finally {
-                composing.remove(song.key)
+                composing.remove(key)
             }
         }
     }
@@ -805,6 +859,7 @@ class PlaybackService : MediaLibraryService() {
             parentId == MediaIds.NOW_INFO -> nowInfoItems()
             parentId == MediaIds.MY_STREAMS -> stations(userState().myStreams)
             parentId == MediaIds.PODCASTS -> {
+                c.podcasts.awaitLoaded()
                 val cont = c.podcasts.continueListening().take(10).map { stationItem(this, it.toStation()) }
                 val subs = c.podcasts.state.value.subscriptions.map {
                     browsableItem(MediaIds.PODCAST_PREFIX + it.id, it.title, it.author, it.artwork?.let { a -> ArtworkProvider.remoteUri(this, a) })
@@ -812,6 +867,7 @@ class PlaybackService : MediaLibraryService() {
                 cont + subs
             }
             parentId.startsWith(MediaIds.PODCAST_PREFIX) -> {
+                c.podcasts.awaitLoaded()
                 val id = parentId.removePrefix(MediaIds.PODCAST_PREFIX)
                 val p = c.podcasts.state.value.subscriptions.firstOrNull { it.id == id }
                 if (p == null) emptyList() else c.podcasts.feed(p).episodes.take(60).map { e ->
@@ -853,13 +909,21 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun resolveStation(id: String): Station? =
         c.registry[id]
             ?: (if (id.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(id)?.toStation()?.also { c.registry.remember(it) } else null)
-            ?: (if (id.startsWith("rec:")) Station(id = id, name = getString(R.string.recording), streams = listOf(id.removePrefix("rec:")), kind = "recording").also { c.registry.remember(it) } else null)
+            ?: (if (id.startsWith("rec:")) ownRecording(id) else null)
             ?: userState().let { s -> (s.favorites + s.recents + s.myStreams).firstOrNull { it.id == id } }
             ?: c.directory.resolve(id)
+
+    /** A recording made by this app (only those: other links can't be played as "recordings"). */
+    private suspend fun ownRecording(id: String): Station? =
+        runCatching { c.recorder.list() }.getOrNull()
+            ?.firstOrNull { "rec:" + it.uri.toString() == id }
+            ?.let { StreamRecorder.toStation(it) }
+            ?.also { c.registry.remember(it) }
 
     private suspend fun playlistFor(st: Station): MediaSession.MediaItemsWithStartPosition {
         if (st.isOnDemand) {
             // Pick up where you left off (unless you finished it).
+            c.podcasts.awaitLoaded()
             val start = c.podcasts.progress(st.id)?.takeIf { !it.finished }?.positionMs ?: 0L
             c.registry.remember(st)
             return MediaSession.MediaItemsWithStartPosition(listOf(stationItem(this, st, st.streams.first())), 0, start)
@@ -868,17 +932,10 @@ class PlaybackService : MediaLibraryService() {
         val idx = favs.indexOfFirst { it.id == st.id }
         return if (idx >= 0) {
             // Playing a favorite queues all favorites, so next/previous (and steering-wheel buttons) switch stations.
-            // Only the chosen station must be ready now; the others get a short, parallel try (any
-            // still unresolved are resolved when you switch to them).
-            val items = kotlinx.coroutines.coroutineScope {
-                favs.mapIndexed { i, f ->
-                    async {
-                        if (i == idx) playable(f)
-                        else kotlinx.coroutines.withTimeoutOrNull(2_500) { playable(f) }
-                            ?: stationItem(this@PlaybackService, f, f.streams.first()).also { c.registry.remember(f) }
-                    }
-                }.awaitAll()
-            }
+            // Only the chosen station is made ready now (no waiting on the others' websites): the
+            // rest are queued with their best known link, and any playlist/TuneIn link among them
+            // is resolved when you switch to it.
+            val items = favs.mapIndexed { i, f -> if (i == idx) playable(f) else queued(f) }
             MediaSession.MediaItemsWithStartPosition(items, idx, C.TIME_UNSET)
         } else {
             MediaSession.MediaItemsWithStartPosition(listOf(playable(st)), 0, C.TIME_UNSET)
@@ -909,6 +966,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (isCar(controller)) runCatching {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("car_seen", true).apply()
+            }
             if (isCar(controller) && carControllers.incrementAndGet() == 1) {
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }

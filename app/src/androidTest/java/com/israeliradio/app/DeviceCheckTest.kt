@@ -38,9 +38,36 @@ class DeviceCheckTest {
 
     private fun log(s: String) { report.append(s).append('\n'); File(out, "report.txt").writeText(report.toString()) }
 
+    // (Separate functions: the main test method is close to Java's size limit for one method.)
+    private fun logoChecks() {
+        log("== logos")
+        // Built-in stations use the logo tiles inside the app; check each one opens as the car would ask for it.
+        for (st in ctx.container.catalog.stations) {
+            val uri = com.israeliradio.app.playback.ArtworkProvider.artworkUri(ctx, st)
+            val size = runCatching { ctx.contentResolver.openInputStream(uri!!)!!.use { it.readBytes().size } }
+            log("logo ${st.id}: " + (size.getOrNull()?.let { "OK $it bytes" } ?: "FAIL ${size.exceptionOrNull()}"))
+        }
+    }
+
+    private suspend fun singerArtCheck(photos: List<android.net.Uri>) {
+        // No album cover: the singer's photo fills the picture, a writer's photo in the corner, the station logo badge on top.
+        val singer = runCatching {
+            com.israeliradio.app.playback.CarArt.compose(
+                ctx, "singer-test", base = photos[1], photos = listOf(photos[0]),
+                badge = com.israeliradio.app.playback.ArtworkProvider.artworkUri(ctx, ctx.container.catalog.byId("kan_gimel")!!),
+            )?.first
+        }.getOrNull()
+        singer?.let { u -> ctx.contentResolver.openInputStream(u)?.use { i -> File(out, "27_car_art_singer.png").outputStream().use { it.write(i.readBytes()) } } }
+        log("car art singer: $singer")
+        // A made-up image link (not signed by the app) must be refused without fetching.
+        val forged = android.net.Uri.parse("content://${ctx.packageName}.artwork/img/" + com.israeliradio.app.playback.ArtworkProvider.sha1("https://example.com/x.png") + "?u=https://example.com/x.png")
+        log("forged image link refused: " + (runCatching { ctx.contentResolver.openInputStream(forged)?.close() }.isFailure))
+    }
+
     private fun screenshot(name: String) {
         runCatching {
             val bmp: Bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                ?: run { log("screenshot $name unavailable"); return }
             File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
             log("screenshot $name saved")
         }.onFailure { log("screenshot $name FAILED: $it") }
@@ -51,15 +78,14 @@ class DeviceCheckTest {
         val c = ctx.container
         // Wait for the emulator's internet connection.
         val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < 120_000 &&
-            runCatching { java.net.InetAddress.getByName("glz.co.il") }.isFailure) delay(2_000)
-        log("network ready after ${(System.currentTimeMillis() - t0) / 1000}s")
-        log("== logos")
-        for (st in c.catalog.stations) {
-            val f = runCatching { c.logos.ensure(st, 25_000) }
-            log("logo ${st.id}: " + (f.getOrNull()?.let { "OK ${it.length()} bytes" }
-                ?: "FAIL ${f.exceptionOrNull() ?: c.logos.lastError[st.id]}"))
+        var online = false
+        while (System.currentTimeMillis() - t0 < 120_000) {
+            online = runCatching { java.net.InetAddress.getByName("glz.co.il") }.isSuccess
+            if (online) break
+            delay(2_000)
         }
+        log(if (online) "network ready after ${(System.currentTimeMillis() - t0) / 1000}s" else "network NOT ready after 120s (online checks below will fail)")
+        logoChecks()
 
         log("== song lookups")
         for (raw in listOf(RawSong("Gotye", "Somebody That I Used to Know"), RawSong("עומר אדם", "תל אביב"), RawSong("שלמה ארצי", "תרצה"))) {
@@ -97,7 +123,7 @@ class DeviceCheckTest {
                 delay(100)
                 if (withContext(Dispatchers.Main) { controller.isPlaying }) { ok = true; break }
             }
-            val secs = "%.1f".format((System.currentTimeMillis() - t0) / 1000.0)
+            val secs = String.format(java.util.Locale.US, "%.1f", (System.currentTimeMillis() - t0) / 1000.0)
             delay(if (id == "galgalatz") 25_000 else 6_000)
             val (title, artist, err) = withContext(Dispatchers.Main) {
                 Triple(controller.mediaMetadata.title, controller.mediaMetadata.artist, controller.playerError?.errorCodeName)
@@ -298,7 +324,7 @@ class DeviceCheckTest {
             val people = runCatching { c.people.forSong(s, false) }.getOrElse { emptyList() }
             val photos = people.mapNotNull { p -> p.info?.imageUrl?.let { com.israeliradio.app.playback.ArtworkProvider.remoteUri(ctx, it) } }
             val base = s.artworkUrl?.let { com.israeliradio.app.playback.ArtworkProvider.remoteUri(ctx, it) }
-            val uri = runCatching { com.israeliradio.app.playback.CarArt.compose(ctx, s.key + "test", base, photos) }.getOrElse { log("compose failed $it"); null }
+            val uri = runCatching { com.israeliradio.app.playback.CarArt.compose(ctx, s.key + "test", base, photos)?.first }.getOrElse { log("compose failed $it"); null }
             log("car art: song=${s.artist} - ${s.title} photos=${photos.size} uri=$uri")
             uri?.let { u -> ctx.contentResolver.openInputStream(u)?.use { i -> File(out, "25_car_art.png").outputStream().use { i.copyTo(it) } } }
         }
@@ -306,14 +332,16 @@ class DeviceCheckTest {
         run {
             val photos = listOf("https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Uzifux1.jpg/250px-Uzifux1.jpg", "https://upload.wikimedia.org/wikipedia/he/thumb/8/8e/Naomishemer.jpg/250px-Naomishemer.jpg")
                 .map { com.israeliradio.app.playback.ArtworkProvider.remoteUri(ctx, it) }
-            val uri = runCatching { com.israeliradio.app.playback.CarArt.compose(ctx, "fixed-test", com.israeliradio.app.playback.ArtworkProvider.artworkUri(ctx, c.catalog.byId("galgalatz")!!), photos) }.getOrNull()
+            val uri = runCatching { com.israeliradio.app.playback.CarArt.compose(ctx, "fixed-test", com.israeliradio.app.playback.ArtworkProvider.artworkUri(ctx, c.catalog.byId("galgalatz")!!), photos)?.first }.getOrNull()
             uri?.let { u -> ctx.contentResolver.openInputStream(u)?.use { i -> File(out, "26_car_art_fixed.png").outputStream().use { it.write(i.readBytes()) } } }
             log("car art fixed: $uri")
+            singerArtCheck(photos)
         }
         withContext(Dispatchers.Main) { browser.release() }
 
         log("== build 1: screens")
-        c.user.setEq(com.israeliradio.app.data.EqSettings(true, "bass", com.israeliradio.app.playback.EqPresets.byId("bass")!!.gains))
+        com.israeliradio.app.playback.EqPresets.byId("bass")?.let { p -> runCatching { c.user.setEq(com.israeliradio.app.data.EqSettings(true, "bass", p.gains)) } }
+            ?: log("bass preset missing")
         ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         delay(3_000)
         run {
@@ -518,7 +546,7 @@ class DeviceCheckTest {
             c.user.setOpenPlayer(true)
         }
         com.israeliradio.app.Diag.flush()
-        log("history galgalatz: ${c.history.list("fm100").size}/${c.history.list("galgalatz").map { it.song.artist + " - " + it.song.title }.take(5)}")
+        log("history galgalatz: ${c.history.list("galgalatz").size}/${c.history.list("galgalatz").map { it.song.artist + " - " + it.song.title }.take(5)}")
         screenshot("03_after_playback")
         withContext(Dispatchers.Main) { controller.stop(); controller.release() }
         scenario.close()

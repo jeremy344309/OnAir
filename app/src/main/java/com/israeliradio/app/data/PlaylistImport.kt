@@ -12,7 +12,16 @@ object PlaylistImport {
         val isPls = lines.any { it.equals("[playlist]", true) } || lines.any { Regex("(?i)^File\\d+=").containsMatchIn(it) }
         return (if (isPls) parsePls(lines) else parseM3u(lines))
             .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-            .distinctBy { it.url.lowercase() }
+            // Same link twice: only the scheme and site name ignore upper/lower case (the rest of a link may not).
+            .distinctBy { canonical(it.url) }
+    }
+
+    private fun canonical(url: String): String {
+        val i = url.indexOf("://")
+        if (i < 0) return url
+        val rest = url.substring(i + 3)
+        val host = rest.substringBefore('/').substringBefore('?')
+        return url.substring(0, i).lowercase() + "://" + host.lowercase() + rest.substring(host.length)
     }
 
     private fun parseM3u(lines: List<String>): List<Entry> {

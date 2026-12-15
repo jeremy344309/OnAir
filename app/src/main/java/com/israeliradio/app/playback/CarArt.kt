@@ -16,55 +16,99 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Builds the album art shown in the car with small round photos of the artist and
- * songwriters in its bottom corner (Android Auto shows only one picture per song).
+ * Builds the picture shown in the car: the album cover (or the singer's photo when there's no
+ * cover) with round photos of the artist and songwriters in its bottom corner (Android Auto shows
+ * only one picture per song).
  * Images are read through this app's [ArtworkProvider], which downloads and caches them.
  */
 object CarArt {
     private const val SIZE = 640
-    private const val CIRCLE = 176
-    private const val RING = 7
+    private const val MARGIN = 26f
+    /** Changes whenever the drawing changes, so pictures made by an older version aren't reused. */
+    const val LAYOUT_VERSION = 2
 
-    /** Returns a content URI for the composed picture, or null if nothing could be drawn. */
-    suspend fun compose(context: Context, key: String, base: Uri?, photos: List<Uri>): Uri? = withContext(Dispatchers.IO) {
-        if (photos.isEmpty()) return@withContext null
+    /** Where each round photo goes: left, top and diameter, for [count] photos (at most 3). */
+    data class Face(val x: Float, val y: Float, val d: Float)
+
+    /**
+     * Photo circles big enough to recognise a face in the car: 45% of the picture for one person,
+     * 40% for two or three, overlapping as needed so the last one never runs off the edge.
+     */
+    fun faceLayout(count: Int, size: Float = SIZE.toFloat()): List<Face> {
+        val n = count.coerceIn(0, 3)
+        if (n == 0) return emptyList()
+        val d = size * (if (n == 1) 0.45f else 0.40f)
+        val step = if (n == 1) 0f else minOf(d * 0.78f, (size - 2 * MARGIN - d) / (n - 1))
+        val y = size - MARGIN - d
+        return List(n) { i -> Face(MARGIN + i * step, y, d) }
+    }
+
+    /**
+     * Returns the composed picture (content URI and its file), or null if nothing could be drawn.
+     * [base] fills the picture (album cover, or the singer's photo); [photos] become round faces in
+     * the bottom corner; [badge] (the station logo) goes small in the top corner.
+     */
+    suspend fun compose(context: Context, key: String, base: Uri?, photos: List<Uri>, badge: Uri? = null, baseIsPhoto: Boolean = badge != null): Pair<Uri, File>? = withContext(Dispatchers.IO) {
+        if (photos.isEmpty() && !baseIsPhoto) return@withContext null
         val dir = File(context.cacheDir, "artwork").apply { mkdirs() }
-        val name = "comp_" + ArtworkProvider.sha1(key + "|" + base + "|" + photos.joinToString()) + ".png"
+        val name = "comp_" + ArtworkProvider.sha1(key + "|" + base + "|" + photos.joinToString() + "|" + badge) + ".png"
         val out = File(dir, name)
-        if (out.exists() && out.length() > 0) return@withContext ArtworkProvider.compositeUri(context, name)
-        val faces = photos.take(3).mapNotNull { load(context, it, CIRCLE * 2) }
-        if (faces.isEmpty()) return@withContext null
+        if (out.exists() && out.length() > 0) return@withContext ArtworkProvider.compositeUri(context, name) to out
+        val layout = faceLayout(photos.size)
+        val faces = photos.take(3).mapNotNull { load(context, it, layout.firstOrNull()?.d?.toInt()?.times(2) ?: 512) }
+        val baseBmp = base?.let { load(context, it, SIZE) }
+        // The singer's photo is the whole picture: without it, there's nothing worth drawing.
+        if (baseIsPhoto && baseBmp == null) return@withContext null
+        if (faces.isEmpty() && !baseIsPhoto) return@withContext null
         val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val baseBmp = base?.let { load(context, it, SIZE) }
         if (baseBmp != null) drawCropped(canvas, baseBmp, RectF(0f, 0f, SIZE.toFloat(), SIZE.toFloat()), paint)
         else canvas.drawColor(0xFF263238.toInt())
-        // Darken the bottom so the photos stand out on any cover.
-        paint.shader = LinearGradient(0f, SIZE * 0.55f, 0f, SIZE.toFloat(), 0x00000000, 0xB0000000.toInt(), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, SIZE * 0.55f, SIZE.toFloat(), SIZE.toFloat(), paint)
-        paint.shader = null
-        val step = (CIRCLE * 0.78f)
-        val y = SIZE - 26f - CIRCLE
-        // Draw right-to-left so the first person (the singer) sits on top at the left.
+        if (faces.isNotEmpty()) {
+            // Darken the bottom so the photos stand out on any cover.
+            paint.shader = LinearGradient(0f, SIZE * 0.45f, 0f, SIZE.toFloat(), 0x00000000, 0xB0000000.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, SIZE * 0.45f, SIZE.toFloat(), SIZE.toFloat(), paint)
+            paint.shader = null
+        }
+        val spots = faceLayout(faces.size)
+        // Drawn right-to-left so the first person (the singer) sits on top at the left.
         for (i in faces.indices.reversed()) {
-            val x = 26f + i * step
-            val r = RectF(x, y, x + CIRCLE, y + CIRCLE)
+            val f = spots[i]
+            val ring = f.d * 0.035f
+            val r = RectF(f.x, f.y, f.x + f.d, f.y + f.d)
             paint.color = 0x66000000
             canvas.drawOval(RectF(r.left + 3, r.top + 6, r.right + 3, r.bottom + 6), paint)
             paint.color = 0xFFFFFFFF.toInt()
             canvas.drawOval(r, paint)
-            val inner = RectF(r.left + RING, r.top + RING, r.right - RING, r.bottom - RING)
+            val inner = RectF(r.left + ring, r.top + ring, r.right - ring, r.bottom - ring)
             canvas.save()
             canvas.clipPath(Path().apply { addOval(inner, Path.Direction.CW) })
             drawCropped(canvas, faces[i], inner, paint)
             canvas.restore()
         }
+        badge?.let { load(context, it, 256) }?.let { logo ->
+            val side = SIZE * 0.22f
+            val r = RectF(SIZE - MARGIN - side, MARGIN, SIZE - MARGIN, MARGIN + side)
+            val corner = side * 0.18f
+            paint.color = 0x66000000
+            canvas.drawRoundRect(RectF(r.left + 2, r.top + 5, r.right + 2, r.bottom + 5), corner, corner, paint)
+            canvas.save()
+            canvas.clipPath(Path().apply { addRoundRect(r, corner, corner, Path.Direction.CW) })
+            drawCropped(canvas, logo, r, paint)
+            canvas.restore()
+        }
         val tmp = File(dir, "$name.tmp")
-        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        tmp.renameTo(out)
+        val written = runCatching { tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }.getOrDefault(false)
         bmp.recycle()
-        ArtworkProvider.compositeUri(context, name)
+        // Only a fully written picture is used.
+        if (!written || !tmp.renameTo(out)) { tmp.delete(); return@withContext null }
+        // Keep the car pictures from piling up (each is a few hundred KB): the newest 60 stay.
+        runCatching {
+            dir.listFiles { f -> f.name.startsWith("comp_") && f.name.endsWith(".png") }
+                ?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
+        }
+        ArtworkProvider.compositeUri(context, name) to out
     }
 
     private fun load(context: Context, uri: Uri, target: Int): Bitmap? = runCatching {

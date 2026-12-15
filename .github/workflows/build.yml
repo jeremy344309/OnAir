@@ -2,6 +2,14 @@ name: Build app
 on:
   push:
     branches: [main]
+    # Changes to notes and helper checks alone don't need a new app version.
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - "docs/**"
+      - ".github/workflows/website-check.yml"
+      - ".github/workflows/preroll-probe.yml"
+      - "tools/preroll_probe.py"
   workflow_dispatch:
 
 permissions:
@@ -16,13 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      # Continues after the earlier 1.0.x builds (up to versionCode 50), so updates install over them.
-      VERSION_NAME: 2.0.${{ github.run_number }}
+      # The certificate every official release must be signed with (public, not a secret).
+      EXPECTED_CERT_SHA256: 48ad69a9b1442fa9e91aff284e53c3b90724b9f59ac0d1703b500e4d8ccbc743
     steps:
       - uses: actions/checkout@v4
 
       - name: Version number
-        run: echo "VERSION_CODE=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
+        # versionCode = run number + 100 (above the old 1.0.x builds), but never below the floor in
+        # gradle.properties, so a re-created repository can't publish a lower ("older") version.
+        run: |
+          FLOOR=$(grep -E '^versionCodeFloor=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          CODE=$(( ${{ github.run_number }} + 100 ))
+          if [ -n "$FLOOR" ] && [ "$CODE" -lt "$FLOOR" ]; then CODE=$FLOOR; fi
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=2.0.$(( CODE - 100 ))" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -71,6 +86,23 @@ jobs:
           git commit -qm "Build log for ${GITHUB_SHA}"
           git push -f origin build-logs
 
+      - name: Check signing certificate
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERT=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+          echo "Signed with: $CERT"
+          if [ "$SIGNING" != "permanent" ] || [ "$CERT" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Not signed with the permanent key; not publishing (it couldn't update the installed app)."
+            exit 1
+          fi
+
+      - name: Lint report (doesn't stop the build)
+        continue-on-error: true
+        run: |
+          ./gradlew --no-daemon lintRelease > "$RUNNER_TEMP/lint.log" 2>&1 || true
+          R=app/build/reports/lint-results-release.txt
+          { echo "## Lint"; if [ -f "$R" ]; then tail -n 3 "$R"; grep -E "Error:" "$R" | head -40; else tail -n 20 "$RUNNER_TEMP/lint.log"; fi; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check station streams from a US server
         continue-on-error: true
         run: python3 tools/check_streams.py app/src/main/assets/stations.json "$RUNNER_TEMP/streams.md"
@@ -78,19 +110,19 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          # Passed as data, never pasted into the script (a quote or $ in a message can't run anything).
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           APK="OnAir-${VERSION_NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
           {
             echo "Install: open this page on your phone, tap **OnAir.apk** below, then open the downloaded file."
             echo
-            if [ "$SIGNING" = "temporary" ]; then
-              echo "> ⚠️ Built with a temporary signing key: to install a later version you may need to uninstall this one first."
-              echo
-            fi
-            echo "Changes: ${{ github.event.head_commit.message }}"
-            echo
+            printf 'Changes: %s\n\n' "$COMMIT_MESSAGE"
             cat "$RUNNER_TEMP/streams.md" 2>/dev/null || echo "(stream check unavailable)"
+            echo
+            # Read by the app's update check (don't change this line's format).
+            echo "versionCode: ${VERSION_CODE}"
           } > notes.md
           # Same file under a fixed name, so .../releases/latest/download/OnAir.apk always gets the newest.
           cp "$APK" OnAir.apk

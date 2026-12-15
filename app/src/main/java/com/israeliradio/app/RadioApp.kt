@@ -19,6 +19,7 @@ import com.israeliradio.app.songinfo.SongEnricher
 import com.israeliradio.app.songinfo.SongHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
@@ -33,6 +34,12 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         Diag.init(this)
         com.israeliradio.app.ui.MapMarker.checkAtStart(this)
         container = AppContainer(this)
+        // Once a day, a little after start: fetch updated station links (used from the next start).
+        val app = this
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(15_000)
+            runCatching { com.israeliradio.app.data.StationCatalog.refreshOnline(app, container.http) }
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -70,6 +77,18 @@ class AppContainer(context: Context) {
                 chain.proceed(req.newBuilder().header("User-Agent", "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})").build())
             } else chain.proceed(req)
         }
+        // Remembers how each website answered (shown in the diagnostic report).
+        .addInterceptor { chain ->
+            val host = chain.request().url.host
+            try {
+                chain.proceed(chain.request()).also { r ->
+                    Diag.source(host, r.isSuccessful || r.code == 304, if (r.isSuccessful) "" else "HTTP ${r.code}")
+                }
+            } catch (e: java.io.IOException) {
+                Diag.source(host, false, e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""))
+                throw e
+            }
+        }
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
@@ -99,6 +118,7 @@ class AppContainer(context: Context) {
     }
     val discover = com.israeliradio.app.data.Discover(catalog, radioBrowser, directory, registry) { countryShapes }
     val updates = com.israeliradio.app.data.Updates(context.applicationContext, http)
+    val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, podcasts) }
     val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, userAgent)
     val recorder = com.israeliradio.app.playback.StreamRecorder(context.applicationContext, http, userAgent, appScope)
     /** The stream link playing right now: station id → link (used by the recorder). */

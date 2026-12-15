@@ -120,6 +120,20 @@ fun MainScreen(vm: PlayerViewModel) {
                         }
                     }
                 }
+                // Once, after the first time in the car: where the song's details are there.
+                val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+                var carHint by remember { mutableStateOf(uiPrefs.getBoolean("car_seen", false) && !uiPrefs.getBoolean("car_hint_done", false)) }
+                AnimatedVisibility(visible = carHint && !(avail != null && !updDismissed)) {
+                    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.car_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                            androidx.compose.material3.TextButton(onClick = {
+                                carHint = false
+                                uiPrefs.edit().putBoolean("car_hint_done", true).apply()
+                            }) { Text(stringResource(R.string.got_it)) }
+                        }
+                    }
+                }
                 AnimatedVisibility(visible = player.station != null) {
                     MiniPlayer(player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay)
                 }

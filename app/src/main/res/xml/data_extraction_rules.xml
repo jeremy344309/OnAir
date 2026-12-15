@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup and phone-to-phone transfer (Android 12+): same rules as backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="diag.log" />
+        <exclude domain="file" path="crashes.log" />
+        <exclude domain="file" path="people_cache_v3.json" />
+        <exclude domain="file" path="song_cache_v6.json" />
+        <exclude domain="file" path="feeds/" />
+        <exclude domain="file" path="charts/" />
+        <exclude domain="file" path="logos/" />
+        <exclude domain="file" path="stations_online.json" />
+        <exclude domain="sharedpref" path="artwork.xml" />
+        <exclude domain="sharedpref" path="updates.xml" />
+        <exclude domain="sharedpref" path="stream_memory.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="diag.log" />
+        <exclude domain="file" path="crashes.log" />
+        <exclude domain="file" path="people_cache_v3.json" />
+        <exclude domain="file" path="song_cache_v6.json" />
+        <exclude domain="file" path="feeds/" />
+        <exclude domain="file" path="charts/" />
+        <exclude domain="file" path="logos/" />
+        <exclude domain="file" path="stations_online.json" />
+        <exclude domain="sharedpref" path="artwork.xml" />
+        <exclude domain="sharedpref" path="updates.xml" />
+        <exclude domain="sharedpref" path="stream_memory.xml" />
+    </device-transfer>
+</data-extraction-rules>

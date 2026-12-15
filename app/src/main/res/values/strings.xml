@@ -62,7 +62,7 @@
     <string name="reset_favorites">Restore default favorites</string>
     <string name="reset_confirm">Replace your favorites with the default list?</string>
     <string name="car_title">Using it in the car</string>
-    <string name="car_steps">Android Auto only shows apps from the Play Store unless you allow others, once:\n1. On the phone open Settings → Connected devices → Connection preferences → Android Auto.\n2. Scroll down and tap “Version” about 10 times, then confirm to turn on developer settings.\n3. Tap ⋮ (top corner) → Developer settings → turn on “Unknown sources”.\n4. Reconnect the phone to the car. Israeli Radio appears with the other media apps.</string>
+    <string name="car_steps">Android Auto only shows apps from the Play Store unless you allow others, once:\n1. On the phone open Settings → Connected devices → Connection preferences → Android Auto.\n2. Scroll down and tap “Version” about 10 times, then confirm to turn on developer settings.\n3. Tap ⋮ (top corner) → Developer settings → turn on “Unknown sources”.\n4. Reconnect the phone to the car. OnAir appears with the other media apps.</string>
     <string name="about_title">About</string>
     <string name="version_fmt">Version %1$s</string>
     <string name="sources_credit">Station directory: radio-browser.info and TuneIn. Song recognition: Shazam, using the open-source songprint library (MIT). Song details: Apple iTunes, Deezer, MusicBrainz and Wikipedia. Schedules, logos and now-playing come from the stations’ websites and may be missing if a site changes.</string>
@@ -278,4 +278,16 @@
     <string name="map_stack_fmt">%1$d stations here</string>
     <string name="notification_channel_playing">Now playing</string>
     <string name="notifications_off_hint">Turn on notifications to see what\'s playing on the lock screen</string>
+    <string name="car_hint">In the car, the song\'s year, album and writers are in the \"Song info\" tab: tap the back arrow on the playing screen, then the tab at the top.</string>
+    <string name="got_it">Got it</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_desc">Save your favorites, your own stations, settings, saved songs and podcasts to a file (for example on Google Drive), and restore them later or on a new phone.</string>
+    <string name="backup_save">Back up to a file</string>
+    <string name="backup_restore">Restore from a file</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_restored">Restored.</string>
+    <string name="backup_failed_fmt">Couldn\'t do that: %1$s</string>
+    <string name="backup_confirm_title">Restore this backup?</string>
+    <string name="backup_confirm_fmt">Backup from %1$s: %2$d favorites, %3$d of your own stations, %4$d saved songs, %5$d podcasts.\n\nThis replaces the favorites, settings, saved songs and podcasts in the app now.</string>
+    <string name="backup_restore_button">Restore</string>
 </resources>
