@@ -1,0 +1,15 @@
+name: Pre-roll probe
+# One-off measurement (owner-approved): runs only when pushed to the preroll-probe branch.
+on:
+  push:
+    branches: [preroll-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        run: |
+          python3 tools/preroll_probe.py app/src/main/assets/stations.json "$RUNNER_TEMP/preroll.md"
+          cat "$RUNNER_TEMP/preroll.md" >> "$GITHUB_STEP_SUMMARY"
