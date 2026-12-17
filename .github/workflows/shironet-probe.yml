@@ -11,5 +11,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Probe
         run: |
-          python3 tools/shironet_probe.py "$RUNNER_TEMP/shironet.md"
+          python3 tools/shironet_probe2.py | tee "$RUNNER_TEMP/shironet.md"
           cat "$RUNNER_TEMP/shironet.md" >> "$GITHUB_STEP_SUMMARY"
