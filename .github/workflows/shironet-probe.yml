@@ -1,0 +1,15 @@
+name: Shironet probe
+# One-off check (owner-approved): runs only when pushed to the shironet-probe branch.
+on:
+  push:
+    branches: [shironet-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        run: |
+          python3 tools/shironet_probe.py "$RUNNER_TEMP/shironet.md"
+          cat "$RUNNER_TEMP/shironet.md" >> "$GITHUB_STEP_SUMMARY"
