@@ -1,0 +1,11 @@
+
+
+
+{
+ "resultCount":1,
+ "results": [
+{"wrapperType":"track", "kind":"song", "artistId":1002218428, "collectionId":1113041755, "trackId":1113042040, "artistName":"Dafna Rechter", "collectionName":"ביום טוב", "trackName":"נכון להיום", "collectionCensoredName":"ביום טוב", "trackCensoredName":"נכון להיום", "artistViewUrl":"https://music.apple.com/il/artist/dafna-rechter/1002218428?uo=4", "collectionViewUrl":"https://music.apple.com/il/album/%D7%A0%D7%9B%D7%95%D7%9F-%D7%9C%D7%94%D7%99%D7%95%D7%9D/1113041755?i=1113042040&uo=4", "trackViewUrl":"https://music.apple.com/il/album/%D7%A0%D7%9B%D7%95%D7%9F-%D7%9C%D7%94%D7%99%D7%95%D7%9D/1113041755?i=1113042040&uo=4", 
+"previewUrl":"https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview30/v4/f1/6d/da/f16ddac7-1853-dfce-56d4-da2f1370c6f9/mzaf_3000600017109807133.plus.aac.p.m4a", "artworkUrl30":"https://is1-ssl.mzstatic.com/image/thumb/Music30/v4/03/d9/1d/03d91d3a-367e-4992-e5af-d6c38c208627/190374728980.jpg/30x30bb.jpg", "artworkUrl60":"https://is1-ssl.mzstatic.com/image/thumb/Music30/v4/03/d9/1d/03d91d3a-367e-4992-e5af-d6c38c208627/190374728980.jpg/60x60bb.jpg", "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Music30/v4/03/d9/1d/03d91d3a-367e-4992-e5af-d6c38c208627/190374728980.jpg/100x100bb.jpg", "collectionPrice":39.90, "trackPrice":3.90, "releaseDate":"2015-11-18T12:00:00Z", "collectionExplicitness":"notExplicit", "trackExplicitness":"notExplicit", "discCount":1, "discNumber":1, "trackCount":11, "trackNumber":9, "trackTimeMillis":255218, "country":"ISR", "currency":"ILS", "primaryGenreName":"Pop", "isStreamable":true}]
+}
+
+
