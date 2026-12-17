@@ -31,7 +31,13 @@ data class ShazamMatch(
     val genre: String? = null,
     val offsetSec: Double = 0.0,
     val shazamUrl: String? = null,
+    /** Standard recording code and Apple Music song ID, when Shazam gives them. */
+    val isrc: String? = null,
+    val appleId: String? = null,
 )
+
+/** Identification was turned off while the request waited for its turn: nothing was sent. */
+class RecognitionSkipped : IOException("identification turned off")
 
 /** Shazam asked us to slow down or refused the request. */
 class ShazamThrottled(code: Int) : IOException("Shazam HTTP $code")
@@ -51,7 +57,7 @@ class ShazamClient(baseClient: OkHttpClient, private val userAgent: String) {
     private var lastRequest = 0L
 
     /** @return the match, or null when Shazam doesn't know the audio (speech, ads, rare songs). */
-    suspend fun recognize(mono16k: ShortArray): ShazamMatch? {
+    suspend fun recognize(mono16k: ShortArray, allowed: () -> Boolean = { true }): ShazamMatch? {
         val signature = withContext(Dispatchers.Default) { SignatureGenerator().generateSignature(mono16k) }
         val sampleMs = mono16k.size * 1000L / SignatureGenerator.SAMPLE_RATE
         val body = buildJsonObject {
@@ -70,6 +76,7 @@ class ShazamClient(baseClient: OkHttpClient, private val userAgent: String) {
         gate.withLock {
             val wait = lastRequest + 15_000L - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
+            if (!allowed()) throw RecognitionSkipped()
             lastRequest = System.currentTimeMillis()
         }
         val text = withContext(Dispatchers.IO) {
@@ -117,6 +124,9 @@ class ShazamClient(baseClient: OkHttpClient, private val userAgent: String) {
                 genre = (track["genres"] as? JsonObject)?.s("primary"),
                 offsetSec = offset,
                 shazamUrl = (track["share"] as? JsonObject)?.s("href"),
+                isrc = track.s("isrc"),
+                appleId = ((track["hub"] as? JsonObject)?.get("actions") as? JsonArray)?.mapNotNull { it as? JsonObject }
+                    ?.firstOrNull { it.s("type") == "applemusicplay" }?.s("id")?.takeIf { id -> id.all { it.isDigit() } },
             )
         }
     }

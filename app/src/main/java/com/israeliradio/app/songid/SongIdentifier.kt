@@ -114,8 +114,11 @@ class SongIdentifier(
             val wasForced = forced
             forced = false
 
-            val result = runCatching { client.recognize(clip) }
+            // Turned Off meanwhile (the request can wait up to 15 s for its turn): nothing is sent.
+            val result = runCatching { client.recognize(clip, allowed) }
+            if (!allowed()) continue // an answer that came back after Off is ignored
             val err = result.exceptionOrNull()
+            if (err is RecognitionSkipped) continue
             if (err != null) {
                 Log.w(TAG, "recognition failed: $err")
                 lastAttempt = "error: $err"

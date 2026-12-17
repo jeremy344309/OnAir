@@ -200,8 +200,8 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
     /** Reads podcasts from a backup (throws if damaged; changes nothing). */
     fun decodeState(e: kotlinx.serialization.json.JsonElement): PodcastState = json.decodeFromJsonElement(PodcastState.serializer(), e)
 
-    /** Replaces subscriptions and progress with those from a backup. */
-    suspend fun replaceState(restored: PodcastState) = update { restored }
+    /** Replaces subscriptions and progress with those from a backup; throws if it couldn't be saved. */
+    suspend fun replaceState(restored: PodcastState) = update(strict = true) { restored }
     private data class Cached<T>(val at: Long, val value: T)
     private val charts = ConcurrentHashMap<String, Cached<List<Podcast>>>()
     private val feeds = ConcurrentHashMap<String, Cached<PodcastFeed.Parsed>>()
@@ -209,16 +209,27 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
     private fun load(): PodcastState =
         runCatching { json.decodeFromString(PodcastState.serializer(), file.readText()) }.getOrElse { PodcastState() }
 
-    private suspend fun update(block: (PodcastState) -> PodcastState) = ready.await().let { lock.withLock {
+    /**
+     * Saves first, then shows the change. With [strict] (restoring a backup) a failed save throws
+     * and nothing changes; otherwise the change is kept in memory for this run.
+     */
+    private suspend fun update(strict: Boolean = false, block: (PodcastState) -> PodcastState) = ready.await().let { lock.withLock {
         val next = block(_state.value)
-        _state.value = next
-        withContext(Dispatchers.IO) {
+        val saved = withContext(Dispatchers.IO) {
             runCatching {
                 val tmp = File(file.path + ".tmp")
                 tmp.writeText(json.encodeToString(PodcastState.serializer(), next))
-                tmp.renameTo(file)
-            }.onFailure { com.israeliradio.app.Diag.log("podcasts", "couldn't save: $it") }
+                if (!tmp.renameTo(file)) {
+                    file.delete()
+                    if (!tmp.renameTo(file)) throw IOException("couldn't replace the podcasts file")
+                }
+            }
         }
+        saved.onFailure {
+            com.israeliradio.app.Diag.log("podcasts", "couldn't save: $it")
+            if (strict) throw it
+        }
+        _state.value = next
     } }
 
     private suspend fun getText(url: String, maxBytes: Long = 4_000_000, client: OkHttpClient = http): String = withContext(Dispatchers.IO) {
@@ -287,7 +298,7 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
             newServiceDownUntil[country] = System.currentTimeMillis() + 6 * 3600_000L
         }
         // Older iTunes chart feed: {"feed":{"entry":[{"id":{"attributes":{"im:id":"123"}}}, ...]}}
-        val feed = (json.parseToJsonElement(getText("https://itunes.apple.com/$country/rss/toppodcasts/limit=50/json")) as JsonObject)["feed"] as? JsonObject
+        val feed = (json.parseToJsonElement(com.israeliradio.app.songinfo.Gates.apple.run { getText("https://itunes.apple.com/$country/rss/toppodcasts/limit=50/json") }) as JsonObject)["feed"] as? JsonObject
         val entries = when (val e = feed?.get("entry")) { is JsonArray -> e.toList(); is JsonObject -> listOf(e); else -> emptyList() }
         return entries.mapNotNull { e ->
             (((e as? JsonObject)?.get("id") as? JsonObject)?.get("attributes") as? JsonObject)?.s("im:id")
@@ -298,7 +309,8 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
         val url = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
             .addQueryParameter("id", ids.joinToString(",")).addQueryParameter("entity", "podcast")
             .addQueryParameter("country", country).build().toString()
-        val root = json.parseToJsonElement(getText(url)) as JsonObject
+        // Background requests to Apple share the song lookups' pace (a search you type is not held back).
+        val root = json.parseToJsonElement(com.israeliradio.app.songinfo.Gates.apple.run { getText(url) }) as JsonObject
         return (root["results"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::fromItunes) }.filter { it.feedUrl != null }
     }
 

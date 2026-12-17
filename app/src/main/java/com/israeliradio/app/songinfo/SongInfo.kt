@@ -52,6 +52,19 @@ data class SongInfo(
     val identifiedBy: String? = null,
     /** True once all lookups have finished (successfully or not). */
     val complete: Boolean = false,
+    /** Standard recording code (from Shazam), used to find the exact recording. */
+    val isrc: String? = null,
+    /** Apple Music song ID (from Shazam or the catalog). */
+    val appleId: String? = null,
+    /** The song's Wikidata item, once verified. */
+    val wikidataId: String? = null,
+    /** Where the writers came from (wikipedia, wikidata, album, musicbrainz, zemereshet). */
+    val creditSource: String? = null,
+    /** Lookup rules version and time of the last full lookup (to look again for missing writers). */
+    val rules: Int = 0,
+    val checkedAt: Long = 0,
+    /** The performer is Israeli (Wikidata): only then is an English-letters title worth a Shazam check. */
+    val israeliArtist: Boolean = false,
 ) {
     val key: String get() = songKey(artist, title)
 
@@ -110,9 +123,8 @@ fun creditsLine(song: SongInfo, hebrew: Boolean, labels: CreditLabels = if (hebr
 fun albumLine(song: SongInfo, hebrew: Boolean): String? {
     val labels = if (hebrew) LABELS_HE else LABELS_EN
     val album = when {
-        song.isSingle -> labels.single
+        song.isSingle || song.album?.endsWith(" - Single") == true -> labels.single
         song.album.isNullOrBlank() -> null
-        normalizeTitle(song.album) == normalizeTitle(song.title) -> labels.single
         else -> song.album.removeSuffix(" - Single").removeSuffix(" - EP")
     }
     return listOfNotNull(album, song.year?.toString()).joinToString(" · ").ifBlank { null }
@@ -205,18 +217,68 @@ fun similarity(a: String, b: String): Double {
     return (x intersect y).size.toDouble() / (x union y).size
 }
 
+/** Hebrew maqaf (בית־ספר) and dashes join words: compare them as spaces. */
+private val JOINERS = Regex("[\u05BE\u2010-\u2015]")
+private fun forMatch(s: String) = s.replace(JOINERS, " ")
+
+/** A title and, when the station adds a subtitle ("יהלומים - בלינג בלינג"), the part before it. */
+private fun titleForms(s: String): Set<String> =
+    setOf(normalizeTitle(forMatch(s)), normalizeTitle(forMatch(s.substringBefore(" - ")))).filter { it.isNotEmpty() }.toSet()
+
+/**
+ * Same song title. Equal after removing decorations, or nearly the same words; a title that only
+ * starts with the other one counts only for longer titles ("אהבה" is not "אהבה גדולה"). Symmetric.
+ */
 fun titlesMatch(a: String, b: String): Boolean {
-    val na = normalizeTitle(a); val nb = normalizeTitle(b)
-    if (na.isEmpty() || nb.isEmpty()) return false
-    return na == nb || similarity(a, b) >= 0.75 || (na.length >= 6 && (na.startsWith(nb) || nb.startsWith(na)))
+    val fa = titleForms(a); val fb = titleForms(b)
+    if (fa.isEmpty() || fb.isEmpty()) return false
+    if (fa.any { it in fb }) return true
+    if (similarity(forMatch(a), forMatch(b)) >= 0.75) return true
+    val na = normalizeTitle(forMatch(a)); val nb = normalizeTitle(forMatch(b))
+    val (short, long) = if (na.length <= nb.length) na to nb else nb to na
+    return short.split(' ').size >= 2 && short.length >= 8 && long.startsWith("$short ")
 }
 
-/** Artist names match if they share a word (handles "Gotye feat. Kimbra" vs "Gotye"). */
+private val ARTIST_PARTS = Regex("\\s*(?:,|;|&|\\+|/| x | vs\\.? | feat\\.? | ft\\.? | featuring | and | with | ו(?=[א-ת]{2,} [א-ת]))\\s*", RegexOption.IGNORE_CASE)
+private val LEADING_THE = Regex("^(the|ה)\\s+")
+
+private fun artistParts(s: String): List<String> =
+    s.split(ARTIST_PARTS).map { normalizeName(forMatch(it)).replace(LEADING_THE, "") }.filter { it.isNotEmpty() }
+
+/**
+ * Same artist (or one of the credited artists). A part must match as a whole name: "עומר אדם" is
+ * not "עומר דן" and "The Beatles" is not "The Who". A one-letter-off first name is accepted when
+ * the surname is the same ("Yehunatan Gefen" / "Yehonatan Gefen").
+ */
 fun artistsMatch(a: String, b: String): Boolean {
-    val x = normalizeName(a).split(" ").filter { it.length > 1 }.toSet()
-    val y = normalizeName(b).split(" ").filter { it.length > 1 }.toSet()
+    val x = artistParts(a) + normalizeName(forMatch(a)).replace(LEADING_THE, "")
+    val y = artistParts(b) + normalizeName(forMatch(b)).replace(LEADING_THE, "")
+    return x.any { p -> y.any { q -> sameName(p, q) } }
+}
+
+/**
+ * The older, forgiving test (any shared word of two letters or more): "Hadag Nahash" and
+ * "HaDag Nachash" share "hadag". Used only where the title must also be the same, never alone
+ * to give a song its writers.
+ */
+fun looseArtistsMatch(a: String, b: String): Boolean {
+    val x = normalizeName(forMatch(a)).split(" ").filter { it.length > 1 && it != "the" }.toSet()
+    val y = normalizeName(forMatch(b)).split(" ").filter { it.length > 1 && it != "the" }.toSet()
     if (x.isEmpty() || y.isEmpty()) return false
     return (x intersect y).isNotEmpty()
+}
+
+/** Same title after removing decorations (exactly, not just similar). */
+fun sameTitle(a: String, b: String): Boolean = titleForms(a).any { it in titleForms(b) }
+
+private fun sameName(p: String, q: String): Boolean {
+    if (p.isEmpty() || q.isEmpty()) return false
+    if (p == q) return true
+    val wp = p.split(' '); val wq = q.split(' ')
+    if (wp.size >= 2 && wp.size == wq.size && wp.last() == wq.last() && wp.last().length >= 3) {
+        return wp.dropLast(1).zip(wq.dropLast(1)).all { (u, v) -> u == v || (minOf(u.length, v.length) >= 4 && HebrewMatch.distance(u, v) <= 1) }
+    }
+    return false
 }
 
 /**
@@ -292,7 +354,11 @@ fun sameSong(a: SongInfo, b: SongInfo): Boolean {
     val titlesA = listOfNotNull(a.title, a.titleHe, a.titleEn).distinct()
     val titlesB = listOfNotNull(b.title, b.titleHe, b.titleEn).distinct()
     val artist = artistsA.any { x -> artistsB.any { y -> artistsMatch(x, y) || crossScriptMatch(x, y) } }
-    if (!artist) return false
+    // A looser artist match is enough when the titles are exactly the same.
+    if (!artist) {
+        val loose = artistsA.any { x -> artistsB.any { y -> looseArtistsMatch(x, y) } }
+        return loose && titlesA.any { x -> titlesB.any { y -> sameTitle(x, y) } }
+    }
     return titlesA.any { x -> titlesB.any { y -> titlesMatch(x, y) || crossScriptMatch(x, y) } }
 }
 

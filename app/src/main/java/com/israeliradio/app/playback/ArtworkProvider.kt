@@ -70,7 +70,18 @@ class ArtworkProvider : ContentProvider() {
         val dir = File(ctx.cacheDir, "artwork").apply { mkdirs() }
         val file = File(dir, sha1(url))
         if (file.exists() && file.length() > 0L) return file
-        val client = ctx.container.http.newBuilder().callTimeout(8, TimeUnit.SECONDS).dns(PublicOnlyDns).build()
+        val client = ctx.container.http.newBuilder().callTimeout(8, TimeUnit.SECONDS).dns(PublicOnlyDns)
+            // A link with a numeric address (no name to look up) is checked once connected
+            // (only for direct connections: through a proxy the address seen is the proxy's).
+            .addNetworkInterceptor { chain ->
+                val route = chain.connection()?.route()
+                if (route != null && route.proxy.type() == java.net.Proxy.Type.DIRECT) {
+                    val addr = route.socketAddress.address
+                    if (addr != null && !isPublic(addr)) throw java.io.IOException("not a public address")
+                }
+                chain.proceed(chain.request())
+            }
+            .build()
         try {
             client.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 val type = r.header("Content-Type") ?: ""
@@ -86,9 +97,12 @@ class ArtworkProvider : ContentProvider() {
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw FileNotFoundException("not a picture")
-                val tmp = File(dir, file.name + ".tmp")
+                // Too many pixels to open safely, however small the file.
+                if (bounds.outWidth.toLong() * bounds.outHeight > MAX_PIXELS || maxOf(bounds.outWidth, bounds.outHeight) > 12_000) throw FileNotFoundException("picture too large")
+                val tmp = File(dir, file.name + "." + Thread.currentThread().id + ".tmp")
                 tmp.writeBytes(bytes)
-                tmp.renameTo(file)
+                if (!tmp.renameTo(file) && !(file.exists() && file.length() > 0)) { tmp.delete(); throw FileNotFoundException("couldn't save") }
+                tmp.delete()
             }
         } catch (e: FileNotFoundException) {
             throw e
@@ -118,6 +132,7 @@ class ArtworkProvider : ContentProvider() {
 
     companion object {
         private const val MAX_BYTES = 4_000_000L
+        const val MAX_PIXELS = 30_000_000L
         @Volatile private var key: javax.crypto.spec.SecretKeySpec? = null
 
         /** True for addresses on the internet; false for this phone, the home network and the like. */

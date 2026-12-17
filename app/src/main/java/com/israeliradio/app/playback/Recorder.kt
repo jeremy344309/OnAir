@@ -155,9 +155,10 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         val startedAt = System.currentTimeMillis()
         _state.value = RecordingState(token, station.id, displayName, startedAt, fileName = base)
         RecordingService.start(context)
-        com.israeliradio.app.Diag.log("record", "start ${station.id} $url")
+        com.israeliradio.app.Diag.log("record", "start ${station.id} ${com.israeliradio.app.Diag.safeUrl(url)}")
         job = scope.launch(Dispatchers.IO) {
             var sink: Sink? = null
+            var skipped = 0
             val mine = { _state.value?.token == token }
             val timeUp = { System.currentTimeMillis() - startedAt > maxMs }
             val added = { n: Int -> if (mine()) _state.value = _state.value?.copy(bytes = (_state.value?.bytes ?: 0) + n) }
@@ -166,16 +167,24 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
             }
             try {
                 val hls = url.substringBefore('?').endsWith(".m3u8", true)
-                if (hls) recordHls(url, timeUp, added, sinkFor) else recordContinuous(url, timeUp, added, sinkFor)
+                if (hls) recordHls(url, timeUp, added, sinkFor) { skipped++ } else recordContinuous(url, timeUp, added, sinkFor)
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException && mine()) {
                     _state.value = _state.value?.copy(error = e.message ?: e.javaClass.simpleName)
                     com.israeliradio.app.Diag.log("record", "failed: $e")
                 }
             } finally {
-                sink?.finish()
-                com.israeliradio.app.Diag.log("record", "stopped $base")
-                _saved.value++
+                // "Saved" only for a file that really holds something.
+                val written = sink != null && (_state.value?.takeIf { mine() }?.bytes ?: 1L) > 0
+                val ok = sink?.finish() == true
+                com.israeliradio.app.Diag.log("record", "stopped $base: " + when {
+                    sink == null -> "nothing recorded"
+                    !ok -> "couldn't finish the file"
+                    skipped > 0 -> "saved, $skipped part(s) missing"
+                    else -> "saved"
+                })
+                if (sink != null && !ok && mine()) _state.value = _state.value?.copy(error = "couldn't save the recording")
+                if (ok && written) _saved.value++
                 // Only clear the state if it's still this recording's (a newer one may have started).
                 if (mine() && _state.value?.error == null) _state.value = null
             }
@@ -241,7 +250,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         }
     }
 
-    private suspend fun recordHls(url: String, timeUp: () -> Boolean, added: (Int) -> Unit, sinkFor: (String, String) -> Sink) {
+    private suspend fun recordHls(url: String, timeUp: () -> Boolean, added: (Int) -> Unit, sinkFor: (String, String) -> Sink, onSkip: () -> Unit = {}) {
         var playlist = url
         val extractor = TsAudioExtractor()
         var lastSeq = -1L
@@ -280,9 +289,14 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
             for ((n, segUrl) in todo) {
                 // Stopped: write nothing more.
                 if (!currentCoroutineContext().isActive || timeUp()) return
+                // One more try for a part that failed; then it is skipped (and counted).
                 val bytes = try { getBytes(segUrl) } catch (e: IOException) {
                     if (!currentCoroutineContext().isActive) return
-                    lastSeq = n; continue
+                    delay(500)
+                    try { getBytes(segUrl) } catch (e2: IOException) {
+                        if (!currentCoroutineContext().isActive) return
+                        onSkip(); lastSeq = n; continue
+                    }
                 }
                 val audio = ByteArrayOutputStream()
                 val path = segUrl.substringBefore('?').lowercase()
@@ -326,14 +340,16 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     // ------------------------------------------------------------- files
 
     private inner class Sink(val out: OutputStream, val uri: Uri?, val file: File?, val name: String) {
-        fun finish() {
-            runCatching { out.flush(); out.close() }
+        /** Closes the file and makes it visible to other apps; false if either failed. */
+        fun finish(): Boolean {
+            val closed = runCatching { out.flush(); out.close() }.isSuccess
             val u = uri
-            if (u != null && Build.VERSION.SDK_INT >= 29) {
+            val published = if (u != null && Build.VERSION.SDK_INT >= 29) {
                 runCatching {
-                    context.contentResolver.update(u, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
-                }
-            }
+                    context.contentResolver.update(u, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null) > 0
+                }.getOrDefault(false)
+            } else true
+            return closed && published
         }
     }
 

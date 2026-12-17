@@ -91,6 +91,13 @@ class NowPlayingTracker(
     private var last: NowPlaying? = null
     /** When the listener last asked to re-check (Shazam heard after this wins over the station's feed). */
     private var manualAt: Instant = Instant.EPOCH
+    /**
+     * A Hebrew song the station named in English letters whose Hebrew title couldn't be found:
+     * one recognition is asked for, and if Shazam hears the same song its Hebrew title is used.
+     */
+    private var heCheckKey: String? = null
+    private var heCheckAt: Instant = Instant.EPOCH
+    private var heCheckedKey: String? = null
 
     val current: NowPlaying? get() = last
 
@@ -124,6 +131,7 @@ class NowPlayingTracker(
             identifier?.reset()
             // State from the previous station's news check or tap-to-refresh doesn't carry over.
             newsCheck = false; newsSince = Instant.EPOCH; manualAt = Instant.EPOCH
+            heCheckKey = null; heCheckedKey = null
         }
         job?.cancel()
         station = st
@@ -269,6 +277,18 @@ class NowPlayingTracker(
                 // After a tap to re-check, what Shazam hears wins until the station names a new song.
                 (manualAt.isAfter(stationSince) && id.at.isAfter(manualAt))
             )
+        // The Hebrew check asked for this song: Shazam's answer only adds to it, never replaces it.
+        val heCheck = id != null && !useId && heCheckKey != null && heCheckKey == stationRaw?.key && id.at.isAfter(heCheckAt)
+        if (heCheck && id != null) {
+            heCheckKey = null
+            val (_, base) = shazamSong(id)
+            val prev = lastStationSong
+            val prevRaw = lastStationRaw
+            if (prev != null && prevRaw != null && prevRaw.key == stationRaw?.key && sameSong(prev, base)) addShazamDetails(st, prevRaw, prev, base)
+            else com.israeliradio.app.Diag.log("song", "Hebrew check: Shazam heard ${base.artist} – ${base.title}, not the station's song")
+            setSong(st, stationRaw)
+            return
+        }
         if (useId && id != null) {
             val (raw, base) = shazamSong(id)
             val prev = lastStationSong
@@ -277,13 +297,41 @@ class NowPlayingTracker(
                 java.time.Duration.between(stationSince, Instant.now()).toMinutes() < 15
             ) {
                 // Shazam hears the song the station already named (e.g. "Yaldonet" vs "ילדונת"):
-                // keep the station's version so it isn't listed twice.
+                // keep the station's version so it isn't listed twice, adding what Shazam knows better.
+                if (songRaw?.key == prevRaw.key) addShazamDetails(st, prevRaw, prev, base)
                 setSong(st, prevRaw)
             } else {
                 setSong(st, raw, base, id.match.title)
             }
         } else {
             setSong(st, stationRaw)
+        }
+    }
+
+    /**
+     * Shazam heard the song the station named: its Hebrew title, cover and IDs fill what the
+     * station's version lacks (history row and saved details too). With a newly found Hebrew
+     * title the writers are looked up again.
+     */
+    private fun addShazamDetails(st: Station, raw: RawSong, current: SongInfo, heard: SongInfo) {
+        val shazamTitle = heard.titleHe?.takeIf { current.titleHe == null }
+        val merged = current.copy(
+            titleHe = current.titleHe ?: heard.titleHe,
+            artistHe = current.artistHe ?: heard.artistHe,
+            artworkUrl = current.artworkUrl ?: heard.artworkUrl,
+            album = current.album ?: heard.album,
+            isrc = current.isrc ?: heard.isrc,
+            appleId = current.appleId ?: heard.appleId,
+        )
+        if (merged == current) return
+        song = merged
+        lastStationSong = merged
+        history.update(st.id, merged)
+        publish(st)
+        scope.launch { runCatching { enricher.remember(merged) } }
+        if (shazamTitle != null) {
+            com.israeliradio.app.Diag.log("song", "Shazam gave the Hebrew title of ${raw.artist} – ${raw.title}: $shazamTitle")
+            enrichSong(st, raw, merged, null, fresh = true)
         }
     }
 
@@ -299,7 +347,8 @@ class NowPlayingTracker(
             artistHe = m.artist.takeIf { hasHebrew(it) }, artistEn = m.artist.takeIf { !hasHebrew(it) },
             titleHe = titleHe, titleEn = titleEn,
             album = m.album, year = m.year, artworkUrl = m.artworkUrl, genre = m.genre,
-            isSingle = m.album != null && m.album == m.title,
+            isSingle = m.album?.endsWith(" - Single") == true,
+            isrc = m.isrc, appleId = m.appleId,
             identifiedBy = "shazam",
         )
         return raw to base
@@ -330,14 +379,31 @@ class NowPlayingTracker(
                     // A replaced lookup (e.g. by a tap to re-check) keeps quiet.
                     if (me?.isActive == true && songRaw?.key == raw.key && station?.id == st.id) {
                         song = info
-                        if (base == null) { lastStationSong = info; lastStationRaw = raw }
+                        if (base == null || raw.key == lastStationRaw?.key) { lastStationSong = info; lastStationRaw = raw }
                         history.update(st.id, info)
                         publish(st)
                         if (matchTitle != null) identifier?.setDuration(matchTitle, info.durationMs)
+                        if (info.complete && base == null) maybeHebrewCheck(st, raw, info)
                     }
                 }
             }
         }
+    }
+
+    /**
+     * An Israeli station named a song in English letters ("Dikla – Yi'eh Lanu Tov") and its Hebrew
+     * title wasn't found: in Auto mode, listen once (one Shazam request for this song).
+     */
+    private fun maybeHebrewCheck(st: Station, raw: RawSong, info: SongInfo) {
+        val israeli = st.builtIn || st.countryCode == "IL"
+        if (!israeli || idMode() != SongIdMode.AUTO || identifier?.available != true) return
+        if (hasHebrew(raw.artist + raw.title) || info.titleHe != null || !info.israeliArtist) return
+        if (heCheckedKey == raw.key || stationRaw?.key != raw.key) return
+        heCheckedKey = raw.key
+        heCheckKey = raw.key
+        heCheckAt = Instant.now()
+        com.israeliradio.app.Diag.log("song", "Hebrew check: listening once to ${raw.artist} – ${raw.title}")
+        identifier.requestNow()
     }
 
     private fun publish(st: Station) {

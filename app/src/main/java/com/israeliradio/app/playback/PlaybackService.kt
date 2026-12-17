@@ -117,6 +117,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         resolver = c.resolver
+        alive = true
         player = buildPlayer()
         session = MediaLibrarySession.Builder(this, SessionPlayer(player), LibraryCallback())
             .setSessionActivity(
@@ -200,7 +201,27 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
 
+    /**
+     * After the chosen time paused (and not in the car), the player closes: the notification goes
+     * away and Android can let the app rest instead of keeping a paused player around.
+     */
+    private fun scheduleIdleStop() {
+        idleJob?.cancel()
+        val minutes = c.user.idleStopMinutes.value
+        val ms = c.idleStopTestMs ?: (minutes * 60_000L)
+        if (ms <= 0) return
+        idleJob = scope.launch {
+            delay(ms)
+            if (player.playWhenReady || inCar) return@launch
+            com.israeliradio.app.Diag.event(this@PlaybackService, "closed after $minutes min paused")
+            stopSelf()
+        }
+    }
+
     override fun onDestroy() {
+        alive = false
+        com.israeliradio.app.Diag.event(this, "player closed")
+        idleJob?.cancel()
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         c.refreshNowPlaying = null
         tracker.stop()
@@ -266,6 +287,8 @@ class PlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Podcasts often declare a wrong length: playing past it is not "stuck".
+            .setStuckPlayingNotEndingTimeoutMs(Int.MAX_VALUE)
             .setSeekBackIncrementMs(15_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
@@ -307,12 +330,15 @@ class PlaybackService : MediaLibraryService() {
         s.index = index.coerceIn(0, s.candidates.lastIndex)
         if (player.currentMediaItem?.mediaId != st.id) return
         resolvingId = st.id
-        val uri = try { resolver.resolve(s.candidates[s.index]) } finally { if (resolvingId == st.id) resolvingId = null }
+        // Only the newest request may change the stream (A → B → A quickly: A's first answer is dropped).
+        val seq = ++resolveSeq
+        val uri = try { resolver.resolve(s.candidates[s.index]) } finally { if (resolvingId == st.id && seq == resolveSeq) resolvingId = null }
+        if (seq != resolveSeq) return
         // The queue may have changed while resolving: find the station's slot again.
         val i = player.currentMediaItemIndex
         val current = player.currentMediaItem ?: return
         if (current.mediaId != st.id) return
-        com.israeliradio.app.Diag.log("stream", "${st.id}: switching to link #${s.index + 1}/${s.candidates.size} $uri")
+        com.israeliradio.app.Diag.log("stream", "${st.id}: switching to link #${s.index + 1}/${s.candidates.size} ${com.israeliradio.app.Diag.safeUrl(uri.toString())}")
         val np = tracker.current
         val item = stationItem(this, st, uri).buildUpon().setMediaMetadata(current.mediaMetadata).build()
         player.replaceMediaItem(i, item)
@@ -360,6 +386,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** A station whose link is being looked up right now (errors from the old link are expected meanwhile). */
     private var resolvingId: String? = null
+    private var resolveSeq = 0
+    /** Closes the player after a long pause (Settings: "Close the player after a pause"). */
+    private var idleJob: kotlinx.coroutines.Job? = null
     /** Recent "the server ended the stream" events, to stop reconnecting to a link that keeps ending. */
     private val endedAt = ArrayDeque<Long>()
     private var endedFor: String? = null
@@ -393,7 +422,7 @@ class PlaybackService : MediaLibraryService() {
         }
         val st = currentStation() ?: return
         if (resolvingId == st.id) return // the right link is on its way
-        com.israeliradio.app.Diag.log("error", "${st.id}: ${error.errorCodeName} ${error.message ?: ""} ${error.cause?.message ?: ""} uri=${player.currentMediaItem?.localConfiguration?.uri}")
+        com.israeliradio.app.Diag.log("error", "${st.id}: ${error.errorCodeName} ${error.message ?: ""} ${error.cause?.message ?: ""} uri=${com.israeliradio.app.Diag.safeUrl(player.currentMediaItem?.localConfiguration?.uri?.toString())}")
         if (!player.playWhenReady || st.isOnDemand) return
         val s = streamState(st)
         val now = System.currentTimeMillis()
@@ -508,15 +537,14 @@ class PlaybackService : MediaLibraryService() {
         if (inCar) {
             // The car's playing screen shows only the title and one line under it, so the song's
             // year goes into the title ("Sugar (2014)") — in the car only.
-            val year = song?.year?.takeIf { it in 1900..2100 }
-            if (year != null && !title.contains(year.toString())) shownTitle = carTitle(title, year)
+            shownTitle = carTitle(title, song?.year)
             // One subtitle line: artist · station (· stream quality). Each part keeps its own
             // reading direction, so Hebrew and English parts don't get reordered.
             val q = if (c.user.carQuality.value) carQuality(st) else null
             val parts = if (song != null) listOfNotNull(song.displayArtist(he), name, q) else listOfNotNull(artist, q)
             if (parts.isNotEmpty()) { subtitle = bidiLine(parts); shownArtist = subtitle }
             if (song != null && c.user.carPhotos.value) {
-                val key = compositeKey(song)
+                val key = compositeKey(song, st)
                 val comp = composites[key]?.takeIf { it.second.exists() }
                 if (comp != null) art = comp.first else { composites.remove(key); composeCarArt(st, song, art, key) }
             }
@@ -537,9 +565,19 @@ class PlaybackService : MediaLibraryService() {
         notifyInfo()
     }
 
-    /** "Sugar (2014)"; for a Hebrew title the year goes at the end of the Hebrew text. */
-    private fun carTitle(title: String, year: Int): String {
-        val t = stripBidi(title)
+    /**
+     * The one way titles are written in the car (playing screen and Song info tab): "Sugar (2014)";
+     * for a Hebrew title the year goes at the end of the Hebrew text. Direction marks sent by the
+     * station are removed first, and a year the title already ends with isn't added twice.
+     */
+    private fun carTitle(title: String, year: Int?): String {
+        val t = stripBidi(title).trim()
+        val y = year?.takeIf { it in 1900..2100 && !t.endsWith("($it)") }
+        if (y == null) return if (com.israeliradio.app.songinfo.hasHebrew(t)) t else "\u2068$t\u2069"
+        return carTitleWithYear(t, y)
+    }
+
+    private fun carTitleWithYear(t: String, year: Int): String {
         // Hebrew: the title stays a right-to-left line and the year follows it on the left
         // (the closing mark keeps the brackets on the Hebrew side). Other titles: isolated.
         return if (com.israeliradio.app.songinfo.hasHebrew(t)) "$t ($year)\u200F" else "\u2068$t\u2069 ($year)"
@@ -559,8 +597,11 @@ class PlaybackService : MediaLibraryService() {
      * The car picture depends on the song, its cover (which may arrive after the first picture
      * was made) and the layout: a later cover makes a new picture instead of reusing the old one.
      */
-    private fun compositeKey(song: com.israeliradio.app.songinfo.SongInfo) =
-        song.key + "|" + (song.artworkUrl ?: "-") + "|" + CarArt.LAYOUT_VERSION
+    private fun compositeKey(song: com.israeliradio.app.songinfo.SongInfo, st: Station): String {
+        // The faces depend on who is credited (writers can arrive after the cover) and the badge on the station.
+        val people = (listOf(song.artist) + (song.lyricists + song.composers + song.writers).map { it.he ?: it.en ?: "" }).joinToString(",")
+        return song.key + "|" + (song.artworkUrl ?: "-") + "|" + st.id + "|" + people.hashCode() + "|" + CarArt.LAYOUT_VERSION
+    }
 
     /**
      * Builds the car's picture in the background, then shows it: the album cover with round photos
@@ -601,7 +642,9 @@ class PlaybackService : MediaLibraryService() {
     private fun notifyInfo(force: Boolean = false) {
         if (!::session.isInitialized || !inCar) return
         val np = c.nowPlaying.value
-        val key = "${player.currentMediaItem?.mediaId}|${np?.song?.key}|${np?.program}"
+        val s = np?.song
+        val key = "${player.currentMediaItem?.mediaId}|${s?.key}|${np?.program}|${s?.album}|${s?.year}|" +
+            "${(s?.lyricists.orEmpty() + s?.composers.orEmpty() + s?.writers.orEmpty()).hashCode()}|${s?.artworkUrl}"
         if (!force && key == lastInfoKey) return
         lastInfoKey = key
         session.notifyChildrenChanged(MediaIds.NOW_INFO, 8, null)
@@ -623,7 +666,7 @@ class PlaybackService : MediaLibraryService() {
             val years = c.user.peopleYears.value
             val art = song.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
             // The song with its first year, then the album row, as list lines.
-            val title = song.displayTitle(he) + (song.year?.let { " ($it)" } ?: "")
+            val title = carTitle(song.displayTitle(he), song.year)
             out += infoItem("song", title, song.displayArtist(he), art)
             rows.filter { it.text != null && it.people.isEmpty() && it !== rows.first() }.forEachIndexed { i, r ->
                 out += infoItem("row$i", r.text!!, r.label, art)
@@ -726,7 +769,7 @@ class PlaybackService : MediaLibraryService() {
                 lastOnDemand = null
             }
             lastItemId = mediaItem?.mediaId
-            com.israeliradio.app.Diag.log("play", "${mediaItem?.mediaId} ${mediaItem?.localConfiguration?.uri ?: ""}")
+            com.israeliradio.app.Diag.log("play", "${mediaItem?.mediaId} ${com.israeliradio.app.Diag.safeUrl(mediaItem?.localConfiguration?.uri?.toString())}")
             rebuffers.clear(); wasReady = false
             monitor.reset(); sessionDropouts = 0; sessionReconnects = 0; playingSince = null
             leveler.reset()
@@ -766,10 +809,14 @@ class PlaybackService : MediaLibraryService() {
                 pausedAt = 0
                 if (st != null && !st.isOnDemand) tracker.start(st)
                 if (player.playerError != null) retryNow()
+                idleJob?.cancel()
+                com.israeliradio.app.Diag.event(this@PlaybackService, "playing ${st?.id ?: ""}")
             } else {
                 pausedAt = System.currentTimeMillis()
                 tracker.stop()
                 retryJob?.cancel()
+                com.israeliradio.app.Diag.event(this@PlaybackService, "paused")
+                scheduleIdleStop()
             }
             publishWidget()
         }
@@ -961,6 +1008,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
             if (isCar(controller) && carControllers.decrementAndGet() <= 0) {
                 carControllers.set(0)
+                com.israeliradio.app.Diag.event(this@PlaybackService, "car disconnected")
+                if (!player.playWhenReady) scheduleIdleStop()
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }
         }
@@ -970,6 +1019,7 @@ class PlaybackService : MediaLibraryService() {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("car_seen", true).apply()
             }
             if (isCar(controller) && carControllers.incrementAndGet() == 1) {
+                com.israeliradio.app.Diag.event(this@PlaybackService, "car connected")
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -1091,11 +1141,15 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             val user = userState()
             val st = user.lastStationId?.let { resolveStation(it) } ?: user.favorites.firstOrNull()
                 ?: throw IllegalStateException("Nothing to resume")
-            playlistFor(st)
+            // Only asking what would play (e.g. the system's media controls after a restart):
+            // no network, just the station.
+            if (!isForPlayback) MediaSession.MediaItemsWithStartPosition(listOf(queued(st)), 0, C.TIME_UNSET)
+            else playlistFor(st)
         }
     }
 
@@ -1103,6 +1157,8 @@ class PlaybackService : MediaLibraryService() {
         controller.packageName in setOf("com.google.android.projection.gearhead", "com.android.car.media", "com.google.android.carassistant")
 
     companion object {
+        /** True while the player service exists (for tests and the diagnostic report). */
+        @Volatile var alive = false
         const val CMD_TOGGLE_FAVORITE = "com.israeliradio.app.TOGGLE_FAVORITE"
     }
 }

@@ -46,6 +46,8 @@ data class PersonInfo(
     val checkedAt: Long = 0,
     /** Deezer was already asked for a photo. */
     val deezerTried: Boolean = false,
+    /** Israeli (citizenship, or a band from Israel) according to Wikidata. */
+    val israeli: Boolean = false,
 )
 
 /** One card in the full player: a person (or band) and what they did on this song. */
@@ -79,10 +81,11 @@ fun yearsLine(p: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()
  * a result is used only if the Wikidata entry is a person or a music group AND its name matches
  * (in Hebrew or English). Results (including "not found") are cached on the phone.
  */
-class PeopleLookup(context: Context, baseClient: OkHttpClient) {
+class PeopleLookup(dir: File, baseClient: OkHttpClient) {
+    constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(context.filesDir, "people_cache_v3.json") // new version: re-checks everyone (Wikidata search added)
+    private val file = File(dir, "people_cache_v4.json") // new version: re-checks everyone (Wikidata search added)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -94,10 +97,6 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
     init {
         io.launch { for (u in saveSignal) { delay(3_000); writeCache() } }
     }
-    /** Wikipedia/Wikidata ask apps to send requests one at a time, not in bursts. */
-    private val wikiGate = Mutex()
-    @Volatile private var wikiLast = 0L
-    @Volatile private var wikiPauseUntil = 0L
 
     /** Set when a request in this lookup failed (network, rate limit, server error): don't remember "not found". */
     private class Trouble : AbstractCoroutineContextElement(Key) {
@@ -403,6 +402,7 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
                 query = original, found = true, qid = qid,
                 nameHe = e.label("he")?.let(::stripQualifier), nameEn = e.label("en")?.let(::stripQualifier), imageUrl = image, isGroup = group,
                 born = claims.date(if (human) "P569" else "P571"), died = claims.date(if (human) "P570" else "P576"),
+                israeli = "Q801" in claims.ids("P27") || "Q801" in claims.ids("P495"),
             )
         }
         return null
@@ -413,12 +413,10 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
         val wiki = u.host.endsWith("wikipedia.org") || u.host.endsWith("wikidata.org") || u.host.endsWith("wikimedia.org")
         val trouble = coroutineContext[Trouble]
         return try {
-            if (wiki) wikiGate.withLock {
-                // One request at a time, at most ~4 a second, and a pause after "too many requests".
-                val wait = maxOf(wikiLast + 250L, wikiPauseUntil) - System.currentTimeMillis()
-                if (wait > 0) delay(minOf(wait, 30_000L))
-                try { fetch(u) } finally { wikiLast = System.currentTimeMillis() }
-            } else fetch(u)
+            // Wikipedia/Wikidata share one gate with the song lookups (one request at a time,
+            // spaced, pausing when they ask); Deezer has its own pace.
+            val gate = Gates.forHost(u.host)
+            if (wiki && gate != null) gate.run { fetch(u) } else fetch(u)
         } catch (e: IOException) {
             if (isTemporary(e)) trouble?.failed = true
             throw e
@@ -427,12 +425,7 @@ class PeopleLookup(context: Context, baseClient: OkHttpClient) {
 
     private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(u).build()).execute().use { r ->
-            val wiki = u.host.endsWith("wikipedia.org") || u.host.endsWith("wikidata.org") || u.host.endsWith("wikimedia.org")
-            if (wiki && (r.code == 429 || r.code == 503)) {
-                val after = r.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: 10
-                wikiPauseUntil = System.currentTimeMillis() + after * 1000
-            }
-            if (!r.isSuccessful) throw HttpStatus(r.code)
+            if (!r.isSuccessful) throw HttpStatus(r.code, PoliteGate.parseRetryAfter(r.header("Retry-After")))
             json.parseToJsonElement(r.body?.string() ?: "{}") as? JsonObject ?: JsonObject(emptyMap())
         }
     }

@@ -21,17 +21,22 @@ import java.io.IOException
 class Backup(private val context: Context, private val user: UserRepository, private val podcasts: PodcastRepository) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
-    /** What a backup file holds, shown before restoring. */
-    data class Contents(val createdAt: String, val appVersion: String, val settings: JsonArray, val podcasts: JsonObject?) {
-        // Favorites, your stations and saved songs live in one saved item ("state_json").
-        private val state: JsonObject? by lazy {
-            val item = settings.firstOrNull { ((it as? JsonObject)?.get("k") as? JsonPrimitive)?.content == "state_json" } as? JsonObject
-            (item?.get("v") as? JsonPrimitive)?.content?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-        }
-        val favorites: Int get() = (state?.get("favorites") as? JsonArray)?.size ?: 0
-        val myStations: Int get() = (state?.get("myStreams") as? JsonArray)?.size ?: 0
-        val savedSongs: Int get() = (state?.get("savedSongs") as? JsonArray)?.size ?: 0
-        val podcastCount: Int get() = (podcasts?.get("subscriptions") as? JsonArray)?.size ?: 0
+    /** What a backup file holds (already checked), shown before restoring. */
+    class Contents(
+        val createdAt: String,
+        val appVersion: String,
+        val settings: JsonArray,
+        val podcasts: JsonObject?,
+        internal val checked: List<UserRepository.SettingEntry>,
+        internal val podcastState: PodcastState?,
+    ) {
+        private val state: UserState? by lazy { UserRepository.backupState(checked) }
+        /** Settings that will be restored (one this version doesn't know is kept if readable, left out if not). */
+        val checkedCount: Int get() = checked.size
+        val favorites: Int get() = state?.favorites?.size ?: 0
+        val myStations: Int get() = state?.myStreams?.size ?: 0
+        val savedSongs: Int get() = state?.savedSongs?.size ?: 0
+        val podcastCount: Int get() = podcastState?.subscriptions?.size ?: 0
     }
 
     suspend fun write(uri: Uri) = withContext(Dispatchers.IO) {
@@ -57,16 +62,65 @@ class Backup(private val context: Context, private val user: UserRepository, pri
             if (bytes.size > MAX_BYTES) throw IOException("this file is too big to be an OnAir backup")
             String(bytes, Charsets.UTF_8)
         } ?: throw IOException("couldn't open the file")
-        parse(text)
+        contentsOf(text)
     }
 
-    /** Replaces the app's settings and podcasts with the backup's. */
-    suspend fun restore(c: Contents) {
-        // Read the podcasts part first: a damaged backup is refused before anything changes.
-        val pods = c.podcasts?.let { podcasts.decodeState(it) }
-        user.importSettings(c.settings)
-        pods?.let { podcasts.replaceState(it) }
+    /** Reads and checks the text of a backup file, podcasts included (nothing is changed yet). */
+    fun contentsOf(text: String): Contents {
+        val c = parse(text)
+        // Everything is checked now, before the listener is asked to confirm.
+        val pods = c.podcasts?.let { p -> runCatching { podcasts.decodeState(p) }.getOrElse { throw IOException("damaged backup (podcasts)") } }
+        return Contents(c.createdAt, c.appVersion, c.settings, c.podcasts, c.checked, pods)
+    }
+
+    /** The backup file's text for the current data (what [write] saves). */
+    suspend fun text(): String = json.encodeToString(JsonObject.serializer(), buildJsonObject {
+        put("app", JsonPrimitive("OnAir"))
+        put("format", JsonPrimitive(FORMAT))
+        put("createdAt", JsonPrimitive(java.time.LocalDateTime.now().withNano(0).toString()))
+        put("appVersion", JsonPrimitive(BuildConfig.VERSION_NAME))
+        put("settings", user.exportSettings())
+        put("podcasts", podcasts.exportState())
+    })
+
+    private val journal get() = java.io.File(context.filesDir, "restore_journal.json")
+
+    /**
+     * Replaces the app's settings and podcasts with the backup's: both or neither. The current
+     * data is kept in a journal until both are saved; if anything fails (or the app is closed
+     * half-way) the old data is put back. Not cancelled by leaving the screen.
+     */
+    suspend fun restore(c: Contents) = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+        val oldSettings = user.exportSettings()
+        val oldPodcasts = podcasts.exportState()
+        val j = buildJsonObject { put("settings", oldSettings); put("podcasts", oldPodcasts) }
+        val tmp = java.io.File(journal.path + ".tmp")
+        tmp.writeText(json.encodeToString(JsonObject.serializer(), j))
+        if (!tmp.renameTo(journal)) throw IOException("couldn't prepare the restore")
+        try {
+            user.importSettings(c.settings)
+            c.podcastState?.let { podcasts.replaceState(it) }
+        } catch (e: Throwable) {
+            com.israeliradio.app.Diag.log("backup", "restore failed, putting the old data back: $e")
+            rollBack()
+            throw IOException("couldn't restore: nothing was changed")
+        }
+        journal.delete()
         com.israeliradio.app.Diag.log("backup", "restored a backup from ${c.createdAt}")
+    }
+
+    /** After a restore that didn't finish (the app was closed): put the old data back. Call at startup. */
+    suspend fun recoverIfInterrupted() = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+        if (!journal.exists()) return@withContext
+        com.israeliradio.app.Diag.log("backup", "a restore didn't finish: putting the old data back")
+        runCatching { rollBack() }.onFailure { com.israeliradio.app.Diag.log("backup", "couldn't roll back: $it") }
+    }
+
+    private suspend fun rollBack() {
+        val j = Json.parseToJsonElement(journal.readText()) as JsonObject
+        (j["settings"] as? JsonArray)?.let { user.importSettings(it, lenient = true) }
+        (j["podcasts"] as? JsonObject)?.let { podcasts.replaceState(podcasts.decodeState(it)) }
+        journal.delete()
     }
 
     companion object {
@@ -82,15 +136,16 @@ class Backup(private val context: Context, private val user: UserRepository, pri
             if (format > FORMAT) throw IOException("made by a newer version of OnAir: update the app first")
             val settings = o["settings"] as? JsonArray ?: throw IOException("the backup has no settings")
             // Every item must be complete, so a damaged file is refused before anything changes.
-            settings.forEach { e ->
-                val i = e as? JsonObject ?: throw IOException("damaged backup")
-                if (i["k"] !is JsonPrimitive || i["t"] !is JsonPrimitive || i["v"] == null) throw IOException("damaged backup")
-            }
+            val checked = UserRepository.checkSettings(settings)
+            val pods = o["podcasts"]
+            if (pods != null && pods !is JsonObject && pods !is kotlinx.serialization.json.JsonNull) throw IOException("damaged backup (podcasts)")
             return Contents(
                 createdAt = (o["createdAt"] as? JsonPrimitive)?.content.orEmpty(),
                 appVersion = (o["appVersion"] as? JsonPrimitive)?.content.orEmpty(),
                 settings = settings,
-                podcasts = o["podcasts"] as? JsonObject,
+                podcasts = pods as? JsonObject,
+                checked = checked,
+                podcastState = null,
             )
         }
 

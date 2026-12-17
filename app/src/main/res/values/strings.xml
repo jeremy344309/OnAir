@@ -290,4 +290,8 @@
     <string name="backup_confirm_title">Restore this backup?</string>
     <string name="backup_confirm_fmt">Backup from %1$s: %2$d favorites, %3$d of your own stations, %4$d saved songs, %5$d podcasts.\n\nThis replaces the favorites, settings, saved songs and podcasts in the app now.</string>
     <string name="backup_restore_button">Restore</string>
+    <string name="idle_stop_title">Close the player after a pause</string>
+    <string name="idle_stop_desc">After this long paused (not in the car), the player closes and its notification goes away. Press play to start again.</string>
+    <string name="idle_stop_never">Never</string>
+    <string name="idle_stop_after_fmt">After %1$d minutes</string>
 </resources>

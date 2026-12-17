@@ -16,7 +16,8 @@ object PlaylistImport {
             .distinctBy { canonical(it.url) }
     }
 
-    private fun canonical(url: String): String {
+    /** The link with its scheme and host in lower case; path and query keep their case (they can differ). */
+    fun canonical(url: String): String {
         val i = url.indexOf("://")
         if (i < 0) return url
         val rest = url.substring(i + 3)

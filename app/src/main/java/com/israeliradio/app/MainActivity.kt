@@ -20,6 +20,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.onForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The screen lets go of a paused player when the app is in the background, so the player
+        // can close after a long pause (Settings) instead of being held open by the screen.
+        if (!isChangingConfigurations) vm.onBackground()
+    }
+
     override fun onResume() {
         super.onResume()
         // Back from "allow installing updates": carry on with the update that was waiting.

@@ -203,6 +203,19 @@ fun SettingsScreen(
             Choice(songId == com.israeliradio.app.songid.SongIdMode.OFF, stringResource(R.string.song_id_off), null) { vm.setSongIdMode(com.israeliradio.app.songid.SongIdMode.OFF) }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionHeader(stringResource(R.string.idle_stop_title))
+            Text(
+                stringResource(R.string.idle_stop_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            val idle by vm.idleStopMinutes.collectAsStateWithLifecycle()
+            for (m in com.israeliradio.app.data.UserRepository.IDLE_CHOICES) {
+                Choice(idle == m, if (m == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, m), null) { vm.setIdleStopMinutes(m) }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionHeader(stringResource(R.string.favorites_section))
             OutlinedButton(onClick = { confirmReset = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(stringResource(R.string.reset_favorites))
@@ -389,7 +402,7 @@ private fun UpdatesSection(vm: PlayerViewModel) {
             is com.israeliradio.app.data.Updates.State.Available -> stringResource(R.string.update_available_fmt, s.release.versionName)
             is com.israeliradio.app.data.Updates.State.Downloading -> stringResource(R.string.update_downloading_fmt, (s.fraction * 100).toInt())
             is com.israeliradio.app.data.Updates.State.Ready -> stringResource(R.string.update_ready_fmt, s.release.versionName)
-            is com.israeliradio.app.data.Updates.State.Failed -> stringResource(R.string.update_failed)
+            is com.israeliradio.app.data.Updates.State.Failed -> stringResource(R.string.update_failed) + " (" + s.message + ")"
         }
         Text(line, style = MaterialTheme.typography.bodyMedium)
         (st as? com.israeliradio.app.data.Updates.State.Downloading)?.let {
@@ -400,7 +413,7 @@ private fun UpdatesSection(vm: PlayerViewModel) {
                 is com.israeliradio.app.data.Updates.State.Available -> androidx.compose.material3.Button(onClick = { scope.launch { vm.installUpdate(s.release) } }) {
                     Text(stringResource(R.string.update_install))
                 }
-                is com.israeliradio.app.data.Updates.State.Ready -> androidx.compose.material3.Button(onClick = { vm.openInstaller(s.file) }) {
+                is com.israeliradio.app.data.Updates.State.Ready -> androidx.compose.material3.Button(onClick = { vm.openInstaller(s) }) {
                     Text(stringResource(R.string.update_install))
                 }
                 com.israeliradio.app.data.Updates.State.Checking, is com.israeliradio.app.data.Updates.State.Downloading -> Unit

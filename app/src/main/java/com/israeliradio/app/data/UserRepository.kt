@@ -143,6 +143,14 @@ class UserRepository(
         .stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.songid.SongIdMode.AUTO)
     suspend fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) { context.userStore.edit { it[songIdKey] = m.name } }
 
+    private val idleStopKey = stringPreferencesKey("idle_stop")
+    /** Minutes of pause after which the player closes (0 = never). Default 30. */
+    val idleStopMinutes: StateFlow<Int> = prefs
+        .map { p -> p[idleStopKey]?.toIntOrNull()?.takeIf { it in IDLE_CHOICES } ?: 30 }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, 30)
+    suspend fun setIdleStopMinutes(m: Int) { context.userStore.edit { it[idleStopKey] = m.toString() } }
+
     /** Live visualizer style in the full player (default: spectrum bars). */
     val visualizer: StateFlow<com.israeliradio.app.ui.VisualizerStyle> = prefs
         .map { p -> p[visualizerKey]?.let { runCatching { com.israeliradio.app.ui.VisualizerStyle.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.ui.VisualizerStyle.BARS }
@@ -222,8 +230,9 @@ class UserRepository(
     suspend fun addMyStreams(list: List<Station>): Int {
         var added = 0
         update { s ->
-            val urls = s.myStreams.flatMap { it.streams }.map { it.lowercase() }.toSet()
-            val fresh = list.filter { st -> st.streams.none { it.lowercase() in urls } }.distinctBy { it.streams.first().lowercase() }
+            val key = { u: String -> PlaylistImport.canonical(u.trim()) }
+            val urls = s.myStreams.flatMap { it.streams }.map(key).toSet()
+            val fresh = list.filter { st -> st.streams.none { key(it) in urls } }.distinctBy { key(it.streams.first()) }
             added = fresh.size
             s.copy(myStreams = s.myStreams + fresh)
         }
@@ -324,30 +333,97 @@ class UserRepository(
         }
     }
 
-    /** Replaces all saved settings with those from a backup (made by [exportSettings]). */
-    suspend fun importSettings(items: kotlinx.serialization.json.JsonArray) {
-        // Read everything first, so a damaged backup changes nothing.
-        val parsed = items.map { e ->
-            val o = e as kotlinx.serialization.json.JsonObject
-            val k = (o["k"] as kotlinx.serialization.json.JsonPrimitive).content
-            val t = (o["t"] as kotlinx.serialization.json.JsonPrimitive).content
-            val v = o["v"]!!
-            Triple(k, t, v)
-        }
+    /** Replaces all saved settings with those from a backup (checked by [checkSettings]). */
+    suspend fun importSettings(items: kotlinx.serialization.json.JsonArray, lenient: Boolean = false) {
+        // Check everything first, so a damaged backup changes nothing. ([lenient]: putting the
+        // app's own earlier data back, where anything unreadable is skipped rather than refused.)
+        val plan = checkSettings(items, lenient)
         context.userStore.edit { p ->
             p.clear()
-            for ((k, t, v) in parsed) {
-                val prim = v as? kotlinx.serialization.json.JsonPrimitive
-                when (t) {
-                    "s" -> p[stringPreferencesKey(k)] = prim!!.content
-                    "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(k)] = prim!!.content.toInt()
-                    "l" -> p[androidx.datastore.preferences.core.longPreferencesKey(k)] = prim!!.content.toLong()
-                    "b" -> p[booleanPreferencesKey(k)] = prim!!.content.toBooleanStrict()
-                    "f" -> p[androidx.datastore.preferences.core.floatPreferencesKey(k)] = prim!!.content.toFloat()
-                    "d" -> p[androidx.datastore.preferences.core.doublePreferencesKey(k)] = prim!!.content.toDouble()
-                    "ss" -> p[stringSetPreferencesKey(k)] = (v as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }.toSet()
-                }
+            for (e in plan) when (e.type) {
+                "s" -> p[stringPreferencesKey(e.key)] = e.value as String
+                "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(e.key)] = e.value as Int
+                "l" -> p[androidx.datastore.preferences.core.longPreferencesKey(e.key)] = e.value as Long
+                "b" -> p[booleanPreferencesKey(e.key)] = e.value as Boolean
+                "f" -> p[androidx.datastore.preferences.core.floatPreferencesKey(e.key)] = e.value as Float
+                "d" -> p[androidx.datastore.preferences.core.doublePreferencesKey(e.key)] = e.value as Double
+                "ss" -> { @Suppress("UNCHECKED_CAST") val v = e.value as Set<String>; p[stringSetPreferencesKey(e.key)] = v }
             }
         }
+    }
+
+    /** One checked setting from a backup, with its value already in the right type. */
+    class SettingEntry(val key: String, val type: String, val value: Any)
+
+    companion object {
+        val IDLE_CHOICES = listOf(0, 15, 30, 60)
+
+        /** The app's own settings and their types: a backup must agree, or nothing is restored. */
+        private val KNOWN = mapOf(
+            "state_json" to "s", "quality" to "s", "song_lang" to "s", "song_id" to "s", "visualizer" to "s",
+            "home_order" to "s", "eq_preset" to "s", "eq_gains" to "s", "home_hidden" to "ss",
+            "leveler" to "b", "people_photos" to "b", "people_years" to "b", "open_player" to "b",
+            "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",
+            "car_photos" to "b", "eq_on" to "b", "idle_stop" to "s",
+        )
+        private val ENUMS: Map<String, Set<String>> = mapOf(
+            "quality" to Quality.entries.map { it.name }.toSet(),
+            "song_lang" to SongLanguage.entries.map { it.name }.toSet(),
+            "song_id" to com.israeliradio.app.songid.SongIdMode.entries.map { it.name }.toSet(),
+        )
+        private val strictJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Checks every setting of a backup: known keys must have the app's type, values must read
+         * as that type (and as a valid choice for list settings), the favorites/stations data must
+         * read completely. Throws [java.io.IOException] describing the first problem.
+         */
+        fun checkSettings(items: kotlinx.serialization.json.JsonArray, lenient: Boolean = false): List<SettingEntry> {
+            fun bad(why: String): Nothing = throw java.io.IOException("damaged backup ($why)")
+            val seen = HashSet<String>()
+            return items.mapNotNull { e ->
+                val o = e as? kotlinx.serialization.json.JsonObject ?: bad("item")
+                val k = (o["k"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("name")
+                // A setting this version doesn't know (from a newer or older version): checked
+                // the same way, but a problem with it only drops it.
+                if (lenient || k !in KNOWN) return@mapNotNull runCatching { checkOne(o, k, seen) }.getOrNull()
+                checkOne(o, k, seen)
+            }
+        }
+
+        private fun checkOne(o: kotlinx.serialization.json.JsonObject, k: String, seen: HashSet<String>): SettingEntry {
+            fun bad(why: String): Nothing = throw java.io.IOException("damaged backup ($why)")
+            run {
+                val t = (o["t"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("type of $k")
+                val v = o["v"] ?: bad("value of $k")
+                if (!seen.add(k)) bad("$k twice")
+                KNOWN[k]?.let { if (it != t) bad("$k has the wrong type") }
+                val prim = v as? kotlinx.serialization.json.JsonPrimitive
+                val value: Any = when (t) {
+                    "s" -> prim?.takeIf { it.isString }?.content ?: bad(k)
+                    "i" -> prim?.content?.toIntOrNull() ?: bad(k)
+                    "l" -> prim?.content?.toLongOrNull() ?: bad(k)
+                    "b" -> prim?.content?.toBooleanStrictOrNull() ?: bad(k)
+                    "f" -> prim?.content?.toFloatOrNull() ?: bad(k)
+                    "d" -> prim?.content?.toDoubleOrNull() ?: bad(k)
+                    "ss" -> (v as? kotlinx.serialization.json.JsonArray)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: bad(k) }?.toSet() ?: bad(k)
+                    else -> bad("unknown type of $k")
+                }
+                ENUMS[k]?.let { allowed -> if (value !in allowed) bad("$k = $value") }
+                if (k == "state_json") {
+                    val st = runCatching { strictJson.decodeFromString(UserState.serializer(), value as String) }.getOrNull() ?: bad("favorites and stations")
+                    (st.favorites + st.recents + st.myStreams).forEach { s ->
+                        if (s.id.isBlank() || s.name.isBlank()) bad("a station without a name")
+                        if (s.streams.any { u -> !(u.startsWith("http://", true) || u.startsWith("https://", true) || u.startsWith(TuneInClient.SCHEME)) }) bad("a station link")
+                    }
+                }
+                if (k == "eq_gains" && (value as String).split(',').any { it.isNotBlank() && it.trim().toFloatOrNull() == null }) bad("equalizer")
+                return SettingEntry(k, t, value)
+            }
+        }
+
+        /** The favorites/stations data in a backup (already checked), for the summary shown before restoring. */
+        fun backupState(items: List<SettingEntry>): UserState? =
+            (items.firstOrNull { it.key == "state_json" }?.value as? String)?.let { runCatching { strictJson.decodeFromString(UserState.serializer(), it) }.getOrNull() }
     }
 }

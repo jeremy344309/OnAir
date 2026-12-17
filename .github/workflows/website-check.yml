@@ -44,12 +44,17 @@ jobs:
           } > report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           PROBLEMS=$(( $(grep -c "| FAIL |" report.md || true) + $(grep -c "Main stream failed" report.md || true) ))
+          # Both reports must exist for "all passed" (a check that didn't run is not a pass).
+          INCOMPLETE=0
           if [ ! -s "$RUNNER_TEMP/live.md" ]; then PROBLEMS=$((PROBLEMS + 1)); fi
+          if [ ! -s "$RUNNER_TEMP/streams.md" ]; then INCOMPLETE=1; fi
+          # "BUSY" (a site asked GitHub's servers to wait) is shown but is not a failure, and doesn't close an issue either.
+          if grep -q "| BUSY |" report.md; then INCOMPLETE=1; fi
           TITLE="Weekly check: something stopped working"
           OPEN=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number' || true)
           if [ "$PROBLEMS" -gt 0 ]; then
             if [ -n "$OPEN" ]; then gh issue comment "$OPEN" --body-file report.md
             else gh issue create --title "$TITLE" --body-file report.md; fi
-          elif [ -n "$OPEN" ]; then
+          elif [ -n "$OPEN" ] && [ "$INCOMPLETE" -eq 0 ]; then
             gh issue close "$OPEN" --comment "All checks passed again on $(date -u +%F)."
           fi

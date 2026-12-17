@@ -288,4 +288,8 @@
     <string name="backup_confirm_title">לשחזר את הגיבוי?</string>
     <string name="backup_confirm_fmt">גיבוי מ-%1$s: %2$d מועדפים, %3$d תחנות שהוספת, %4$d שירים שמורים, %5$d פודקאסטים.\n\nהשחזור מחליף את המועדפים, ההגדרות, השירים השמורים והפודקאסטים שבאפליקציה עכשיו.</string>
     <string name="backup_restore_button">שחזור</string>
+    <string name="idle_stop_title">סגירת הנגן אחרי השהיה</string>
+    <string name="idle_stop_desc">אחרי השהיה ארוכה כזו (לא ברכב), הנגן נסגר וההתראה שלו נעלמת. לחיצה על נגן מתחילה שוב.</string>
+    <string name="idle_stop_never">אף פעם</string>
+    <string name="idle_stop_after_fmt">אחרי %1$d דקות</string>
 </resources>

@@ -69,20 +69,40 @@ data class CatalogMatch(
     val durationMs: Long? = null,
     /** Year of [album] itself (may be later than [year], the song's first release). */
     val albumYear: Int? = null,
+    /** Apple's ID for the song. */
+    val appleId: String? = null,
 )
+
+/**
+ * True when [artist] is the station's artist or one of its other known names (Hebrew/English).
+ * With [title] exactly the station's title, a spelling variant sharing a word is accepted too
+ * ("HaDag Nachash" for "Hadag Nahash").
+ */
+private fun anyArtist(artist: String, raw: RawSong, alts: List<String>, title: String? = null): Boolean =
+    (listOf(raw.artist) + alts).any { artistsMatch(artist, it) || crossScriptArtistMatch(artist, it) } ||
+        (title != null && sameTitle(title, raw.title) && (listOf(raw.artist) + alts).any { looseArtistsMatch(artist, it) })
 
 /** Apple iTunes Search API: https://itunes.apple.com/search?entity=song&term=… */
 object ITunesParser {
-    fun parse(text: String, raw: RawSong): CatalogMatch? {
+    /**
+     * @param alts the artist's other names (Hebrew/English)
+     * @param trustTitle an ID lookup (from Shazam): the title may be in the other script, so only the artist is checked
+     */
+    fun parse(text: String, raw: RawSong, alts: List<String> = emptyList(), trustTitle: Boolean = false): CatalogMatch? {
         val results = json.parseToJsonElement(text).jsonObject.arr("results") ?: return null
         val candidates = results.mapNotNull { it as? JsonObject }.filter { o ->
             val track = o.str("trackName") ?: return@filter false
             val artist = o.str("artistName") ?: ""
-            o.str("kind") == "song" && titlesMatch(track, raw.title) &&
-                (artistsMatch(artist, raw.artist) || crossScriptArtistMatch(artist, raw.artist)) &&
-                !isOtherVersion(track + " " + (o.str("collectionName") ?: ""), raw.title)
+            o.str("kind") == "song" && (trustTitle || titlesMatch(track, raw.title)) &&
+                anyArtist(artist, raw, alts, track) &&
+                (trustTitle || !isOtherVersion(track + " " + (o.str("collectionName") ?: ""), raw.title))
         }
         if (candidates.isEmpty()) return null
+        return pick(candidates.filter { anyArtist(it.str("artistName") ?: "", raw, alts) }.ifEmpty { candidates }, raw)
+    }
+
+    private fun pick(candidates: List<JsonObject>, raw: RawSong): CatalogMatch {
+        // (Artists matched only loosely are used only when no exact artist match exists.)
         // Prefer the original release: studio album, then single/EP, then soundtrack, then compilation;
         // within each, the earliest.
         val best = candidates.sortedWith(
@@ -100,19 +120,24 @@ object ITunesParser {
             isSingle = album?.endsWith(" - Single") == true,
             durationMs = best.str("trackTimeMillis")?.toLongOrNull(),
             albumYear = firstYear(best.str("releaseDate")),
+            appleId = (best["trackId"] as? kotlinx.serialization.json.JsonPrimitive)?.content,
         )
     }
 }
 
 /** Deezer search API: https://api.deezer.com/search?q=… (used when iTunes has no match). */
 object DeezerParser {
-    fun parse(text: String, raw: RawSong): CatalogMatch? {
+    fun parse(text: String, raw: RawSong, alts: List<String> = emptyList()): CatalogMatch? {
         val data = json.parseToJsonElement(text).jsonObject.arr("data") ?: return null
-        val best = data.mapNotNull { it as? JsonObject }.firstOrNull { o ->
+        val items = data.mapNotNull { it as? JsonObject }
+        val exact = items.firstOrNull { o ->
+            val title = o.str("title") ?: return@firstOrNull false
+            titlesMatch(title, raw.title) && anyArtist(o.obj("artist")?.str("name") ?: "", raw, alts) && !isOtherVersion(title, raw.title)
+        }
+        val best = exact ?: items.firstOrNull { o ->
             val title = o.str("title") ?: return@firstOrNull false
             val artist = o.obj("artist")?.str("name") ?: ""
-            titlesMatch(title, raw.title) &&
-                (artistsMatch(artist, raw.artist) || crossScriptArtistMatch(artist, raw.artist)) &&
+            titlesMatch(title, raw.title) && anyArtist(artist, raw, alts, title) &&
                 !isOtherVersion(title, raw.title)
         } ?: return null
         val album = best.obj("album")
@@ -136,6 +161,10 @@ data class Credits(
     val year: Int? = null,
     val album: String? = null,
     val artistName: String? = null,
+    /** The album's own Wikipedia page, when the source links to it. */
+    val albumPage: String? = null,
+    /** Where the credits came from (shown in the diagnostic report). */
+    val source: String? = null,
 ) {
     val hasCredits: Boolean get() = lyricists.isNotEmpty() || composers.isNotEmpty() || writers.isNotEmpty()
 }
@@ -145,14 +174,16 @@ private fun person(name: String): Person = if (hasHebrew(name)) Person(he = name
 /** MusicBrainz (https://musicbrainz.org/ws/2/) recording search and lookup. */
 object MusicBrainzParser {
     /** IDs of recordings that match, best first. */
-    fun searchIds(text: String, raw: RawSong, altArtist: String? = null): List<Pair<String, Int?>> {
+    fun searchIds(text: String, raw: RawSong, altArtist: String? = null): List<Pair<String, Int?>> = searchIds(text, raw, listOfNotNull(altArtist))
+
+    fun searchIds(text: String, raw: RawSong, alts: List<String>): List<Pair<String, Int?>> {
         val recs = json.parseToJsonElement(text).jsonObject.arr("recordings") ?: return emptyList()
         return recs.mapNotNull { it as? JsonObject }.filter { r ->
             val score = r["score"]?.jsonPrimitive?.intOrNull ?: 0
             val title = r.str("title") ?: return@filter false
             val credit = r.arr("artist-credit")?.mapNotNull { (it as? JsonObject)?.str("name") }?.joinToString(" ") ?: ""
             score >= 80 && titlesMatch(title, raw.title) && !isOtherVersion(title, raw.title) &&
-                (artistsMatch(credit, raw.artist) || (altArtist != null && artistsMatch(credit, altArtist)))
+                r.arr("artist-credit").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.plus(credit).any { anyArtist(it, raw, alts, title) }
         }.sortedBy { isOtherVersion(it.str("disambiguation") ?: "", raw.title) } // studio versions first
             .map { it.str("id")!! to firstYear(it.str("first-release-date")) }
     }
@@ -186,10 +217,16 @@ object MusicBrainzParser {
 
 /** Reads song infoboxes from Hebrew and English Wikipedia wikitext. */
 object WikiInfobox {
+    private val BOX_START = Regex("\\{\\{\\s*(סינגל|שיר|תבנית:סינגל|Infobox song|Infobox single|Infobox Song|Infobox Single)\\s*[|\\n]")
+
     /** Top-level parameters of the first song/single infobox, or null if none. */
-    fun params(wikitext: String): Map<String, String>? {
-        val start = Regex("\\{\\{\\s*(סינגל|שיר|תבנית:סינגל|Infobox song|Infobox single|Infobox Song|Infobox Single)\\s*[|\\n]").find(wikitext)
-            ?: return null
+    fun params(wikitext: String): Map<String, String>? = allParams(wikitext).firstOrNull()
+
+    /** Parameters of every song/single infobox on the page (a page can describe several versions). */
+    fun allParams(wikitext: String): List<Map<String, String>> =
+        BOX_START.findAll(wikitext).mapNotNull { boxAt(wikitext, it) }.toList()
+
+    private fun boxAt(wikitext: String, start: MatchResult): Map<String, String>? {
         var depth = 0
         var i = start.range.first
         var end = -1
@@ -221,6 +258,11 @@ object WikiInfobox {
             if (eq <= 0) null else p.substring(0, eq).trim() to p.substring(eq + 1).trim()
         }.toMap()
     }
+
+    /** Link targets in a field ("[[רעש (להקה)|רעש]]" → "רעש (להקה)"). */
+    fun linkTargets(value: String?): List<String> = if (value.isNullOrBlank()) emptyList() else
+        Regex("\\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\]").findAll(value).map { it.groupValues[1].trim() }
+            .filterNot { it.contains(':') }.toList()
 
     private fun stripRefs(v: String): String = v
         .replace(Regex("<ref[^>]*/>"), "")
@@ -265,22 +307,43 @@ object WikiInfobox {
     }
 
     /** Credits from a Hebrew Wikipedia song page, if its infobox is about [raw]. */
-    fun hebrewCredits(wikitext: String, raw: RawSong, artistAlt: String?, pageTitle: String): Credits? {
-        val p = params(wikitext) ?: return null
-        val artistField = p["מאת"] ?: p["אמן"] ?: ""
-        val artistOk = artistsMatch(names(artistField).joinToString(" ") + " " + artistField, raw.artist) ||
-            (artistAlt != null && artistsMatch(artistField, artistAlt)) ||
-            artistsMatch(pageTitle, raw.artist)
-        val titleOk = titlesMatch(p["שם"] ?: pageTitle.substringBefore(" ("), raw.title)
-        if (!artistOk || !titleOk) return null
-        val lyr = names(p["כותב"] ?: p["מילים"] ?: p["פזמונאי"])
-        val com = names(p["מלחין"] ?: p["לחן"])
+    fun hebrewCredits(wikitext: String, raw: RawSong, artistAlt: String?, pageTitle: String): Credits? =
+        hebrewCredits(wikitext, raw.title, listOfNotNull(raw.artist, artistAlt), pageTitle, verified = false)
+
+    private fun field(p: Map<String, String>, vararg keys: String): String? = keys.firstNotNullOfOrNull { k -> p[k]?.takeIf { it.isNotBlank() } }
+
+    /**
+     * Credits from a Hebrew Wikipedia song page. A page can hold several infoboxes (a song and
+     * its later cover): the one whose performer is one of [artists] is used. When [verified]
+     * (the page's Wikidata item names this performer) a box without a performer field is
+     * accepted too, but a box naming someone else never is.
+     */
+    fun hebrewCredits(wikitext: String, title: String, artists: List<String>, pageTitle: String, verified: Boolean): Credits? {
+        val boxes = allParams(wikitext)
+        if (boxes.isEmpty()) return null
+        val qualifier = Regex("\\(שיר של ([^)]+)\\)").find(pageTitle)?.groupValues?.get(1)
+        fun performerOk(name: String) = artists.any { a -> artistsMatch(name, a) || crossScriptArtistMatch(name, a) }
+        fun boxPerformers(p: Map<String, String>): List<String> {
+            val f = field(p, "מאת", "אמן", "ביצוע", "מבצע", "מבצעים") ?: return emptyList()
+            return (names(f) + linkTargets(f).map { it.substringBefore(" (").trim() }).distinct()
+        }
+        val titled = boxes.filter { p -> titlesMatch(field(p, "שם") ?: pageTitle.substringBefore(" ("), title) }
+        val box = titled.firstOrNull { p -> boxPerformers(p).any(::performerOk) }
+            ?: titled.firstOrNull { p -> boxPerformers(p).isEmpty() && (verified || (qualifier != null && performerOk(qualifier))) }
+            ?: return null
+        val both = names(field(box, "מילים ולחן", "מילים ולחן ע\"י"))
+        val lyr = (names(field(box, "כותב", "מילים", "פזמונאי", "תמלילן")) + both).distinctBy { normalizeName(it) }
+        val com = (names(field(box, "מלחין", "לחן")) + both).distinctBy { normalizeName(it) }
+        val wri = if (lyr.isEmpty() && com.isEmpty()) names(field(box, "כתיבה", "כותבים")) else emptyList()
+        val performers = boxPerformers(box)
         return Credits(
             lyricists = lyr.map { Person(he = it) },
             composers = com.map { Person(he = it) },
-            year = firstYear(p["יצא לאור"] ?: p["שנה"]),
-            album = names(p["אלבום"]).firstOrNull(),
-            artistName = names(artistField).firstOrNull(),
+            writers = wri.map { Person(he = it) },
+            year = firstYear(field(box, "יצא לאור", "שנה")),
+            album = names(field(box, "אלבום")).firstOrNull(),
+            artistName = performers.firstOrNull { hasHebrew(it) },
+            albumPage = linkTargets(field(box, "אלבום")).firstOrNull(),
         )
     }
 
@@ -288,7 +351,9 @@ object WikiInfobox {
     fun englishCredits(wikitext: String, raw: RawSong, artistAlt: String?): Credits? {
         val p = params(wikitext) ?: return null
         val artistField = p["artist"] ?: ""
-        val artistOk = artistsMatch(artistField, raw.artist) || (artistAlt != null && artistsMatch(artistField, artistAlt))
+        // The field is wikitext ("[[Queen (band)|Queen]]"): compare the names in it.
+        val fieldNames = (names(artistField) + linkTargets(artistField).map { it.substringBefore(" (").trim() }).distinct()
+        val artistOk = fieldNames.any { f -> artistsMatch(f, raw.artist) || (artistAlt != null && artistsMatch(f, artistAlt)) }
         val titleOk = titlesMatch(p["name"] ?: "", raw.title)
         if (!artistOk || !titleOk) return null
         val lyr = names(p["lyricist"])
@@ -347,7 +412,7 @@ object KanTrackParser {
 private fun JsonElement.safeObj(): JsonObject? = this as? JsonObject
 
 /** A website answered with an error code (kept apart from network failures). */
-class HttpStatus(val code: Int) : java.io.IOException("HTTP $code")
+class HttpStatus(val code: Int, val retryAfterMs: Long? = null) : java.io.IOException("HTTP $code")
 
 /**
  * True when a failed request is worth trying again later (no connection, timeout, "too many

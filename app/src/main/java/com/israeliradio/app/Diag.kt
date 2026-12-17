@@ -39,7 +39,8 @@ object Diag {
         enabled = context.getSharedPreferences("diag", Context.MODE_PRIVATE).getBoolean("on", true)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            runCatching {
+            // Diagnostics switched off: no crash log either.
+            if (enabled) runCatching {
                 val sw = StringWriter(); e.printStackTrace(PrintWriter(sw))
                 crashFile.appendText("\n=== CRASH ${LocalDateTime.now()} on ${thread.name} ===\n$sw\n")
                 flush()
@@ -52,7 +53,7 @@ object Diag {
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
         context.getSharedPreferences("diag", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
-        if (!on) runCatching { file.delete(); crashFile.delete(); pending.clear(); sources.clear() }
+        if (!on) runCatching { file.delete(); crashFile.delete(); pending.clear(); sources.clear(); context.getSharedPreferences("life", Context.MODE_PRIVATE).edit().clear().apply() }
     }
 
     /** Last good answer and last problem per website the app talked to (for the report). */
@@ -80,7 +81,17 @@ object Diag {
     }
 
     /** One line in the log, e.g. log("song", "Shazam: Bryan Adams – Heaven"). */
+    /** Tests only: also hand each line here (no file needed). */
+    @Volatile var echo: ((String) -> Unit)? = null
+
+    /** A stream link for the log: without its query string or login (they can hold private keys). */
+    fun safeUrl(url: String?): String = url?.let {
+        runCatching { java.net.URI(it).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":" + u.port else ""}${u.rawPath ?: ""}" } }.getOrNull()
+            ?: it.substringBefore('?')
+    } ?: "-"
+
     fun log(tag: String, message: String) {
+        echo?.invoke("[$tag] $message")
         if (!enabled || !::file.isInitialized) return
         pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(600)}")
         // Write to disk within about a second, off the calling thread, so a crash loses little.
@@ -155,6 +166,7 @@ object Diag {
                 ApplicationExitInfo.REASON_EXIT_SELF -> "exited"
                 ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${e.status})"
                 ApplicationExitInfo.REASON_OTHER -> "other"
+                14 -> "frozen app woken by another app (freezer)"
                 else -> "reason ${e.reason}"
             }
             val at = Instant.ofEpochMilli(e.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
@@ -167,9 +179,31 @@ object Diag {
                     runCatching { e.traceInputStream?.use { tombstoneText(it.readBytes()) } }.getOrNull()
                 else -> null
             }
-            "$at  $reason  ${e.description ?: ""}" + (trace?.let { "\n$it" } ?: "")
+            // What the player was doing just before (to tell an idle restart from an interrupted song).
+            val before = lifeEvents(context).lastOrNull { it.first <= e.timestamp }
+            val state = before?.let { (t, what) -> "  [last: $what ${(e.timestamp - t) / 60_000} min before; importance ${e.importance}]" } ?: "  [importance ${e.importance}]"
+            "$at  $reason  ${e.description ?: ""}$state" + (trace?.let { "\n$it" } ?: "")
         }
     }
+
+    /**
+     * The player's last few states (playing, paused, stopped, service started/ended, car connected),
+     * kept on the phone so the report can show what was going on when Android ended the app.
+     */
+    fun event(context: Context, what: String) {
+        if (!enabled) return
+        runCatching {
+            val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
+            val list = (prefs.getString("events", "") ?: "").split('\n').filter { it.isNotBlank() }.takeLast(19) +
+                "${System.currentTimeMillis()} $what"
+            prefs.edit().putString("events", list.joinToString("\n")).apply()
+        }
+        log("life", what)
+    }
+
+    private fun lifeEvents(context: Context): List<Pair<Long, String>> =
+        (context.getSharedPreferences("life", Context.MODE_PRIVATE).getString("events", "") ?: "").split('\n')
+            .mapNotNull { l -> l.substringBefore(' ').toLongOrNull()?.let { it to l.substringAfter(' ') } }
 
     /** Readable text from a native crash record: runs of printable characters, repeats dropped. */
     fun tombstoneText(bytes: ByteArray, max: Int = 40_000): String {

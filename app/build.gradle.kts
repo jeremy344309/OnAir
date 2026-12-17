@@ -84,7 +84,7 @@ kotlin {
     }
 }
 
-val media3 = "1.8.0"
+val media3 = "1.11.1"
 
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")

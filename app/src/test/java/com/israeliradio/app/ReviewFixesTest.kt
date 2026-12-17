@@ -114,7 +114,7 @@ class ReviewFixesTest {
 
     @Test
     fun onlineStationListChecks() {
-        fun st(id: String, streams: List<String> = listOf("https://x/$id")) = Station(id = id, name = id, streams = streams, builtIn = true)
+        fun st(id: String, streams: List<String> = listOf("https://x.example/$id"), builtIn: Boolean = true) = Station(id = id, name = id, streams = streams, builtIn = builtIn)
         val inApp = StationCatalogFile(version = 2, defaultFavorites = listOf("a"), stations = (1..10).map { st("s$it") })
         assertTrue(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.dropLast(1) + st("new")), inApp))
         assertFalse(StationCatalog.isUsable(inApp.copy(version = 1), inApp)) // older than the app's
@@ -122,23 +122,43 @@ class ReviewFixesTest {
         assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations + st("s1")), inApp)) // duplicate id
         assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.dropLast(1) + st("x", emptyList())), inApp)) // no stream
         assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.dropLast(1) + st("x", listOf("file:///x"))), inApp))
+        // The file's own "built-in" mark can't skip the checks.
+        assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.dropLast(1) + st("x", listOf("ftp://x"), builtIn = false)), inApp))
+        assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.dropLast(1) + st("x", listOf("https://localhost/a"), builtIn = false)), inApp))
+        // 4 in 5 of the app's stations must still be there (8 of 10 yes, 7 of 10 no).
+        assertTrue(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.take(8)), inApp))
+        assertFalse(StationCatalog.isUsable(inApp.copy(stations = inApp.stations.take(7)), inApp))
+        // Only links change: a renamed station keeps the app's name; new stations aren't added.
+        val online = inApp.copy(stations = inApp.stations.map { if (it.id == "s1") it.copy(name = "Other", streams = listOf("https://new.example/s1")) else it } + st("extra"))
+        val merged = StationCatalog.overlay(online, inApp)
+        assertEquals(listOf("https://new.example/s1"), merged.stations.first { it.id == "s1" }.streams)
+        assertEquals("s1", merged.stations.first { it.id == "s1" }.name)
+        assertEquals(10, merged.stations.size)
     }
 
     @Test
     fun backupFiles() {
-        val ok = """{"app":"OnAir","format":1,"createdAt":"2026-12-15T10:00:00","appVersion":"2.0.4",
-            "settings":[{"k":"quality","t":"s","v":"AUTO"},{"k":"state_json","t":"s","v":"{\"favorites\":[{},{}],\"savedSongs\":[{}],\"myStreams\":[]}"}],
-            "podcasts":{"subscriptions":[{},{},{}]}}"""
-        val c = Backup.parse(ok)
+        val st = """{\"favorites\":[{\"id\":\"a\",\"name\":\"A\",\"streams\":[\"https://x/a\"]},{\"id\":\"b\",\"name\":\"B\",\"streams\":[\"tunein:s1\"]}],\"myStreams\":[]}"""
+        fun doc(settings: String) = """{"app":"OnAir","format":1,"createdAt":"2026-12-15T10:00:00","appVersion":"2.0.4","settings":[$settings]}"""
+        val c = Backup.parse(doc("""{"k":"quality","t":"s","v":"AUTO"},{"k":"leveler","t":"b","v":"false"},{"k":"state_json","t":"s","v":"$st"}"""))
         assertEquals(2, c.favorites)
-        assertEquals(1, c.savedSongs)
         assertEquals(0, c.myStations)
-        assertEquals(3, c.podcastCount)
         fun refused(text: String) = runCatching { Backup.parse(text) }.exceptionOrNull() is IOException
         assertTrue(refused("""{"app":"Other","format":1,"settings":[]}"""))
         assertTrue(refused("""{"app":"OnAir","format":9,"settings":[]}"""))
-        assertTrue(refused("""{"app":"OnAir","format":1,"settings":[{"k":"x"}]}"""))
+        // A setting this version doesn't know is dropped (backups from newer versions still restore).
+        assertFalse(refused(doc("""{"k":"x"}""")))
+        assertEquals(1, Backup.parse(doc("""{"k":"future","t":"zz","v":1},{"k":"quality","t":"s","v":"HIGH"}""")).checkedCount)
         assertTrue(refused("not json"))
+        // A value of the wrong type for one of the app's own settings would break the next start.
+        assertTrue(refused(doc("""{"k":"leveler","t":"s","v":"true"}""")))
+        assertTrue(refused(doc("""{"k":"leveler","t":"b","v":"yes"}""")))
+        assertTrue(refused(doc("""{"k":"quality","t":"s","v":"ULTRA"}""")))
+        assertTrue(refused(doc("""{"k":"quality","t":"s","v":"AUTO"},{"k":"quality","t":"s","v":"LOW"}""")))
+        assertTrue(refused(doc("""{"k":"state_json","t":"s","v":"{\"favorites\":[{}]}"}""")))
+        assertTrue(refused(doc("""{"k":"state_json","t":"s","v":"not json"}""")))
+        assertTrue(refused(doc("""{"k":"home_hidden","t":"ss","v":[1,2]}""")))
+        assertTrue(refused("""{"app":"OnAir","format":1,"settings":[],"podcasts":[1]}"""))
     }
 
     @Test

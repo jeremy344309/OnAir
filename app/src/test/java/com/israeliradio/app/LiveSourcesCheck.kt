@@ -37,12 +37,24 @@ class LiveSourcesCheck {
                 r.body?.string().orEmpty()
             }
 
+    /** A site answering "busy / too many requests" to GitHub's shared servers. */
+    private fun busy(e: Throwable) = e.message?.let { it == "HTTP 503" || it == "HTTP 429" } == true
+
     private fun check(name: String, block: suspend () -> String) {
+        fun once() = runBlocking { block() }
         val line = try {
-            val detail = runBlocking { block() }
-            "| $name | OK | $detail |"
+            "| $name | OK | ${once()} |"
         } catch (e: Throwable) {
-            "| $name | FAIL | ${(e.message ?: e.javaClass.simpleName).replace("|", "/").take(150)} |"
+            if (busy(e)) {
+                // One more try after a pause; still busy is reported as BUSY (not checked), not as a failure.
+                Thread.sleep(20_000)
+                try {
+                    "| $name | OK | ${once()} (after a retry) |"
+                } catch (e2: Throwable) {
+                    if (busy(e2)) "| $name | BUSY | ${e2.message} twice; not checked this week |"
+                    else "| $name | FAIL | ${(e2.message ?: e2.javaClass.simpleName).replace("|", "/").take(150)} |"
+                }
+            } else "| $name | FAIL | ${(e.message ?: e.javaClass.simpleName).replace("|", "/").take(150)} |"
         }
         lines += line
     }
@@ -99,7 +111,7 @@ class LiveSourcesCheck {
         }
         check("MusicBrainz") {
             val text = get("https://musicbrainz.org/ws/2/recording?query=" + java.net.URLEncoder.encode("recording:\"Piano Man\" AND artist:\"Billy Joel\"", "UTF-8") + "&fmt=json&limit=5")
-            if (!text.contains("\"recordings\"")) error("unexpected answer") else "ok"
+            if (!text.contains("\"recordings\"") || !text.contains("Piano Man")) error("unexpected answer") else "ok"
         }
         check("Wikipedia (he)") {
             val text = get("https://he.wikipedia.org/w/api.php?action=query&format=json&titles=%D7%92%D7%9C%D7%92%D7%9C%D7%A6&prop=info")
@@ -115,7 +127,7 @@ class LiveSourcesCheck {
         check("Map tiles (OpenFreeMap)") { get("https://tiles.openfreemap.org/styles/liberty").let { if ("sources" in it) "ok" else error("unexpected answer") } }
         check("App updates (GitHub releases)") { get("https://api.github.com/repos/jeremy344309/OnAir/releases/latest").let { if ("OnAir.apk" in it) "ok" else error("no OnAir.apk in the latest release") } }
         check("Online station list") {
-            val text = get("https://raw.githubusercontent.com/jeremy344309/OnAir/main/app/src/main/assets/stations.json")
+            val text = get("https://github.com/jeremy344309/OnAir/releases/latest/download/stations.json")
             val n = Json { ignoreUnknownKeys = true }.decodeFromString(StationCatalogFile.serializer(), text).stations.size
             "$n stations"
         }

@@ -1,0 +1,162 @@
+# group	artist	title	expected (L=lyrics M=music W=writers, names separated by ;)	note
+# Real station / Shazam strings from the app's reports
+real	A-Ha	The Sun Always Shines On TV
+real	ADÉLA	Ain't In LA
+real	Alma Zohar, Ollie Danon & PA'AM	לא עכשיו
+real	Anouk	Nobody's Wife
+real	Aviv Geffen	מליארד טועים
+real	Billy Joel	Piano Man	W=Billy Joel
+real	Bob Marley & The Wailers	Could You Be Loved
+real	Cigarettes After Sex	K.
+real	Destiny's Child,Wyclef Jean	No, No, No
+real	Dikla	Yi'eh Lanu Tov	L=דיקלה;מור שלומוביץ M=דיקלה
+real	Eden Ben Zaken	טומי
+real	Family of the Year	Hero
+real	Halsey	Without Me
+real	Ilan Virtzberg, Shimon Galbetz	לא יכולתי לעשות כלום
+real	Imagine Dragons	Follow You
+real	Jane Bordeaux	עינב	L=דורון טלמון M=דורון טלמון
+real	Jango	לילה
+real	Joni Mitchell	Both Sides Now	W=Joni Mitchell
+real	Juice WRLD	Lucid Dreams
+real	Justin Timberlake	Cry Me a River
+real	Karolina, Shai Tsabari	היו זמנים
+real	Katy B	Crying for No Reason
+real	Keren Peles	אין לי סיבה להיות עצובה
+real	Laroz	אל תנסי
+real	Luniz,Michael Marshall	I Got Five On It
+real	Maroon 5	Sugar
+real	Mila Thomas	Shallow
+real	Mor	מטריקס
+real	Peer Tasi	האיפור שלך
+real	Phoebe Bridgers	The Governor's Waltz
+real	Ra'ash	לעיתים	L=ג'וני שועלי M=ג'וני שועלי
+real	Rampa, Adam Port & &ME	Say What (feat. chuala)
+real	Red Hot Chili Peppers	Under The Bridge
+real	Robyn Adele Anderson	Hit The Road Jack
+real	Ronit Shahar	אהוב יקר
+real	Ruti Navon	גשם בעיתו
+real	Savage Garden	To the Moon & Back
+real	Sharon Roter	Yam
+real	The Backyard	לשרוק בחושך
+real	The Cars	Drive
+real	The Goo Goo Dolls	Iris
+real	Uzi Fox	קשת בענן
+real	Yehudit Ravitz	As Though We Were Orphans / Na'amid P'nei Yetomim
+real	Yehudit Ravitz	בך לא נוגע
+real	Yehudit Ravitz	נעמיד פני יתומים
+real	Yehunatan Gefen	תמונה (feat. יעל לוי)
+real	החצר האחורית	לשרוק בחושך
+real	זוהר עזרא	בין לבין
+real	מאור	מלך
+real	מוניקה סקס	השמלה ממדריד
+real	מטרופולין,אפרת גוש	מלאכים
+real	נועה קירל	יהלומים - בלינג בלינג
+real	עומר אדם	נמס ממך
+real	שב"ק ס'	נופל וקם
+real	שרון ליפשיץ	קשה בלעדיך
+# Hebrew artist + Hebrew title (Galgalatz, 88FM style)
+he	ג'יין בורדו	עינב	L=דורון טלמון M=דורון טלמון
+he	דיקלה	יהיה לנו טוב	L=דיקלה;מור שלומוביץ M=דיקלה
+he	רעש	לעיתים	L=ג'וני שועלי M=ג'וני שועלי
+he	אריק איינשטיין	אני ואתה	L=אריק איינשטיין M=מיקי גבריאלוב
+he	אריק איינשטיין	עוף גוזל
+he	אריק איינשטיין	אוהב להיות בבית
+he	שולי נתן	ירושלים של זהב	L=נעמי שמר M=נעמי שמר
+he	חוה אלברשטיין	לו יהי	L=נעמי שמר M=נעמי שמר
+he	חוה אלברשטיין	לונדון
+he	שלום חנוך	מה איתי	L=שלום חנוך M=שלום חנוך
+he	שלום חנוך	אדם בתוך עצמו
+he	שלמה ארצי	ירח
+he	שלמה ארצי	תרשי לי
+he	שלמה ארצי	שמש אביבית
+he	כוורת	יו יה
+he	משינה	רכבת לילה לקהיר
+he	אהוד בנאי	עיר מקלט
+he	אהוד בנאי	זמן שאול
+he	הדג נחש	שיר הסטיקר
+he	הדג נחש	לוקח ת'זמן
+he	עידן רייכל	ממעמקים
+he	עידן רייכל	בואי
+he	דודו טסה	בסוף מתרגלים להכל
+he	ריטה	שרה ברחובות
+he	זהבה בן	טיפת מזל
+he	אביתר בנאי	יפה כלבנה
+he	מאיר אריאל	ירושלים של ברזל
+he	יהודה פוליקר	עיניים שלי
+he	אילן ואילנית	בשנה הבאה
+he	חלב ודבש	הללויה
+he	יזהר כהן והאלפא-ביתא	א-ב-ני-בי
+he	עומר אדם	תל אביב
+he	עומר אדם	שני משוגעים
+he	נועה קירל	קילר
+he	אייל גולן	ציפור מדבר
+he	עדן בן זקן	מלכת השושנים
+he	סטטיק ובן אל תבורי	טודה
+he	ישי ריבו	לשוב הביתה
+he	מאיר בנאי	אחת ולתמיד
+he	יהודית רביץ	נעמיד פני יתומים
+# English-letters artist + Hebrew title (Kan Gimel, Shazam style)
+mixed	Shlomo Artzi	ירח
+mixed	Arik Einstein	עוף גוזל
+mixed	Idan Raichel	בואי
+mixed	Yehuda Poliker	עיניים שלי
+mixed	Hadag Nahash	לוקח ת'זמן
+mixed	Zehava Ben	טיפת מזל
+mixed	Static & Ben El Tavori	טודה
+mixed	Omer Adam	תל אביב
+mixed	Rita	שרה ברחובות
+mixed	Mashina	רכבת לילה לקהיר
+mixed	Shalom Hanoch	מה איתי	L=שלום חנוך M=שלום חנוך
+mixed	Chava Alberstein	לונדון
+mixed	Eviatar Banai	יפה כלבנה
+# Hebrew songs written in English letters (Kan style)
+translit	Shlomo Artzi	Yareach
+translit	Arik Einstein	Ani VeAta	L=אריק איינשטיין M=מיקי גבריאלוב
+translit	Shalom Hanoch	Ma Iti
+translit	Ehud Banai	Ir Miklat
+translit	Idan Raichel	Mimaamakim
+translit	Rita	Shara Barechovot
+translit	Zehava Ben	Tipat Mazal
+translit	Yehuda Poliker	Einaim Sheli
+translit	Mashina	Rakevet Layla LeKahir
+translit	Hadag Nahash	Shir HaStiker
+translit	Eviatar Banai	Yafa KeLevana
+translit	Omer Adam	Shnei Meshugaim
+translit	Chava Alberstein	London
+translit	Meir Ariel	Yerushalayim Shel Barzel
+translit	Ahuva Ozeri, Shay Tzabari	Mealay Dmama
+translit	Eden Ben Zaken	Malkat HaShoshanim
+translit	Shuli Natan	Yerushalayim Shel Zahav	L=נעמי שמר M=נעמי שמר
+# Israeli artists, English songs
+il-en	Netta	Toy
+il-en	Noa Kirel	Unicorn
+il-en	Asaf Avidan & The Mojos	Reckoning Song
+il-en	Milk and Honey	Hallelujah
+# International controls (covers and look-alike titles are traps)
+intl	The Beatles	Let It Be	W=John Lennon;Paul McCartney
+intl	Queen	Bohemian Rhapsody	W=Freddie Mercury
+intl	ABBA	Dancing Queen
+intl	Adele	Rolling in the Deep
+intl	Ed Sheeran	Shape of You
+intl	Coldplay	Yellow
+intl	Nirvana	Smells Like Teen Spirit
+intl	Michael Jackson	Billie Jean	W=Michael Jackson
+intl	Dua Lipa	Levitating
+intl	The Weeknd	Blinding Lights
+intl	Fleetwood Mac	Dreams	W=Stevie Nicks
+intl	Eagles	Hotel California
+intl	Oasis	Wonderwall	W=Noel Gallagher
+intl	Radiohead	Creep
+intl	Pink Floyd	Wish You Were Here
+intl	Bruce Springsteen	Born to Run	W=Bruce Springsteen
+intl	Taylor Swift	Shake It Off
+intl	Billie Eilish	bad guy
+intl	Bob Dylan	Like a Rolling Stone	W=Bob Dylan
+intl	U2	One
+intl	Metallica	One
+intl	Toto	Africa
+intl	Whitney Houston	I Will Always Love You	W=Dolly Parton
+intl	Joe Cocker	With a Little Help from My Friends	W=John Lennon;Paul McCartney
+intl	Jeff Buckley	Hallelujah	W=Leonard Cohen
+intl	Sinéad O'Connor	Nothing Compares 2 U	W=Prince

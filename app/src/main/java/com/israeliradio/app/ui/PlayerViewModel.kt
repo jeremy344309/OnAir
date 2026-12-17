@@ -77,7 +77,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun readBackup(uri: android.net.Uri) = c.backup.read(uri)
     suspend fun restoreBackup(contents: com.israeliradio.app.data.Backup.Contents) = c.backup.restore(contents)
     suspend fun installUpdate(r: com.israeliradio.app.data.Updates.Release) = c.updates.downloadAndInstall(r)
-    fun openInstaller(f: java.io.File) = c.updates.install(f)
+    fun openInstaller(s: com.israeliradio.app.data.Updates.State.Ready) = c.updates.install(s.file, s.release)
 
     init {
         // Once a day, quietly: the Home screen shows a banner if there's a newer version.
@@ -116,19 +116,36 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var pending: (MediaController) -> Unit = {}
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            refresh()
+            // Paused from the notification while the app is in the background: let go too.
+            if (inBackground && !player.playWhenReady) android.os.Handler(android.os.Looper.getMainLooper()).post { releaseIfIdle() }
+        }
     }
 
     init {
         connect()
     }
 
+    private var connecting = false
+
     private fun connect() {
+        if (connecting) return
+        connecting = true
         val ctx = getApplication<Application>()
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
-        val f = MediaController.Builder(ctx, token).buildAsync()
+        val f = MediaController.Builder(ctx, token)
+            // The player can close (e.g. after a long pause): forget it, and connect again when needed.
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    if (this@PlayerViewModel.controller === controller) this@PlayerViewModel.controller = null
+                    _ui.value = _ui.value.copy(playing = false, wantsToPlay = false, buffering = false)
+                }
+            })
+            .buildAsync()
         controllerFuture = f
         f.addListener({
+            connecting = false
             runCatching { f.get() }.getOrNull()?.let { mc ->
                 controller = mc
                 mc.addListener(listener)
@@ -138,9 +155,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }, ContextCompat.getMainExecutor(ctx))
     }
 
+    @Volatile private var inBackground = false
+
+    /** The app went to the background: let go of the player unless it's playing. */
+    fun onBackground() {
+        inBackground = true
+        releaseIfIdle()
+    }
+
+    fun onForeground() {
+        inBackground = false
+        if (controller?.isConnected != true) connect()
+    }
+
+    private fun releaseIfIdle() {
+        val mc = controller ?: return
+        if (!inBackground || mc.playWhenReady) return
+        controller = null
+        mc.removeListener(listener)
+        mc.release()
+    }
+
     private fun withController(block: (MediaController) -> Unit) {
         val mc = controller
-        if (mc != null) block(mc) else pending = block
+        if (mc != null && mc.isConnected) block(mc) else { pending = block; connect() }
     }
 
     private fun refresh() {
@@ -331,6 +369,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setSongLanguage(l: SongLanguage) = viewModelScope.launch { c.user.setSongLanguage(l) }
     fun setLeveler(on: Boolean) = viewModelScope.launch { c.user.setLeveler(on) }
     fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) = viewModelScope.launch { c.user.setSongIdMode(m) }
+    val idleStopMinutes: StateFlow<Int> = c.user.idleStopMinutes
+    fun setIdleStopMinutes(m: Int) = viewModelScope.launch { c.user.setIdleStopMinutes(m) }
     fun toggleSavedSong(song: SongInfo, stationName: String?) = viewModelScope.launch { c.user.toggleSavedSong(song, stationName) }
     fun removeSavedSong(key: String) = viewModelScope.launch { c.user.removeSavedSong(key) }
 

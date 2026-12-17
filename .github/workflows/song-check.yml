@@ -1,0 +1,49 @@
+name: Song check
+# Runs the app's song-details lookup (no APK) on the fixed song list in song_set.tsv and saves
+# the report to the "song-check-results" branch (one file per commit), so changes can be compared.
+on:
+  push:
+    branches: [song-check]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: song-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run the song check
+        env:
+          SONG_CHECK: "1"
+          SONG_REPORT: /tmp/song-report.md
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest --tests '*SongCoverageCheck*' -i 2>&1 | tail -5 || true
+          test -s /tmp/song-report.md || echo "No report was written." > /tmp/song-report.md
+      - name: Save the report
+        if: always()
+        # Committed from a separate, clean folder: only the reports go to the branch (no build output).
+        run: |
+          W=$(mktemp -d)
+          git clone -q --depth 1 --branch song-check-results "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "$W" 2>/dev/null || { git init -q "$W"; git -C "$W" checkout -q -b song-check-results; git -C "$W" remote add origin "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git"; }
+          cd "$W"
+          # Keep only earlier reports (clears anything else an older version of this job committed).
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'report-*.md' -exec rm -rf {} +
+          cp /tmp/song-report.md "report-${GITHUB_SHA::7}.md"
+          git config user.name "song-bot"
+          git config user.email "song-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "Song check for ${GITHUB_SHA::7}" || true
+          git push -q origin song-check-results

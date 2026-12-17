@@ -19,6 +19,8 @@ stations. No ads, no accounts.
   Galgalatz/Galei Tzahal.
 - **Android Auto:** favorites, recent stations, browse, search, song info.
 - **Updates:** Settings → App updates checks this repository's releases.
+- **Closing after a pause:** after 30 minutes paused (changeable in Settings, or never) the
+  player closes and its notification goes away; play starts it again. Not while in the car.
 - **Backup:** Settings → Backup saves favorites, your stations, settings, saved songs and
   podcasts to a file you choose, and restores them (e.g. on a new phone).
 - **Station list:** the built-in stations' links are refreshed from this repository once a
@@ -31,10 +33,13 @@ No account, no ads, no tracking. The app talks to these services, only for what 
 - **The stations' streams and websites** (audio, program schedules, what's playing).
 - **Station directories:** radio-browser.info and TuneIn (search, browsing; radio-browser also
   counts a "click" when you play one of its stations).
-- **Song details:** iTunes, Deezer, MusicBrainz, Wikipedia and Wikidata receive the song's
-  title and artist names.
+- **Song details:** iTunes, Deezer, MusicBrainz (and its Cover Art Archive), Wikipedia and
+  Wikidata receive the song's title and artist names; for older Hebrew songs with no writers
+  found elsewhere, also Zemereshet.
 - **Song recognition** (Settings → Identify songs; on "Auto" by default): when a station doesn't
-  say what's playing, a short audio *fingerprint* (not the audio itself) is sent to Shazam.
+  say what's playing, a short audio *fingerprint* (not the audio itself) is sent to Shazam. On
+  Israeli stations it is also sent once for an Israeli artist's song that the station named in
+  English letters, to find its Hebrew title.
 - **Map:** map tiles from OpenFreeMap.
 - **This repository on GitHub:** a daily check for a new version and for updated station links.
 
@@ -59,7 +64,8 @@ as a release. Signing uses four repository secrets: `KEYSTORE_BASE64`,
 ## Credits
 
 Station lists: radio-browser.info and TuneIn. Song details: iTunes Search,
-Deezer, MusicBrainz, Wikipedia and Wikidata. Song recognition:
+Deezer, MusicBrainz, Cover Art Archive, Wikipedia, Wikidata and Zemereshet (older Hebrew songs,
+for private use). Song recognition:
 [songprint](https://github.com/hitenpatel/songprint) (MIT) and Shazam. Map:
 [MapLibre GL JS](https://maplibre.org) (BSD-3) with
 [OpenFreeMap](https://openfreemap.org) tiles, © OpenMapTiles, data ©

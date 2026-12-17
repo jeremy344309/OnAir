@@ -104,7 +104,8 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
     if (writers.isNotEmpty()) rows += CreditRow(l.writtenBy, writers)
     val album = song.album?.takeIf { it.isNotBlank() }
     if (album != null) {
-        val single = song.isSingle || normalizeTitle(album) == normalizeTitle(song.title)
+        // Only the catalog says what is a single: an album can be named after its title song.
+        val single = song.isSingle || album.endsWith(" - Single")
         val name = album.removeSuffix(" - Single").removeSuffix(" - EP")
         val year = song.albumYear?.takeIf { it != song.year }
         val text = when {

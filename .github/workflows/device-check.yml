@@ -53,7 +53,7 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb logcat -c || true
-            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.MapCheckTest' || 'com.israeliradio.app.DeviceCheckTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
+            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.MapCheckTest' || 'com.israeliradio.app.DeviceCheckTest,com.israeliradio.app.ReleaseChecksTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
             mkdir -p /tmp/check
             adb pull /sdcard/Android/data/com.israeliradio.app/files/check /tmp/check || true
             adb logcat -d > /tmp/check/logcat_full.txt || true
@@ -75,3 +75,9 @@ jobs:
           git add -A
           git commit -qm "Device check for ${GITHUB_SHA}"
           git push -f origin ${{ github.ref_name }}-results
+
+      - name: Fail if a check failed
+        # The results above are saved either way; this makes a failed or missing test run visible.
+        run: |
+          cat /tmp/instrument.txt 2>/dev/null | tail -30 || true
+          grep -q "^OK (" /tmp/instrument.txt || { echo "::error::instrumentation tests failed or didn't run"; exit 1; }

@@ -114,8 +114,13 @@ object CarArt {
     private fun load(context: Context, uri: Uri, target: Int): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        // Shrink while the picture is still twice the size needed, and further for a very wide or
+        // tall one, so no more than a few million pixels are ever decoded.
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= target && bounds.outHeight / (sample * 2) >= target) sample *= 2
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target ||
+            (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 4_000_000L
+        ) sample *= 2
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }.getOrNull()
 

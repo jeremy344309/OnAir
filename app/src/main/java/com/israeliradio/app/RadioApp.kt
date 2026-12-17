@@ -34,6 +34,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         Diag.init(this)
         com.israeliradio.app.ui.MapMarker.checkAtStart(this)
         container = AppContainer(this)
+        // A backup restore the app was closed in the middle of: put the old data back.
+        container.appScope.launch { runCatching { container.backup.recoverIfInterrupted() } }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -67,6 +69,9 @@ class AppContainer(context: Context) {
 
     /** The audio being played, shared by song recognition and the visualizer. */
     val audioTap = com.israeliradio.app.songid.AudioTap()
+
+    /** Tests only: close the player this long after a pause instead of the setting's minutes. */
+    @Volatile var idleStopTestMs: Long? = null
 
     val http: OkHttpClient = OkHttpClient.Builder()
         // Wikipedia/Wikimedia ask apps to identify themselves; other sites keep the default.
@@ -106,10 +111,11 @@ class AppContainer(context: Context) {
     val schedules = ScheduleRepository(http)
     val logos = StationLogos(context.applicationContext)
     val songs = SongEnricher(context.applicationContext, http, "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
-    val history = SongHistory()
+    val history = SongHistory(file = java.io.File(context.filesDir, "song_history.json"))
     val people = com.israeliradio.app.songinfo.PeopleLookup(context.applicationContext, http).also { p ->
         songs.hebrewName = { name -> p.hebrewName(name) }
         songs.hebrewNames = { name -> p.hebrewNames(name) }
+        songs.performerInfo = { name -> p.lookup(name, performer = true) }
     }
     private val countryShapes by lazy {
         runCatching {

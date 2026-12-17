@@ -31,7 +31,7 @@ object PlaybackNotifications {
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(R.string.notification_channel_playing), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                // (The lock-screen setting of a channel is the user's; each notification is marked public instead.)
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
@@ -73,6 +73,9 @@ object PlaybackNotifications {
 
         override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean =
             inner.handleCustomCommand(session, action, extras)
+
+        // (Media3 1.10+) The channel the notification is posted on: the wrapped provider's.
+        override fun getNotificationChannelInfo() = inner.getNotificationChannelInfo()
 
         private fun public(n: MediaNotification): MediaNotification {
             n.notification.visibility = Notification.VISIBILITY_PUBLIC

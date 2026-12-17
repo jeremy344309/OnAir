@@ -42,60 +42,80 @@ class StationCatalog(private val file: StationCatalogFile) {
                 onlineFile(context).takeIf { it.exists() }?.readText()?.let { json.decodeFromString(StationCatalogFile.serializer(), it) }
             }.getOrNull()
             if (online != null && isUsable(online, inApp)) {
-                com.israeliradio.app.Diag.log("stations", "using the online station list (version ${online.version}, ${online.stations.size} stations)")
-                return StationCatalog(online)
+                com.israeliradio.app.Diag.log("stations", "using updated station links (list version ${online.version})")
+                return StationCatalog(overlay(online, inApp))
             }
             return StationCatalog(inApp)
         }
 
+        private fun validLink(u: String) = (u.startsWith("https://") || u.startsWith("http://")) &&
+            runCatching { java.net.URI(u).host }.getOrNull().let { !it.isNullOrBlank() && it.contains('.') }
+
         /**
          * A downloaded list is used only if it's at least as new as the app's own, still has most
-         * of the app's stations, and every built-in station has a stream link: a broken or
-         * half-written file can never replace the working list.
+         * of the app's stations (4 in 5), has no duplicate IDs, and every station in it has real
+         * web links: a broken or half-written file can never replace the working list. Nothing in
+         * the file itself (such as a "built-in" mark) can skip these checks.
          */
         fun isUsable(online: StationCatalogFile, inApp: StationCatalogFile): Boolean {
             if (online.version < inApp.version) return false
             val ids = online.stations.map { it.id }
             if (ids.any { it.isBlank() } || ids.toSet().size != ids.size) return false
             val known = inApp.stations.map { it.id }.toSet()
-            if (ids.count { it in known } < (known.size * 0.8).toInt().coerceAtLeast(1)) return false
-            return online.stations.filter { it.builtIn }.all { st ->
-                st.name.isNotBlank() && st.streams.isNotEmpty() && st.streams.all { it.startsWith("https://") || it.startsWith("http://") }
+            if (ids.count { it in known } * 5 < known.size * 4) return false
+            return online.stations.all { st ->
+                st.name.isNotBlank() && st.streams.isNotEmpty() && st.streams.all(::validLink) && st.lowStreams.all(::validLink)
             }
         }
 
         /**
-         * Once a day: downloads the station list from the app's repository, so a station whose link
-         * changed can be fixed without a new app version. A valid new list is used from the next
-         * start; one identical to the app's own copy is simply not kept.
+         * The app's own list with only the stream links updated from the downloaded one, for the
+         * stations the app already has (names, logos, schedules and the station set stay the app's).
+         */
+        fun overlay(online: StationCatalogFile, inApp: StationCatalogFile): StationCatalogFile {
+            val byId = online.stations.associateBy { it.id }
+            return inApp.copy(stations = inApp.stations.map { st ->
+                val o = byId[st.id] ?: return@map st
+                st.copy(streams = o.streams, lowStreams = o.lowStreams.ifEmpty { st.lowStreams })
+            })
+        }
+
+        /**
+         * Once a day: downloads the station list published with the app's latest release (the one
+         * whose stream links passed the release checks), so a station whose link changed can be
+         * fixed without installing a new version. A valid list is used from the next start.
          */
         suspend fun refreshOnline(context: Context, http: okhttp3.OkHttpClient) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val prefs = context.getSharedPreferences("stations_online", Context.MODE_PRIVATE)
             if (System.currentTimeMillis() - prefs.getLong("checked", 0L) < 24 * 3600_000L) return@withContext
-            val url = "https://raw.githubusercontent.com/${com.israeliradio.app.BuildConfig.GITHUB_REPO}/main/app/src/main/assets/stations.json"
+            val url = "https://github.com/${com.israeliradio.app.BuildConfig.GITHUB_REPO}/releases/latest/download/stations.json"
+            val limit = 2_000_000L
             val text = runCatching {
                 http.newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
                     .newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
                         if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-                        val body = r.body ?: throw java.io.IOException("empty")
-                        if (body.contentLength() > 2_000_000) throw java.io.IOException("too big")
-                        body.string().also { if (it.length > 2_000_000) throw java.io.IOException("too big") }
+                        val src = (r.body ?: throw java.io.IOException("empty")).source()
+                        // Never more than the limit in memory, however the answer is sent.
+                        if (src.request(limit + 1)) throw java.io.IOException("too big")
+                        src.buffer.readUtf8()
                     }
             }.getOrElse { com.israeliradio.app.Diag.log("stations", "online list: couldn't check ($it)"); return@withContext }
             prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
             val online = runCatching { json.decodeFromString(StationCatalogFile.serializer(), text) }.getOrNull()
             val inApp = bundled(context)
             val file = onlineFile(context)
+            val lastAccepted = prefs.getInt("accepted_version", 0)
             when {
                 online == null || !isUsable(online, inApp) -> com.israeliradio.app.Diag.log("stations", "online list: not usable, ignored")
-                online == inApp -> { file.delete(); com.israeliradio.app.Diag.log("stations", "online list: same as the app's") }
+                online.version < lastAccepted -> com.israeliradio.app.Diag.log("stations", "online list: older than the one already used, ignored")
+                overlay(online, inApp) == inApp -> { file.delete(); com.israeliradio.app.Diag.log("stations", "online list: same links as the app's") }
                 else -> runCatching {
                     val tmp = java.io.File(file.path + ".tmp")
                     tmp.writeText(text)
-                    if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-                    prefs.edit().putInt("for_code", com.israeliradio.app.BuildConfig.VERSION_CODE).apply()
-                    com.israeliradio.app.Diag.log("stations", "online list: newer list saved (${online.stations.size} stations), used from the next start")
-                }
+                    if (!tmp.renameTo(file)) { file.delete(); if (!tmp.renameTo(file)) throw java.io.IOException("couldn't save") }
+                    prefs.edit().putInt("for_code", com.israeliradio.app.BuildConfig.VERSION_CODE).putInt("accepted_version", online.version).apply()
+                    com.israeliradio.app.Diag.log("stations", "online list: updated links saved (list version ${online.version}), used from the next start")
+                }.onFailure { com.israeliradio.app.Diag.log("stations", "online list: $it") }
             }
         }
 

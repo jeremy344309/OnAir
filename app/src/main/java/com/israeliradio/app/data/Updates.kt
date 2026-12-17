@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -53,14 +54,18 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
 
     init {
         // A newer version already downloaded or found earlier (e.g. before the app was closed).
+        // (A downloaded file is checked again before it is used: see [downloadAndInstall].)
         val code = prefs.getInt("found_code", 0)
         if (code > BuildConfig.VERSION_CODE) {
             val r = Release(
                 prefs.getString("found_name", "") ?: "", code, prefs.getString("found_url", "") ?: "",
                 prefs.getLong("found_size", 0L), "",
             )
-            val file = File(dir, "OnAir-${r.versionName}.apk")
-            _state.value = if (file.exists() && file.length() > 0) State.Ready(r, file) else if (r.apkUrl.isNotEmpty()) State.Available(r) else State.Idle
+            if (r.apkUrl.isNotEmpty()) _state.value = State.Available(r)
+        } else {
+            // This version is installed (or newer): the downloaded file is no longer needed.
+            if (code != 0) prefs.edit().remove("found_code").remove("found_name").remove("found_url").remove("found_size").apply()
+            runCatching { dir.listFiles()?.forEach { it.delete() } }
         }
     }
 
@@ -106,10 +111,10 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         val name = tag.removePrefix("v")
         val notes = o["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
         // The build writes the exact versionCode into the release notes; older releases are read from their name.
-        val code = codeFromNotes(notes) ?: versionCodeOf(name) ?: return@withContext null
+        val code = codeFromNotes(notes) ?: versionCodeOf(name) ?: throw IOException("the latest release has no version number")
         val asset = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == "OnAir.apk" }
-            ?: return@withContext null
+            ?: if (code > BuildConfig.VERSION_CODE) throw IOException("the new version's app file isn't ready yet; try later") else return@withContext null
         Release(
             versionName = name,
             versionCode = code,
@@ -119,60 +124,89 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         )
     }
 
-    /** Downloads the new version, then opens Android's installer. */
-    suspend fun downloadAndInstall(r: Release) {
-        if (!busy.tryLock()) return
+    private fun fileFor(r: Release) = File(dir, "OnAir-${r.versionCode}.apk")
+
+    /**
+     * Downloads the new version (or reuses one already downloaded and checked again), then opens
+     * Android's installer. Keeps going if the screen is left; never stays "downloading" after
+     * stopping.
+     */
+    suspend fun downloadAndInstall(r: Release) = withContext(kotlinx.coroutines.NonCancellable) {
+        if (!busy.tryLock()) return@withContext
         try {
-            (_state.value as? State.Ready)?.takeIf { it.release.versionCode == r.versionCode && it.file.exists() }?.let {
-                install(it.file); return
+            val existing = fileFor(r).takeIf { it.exists() && it.length() > 0 }
+            if (existing != null && withContext(Dispatchers.IO) { runCatching { checkApk(existing, r) }.isSuccess }) {
+                _state.value = State.Ready(r, existing)
+                install(existing, r)
+                return@withContext
             }
             _state.value = State.Downloading(r, 0f)
-            val file = runCatching { download(r).also { checkApk(it, r) } }.getOrElse {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+            val file = runCatching { download(r) }.getOrElse {
                 com.israeliradio.app.Diag.log("update", "download failed: ${it.message}")
                 runCatching { dir.listFiles()?.forEach { f -> f.delete() } }
-                _state.value = State.Failed(it.message ?: "download failed"); return
+                _state.value = State.Failed(it.message ?: "download failed"); return@withContext
             }
             _state.value = State.Ready(r, file)
-            install(file)
+            install(file, r)
         } finally {
+            if (_state.value is State.Downloading) _state.value = State.Available(r)
             busy.unlock()
         }
     }
 
+    /** SHA-256 of each signing certificate (the app's own, or a downloaded file's). */
+    private fun signers(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        @Suppress("DEPRECATION")
+        val certs = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return certs.orEmpty().map { c -> md.digest(c.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+
+    private val signFlags: Int get() = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        else @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+
+    /** The signing certificates of this installed app and of an app file (for tests and checks). */
+    fun signersOfInstalled(): Set<String> = signers(context.packageManager.getPackageInfo(context.packageName, signFlags))
+    @Suppress("DEPRECATION")
+    fun signersOfFile(file: File): Set<String> = signers(context.packageManager.getPackageArchiveInfo(file.path, signFlags))
+
     /**
-     * Makes sure the download really is the next OnAir: same app, the version the release
-     * promised, and signed with the same key as the installed app (Android would refuse it
-     * anyway, but this gives a clear message instead of a failed install).
+     * Makes sure the file really is the next OnAir: same app, the version the release promised,
+     * newer than this one, and signed with exactly the same key as the installed app. Android
+     * would refuse a wrong key anyway; this gives a clear message and never offers a bad file.
      */
     private fun checkApk(file: File, r: Release) {
+        if (file.length() !in 1..MAX_APK_BYTES) throw IOException("not an app file")
+        if (r.sizeBytes > 0 && file.length() != r.sizeBytes) throw IOException("incomplete download")
         val pm = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-            else @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
         @Suppress("DEPRECATION")
-        val info = pm.getPackageArchiveInfo(file.path, flags) ?: throw IOException("not an app file")
+        val info = pm.getPackageArchiveInfo(file.path, signFlags) ?: throw IOException("not an app file")
         if (info.packageName != context.packageName) throw IOException("a different app")
         @Suppress("DEPRECATION")
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         if (code <= BuildConfig.VERSION_CODE) throw IOException("not newer than this version")
         if (code != r.versionCode.toLong()) throw IOException("unexpected version $code")
-        if (Build.VERSION.SDK_INT >= 28) {
-            val mine = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
-                .signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
-            val theirs = info.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
-            if (mine != null && theirs != null && mine != theirs) throw IOException("signed with a different key")
+        val mine = signersOfInstalled()
+        val theirs = signers(info)
+        if (mine.isEmpty() || theirs.isEmpty()) {
+            // The certificates couldn't be read here; Android's installer still refuses a different key.
+            com.israeliradio.app.Diag.log("update", "signature not readable here; the installer checks it")
+            return
         }
+        if (mine != theirs) throw IOException("signed with a different key")
     }
 
     private suspend fun download(r: Release): File = withContext(Dispatchers.IO) {
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        val out = File(dir, "OnAir-${r.versionName}.apk")
-        val part = File(dir, out.name + ".part")
+        val out = fileFor(r)
+        val part = File(dir, "download.part")
         http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("empty")
             val total = body.contentLength().takeIf { it > 0 } ?: r.sizeBytes
+            if (total > MAX_APK_BYTES) throw IOException("file too big")
             body.byteStream().use { input ->
                 part.outputStream().use { o ->
                     val buf = ByteArray(64 * 1024)
@@ -181,8 +215,9 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
-                        o.write(buf, 0, n)
                         done += n
+                        if (done > MAX_APK_BYTES) throw IOException("file too big")
+                        o.write(buf, 0, n)
                         if (total > 0) {
                             val f = (done.toFloat() / total).coerceIn(0f, 1f)
                             if (f - lastShown >= 0.02f) { lastShown = f; _state.value = State.Downloading(r, f) }
@@ -190,15 +225,33 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
                     }
                 }
             }
-            if (r.sizeBytes > 0 && part.length() != r.sizeBytes) throw IOException("incomplete download")
         }
-        if (!part.renameTo(out)) throw IOException("couldn't save")
+        // Checked under a staging name; only a file that passes gets the final name.
+        val staged = File(dir, "staged-${r.versionCode}.apk")
+        if (!part.renameTo(staged)) throw IOException("couldn't save")
+        checkApk(staged, r)
+        if (!staged.renameTo(out)) throw IOException("couldn't save")
         out
     }
 
+    private val ui = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+
     /** Opens Android's installer (first, if needed, the setting that lets this app install updates). */
-    fun install(file: File) {
-        if (!file.exists()) { _state.value = State.Failed("the download is gone; check again"); return }
+    fun install(file: File, r: Release) {
+        ui.launch {
+            if (!file.exists()) { _state.value = State.Failed("the download is gone; check again"); return@launch }
+            // Every way into the installer checks the file again (off the screen's thread).
+            val bad = withContext(Dispatchers.IO) { runCatching { checkApk(file, r) }.exceptionOrNull() }
+            if (bad != null) {
+                runCatching { file.delete() }
+                _state.value = State.Failed(bad.message ?: "the downloaded file isn't valid")
+                return@launch
+            }
+            openInstaller(file)
+        }
+    }
+
+    private fun openInstaller(file: File) {
         try {
             if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
                 // Coming back from that setting continues the install (see [resumeIfWaiting]).
@@ -225,10 +278,12 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         if (!waitingForPermission) return
         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) return
         waitingForPermission = false
-        (_state.value as? State.Ready)?.let { install(it.file) }
+        (_state.value as? State.Ready)?.let { install(it.file, it.release) }
     }
 
     companion object {
+        private const val MAX_APK_BYTES = 200L * 1024 * 1024
+
         /** "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
         fun versionCodeOf(name: String): Int? {
             val m = Regex("^([12])\\.0\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
