@@ -29,6 +29,8 @@ class StreamResolver(baseClient: OkHttpClient, private val tuneIn: com.israelira
             runCatching {
                 http.newCall(Request.Builder().url(playlist).build()).execute().use { r ->
                     val text = r.body?.string().orEmpty().take(20_000)
+                    // A ".m3u" that is really an HLS playlist: play the playlist itself as HLS.
+                    if (text.contains("#EXT-X-")) { markHls(playlist); return@use playlist }
                     parsePlaylist(text)?.also { cache[playlist] = it to System.currentTimeMillis() } ?: playlist
                 }
             }.getOrDefault(playlist)
@@ -44,6 +46,11 @@ class StreamResolver(baseClient: OkHttpClient, private val tuneIn: com.israelira
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
     companion object {
+        private val hlsLinks = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+        /** Links known to be HLS even without ".m3u8" in them (from the playlist or the directory). */
+        fun markHls(url: String) { if (hlsLinks.size < 500) hlsLinks += url }
+        fun isKnownHls(url: String): Boolean = url in hlsLinks
+
         fun parsePlaylist(text: String): String? {
             for (raw in text.lineSequence()) {
                 val line = raw.trim()

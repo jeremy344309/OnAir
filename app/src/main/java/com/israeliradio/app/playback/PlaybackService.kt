@@ -80,7 +80,7 @@ class PlaybackService : MediaLibraryService() {
     private val c by lazy { applicationContext.container }
 
     /** Per-station stream fallback state. */
-    private class StreamState(var candidates: List<String>, var index: Int = 0, var round: Int = 0, var failingSince: Long = 0L, var low: Boolean = false)
+    private class StreamState(var candidates: List<String>, var index: Int = 0, var round: Int = 0, var failingSince: Long = 0L, var low: Boolean = false, var lowSince: Long = 0L)
     private val streams = ConcurrentHashMap<String, StreamState>()
     private var retryJob: Job? = null
     private val rebuffers = ArrayDeque<Long>()
@@ -103,6 +103,12 @@ class PlaybackService : MediaLibraryService() {
     /** The episode/recording playing (id, position, length), so its spot is kept when you switch away. */
     private var lastOnDemand: Triple<String, Long, Long>? = null
     private var lastLoggedSong: String? = null
+    /** Keeps the phone awake while waiting to reconnect (the player drops its own lock on an error). */
+    private val retryHold by lazy { WakeHold(this, "reconnect") }
+    /** Playback was held back by a phone call or similar (transient audio focus loss), since when. */
+    private var suppressedAt = 0L
+    /** Buffering right after jumping back to live isn't a dropout. */
+    private var ignoreRebufferUntil = 0L
 
     /** Remembers where you are in a podcast episode or recording. */
     private fun saveProgress() {
@@ -162,9 +168,12 @@ class PlaybackService : MediaLibraryService() {
                     c.playingUri.value = if (cur != null && curUri != null && !cur.isOnDemand) cur.id to curUri else null
                     if (cur?.isOnDemand == true) {
                         lastOnDemand = Triple(cur.id, player.currentPosition, player.duration.takeIf { it > 0 } ?: ((cur.durationSec ?: 0) * 1000L))
-                        if (player.isPlaying && ++progressTick % 5 == 0) saveProgress()
+                        if (player.isPlaying && ++progressTick % 15 == 0) saveProgress()
                     }
-                    val info = cur?.takeIf { !it.isOnDemand }?.let { buildStreamInfo(it) }
+                    retryHold.expire()
+                    // Live stream details: only worth rebuilding while playing, someone is looking, or the car shows them.
+                    val wanted = player.isPlaying || c.streamInfo.subscriptionCount.value > 0 || inCar
+                    val info = if (wanted) cur?.takeIf { !it.isOnDemand }?.let { buildStreamInfo(it) } else c.streamInfo.value?.takeIf { it.stationId == cur?.id }
                     c.streamInfo.value = info
                     // The car's subtitle shows the bitrate: refresh it once the stream reports it.
                     if (inCar && info?.kbps != lastCarKbps) { lastCarKbps = info?.kbps; tracker.current?.let { applyNowPlaying(it) }; notifyInfo(force = true) }
@@ -194,10 +203,25 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch { c.user.songIdMode.collect { tracker.refresh() } }
         scope.launch { c.user.songLanguage.collect { tracker.current?.let { applyNowPlaying(it) } } }
+        // On-device music analysis (Settings → Music insights). Never allowed to affect playback.
+        runCatching {
+            c.music.start()
+            scope.launch { c.user.musicInsights.collect { c.music.setEnabled(it) } }
+            scope.launch {
+                c.nowPlaying.collect { np -> c.music.setSong(np?.stationId ?: currentStation()?.id, np?.song?.key) }
+            }
+            // The car's Song info tab shows the sound line once it is ready.
+            scope.launch {
+                c.music.state.map { it.songKey to (it.summary?.ready == true) }.distinctUntilChanged().collect { if (inCar) notifyInfo(force = true) }
+            }
+        }.onFailure { com.israeliradio.app.Diag.log("music", "not started: $it") }
         // Prepare official logos for favorites so they're ready in the car.
         c.appScope.launch { c.user.current().favorites.forEach { runCatching { c.logos.ensure(it) } } }
         c.appScope.launch { runCatching { c.warmer.warm(c.user.current().favorites) } }
     }
+
+    // The app's own language for texts the car, notification and widget show (Android 8–12).
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
 
@@ -222,8 +246,10 @@ class PlaybackService : MediaLibraryService() {
         alive = false
         com.israeliradio.app.Diag.event(this, "player closed")
         idleJob?.cancel()
+        retryHold.release()
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         c.refreshNowPlaying = null
+        runCatching { c.music.setPlaying(false); c.music.stop() }
         tracker.stop()
         scope.cancel()
         c.nowPlaying.value = null
@@ -298,8 +324,11 @@ class PlaybackService : MediaLibraryService() {
         if ((q == Quality.DATA_SAVER || forceLow) && st.lowStreams.isNotEmpty()) (st.lowStreams + st.streams).distinct()
         else (st.streams + st.lowStreams).distinct()
 
-    private fun streamState(st: Station): StreamState {
-        val q = c.user.quality.value
+    private fun streamState(st: Station, quality: Quality? = null): StreamState {
+        val q = quality ?: c.user.quality.value
+        // A station moved to its low-bitrate link after stutters gets its normal links back after 30 minutes
+        // (at a natural moment: the next time it is started or reconnected).
+        streams[st.id]?.let { if (it.low && System.currentTimeMillis() - it.lowSince > 30 * 60_000L && player.currentMediaItem?.mediaId != st.id) streams.remove(st.id) }
         return streams.getOrPut(st.id) {
             val list = candidatesFor(st, q)
             // Start with the link that worked last time (unless the user chose Data saver).
@@ -318,14 +347,15 @@ class PlaybackService : MediaLibraryService() {
     /** A ready-to-play media item for [st], using its current best stream. */
     private suspend fun playable(st: Station): MediaItem {
         c.registry.remember(st)
-        if (st.isOnDemand) return stationItem(this, st, st.streams.first())
-        val s = streamState(st)
+        if (st.isOnDemand) return stationItem(this, st, st.streams.firstOrNull() ?: "")
+        // The saved quality, even if the app was just started by the car or a Bluetooth button.
+        val s = streamState(st, runCatching { c.user.currentQuality() }.getOrNull())
         val uri = resolver.resolve(s.candidates[s.index.coerceIn(0, s.candidates.lastIndex)])
         return stationItem(this, st, uri)
     }
 
-    private suspend fun switchStream(st: Station, index: Int) {
-        sessionReconnects++
+    private suspend fun switchStream(st: Station, index: Int, failover: Boolean = true) {
+        if (failover) sessionReconnects++
         val s = streamState(st)
         s.index = index.coerceIn(0, s.candidates.lastIndex)
         if (player.currentMediaItem?.mediaId != st.id) return
@@ -341,6 +371,8 @@ class PlaybackService : MediaLibraryService() {
         com.israeliradio.app.Diag.log("stream", "${st.id}: switching to link #${s.index + 1}/${s.candidates.size} ${com.israeliradio.app.Diag.safeUrl(uri.toString())}")
         val np = tracker.current
         val item = stationItem(this, st, uri).buildUpon().setMediaMetadata(current.mediaMetadata).build()
+        // A new link gets the quick "give up after 2 tries" rule until it has played.
+        wasReady = false
         player.replaceMediaItem(i, item)
         player.prepare()
         np?.let { applyNowPlaying(it) }
@@ -405,6 +437,7 @@ class PlaybackService : MediaLibraryService() {
         while (endedAt.isNotEmpty() && now - endedAt.first() > 60_000L) endedAt.removeFirst()
         if (endedAt.size >= 3) {
             endedAt.clear()
+            wasReady = false
             com.israeliradio.app.Diag.log("stream", "${st.id} keeps ending; trying another link")
             onPlaybackFailed(PlaybackException("stream keeps ending", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
             return
@@ -428,21 +461,41 @@ class PlaybackService : MediaLibraryService() {
         val now = System.currentTimeMillis()
         if (s.failingSince == 0L) s.failingSince = now
         if (now - s.failingSince > 10 * 60_000L) {
-            // Give up after 10 minutes of failures; the error stays visible to the user.
+            // Give up after 10 minutes of failures: pause (the error stays, so pressing play tries again),
+            // which also lets the player close after the chosen pause time instead of trying forever.
             s.failingSince = 0L; s.round = 0
+            com.israeliradio.app.Diag.log("stream", "${st.id}: giving up after 10 minutes of failures")
+            c.playbackGaveUp.value = st.id
+            retryHold.release()
+            player.pause()
             return
         }
+        // Stay awake until the next attempt has had a chance (the player lets go of its own lock on errors).
+        retryHold.hold(90_000)
         retryJob?.cancel()
         retryJob = scope.launch {
             var next = s.index + 1
             if (next >= s.candidates.size) {
                 next = 0
                 s.round++
+                // A station from the online directory may have moved: look its links up again once.
+                if (s.round == 1 && st.id.startsWith(com.israeliradio.app.data.RadioBrowserClient.PREFIX)) refreshDirectoryStation(st)
                 delay(listOf(2_000L, 5_000L, 10_000L, 20_000L, 30_000L)[(s.round - 1).coerceIn(0, 4)])
             }
             s.candidates.getOrNull(s.index)?.let { resolver.forget(it) }
             if (player.playWhenReady && player.currentMediaItem?.mediaId == st.id) switchStream(st, next)
         }
+    }
+
+    /** Fetches a directory station's current links; if they changed, saves them and uses them. */
+    private suspend fun refreshDirectoryStation(st: Station) {
+        val fresh = runCatching { c.radioBrowser.byUuid(st.id.removePrefix(com.israeliradio.app.data.RadioBrowserClient.PREFIX)) }.getOrNull() ?: return
+        if (fresh.streams.isEmpty() || fresh.streams == st.streams) return
+        com.israeliradio.app.Diag.log("stream", "${st.id}: the directory has new links; using them")
+        val updated = st.copy(streams = fresh.streams, lowStreams = fresh.lowStreams)
+        c.registry.remember(updated)
+        runCatching { c.user.replaceStation(updated) }
+        streams[st.id] = StreamState(candidatesFor(updated, c.user.quality.value))
     }
 
     private fun retryNow() {
@@ -485,6 +538,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** In Auto mode, repeated stutters switch the station to its lower-bitrate stream. */
     private fun onRebuffer() {
+        if (System.currentTimeMillis() < ignoreRebufferUntil) return
         sessionDropouts++
         com.israeliradio.app.Diag.log("stream", "${currentStation()?.id}: buffering (dropout #$sessionDropouts)")
         val now = System.currentTimeMillis()
@@ -495,6 +549,7 @@ class PlaybackService : MediaLibraryService() {
         val s = streamState(st)
         if (s.low || st.lowStreams.isEmpty()) return
         s.low = true
+        s.lowSince = now
         s.candidates = candidatesFor(st, Quality.AUTO, forceLow = true)
         rebuffers.clear()
         scope.launch { switchStream(st, 0) }
@@ -671,6 +726,10 @@ class PlaybackService : MediaLibraryService() {
             rows.filter { it.text != null && it.people.isEmpty() && it !== rows.first() }.forEachIndexed { i, r ->
                 out += infoItem("row$i", r.text!!, r.label, art)
             }
+            // What it sounds like (on-device estimate), when ready for this song.
+            if (c.user.musicInsights.value) c.music.state.value.takeIf { it.songKey == song.key }?.summary
+                ?.let { com.israeliradio.app.analysis.MusicText.carLine(it, he) }
+                ?.let { out += infoItem("sound", it, if (he) "צליל" else "Sound", art) }
             // Each person once, as a large tile with their photo: "Name (27)" over "Artist · Lyrics".
             val creditsTitle = if (he) "קרדיטים" else "Credits"
             val seen = LinkedHashMap<String, MutableList<String>>()
@@ -779,7 +838,7 @@ class PlaybackService : MediaLibraryService() {
             val newUri = mediaItem?.localConfiguration?.uri?.toString()
             if (st != null && !st.isOnDemand && newUri != null &&
                 (resolver.needsResolving(newUri) || com.israeliradio.app.data.TuneInClient.isTuneIn(newUri))
-            ) scope.launch { switchStream(st, streamState(st).index) }
+            ) scope.launch { switchStream(st, streamState(st).index, failover = false) }
             // Podcasts play at your chosen speed; radio always at normal speed.
             player.setPlaybackSpeed(if (st?.kind == "episode") c.podcasts.state.value.speed else 1f)
             if (st?.kind == "episode") c.appScope.launch { c.podcasts.findEpisode(st.id)?.let { c.podcasts.started(it) } }
@@ -792,6 +851,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayingNow = isPlaying
+            runCatching { c.music.setPlaying(isPlaying) }
             val st = currentStation() ?: return
             if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
             if (isPlaying && lastRecordedId != st.id) {
@@ -804,6 +864,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val st = currentStation()
             if (playWhenReady) {
+                c.playbackGaveUp.value = null
                 // Coming back from a long pause: jump to the live broadcast instead of old buffered audio.
                 if (st?.isOnDemand != true && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L) player.seekToDefaultPosition()
                 pausedAt = 0
@@ -815,6 +876,7 @@ class PlaybackService : MediaLibraryService() {
                 pausedAt = System.currentTimeMillis()
                 tracker.stop()
                 retryJob?.cancel()
+                retryHold.release()
                 com.israeliradio.app.Diag.event(this@PlaybackService, "paused")
                 scheduleIdleStop()
             }
@@ -825,6 +887,8 @@ class PlaybackService : MediaLibraryService() {
             when (playbackState) {
                 Player.STATE_READY -> {
                     wasReady = true
+                    retryHold.release()
+                    c.playbackGaveUp.value = null
                     if (playingSince == null) playingSince = System.currentTimeMillis()
                     currentStation()?.let { st ->
                         val s = streamState(st).apply { failingSince = 0L; round = 0 }
@@ -848,6 +912,25 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) = onPlaybackFailed(error)
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            // A phone call (or similar) held playback back without pausing it. Afterwards, live radio
+            // jumps back to the live broadcast instead of playing minutes-old buffered audio.
+            val now = System.currentTimeMillis()
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                if (suppressedAt == 0L) suppressedAt = now
+                return
+            }
+            val since = suppressedAt
+            suppressedAt = 0L
+            val st = currentStation() ?: return
+            if (since > 0 && now - since > 30_000L && !st.isOnDemand && player.playWhenReady) {
+                com.israeliradio.app.Diag.log("play", "${st.id}: back after ${(now - since) / 1000} s held; jumping to live")
+                ignoreRebufferUntil = now + 20_000L
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+        }
 
         override fun onMetadata(metadata: Metadata) {
             for (i in 0 until metadata.length()) {
@@ -1097,6 +1180,8 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<Void>> = scope.future {
             val results = runCatching { c.directory.search(query) }.getOrElse { emptyList() }
             searchResults[query] = results
+            // Keep only a few recent searches.
+            if (searchResults.size > 5) searchResults.keys.filter { it != query }.take(searchResults.size - 5).forEach { searchResults.remove(it) }
             session.notifySearchResultChanged(browser, query, results.size, params)
             LibraryResult.ofVoid()
         }

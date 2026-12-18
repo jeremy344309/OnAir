@@ -54,6 +54,7 @@ val CATEGORIES = listOf(
 )
 
 fun isHebrewUi(context: Context): Boolean {
+    if (android.os.Build.VERSION.SDK_INT < 33) AppLanguage.saved(context).takeIf { it.isNotEmpty() }?.let { return it == "iw" || it == "he" }
     val lang = context.resources.configuration.locales[0].language
     return lang == "iw" || lang == "he"
 }
@@ -85,7 +86,7 @@ fun infoItem(id: String, title: String, subtitle: String?, iconUri: Uri?, grid: 
         )
         .build()
 
-fun isHlsUrl(url: String): Boolean = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+fun isHlsUrl(url: String): Boolean = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) || StreamResolver.isKnownHls(url)
 
 fun browsableItem(id: String, title: String, subtitle: String? = null, iconUri: Uri? = null, grid: Boolean = false): MediaItem {
     val extras = Bundle().apply {

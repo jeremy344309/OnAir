@@ -130,6 +130,12 @@ class AppContainer(context: Context) {
     /** The stream link playing right now: station id → link (used by the recorder). */
     val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
 
+    /** Station id the player gave up on after 10 minutes of failures (null otherwise). */
+    val playbackGaveUp = MutableStateFlow<String?>(null)
+
+    /** On-device music analysis (style, instruments, mood, key, tempo) of the audio being played. */
+    val music by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope) }
+
     /** What's on air for the playing station (published by the player service). */
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
 

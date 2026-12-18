@@ -74,6 +74,9 @@ class UserRepository(
     private val songIdKey = stringPreferencesKey("song_id")
     private val visualizerKey = stringPreferencesKey("visualizer")
     private val peoplePhotosKey = booleanPreferencesKey("people_photos")
+    private val musicInsightsKey = booleanPreferencesKey("music_insights")
+    private val themeKey = androidx.datastore.preferences.core.stringPreferencesKey("theme")
+    private val appLangKey = androidx.datastore.preferences.core.stringPreferencesKey("app_lang")
     private val peopleYearsKey = booleanPreferencesKey("people_years")
     private val openPlayerKey = booleanPreferencesKey("open_player")
     private val homeHiddenKey = stringSetPreferencesKey("home_hidden")
@@ -166,6 +169,25 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
     suspend fun setPeoplePhotos(on: Boolean) { context.userStore.edit { it[peoplePhotosKey] = on } }
     suspend fun setPeopleYears(on: Boolean) { context.userStore.edit { it[peopleYearsKey] = on } }
+
+    /** On-device music analysis: style, instruments, mood, key and tempo (Settings → Now playing). */
+    val musicInsights: StateFlow<Boolean> = prefs.map { it[musicInsightsKey] ?: true }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
+    suspend fun setMusicInsights(on: Boolean) { context.userStore.edit { it[musicInsightsKey] = on } }
+
+    /** Light / dark / follow the phone. */
+    val theme: StateFlow<String> = prefs.map { it[themeKey] ?: "SYSTEM" }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "SYSTEM")
+    suspend fun setTheme(t: String) { context.userStore.edit { it[themeKey] = t } }
+
+    /**
+     * The in-app language ("" = the phone's), also kept here because on Android 8–12 the player,
+     * the car and the widget can't see the language chosen inside the app.
+     */
+    suspend fun setAppLanguage(tag: String) {
+        context.userStore.edit { it[appLangKey] = tag }
+        com.israeliradio.app.playback.AppLanguage.save(context, tag)
+    }
 
     /** Open the full player when a station is started from the app. */
     val openPlayer: StateFlow<Boolean> = prefs.map { it[openPlayerKey] ?: true }
@@ -285,6 +307,12 @@ class UserRepository(
         else s.copy(favorites = s.favorites + station)
     }
 
+    /** Updates a saved station (new links) wherever it is kept: favorites, recents, own streams. */
+    suspend fun replaceStation(st: Station) = update { s ->
+        fun List<Station>.swap() = map { if (it.id == st.id) st else it }
+        s.copy(favorites = s.favorites.swap(), recents = s.recents.swap(), myStreams = s.myStreams.swap())
+    }
+
     suspend fun removeFavorite(id: String) = update { s -> s.copy(favorites = s.favorites.filterNot { it.id == id }) }
 
     /** Moves a favorite by [delta] positions (negative = earlier). */
@@ -365,11 +393,14 @@ class UserRepository(
             "leveler" to "b", "people_photos" to "b", "people_years" to "b", "open_player" to "b",
             "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",
             "car_photos" to "b", "eq_on" to "b", "idle_stop" to "s",
+            "music_insights" to "b", "theme" to "s", "app_lang" to "s",
         )
         private val ENUMS: Map<String, Set<String>> = mapOf(
             "quality" to Quality.entries.map { it.name }.toSet(),
             "song_lang" to SongLanguage.entries.map { it.name }.toSet(),
             "song_id" to com.israeliradio.app.songid.SongIdMode.entries.map { it.name }.toSet(),
+            "theme" to setOf("SYSTEM", "LIGHT", "DARK"),
+            "app_lang" to setOf("", "en", "iw"),
         )
         private val strictJson = Json { ignoreUnknownKeys = true }
 

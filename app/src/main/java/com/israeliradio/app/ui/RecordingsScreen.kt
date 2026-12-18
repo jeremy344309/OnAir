@@ -44,7 +44,7 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
     val fmt = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
     Column(Modifier.fillMaxSize()) {
         Text(
-            stringResource(R.string.recordings_where), style = MaterialTheme.typography.bodySmall,
+            stringResource(if (android.os.Build.VERSION.SDK_INT >= 29) R.string.recordings_where else R.string.recordings_where_old), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         rec?.let { r ->

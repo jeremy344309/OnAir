@@ -251,7 +251,15 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         }
     }
 
+    /** Set by the screen: Android only lets the app open the installer while it is on screen. */
+    @Volatile var foreground = false
+
     private fun openInstaller(file: File) {
+        if (!foreground) {
+            // Finished in the background: open the installer when the app comes back.
+            waitingForPermission = true
+            return
+        }
         try {
             if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
                 // Coming back from that setting continues the install (see [resumeIfWaiting]).

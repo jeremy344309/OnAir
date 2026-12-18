@@ -82,7 +82,9 @@ object GlzWeekParser {
         val out = mutableListOf<Program>()
         days.forEachIndexed { i, day ->
             val date = dates.getOrNull(i) ?: return@forEachIndexed
-            var t = date.atTime(6, 0).atZone(ISRAEL)
+            // Slot lengths are wall-clock time: add them to the local time, then place each in Israel's zone
+            // (so the two clock-change nights a year don't shift the rest of the day by an hour).
+            var t = date.atTime(6, 0)
             for (li in day.select("ul.list > li")) {
                 val m = hoursRe.find(li.className()) ?: continue
                 val minutes = m.groupValues[1].toInt() * 60 + (m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: 0)
@@ -93,8 +95,8 @@ object GlzWeekParser {
                     out += Program(
                         title = title,
                         host = cleanText(li.selectFirst(".presenter")?.text())?.takeIf { it != title },
-                        start = t.toInstant(),
-                        end = end.toInstant(),
+                        start = t.atZone(ISRAEL).toInstant(),
+                        end = end.atZone(ISRAEL).toInstant(),
                         image = li.selectFirst(".popoverContent img")?.absUrl("src")?.takeIf { it.startsWith("http") },
                     )
                 }

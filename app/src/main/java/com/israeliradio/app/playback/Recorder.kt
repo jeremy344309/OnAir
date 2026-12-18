@@ -119,6 +119,8 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     private var job: Job? = null
     @Volatile private var activeCall: okhttp3.Call? = null
     private val maxMs = 4 * 3600_000L
+    /** Keeps the phone and Wi-Fi awake while recording (the player may be paused or on another station). */
+    private val hold by lazy { WakeHold(context, "record") }
 
     init {
         // A recording cut off by a crash or a restart is left "pending" (hidden): finish or remove it.
@@ -126,6 +128,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     }
 
     private fun recoverPending() {
+        if (Build.VERSION.SDK_INT == 29) { recoverPending29(); return }
         if (Build.VERSION.SDK_INT < 30) return
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val args = android.os.Bundle().apply {
@@ -145,6 +148,24 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         if (found.isNotEmpty()) { com.israeliradio.app.Diag.log("record", "recovered ${found.size} unfinished recording(s)"); _saved.value++ }
     }
 
+    /** Android 10: the same, using the older way of listing unfinished files. */
+    @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("NewApi")
+    private fun recoverPending29() {
+        val collection = MediaStore.setIncludePending(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))
+        val found = mutableListOf<Pair<Uri, Long>>()
+        context.contentResolver.query(
+            collection, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE),
+            "${MediaStore.Audio.Media.IS_PENDING} = 1 AND (${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ? OR ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?)",
+            arrayOf("$FOLDER%", "$OLD_FOLDER%"), null,
+        )?.use { c -> while (c.moveToNext()) found += android.content.ContentUris.withAppendedId(collection, c.getLong(0)) to c.getLong(1) }
+        for ((uri, listed) in found) {
+            if (listed > 16_000) context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            else context.contentResolver.delete(uri, null, null)
+        }
+        if (found.isNotEmpty()) { com.israeliradio.app.Diag.log("record", "recovered ${found.size} unfinished recording(s)"); _saved.value++ }
+    }
+
     fun isRecording(stationId: String?) = stationId != null && _state.value?.stationId == stationId && job?.isActive == true
 
     fun start(station: Station, url: String, displayName: String) {
@@ -156,6 +177,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         _state.value = RecordingState(token, station.id, displayName, startedAt, fileName = base)
         RecordingService.start(context)
         com.israeliradio.app.Diag.log("record", "start ${station.id} ${com.israeliradio.app.Diag.safeUrl(url)}")
+        hold.hold(maxMs + 60_000L)
         job = scope.launch(Dispatchers.IO) {
             var sink: Sink? = null
             var skipped = 0
@@ -186,6 +208,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                 if (sink != null && !ok && mine()) _state.value = _state.value?.copy(error = "couldn't save the recording")
                 if (ok && written) _saved.value++
                 // Only clear the state if it's still this recording's (a newer one may have started).
+                if (mine()) hold.release()
                 if (mine() && _state.value?.error == null) _state.value = null
             }
         }
@@ -194,6 +217,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     fun stop() {
         job?.cancel()
         job = null
+        hold.release()
         // Abort the network read at once (a blocked read doesn't notice the coroutine being cancelled).
         activeCall?.cancel()
         if (_state.value?.error == null) _state.value = null
