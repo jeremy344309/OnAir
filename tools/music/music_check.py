@@ -44,9 +44,15 @@ def prep():
     picked = []
     for t in range(n_tars):
         tar_path = f"{W}/j{t}.tar"
-        url = f"https://cdn.freesound.org/mtg-jamendo/raw_30s/audio-low/raw_30s_audio-low-{t:02d}.tar"
-        print("downloading", url, flush=True)
-        subprocess.run(["curl", "-sSL", "--retry", "3", "-o", tar_path, url], check=True)
+        name = f"raw_30s_audio-low-{t:02d}.tar"
+        ok = False
+        for url in [f"https://cdn.freesound.org/mtg-jamendo/raw_30s/audio-low/{name}",
+                    f"https://essentia.upf.edu/documentation/datasets/mtg-jamendo/raw_30s/audio-low/{name}"]:
+            print("downloading", url, flush=True)
+            r = subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", tar_path, url])
+            if r.returncode == 0 and tarfile.is_tarfile(tar_path): ok = True; break
+            print("  failed:", r.returncode, os.path.getsize(tar_path) if os.path.exists(tar_path) else 0, flush=True)
+        if not ok: continue
         with tarfile.open(tar_path) as tf:
             members = [m for m in tf.getmembers() if m.name.endswith(".mp3")]
             by_genre = {}
