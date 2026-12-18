@@ -1,0 +1,34 @@
+name: Music models
+# Downloads and converts the on-device music-analysis models (tools/music/prepare_models.py) and
+# saves them, with a conversion report, to the "music-models-results" branch.
+on:
+  push:
+    branches: [music-models]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install tools
+        run: |
+          pip install -q "tensorflow==2.19.0" tf_keras onnx onnxruntime onnx2tf onnxsim onnx_graphsurgeon sng4onnx psutil ai-edge-litert "numpy<2.2" 2>&1 | tail -3
+      - name: Convert and check
+        run: python tools/music/prepare_models.py /tmp/out 2>&1 | tail -150
+      - name: Save results
+        if: always()
+        run: |
+          W=$(mktemp -d); cd "$W"; git init -q; git checkout -q -b music-models-results
+          cp -r /tmp/out/. . 2>/dev/null || true
+          echo "${GITHUB_SHA}" > SOURCE.txt
+          git config user.name "music-bot"; git config user.email "music-bot@users.noreply.github.com"
+          git add -A; git commit -qm "Music models for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" music-models-results
