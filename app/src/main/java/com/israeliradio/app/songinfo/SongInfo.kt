@@ -6,11 +6,12 @@ import java.net.URLEncoder
 // Patterns used on every song and every candidate: compiled once.
 private val SPACES = Regex("\\s+")
 private val HE_MARKS = Regex("[֑-ׇ]")
-private val QUOTES = Regex("[׳״'\"`’]")
+private val QUOTES = Regex("[׳״'\"`’\u00B4\u2018\u02BC\u02B9\u201C\u201D\u201E]")
+private val COMBINING = Regex("\\p{Mn}+")
 private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 private val BRACKETS = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
 private val VERSION_SUFFIX = Regex("\\s+-\\s+.*(remaster|version|edit|mix|live|mono|stereo).*$", RegexOption.IGNORE_CASE)
-private val FEAT_SUFFIX = Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s+.*$", RegexOption.IGNORE_CASE)
+private val FEAT_SUFFIX = Regex("\\s+(feat\\.?|ft\\.?|featuring|בהשתתפות|מארח(?:ת|ים)?)\\s+.*$", RegexOption.IGNORE_CASE)
 private val TZ = Regex("t(?:z|s(?!h))")
 private val DOUBLED = Regex("(.)\\1+")
 
@@ -65,11 +66,22 @@ data class SongInfo(
     val checkedAt: Long = 0,
     /** The performer is Israeli (Wikidata): only then is an English-letters title worth a Shazam check. */
     val israeliArtist: Boolean = false,
+    /** Apple's album ID and store (for the album's track list). */
+    val collectionId: String? = null,
+    val collectionCountry: String? = null,
+    /** MusicBrainz recording and release (players, track list fallback). */
+    val mbRecording: String? = null,
+    val mbRelease: String? = null,
+    /** Writers listed for the whole album only (shown labelled "Album credits", never as the song's). */
+    val albumLyricists: List<Person> = emptyList(),
+    val albumComposers: List<Person> = emptyList(),
+    /** A site failed during the last lookup: missing parts are looked up again after a day. */
+    val partial: Boolean = false,
 ) {
     val key: String get() = songKey(artist, title)
 
-    fun displayTitle(hebrew: Boolean): String = (if (hebrew) titleHe else titleEn) ?: title
-    fun displayArtist(hebrew: Boolean): String = (if (hebrew) artistHe else artistEn) ?: artist
+    fun displayTitle(hebrew: Boolean): String = (if (hebrew) titleHe else titleEn)?.takeUnless { spacelessHebrew(it) && !spacelessHebrew(title) } ?: title
+    fun displayArtist(hebrew: Boolean): String = (if (hebrew) artistHe else artistEn)?.takeUnless { spacelessHebrew(it) && !spacelessHebrew(artist) } ?: artist
 
     val isHebrewSong: Boolean get() = hasHebrew(title) || hasHebrew(artist) || hasHebrew(titleHe ?: "")
 
@@ -125,6 +137,8 @@ fun albumLine(song: SongInfo, hebrew: Boolean): String? {
     val album = when {
         song.isSingle || song.album?.endsWith(" - Single") == true -> labels.single
         song.album.isNullOrBlank() -> null
+        // A name whose spaces were lost by the store ("לאזכרתיכמהיופיישבי") is better left out.
+        spacelessHebrew(song.album) -> null
         else -> song.album.removeSuffix(" - Single").removeSuffix(" - EP")
     }
     return listOfNotNull(album, song.year?.toString()).joinToString(" · ").ifBlank { null }
@@ -143,10 +157,13 @@ data class RawSong(val artist: String, val title: String) {
     val key: String get() = songKey(artist, title)
 }
 
-private val junkWords = listOf(
-    "http", "www.", "powered by", "cdn", "adswizz", "adw_ad", "untitled", "unknown", "advert",
-    "commercial", "jingle", "station id", "promo", "spot block",
-)
+private val junkWords = listOf("http", "www.", "powered by", "adswizz", "adw_ad", "station id", "spot block")
+/** Whole words that mark ads, jingles and station text (English and Hebrew). */
+private val JUNK_WORD = Regex("(?i)(?<![\\p{L}])(advert|advertisement|commercial|jingle|promo|cdn|פרסומת|פרסומות|חסות|מבזק|חדשות|שידור חי|האזינו|להזמנות|לפרטים|חייגו|מוגש בחסות)(?![\\p{L}])")
+/** Text that is only a placeholder. */
+private val PLACEHOLDER = setOf("unknown", "untitled", "artist", "title", "various", "various artists", "n a", "na", "none", "null")
+private val PHONE = Regex("(?:\\*\\d{3,5}\\b|\\b0\\d{1,2}-?\\d{7}\\b|\\b1-?[78]00-?\\d{3}-?\\d{3,4}\\b)")
+private val DOMAIN = Regex("(?i)\\b[a-z0-9-]+\\.(co\\.il|com|net|org|fm|io|tv|radio)\\b")
 
 /**
  * Parses a stream title such as "Artist - Title" (the common convention), including
@@ -154,7 +171,7 @@ private val junkWords = listOf(
  * station names, ads, jingles and other non-song text.
  */
 fun parseStreamTitle(raw: String?, stationKeys: List<String> = emptyList()): RawSong? {
-    var t = raw?.replace(SPACES, " ")?.trim() ?: return null
+    var t = raw?.let { cleanText(repairMojibake(it)) } ?: return null
     if (t.length < 3 || t.length > 200) return null
     // Some stations' servers turn Hebrew into "????? ??" before sending it: nothing to recover.
     if (isGarbled(t)) return null
@@ -168,12 +185,18 @@ fun parseStreamTitle(raw: String?, stationKeys: List<String> = emptyList()): Raw
     }
     val low = t.lowercase()
     if (junkWords.any { low.contains(it) }) return null
+    if (JUNK_WORD.containsMatchIn(t) || PHONE.containsMatchIn(t) || DOMAIN.containsMatchIn(t)) return null
     val idx = t.indexOf(" - ")
     if (idx <= 0) return null
     val artist = t.substring(0, idx).trim().trim('-', '|', ' ')
     val title = t.substring(idx + 3).trim().trim('-', '|', ' ')
     if (artist.length < 1 || title.length < 1) return null
-    if (artist.all { it.isDigit() } || title.all { it.isDigit() }) return null
+    // A side with no letters or digits left once lost characters are removed ("???? ????").
+    fun lost(x: String) = x.none { it.isLetterOrDigit() } || isGarbled(x)
+    if (lost(artist) || lost(title)) return null
+    // Both numbers: a frequency or a code, not a song ("22" by Taylor Swift is fine).
+    if (artist.all { it.isDigit() || it == '.' } && title.all { it.isDigit() || it == '.' }) return null
+    if (normalizeName(artist) in PLACEHOLDER || normalizeName(title) in PLACEHOLDER) return null
     val norm = normalizeName(t)
     if (stationKeys.any { it.isNotEmpty() && (norm == it || normalizeName(artist) == it) }) return null
     return RawSong(artist, title)
@@ -194,8 +217,10 @@ fun isGarbled(s: String): Boolean {
 
 fun hasHebrew(s: String): Boolean = s.any { it in '֐'..'׿' }
 
-fun normalizeName(s: String): String = s.lowercase()
-    .replace(HE_MARKS, "") // Hebrew vowel marks
+fun normalizeName(s: String): String = java.text.Normalizer.normalize(s.replace(JOINERS, " "), java.text.Normalizer.Form.NFKD)
+    .replace(COMBINING, "") // accents (é → e) and Hebrew vowel marks
+    .lowercase()
+    .replace(HE_MARKS, "")
     .replace(QUOTES, "")
     .replace(NON_WORD, " ")
     .trim()
@@ -218,12 +243,15 @@ fun similarity(a: String, b: String): Double {
 }
 
 /** Hebrew maqaf (בית־ספר) and dashes join words: compare them as spaces. */
-private val JOINERS = Regex("[\u05BE\u2010-\u2015]")
+private val JOINERS by lazy { Regex("[\u05BE\u2010-\u2015]") }
 private fun forMatch(s: String) = s.replace(JOINERS, " ")
 
 /** A title and, when the station adds a subtitle ("יהלומים - בלינג בלינג"), the part before it. */
 private fun titleForms(s: String): Set<String> =
-    setOf(normalizeTitle(forMatch(s)), normalizeTitle(forMatch(s.substringBefore(" - ")))).filter { it.isNotEmpty() }.toSet()
+    (listOf(normalizeTitle(forMatch(s)), normalizeTitle(forMatch(s.substringBefore(" - ")))) +
+        // "As Though We Were Orphans / Na'amid P'nei Yetomim": each side of " / " too.
+        (if (s.contains(" / ")) s.split(" / ").map { normalizeTitle(forMatch(it)) } else emptyList()))
+        .filter { it.isNotEmpty() }.toSet()
 
 /**
  * Same song title. Equal after removing decorations, or nearly the same words; a title that only
@@ -366,11 +394,18 @@ fun sameSong(a: SongInfo, b: SongInfo): Boolean {
  * Shazam writes many Hebrew songs as "Lola (לולה)". Returns (Hebrew, English) names.
  * Decorations such as "(Remastered)" or "(Live)" are dropped, never treated as a translation.
  */
+private val BILINGUAL_DECO = Regex(
+    "\\s*[(\\[][^)\\]]*(remaster|live|version|edit|mix|acoustic|radio|mono|stereo|demo|bonus|instrumental|unplugged|" +
+        "feat|ft\\.|featuring|with |prod|sped up|slowed|extended|explicit|clean|intro|outro|interlude|reprise|cover|from |" +
+        "בהשתתפות|עם |מארח|רמיקס|לייב|גרסה|גרסת|הופעה|אקוסטי|מתוך|פסקול|חי |מחודש)[^)\\]]*[)\\]]",
+    RegexOption.IGNORE_CASE,
+)
+private val DIGITS_BRACKET = Regex("\\s*[(\\[]\\s*[\\d\\s'\"]+[)\\]]")
+
 fun splitBilingualTitle(title: String): Pair<String?, String?> {
-    val deco = Regex("\\s*[(\\[][^)\\]]*(remaster|live|version|edit|mix|acoustic|radio|mono|stereo|demo|bonus|instrumental|unplugged)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE)
-    val clean = title.replace(deco, "").trim().ifEmpty { title }
+    val clean = title.replace(BILINGUAL_DECO, "").replace(DIGITS_BRACKET, "").trim().ifEmpty { title }
     val m = Regex("^(.+?)\\s*\\(([^()]+)\\)\\s*$").find(clean)?.groupValues
-    if (m != null && hasHebrew(m[1]) != hasHebrew(m[2])) {
+    if (m != null && hasHebrew(m[1]) != hasHebrew(m[2]) && m[1].count { it.isLetter() } >= 2 && m[2].count { it.isLetter() } >= 2) {
         return if (hasHebrew(m[1])) m[1].trim() to m[2].trim() else m[2].trim() to m[1].trim()
     }
     return if (hasHebrew(clean)) clean to null else null to clean
@@ -382,7 +417,12 @@ object HebrewMatch {
         val target = consonantSkeleton(latinTitle)
         if (target.length < 3) return null // too short to tell apart (e.g. "Heaven" vs הבן)
         // A Latin "v" may stand for ו (which the Hebrew side drops): try with and without it.
-        val targets = setOf(target, consonantSkeleton(latinTitle.replace(Regex("[vV]"), "")))
+        // Latin "h" is often ח (which counts as k on the Hebrew side), and "ch" can be צ׳.
+        val targets = setOf(
+            target, consonantSkeleton(latinTitle.replace(Regex("[vV]"), "")),
+            consonantSkeleton(latinTitle.replace(Regex("(?<![csCS])[hH]"), "k")),
+            consonantSkeleton(latinTitle.replace(Regex("[cC][hH]"), "tz")),
+        ).filter { it.length >= 3 }.toSet()
         val hebrew = candidates.filter { hasHebrew(it) }.map { it.trim() }.distinctBy { normalizeTitle(it) }
         // Exactly one title must fit; two different candidates means we can't tell which it is.
         val exact = hebrew.filter { consonantSkeleton(it) in targets }
@@ -406,4 +446,70 @@ object HebrewMatch {
         }
         return d[a.length][b.length]
     }
+}
+
+
+// ---------------------------------------------------------------- text clean-up
+
+private val BIDI_AND_ZW = Regex("[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]")
+private val NUM_ENTITY = Regex("&#(x[0-9a-fA-F]{1,6}|\\d{1,7});")
+private val NAMED_ENTITY = mapOf("&amp;" to "&", "&quot;" to "\"", "&apos;" to "'", "&#39;" to "'", "&lt;" to "<", "&gt;" to ">", "&nbsp;" to " ")
+
+/** Text as it arrives from a station or a website, tidied: entities, direction marks, zero-width characters, spaces. */
+fun cleanText(s: String): String {
+    var t = s
+    if (t.contains('&')) {
+        NAMED_ENTITY.forEach { (k, v) -> t = t.replace(k, v, ignoreCase = true) }
+        t = NUM_ENTITY.replace(t) { m ->
+            val v = m.groupValues[1]
+            val cp = if (v.startsWith("x")) v.drop(1).toIntOrNull(16) else v.toIntOrNull()
+            if (cp != null && cp in 32..0x10FFFF) String(Character.toChars(cp)) else m.value
+        }
+    }
+    t = t.replace(BIDI_AND_ZW, "")
+    t = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFC)
+    return t.replace(SPACES, " ").trim()
+}
+
+/**
+ * Hebrew that a station's server sent in the old Windows encoding but was read as Latin
+ * ("òåîø àãí" → "עומר אדם"), or UTF-8 read twice ("×¢×•×ž×¨" → "עומר"). Returns the text unchanged
+ * when it doesn't look like either.
+ */
+fun repairMojibake(s: String): String {
+    if (s.isEmpty() || s.any { it.code > 0xFF && it != '\u2019' && it != '\u2013' }) return s
+    val letters = s.count { it.isLetter() }
+    if (letters == 0) return s
+    val high = s.count { it.code in 0xC0..0xFF }
+    // UTF-8 read as Latin/Windows-1252: Hebrew UTF-8 starts with 0xD7.
+    if (s.contains('\u00D7') && s.count { it == '\u00D7' } * 3 >= letters) {
+        runCatching {
+            val bytes = s.toByteArray(charset("windows-1252"))
+            val fixed = String(bytes, Charsets.UTF_8)
+            if (!fixed.contains('\uFFFD') && hasHebrew(fixed)) return fixed
+        }
+    }
+    if (high * 2 >= letters) {
+        runCatching {
+            val fixed = String(s.toByteArray(Charsets.ISO_8859_1), charset("windows-1255"))
+            val he = fixed.count { it in 'א'..'ת' }
+            if (he * 2 >= fixed.count { it.isLetter() }) return fixed
+        }
+    }
+    return s
+}
+
+private val HEBREW_RUN = Regex("[\u05D0-\u05EA]{12,}")
+
+/** A Hebrew name whose spaces were lost (a store listing like "לאזכרתיכמהיופיישבי"). */
+fun spacelessHebrew(s: String?): Boolean = s != null && HEBREW_RUN.containsMatchIn(s)
+
+/**
+ * The spaced form of [damaged], taken from [known] names that have the same letters
+ * ("לאזכרתיכמהיופיישבי" + "לא זכרתי כמה יופי יש בי"), or null if none matches.
+ */
+fun respace(damaged: String, known: List<String?>): String? {
+    val letters = { x: String -> x.filter { it.isLetterOrDigit() } }
+    val target = letters(damaged)
+    return known.filterNotNull().map { it.trim() }.firstOrNull { it.contains(' ') && !spacelessHebrew(it) && letters(it) == target }
 }
