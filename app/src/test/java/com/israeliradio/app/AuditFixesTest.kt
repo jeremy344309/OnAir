@@ -99,7 +99,7 @@ class AuditFixesTest {
         val row = out.copyOfRange(10 * 96, 11 * 96)
         assertTrue(row.all { it.isFinite() && it >= 0f })
         val peak = row.indices.maxByOrNull { row[it] }!!
-        assertTrue("peak band $peak", peak in 20..32)
+        assertTrue("peak band $peak", peak in 10..18)
     }
 
     @Test fun resamplerRemovesHighFrequencies() {

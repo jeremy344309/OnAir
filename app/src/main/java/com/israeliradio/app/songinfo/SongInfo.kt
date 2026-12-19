@@ -217,7 +217,8 @@ fun isGarbled(s: String): Boolean {
 
 fun hasHebrew(s: String): Boolean = s.any { it in '֐'..'׿' }
 
-fun normalizeName(s: String): String = java.text.Normalizer.normalize(s.replace(JOINERS, " "), java.text.Normalizer.Form.NFKD)
+// Quote marks go before decomposing (´ would otherwise become a space plus an accent).
+fun normalizeName(s: String): String = java.text.Normalizer.normalize(s.replace(JOINERS, " ").replace(QUOTES, ""), java.text.Normalizer.Form.NFKD)
     .replace(COMBINING, "") // accents (é → e) and Hebrew vowel marks
     .lowercase()
     .replace(HE_MARKS, "")
