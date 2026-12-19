@@ -69,7 +69,6 @@
     <string name="schedule_button">Schedule</string>
     <string name="back">Back</string>
     <string name="all">All</string>
-    <string name="stations_fmt">%1$d stations</string>
     <string name="favorites_section">Favorites</string>
     <string name="widget_description">Play your favorite stations</string>
     <string name="saved_songs">Saved songs</string>
@@ -192,7 +191,7 @@
     <string name="collections_sub">Hand-picked sets</string>
     <string name="home_hint">Choose which sections appear here in Settings → Home screen.</string>
     <string name="jump_back_in">Jump back in</string>
-    <string name="view_all">View all</string>
+    <string name="view_all">See all</string>
     <string name="show_less">Show less</string>
     <string name="languages">Languages</string>
     <string name="your_streams">Your own streams</string>
@@ -245,7 +244,6 @@
     <string name="share">Share</string>
     <string name="radio_map">Radio map</string>
     <string name="radio_map_sub">Stations around the world</string>
-    <string name="map_stations_fmt">%1$d stations on the map</string>
     <string name="tabs_title">Tabs</string>
     <string name="tab_podcasts_desc">Show the Podcasts tab (also hides podcasts in the car and on Home)</string>
     <string name="tab_schedule_desc">Show the Schedule tab and the Schedule button in the player</string>
@@ -275,7 +273,6 @@
     <string name="update_failed">Couldn\'t check for updates. Try again later.</string>
     <string name="update_install">Download and install</string>
     <string name="update_banner_fmt">OnAir %1$s is available</string>
-    <string name="map_stack_fmt">%1$d stations here</string>
     <string name="notification_channel_playing">Now playing</string>
     <string name="notifications_off_hint">Turn on notifications to see what\'s playing on the lock screen</string>
     <string name="car_hint">In the car, the song\'s year, album and writers are in the \"Song info\" tab: tap the back arrow on the playing screen, then the tab at the top.</string>
@@ -379,4 +376,18 @@
     <string name="my_files_sound_only">sound only</string>
     <string name="my_files_none_found">No music files found in these folders.</string>
     <string name="my_files_remove_confirm_fmt">Stop using %1$s? The files stay on your phone.</string>
+    <string name="more_options">More options</string>
+    <plurals name="stations_fmt">
+        <item quantity="one">%1$d station</item>
+        <item quantity="other">%1$d stations</item>
+    </plurals>
+    <plurals name="map_stations_fmt">
+        <item quantity="one">%1$d station on the map</item>
+        <item quantity="other">%1$d stations on the map</item>
+    </plurals>
+    <plurals name="map_stack_fmt">
+        <item quantity="one">%1$d station here</item>
+        <item quantity="other">%1$d stations here</item>
+    </plurals>
+    <string name="clear_search">Clear search</string>
 </resources>

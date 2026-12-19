@@ -5,6 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,12 +94,19 @@ fun StationCard(
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val hebrew = isHebrew()
-    Column(Modifier.width(size)) {
+    val playLabel = stringResource(R.string.play)
+    val moreLabel = stringResource(R.string.more_options)
+    val favLabel = stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)
+    val line0 = cardLine(station)
+    Column(Modifier.width(size).semantics(mergeDescendants = true) {
+        contentDescription = listOfNotNull(station.displayName(hebrew), line0.takeIf { it.isNotBlank() }).joinToString(", ")
+        customActions = listOf(CustomAccessibilityAction(favLabel) { onToggleFavorite(); true })
+    }) {
         Box {
             val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
             Box(
                 Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).clip(RoundedCornerShape(16.dp))
-                    .combinedClickable(onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }),
+                    .combinedClickable(onClickLabel = playLabel, onLongClickLabel = moreLabel, onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }),
             ) {
                 StationLogo(station, size = size, modifier = Modifier.fillMaxWidth().height(size), corner = 16.dp)
                 if (playing) {

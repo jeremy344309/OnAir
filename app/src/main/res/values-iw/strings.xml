@@ -67,7 +67,6 @@
     <string name="schedule_button">לוח שידורים</string>
     <string name="back">חזרה</string>
     <string name="all">הכול</string>
-    <string name="stations_fmt">%1$d תחנות</string>
     <string name="favorites_section">מועדפים</string>
     <string name="widget_description">ניגון התחנות המועדפות</string>
     <string name="saved_songs">שירים שמורים</string>
@@ -243,7 +242,6 @@
     <string name="share">שיתוף</string>
     <string name="radio_map">מפת רדיו</string>
     <string name="radio_map_sub">תחנות מכל העולם</string>
-    <string name="map_stations_fmt">%1$d תחנות במפה</string>
     <string name="tabs_title">לשוניות</string>
     <string name="tab_podcasts_desc">הצגת לשונית הפודקאסטים (כיבוי מסתיר פודקאסטים גם ברכב ובמסך הבית)</string>
     <string name="tab_schedule_desc">הצגת לשונית לוח השידורים וכפתור לוח השידורים בנגן</string>
@@ -273,7 +271,6 @@
     <string name="update_failed">לא ניתן לבדוק עדכונים כרגע. נסו שוב מאוחר יותר.</string>
     <string name="update_install">הורדה והתקנה</string>
     <string name="update_banner_fmt">גרסה %1$s של OnAir זמינה</string>
-    <string name="map_stack_fmt">%1$d תחנות כאן</string>
     <string name="notification_channel_playing">מתנגן עכשיו</string>
     <string name="notifications_off_hint">הפעילו התראות כדי לראות מה מתנגן במסך הנעילה</string>
     <string name="car_hint">ברכב, שנת השיר, האלבום והכותבים נמצאים בלשונית \"פרטי השיר\": מקישים על החץ אחורה במסך הניגון, ואז על הלשונית למעלה.</string>
@@ -377,4 +374,24 @@
     <string name="my_files_sound_only">צליל בלבד</string>
     <string name="my_files_none_found">לא נמצאו קבצי מוזיקה בתיקיות האלה.</string>
     <string name="my_files_remove_confirm_fmt">להפסיק להשתמש ב%1$s? הקבצים נשארים בטלפון.</string>
+    <string name="more_options">אפשרויות נוספות</string>
+    <plurals name="stations_fmt">
+        <item quantity="one">תחנה אחת</item>
+        <item quantity="two">שתי תחנות</item>
+        <item quantity="many">%1$d תחנות</item>
+        <item quantity="other">%1$d תחנות</item>
+    </plurals>
+    <plurals name="map_stations_fmt">
+        <item quantity="one">תחנה אחת במפה</item>
+        <item quantity="two">שתי תחנות במפה</item>
+        <item quantity="many">%1$d תחנות במפה</item>
+        <item quantity="other">%1$d תחנות במפה</item>
+    </plurals>
+    <plurals name="map_stack_fmt">
+        <item quantity="one">תחנה אחת כאן</item>
+        <item quantity="two">שתי תחנות כאן</item>
+        <item quantity="many">%1$d תחנות כאן</item>
+        <item quantity="other">%1$d תחנות כאן</item>
+    </plurals>
+    <string name="clear_search">ניקוי החיפוש</string>
 </resources>

@@ -176,7 +176,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), null) }
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) }
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -247,7 +247,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                                     GradientTile(
                                         g.label(hebrew), g.emoji, g.from, g.to,
                                         modifier = Modifier.weight(1f),
-                                        subtitle = n?.let { ctx.getString(R.string.stations_fmt, it) },
+                                        subtitle = n?.let { ctx.resources.getQuantityString(R.plurals.stations_fmt, it, it) },
                                     ) { go(BrowseRoute.GenreRoute(g.id)) }
                                 }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -282,7 +282,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             importer.launch(arrayOf("*/*"))
                         }
                         if (myStreams.isNotEmpty()) {
-                            NavRow(stringResource(R.string.my_streams), iconRes = R.drawable.ic_radio, subtitle = ctx.getString(R.string.stations_fmt, myStreams.size)) {
+                            NavRow(stringResource(R.string.my_streams), iconRes = R.drawable.ic_radio, subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, myStreams.size, myStreams.size)) {
                                 go(BrowseRoute.MyStreams)
                             }
                         }
@@ -331,7 +331,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                     is Load.Ready -> LazyColumn(Modifier.fillMaxSize()) {
                         items(state.value, key = { it.name }) { l ->
                             val label = languageLabel(l.name, l.iso, locale)
-                            NavRow(label, iconRes = R.drawable.ic_public, subtitle = l.stationCount.takeIf { it > 0 }?.let { ctx.getString(R.string.stations_fmt, it) }) {
+                            NavRow(label, iconRes = R.drawable.ic_public, subtitle = l.stationCount.takeIf { it > 0 }?.let { ctx.resources.getQuantityString(R.plurals.stations_fmt, it, it) }) {
                                 go(BrowseRoute.LanguageRoute(l.name, label))
                             }
                         }
@@ -353,7 +353,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             trailingContent = {
                                 Row {
                                     IconButton(onClick = { vm.toggleFavorite(st) }) {
-                                        Icon(painterResource(if (st.id in favoriteIds) R.drawable.ic_star else R.drawable.ic_star_border), stringResource(R.string.add_favorite))
+                                        Icon(painterResource(if (st.id in favoriteIds) R.drawable.ic_star else R.drawable.ic_star_border), stringResource(if (st.id in favoriteIds) R.string.remove_favorite else R.string.add_favorite))
                                     }
                                     IconButton(onClick = { vm.removeMyStream(st.id) }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove)) }
                                 }
@@ -381,7 +381,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             )
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(list, key = { it.first.code }) { (cn, name) ->
-                                    NavRow(name, emoji = flagEmoji(cn.code), subtitle = ctx.getString(R.string.stations_fmt, cn.stationCount)) {
+                                    NavRow(name, emoji = flagEmoji(cn.code), subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, cn.stationCount, cn.stationCount)) {
                                         go(if (cn.code == "IL") BrowseRoute.Israel else BrowseRoute.Country(cn.code))
                                     }
                                 }
@@ -397,7 +397,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                     is Load.Error -> MessageBox(stringResource(R.string.load_error), onRetry = retry)
                     is Load.Ready -> LazyColumn(Modifier.fillMaxSize()) {
                         items(state.value, key = { it.name }) { t ->
-                            NavRow(t.name, iconRes = R.drawable.ic_label, subtitle = ctx.getString(R.string.stations_fmt, t.stationCount)) {
+                            NavRow(t.name, iconRes = R.drawable.ic_label, subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, t.stationCount, t.stationCount)) {
                                 go(BrowseRoute.Category(t.name, t.name))
                             }
                         }

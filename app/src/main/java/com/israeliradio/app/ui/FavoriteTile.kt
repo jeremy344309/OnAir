@@ -9,6 +9,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,13 +81,29 @@ internal fun FavoriteTile(
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val hebrew = isHebrew()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val playLabel = stringResource(R.string.play)
+    val moreLabel = stringResource(R.string.more_options)
+    val earlier = stringResource(R.string.move_earlier); val later = stringResource(R.string.move_later); val removeLabel = stringResource(R.string.remove)
+    val name = station.displayName(hebrew)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = listOfNotNull(name, nowLine?.takeIf { it.isNotBlank() }).joinToString(", ")
+            customActions = listOfNotNull(
+                if (canMoveEarlier) CustomAccessibilityAction(earlier) { onMove(-1); true } else null,
+                if (canMoveLater) CustomAccessibilityAction(later) { onMove(1); true } else null,
+                CustomAccessibilityAction(removeLabel) { onRemove(); true },
+            )
+        },
+    ) {
         Box {
             val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)) else Modifier
             Box(
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).then(ring).padding(if (isCurrent) 4.dp else 0.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .combinedClickable(
+                        onClickLabel = playLabel,
+                        onLongClickLabel = moreLabel,
                         onClick = onPlay,
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
                     ),
