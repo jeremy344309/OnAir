@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.drawText
 import com.israeliradio.app.songid.AudioTap
 import kotlin.math.PI
 import kotlin.math.cos
@@ -32,7 +33,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Settings → Visualizer. */
-enum class VisualizerStyle { OFF, BARS, MIRROR, WAVE, RING }
+enum class VisualizerStyle { OFF, BARS, MIRROR, WAVE, RING, MUSIC_WHEEL }
 
 /**
  * Turns the audio the app is playing into frequency bands and a loudness history for drawing.
@@ -63,6 +64,43 @@ class VisualizerEngine(private val tap: AudioTap) {
         private set
     private var lastHistoryNanos = 0L
     private var lastNanos = 0L
+
+    /** The 12 notes (C … B) sounding now, 0..1, for the music wheel (a longer window resolves low notes). */
+    val chroma = FloatArray(12)
+    /** 1 on a beat, falling to 0 (drives the pulse). */
+    var beat = 0f
+        private set
+    private var prevBass = 0f
+    private var chromaFrame = 0
+    private val chromaFft = com.israeliradio.app.analysis.Fft(8192)
+    private val cSamples = FloatArray(8192)
+    private val cRe = FloatArray(8192)
+    private val cIm = FloatArray(8192)
+    private val cMag = FloatArray(4097)
+    private val cWindow = FloatArray(8192) { (0.5 - 0.5 * cos(2 * PI * it / 8191)).toFloat() }
+    /** Set by the screen that shows the music wheel (the chroma costs a little more). */
+    var wantChroma = false
+
+    private fun updateChroma(rate: Int, dt: Float) {
+        if (!tap.recent(cSamples, DELAY_SECONDS)) return
+        for (i in 0 until 8192) { cRe[i] = cSamples[i] * cWindow[i] }
+        chromaFft.magnitudes(cRe, cIm, cMag)
+        val acc = FloatArray(12)
+        for (k in 1 until 4097) {
+            val f = k * rate / 8192.0
+            if (f < 80 || f > 4200) continue
+            val midi = 69 + 12 * kotlin.math.log2(f / 440.0)
+            val near = kotlin.math.round(midi)
+            if (kotlin.math.abs(midi - near) > 0.4) continue
+            acc[((near.toInt() % 12) + 12) % 12] += kotlin.math.ln(1f + 50f * cMag[k])
+        }
+        val m = acc.max()
+        for (i in 0 until 12) {
+            val v = if (m > 0) acc[i] / m else 0f
+            val target = v * v
+            chroma[i] += (target - chroma[i]) * min(1f, dt * 4 * 4f)
+        }
+    }
 
     /** Call once per frame. Returns false when there is no audio to show. */
     fun update(frameNanos: Long, live: Boolean = true): Boolean {
@@ -103,6 +141,10 @@ class VisualizerEngine(private val tap: AudioTap) {
             if (f1 < 160) bassAcc = max(bassAcc, bands[b])
         }
         bass += (bassAcc - bass) * min(1f, dt * (if (bassAcc > bass) 20f else 5f))
+        // A beat: the bass jumps up quickly.
+        if (bass - prevBass > 0.12f && bass > 0.45f) beat = 1f else beat = max(0f, beat - dt * 3.5f)
+        prevBass = bass
+        if (wantChroma && ++chromaFrame % 4 == 0) updateChroma(rate, dt)
 
         // Loudness history: one step every ~70 ms (about 5 seconds across the screen).
         if (frameNanos - lastHistoryNanos > 70_000_000L) {
@@ -119,11 +161,13 @@ class VisualizerEngine(private val tap: AudioTap) {
         return true
     }
 
-    val quiet: Boolean get() = bass <= 0f && bands.all { it <= 0f } && peaks.all { it <= 0f }
+    val quiet: Boolean get() = bass <= 0f && bands.all { it <= 0f } && peaks.all { it <= 0f } && chroma.all { it <= 0f }
 
     private fun decay(dt: Float) {
         for (b in 0 until BANDS) { bands[b] = max(0f, bands[b] - dt * 1.5f); peaks[b] = max(0f, peaks[b] - dt * 0.8f) }
         bass = max(0f, bass - dt * 2f)
+        beat = max(0f, beat - dt * 3f)
+        for (i in 0 until 12) chroma[i] = max(0f, chroma[i] - dt * 0.8f)
     }
 
     /** In-place iterative radix-2 FFT. */
@@ -158,14 +202,17 @@ class VisualizerEngine(private val tap: AudioTap) {
     }
 }
 
-/** Runs [engine] every frame while [active]; returns a frame counter to redraw on. */
+/**
+ * Runs [engine] every frame while [active]; returns a frame counter that only the drawing reads,
+ * so the screen around the visualizer isn't rebuilt 60 times a second.
+ */
 @Composable
-private fun rememberFrames(engine: VisualizerEngine, active: Boolean): Long {
-    var frame by remember { mutableLongStateOf(0L) }
+private fun rememberFrames(engine: VisualizerEngine, active: Boolean): androidx.compose.runtime.State<Long> {
+    val frame = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(engine, active) {
         while (true) {
             // When paused, the picture settles smoothly instead of freezing.
-            withFrameNanos { t -> engine.update(t, live = active); frame = t }
+            withFrameNanos { t -> engine.update(t, live = active); frame.longValue = t }
             if (!active && engine.quiet) break
         }
     }
@@ -184,7 +231,7 @@ fun VisualizerStrip(
 ) {
     val frame = rememberFrames(engine, active)
     Canvas(modifier) {
-        frame // read so the canvas redraws every frame
+        frame.value // read here so only the drawing repeats every frame
         when (style) {
             VisualizerStyle.BARS -> drawBars(engine, primary, secondary)
             VisualizerStyle.MIRROR -> drawMirror(engine, primary, secondary)
@@ -263,7 +310,7 @@ fun VisualizerRing(
     val frame = rememberFrames(engine, active)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
-            frame
+            frame.value
             val center = Offset(this.size.width / 2, this.size.height / 2)
             val inner = this.size.minDimension * 0.36f
             val maxLen = this.size.minDimension * 0.13f
@@ -289,6 +336,69 @@ fun VisualizerRing(
                     center + dir * start, center + dir * (start + len),
                     strokeWidth = (this.size.minDimension / 110f).coerceAtLeast(3f), cap = StrokeCap.Round,
                 )
+            }
+        }
+        content()
+    }
+}
+
+
+/**
+ * Music wheel: the artwork in a circle with the 12 notes around it (in circle-of-fifths order, so
+ * notes that sound well together sit side by side), each glowing with how much it sounds now, and
+ * a ring that pulses on the beat. [keyTonic] (0 = C) marks the song's key when known.
+ */
+@Composable
+fun MusicWheel(
+    engine: VisualizerEngine,
+    active: Boolean,
+    primary: Color,
+    secondary: Color,
+    size: Dp,
+    keyTonic: Int?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.runtime.DisposableEffect(engine) { engine.wantChroma = true; onDispose { engine.wantChroma = false } }
+    val frame = rememberFrames(engine, active)
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            frame.value
+            val c = Offset(this.size.width / 2, this.size.height / 2)
+            val r0 = this.size.minDimension * 0.355f
+            val r1 = this.size.minDimension * 0.47f
+            // Beat pulse.
+            val b = engine.beat
+            drawCircle(Brush.radialGradient(listOf(primary.copy(alpha = 0.10f + 0.30f * b), Color.Transparent), c, r0 * (1.15f + 0.2f * b)), radius = r0 * (1.15f + 0.2f * b), center = c)
+            val fifths = intArrayOf(0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5)
+            val seg = 360f / 12
+            for (slot in 0 until 12) {
+                val pc = fifths[slot]
+                val v = engine.chroma[pc]
+                val hue = slot * 30f
+                val col = Color.hsv(hue, 0.55f + 0.35f * v, 0.55f + 0.45f * v)
+                val start = -90f + slot * seg - seg / 2 + 1.5f
+                val inner = r0 + 4f
+                val outer = inner + (r1 - inner) * (0.25f + 0.75f * v)
+                val stroke = outer - inner
+                drawArc(
+                    col.copy(alpha = 0.35f + 0.65f * v), start, seg - 3f, false,
+                    topLeft = Offset(c.x - (inner + stroke / 2), c.y - (inner + stroke / 2)),
+                    size = Size((inner + stroke / 2) * 2, (inner + stroke / 2) * 2),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Butt),
+                )
+                if (keyTonic == pc) {
+                    drawArc(secondary, start, seg - 3f, false, topLeft = Offset(c.x - r1 - 6f, c.y - r1 - 6f), size = Size((r1 + 6f) * 2, (r1 + 6f) * 2),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f, cap = StrokeCap.Round))
+                }
+                // Note names just outside the ring.
+                val a = Math.toRadians((-90.0 + slot * seg)).toFloat()
+                val lr = r1 + this.size.minDimension * 0.035f
+                val name = com.israeliradio.app.analysis.MusicKey.NOTE_NAMES[pc]
+                val layout = textMeasurer.measure(name, androidx.compose.ui.text.TextStyle(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), color = labelColor))
+                drawText(layout, topLeft = Offset(c.x + cos(a) * lr - layout.size.width / 2, c.y + sin(a) * lr - layout.size.height / 2))
             }
         }
         content()

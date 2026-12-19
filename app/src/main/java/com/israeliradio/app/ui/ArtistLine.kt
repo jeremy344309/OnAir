@@ -3,6 +3,7 @@ package com.israeliradio.app.ui
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +48,16 @@ import com.israeliradio.app.songinfo.yearsLine
  * the years and any songwriting roles (when the singer also wrote the song).
  */
 @Composable
-fun ArtistLine(text: String, performers: List<SongPerson>, photos: Boolean, years: Boolean) {
-    val withPhoto = if (photos) performers.filter { it.info?.imageUrl != null }.take(3) else emptyList()
+fun ArtistLine(
+    text: String, performers: List<SongPerson>, photos: Boolean, years: Boolean,
+    /** A picture to show when nobody here has a photo (e.g. the show's own picture from the station). */
+    fallbackImage: String? = null,
+    /** Tapping a photo opens it full screen. */
+    onOpen: ((String) -> Unit)? = null,
+) {
+    val people = if (photos) performers.filter { it.info?.imageUrl != null }.take(3) else emptyList()
+    val withPhoto: List<Pair<String, String>> = people.map { it.info!!.imageUrl!! to it.name }
+        .ifEmpty { if (photos && fallbackImage != null) listOf(fallbackImage to text) else emptyList() }
     val first = performers.firstOrNull()
     val extra = buildList {
         // "Band · formed 1982" rather than a bare year.
@@ -68,14 +77,15 @@ fun ArtistLine(text: String, performers: List<SongPerson>, photos: Boolean, year
             val size = 56.dp
             val step = 36.dp
             Box(Modifier.width(size + step * (withPhoto.size - 1)).height(size)) {
-                withPhoto.forEachIndexed { i, p ->
+                withPhoto.forEachIndexed { i, (url, name) ->
                     AsyncImage(
-                        model = p.info?.imageUrl,
-                        contentDescription = p.name,
+                        model = url,
+                        contentDescription = name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.offset(x = step * i).size(size).clip(CircleShape)
                             .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .then(if (onOpen != null) Modifier.clickable { onOpen(url) } else Modifier),
                     )
                 }
             }

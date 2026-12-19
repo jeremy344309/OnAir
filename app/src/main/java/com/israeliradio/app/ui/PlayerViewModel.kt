@@ -332,6 +332,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Fires when the full player should open (a station was started from the app). */
     val openPlayerEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
+    val theme: StateFlow<String> = c.user.theme
+    fun setTheme(t: String) = viewModelScope.launch { c.user.setTheme(t) }
+    val musicInsights: StateFlow<Boolean> = c.user.musicInsights
+    fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }
+    /** The music analysis' live state (style, instruments, mood…). */
+    val music = c.music.state
+    fun setPlayerVisible(on: Boolean) = runCatching { c.music.setUiVisible(on) }
+    fun retryMusic() = runCatching { c.music.resetSafety() }
+    fun setAppLanguage(tag: String) = viewModelScope.launch { c.user.setAppLanguage(tag) }
+    suspend fun albumTracks(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.albumTracks(song) }.getOrNull()
+    suspend fun musicFacts(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.musicFacts(song) }.getOrNull()
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
     fun play(station: Station) {

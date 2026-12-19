@@ -8,6 +8,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.israeliradio.app.ui.MainScreen
 import com.israeliradio.app.ui.PlayerViewModel
 import com.israeliradio.app.ui.RadioTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : AppCompatActivity() {
     private val vm: PlayerViewModel by viewModels()
@@ -16,7 +18,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            RadioTheme { MainScreen(vm) }
+            val theme by vm.theme.collectAsStateWithLifecycle()
+            RadioTheme(theme) { MainScreen(vm) }
         }
     }
 

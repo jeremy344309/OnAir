@@ -133,6 +133,12 @@ fun FullPlayer(
     val vizPrimary = MaterialTheme.colorScheme.primary
     val vizSecondary = MaterialTheme.colorScheme.tertiary
     var showInfo by remember { mutableStateOf(false) }
+    // The live instrument view runs only while this screen is open.
+    androidx.compose.runtime.DisposableEffect(Unit) { vm.setPlayerVisible(true); onDispose { vm.setPlayerVisible(false) } }
+    val music by vm.music.collectAsStateWithLifecycle()
+    val insightsOn by vm.musicInsights.collectAsStateWithLifecycle()
+    var showAlbum by remember { mutableStateOf(false) }
+    if (showAlbum && song != null) AlbumSheet(vm, song, he, station) { showAlbum = false }
     if (showInfo && station != null) {
         StationInfoSheet(station, streamInfo, now, player.playing) { showInfo = false }
     }
@@ -147,6 +153,11 @@ fun FullPlayer(
             var viewerAt by remember { mutableStateOf<String?>(null) }
             val openArt: (() -> Unit)? = song?.artworkUrl?.let { u -> { viewerAt = u } }
             when (vizStyle) {
+                VisualizerStyle.MUSIC_WHEEL -> MusicWheel(
+                    vm.visualizerEngine, player.playing, vizPrimary, vizSecondary, 300.dp,
+                    keyTonic = music.summary?.takeIf { insightsOn && music.songKey == (song?.key ?: "@${station?.id}") }?.key?.takeIf { it.confidence >= 0.35f }?.tonic,
+                    modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { vm.nextVisualizer() },
+                ) { SongArt(song, station, 196.dp, corner = 98.dp, onClick = openArt) }
                 VisualizerStyle.RING -> VisualizerRing(
                     vm.visualizerEngine, player.playing, vizPrimary, vizSecondary, 300.dp,
                     Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { vm.nextVisualizer() },
@@ -227,7 +238,7 @@ fun FullPlayer(
                 RefreshNote(refreshMsg)
                 // One labelled row each: Artist, Lyrics & music / Lyrics / Music / Written by, Album.
                 val rows = remember(song, people, he) { creditRows(song, people, he) }
-                SongCredits(rows, he, showPhotos, showYears, onOpen = { viewerAt = it })
+                SongCredits(rows, he, showPhotos, showYears, onOpen = { viewerAt = it }, onAlbum = { showAlbum = true })
                 val images = remember(song, rows, he) { songImages(song, rows, he) }
                 viewerAt?.let { at ->
                     ImageViewer(images, images.indexOfFirst { it.url == at }.coerceAtLeast(0), onClose = { viewerAt = null })
@@ -247,15 +258,29 @@ fun FullPlayer(
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
-                    // The show's host(s), with photo and age when Wikipedia knows them.
-                    np?.host?.let { host ->
-                        val hosts by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), host, refreshTick, showPhotos, showYears) {
-                            value = if (showPhotos || showYears) vm.hosts(host) else emptyList()
-                        }
-                        // Years only when the line names one host (not one of two).
-                        val oneHost = hosts.size == 1
-                        ArtistLine(host, hosts.filter { it.info != null }, showPhotos, showYears && oneHost)
+                }
+                // The show's host(s), with photo and age when Wikipedia knows them (or the show's own
+                // picture from the station). Outside the tap-to-refresh area, so the photos open full screen.
+                val hostText = np?.host
+                if (hostText != null || np?.programImage != null) {
+                    val hosts by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), hostText, refreshTick, showPhotos, showYears) {
+                        value = if (hostText != null && (showPhotos || showYears)) vm.hosts(hostText) else emptyList()
                     }
+                    var hostViewer by remember { mutableStateOf<String?>(null) }
+                    val found = hosts.filter { it.info != null }
+                    ArtistLine(
+                        hostText ?: "", found, showPhotos, showYears && hosts.size == 1,
+                        fallbackImage = np?.programImage, onOpen = { hostViewer = it },
+                    )
+                    hostViewer?.let { at ->
+                        val imgs = found.mapNotNull { p -> p.info?.imageUrl?.let { ViewerImage(it, p.name) } }
+                            .ifEmpty { listOfNotNull(np?.programImage?.let { ViewerImage(it, np.program ?: hostText ?: "") }) }
+                        ImageViewer(imgs, imgs.indexOfFirst { it.url == at }.coerceAtLeast(0)) { hostViewer = null }
+                    }
+                }
+                if (np?.songSource == "unrecognized") {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.song_unrecognized), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 RefreshNote(refreshMsg)
                 np?.nextProgram?.let {
@@ -295,7 +320,7 @@ fun FullPlayer(
             }
             Spacer(Modifier.height(16.dp))
             // Actions: one row of equal tiles (icon + label) so nothing gets cut off.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (song != null) {
                     val saved = song.key in savedKeys
                     ActionTile(
@@ -320,6 +345,10 @@ fun FullPlayer(
                         android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (needAsk) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.toggleRecording(station)
                 }
+            }
+            if (insightsOn && music.available != false) {
+                Spacer(Modifier.height(16.dp))
+                MusicInsightsCard(vm, music, song, station, he)
             }
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
@@ -407,9 +436,10 @@ fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> 
 }
 
 @Composable
-private fun ActionTile(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.ActionTile(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
+    // Equal shares of the row: five tiles fit a narrow phone without the last one being squeezed out.
     Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
