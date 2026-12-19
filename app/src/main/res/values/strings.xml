@@ -366,4 +366,7 @@
     <string name="mi_tempo_db_fmt">%1$s (music database)</string>
     <string name="album_tracks">Songs on the album</string>
     <string name="album_unavailable">The album\'s track list isn\'t available.</string>
+    <string name="delete_recording_confirm">Delete this recording from your phone? This can\'t be undone.</string>
+    <string name="error_gave_up">Station unavailable. Press play to try again.</string>
+    <string name="error_episode">Couldn\'t play this. Check the connection and try again.</string>
 </resources>

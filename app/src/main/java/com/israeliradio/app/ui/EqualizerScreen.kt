@@ -53,6 +53,14 @@ private fun Modifier.vertical() = this
 /** Equalizer: on/off, presets and 10 band sliders. */
 @Composable
 fun EqualizerPanel(vm: PlayerViewModel) {
+    // A frequency scale (low notes on the left, sliders up = louder) reads the same in every language.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        EqualizerPanelLtr(vm)
+    }
+}
+
+@Composable
+private fun EqualizerPanelLtr(vm: PlayerViewModel) {
     val eq by vm.eq.collectAsStateWithLifecycle()
     val hebrew = isHebrew()
     // Sliders move freely; the setting is saved when a slider is let go.
@@ -74,7 +82,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
                     label = { Text(p.label(hebrew)) },
                 )
             }
-            if (eq.preset == "custom") FilterChip(selected = true, onClick = {}, label = { Text(stringResource(R.string.eq_custom)) })
+            if (eq.preset == "custom") androidx.compose.material3.SuggestionChip(onClick = {}, enabled = false, label = { Text(stringResource(R.string.eq_custom)) })
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {

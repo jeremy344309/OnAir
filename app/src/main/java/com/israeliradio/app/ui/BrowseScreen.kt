@@ -340,7 +340,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             modifier = Modifier.clickable { vm.play(st) },
                             leadingContent = { StationLogo(st, 48.dp) },
                             headlineContent = { Text(st.displayName(hebrew), maxLines = 1) },
-                            supportingContent = { Text(st.streams.first().substringAfter("://").substringBefore('/'), maxLines = 1) },
+                            supportingContent = { Text(st.streams.firstOrNull().orEmpty().substringAfter("://").substringBefore('/'), maxLines = 1) },
                             trailingContent = {
                                 Row {
                                     IconButton(onClick = { vm.toggleFavorite(st) }) {

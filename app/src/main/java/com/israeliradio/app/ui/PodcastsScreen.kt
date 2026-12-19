@@ -77,10 +77,13 @@ fun Artwork(url: String?, size: Dp, corner: Dp = 14.dp, modifier: Modifier = Mod
     }
 }
 
+/** "1 h 5 min" / "42 min", in the app's language. */
+@androidx.compose.runtime.Composable
 fun formatDuration(sec: Int?): String? {
     val s = sec ?: return null
     val h = s / 3600; val m = (s % 3600) / 60
-    return if (h > 0) "${h}h ${m}m" else "${m.coerceAtLeast(1)} min"
+    return if (h > 0) androidx.compose.ui.res.stringResource(R.string.info_hours_fmt, h, m)
+    else androidx.compose.ui.res.stringResource(R.string.info_min_fmt, m.coerceAtLeast(1))
 }
 
 fun speedLabel(f: Float): String = if (f == f.toInt().toFloat()) f.toInt().toString() else f.toString()
@@ -224,7 +227,7 @@ private fun ShowPage(
         TopAppBar(
             title = { Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-            actions = { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.ic_history), stringResource(R.string.refresh)) } },
+            actions = { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) } },
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "head") {
@@ -293,6 +296,14 @@ private fun EpisodeRow(e: Episode, pr: EpisodeProgress?, current: Boolean, onPla
 /** Full player for a podcast episode or a recording: seek bar, back 15 / forward 30, speed. */
 @Composable
 fun EpisodePlayer(vm: PlayerViewModel, player: PlayerUi, station: Station) {
+    // Playback controls and the progress bar read left to right in every language.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        EpisodePlayerLtr(vm, player, station)
+    }
+}
+
+@Composable
+private fun EpisodePlayerLtr(vm: PlayerViewModel, player: PlayerUi, station: Station) {
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf((station.durationSec ?: 0) * 1000L) }
     var dragging by remember { mutableStateOf(false) }
