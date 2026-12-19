@@ -1,0 +1,237 @@
+network ready after 0s
+== logos
+logo galgalatz: OK 65882 bytes
+logo kan_bet: OK 6017 bytes
+logo kan_gimel: OK 13601 bytes
+logo galatz: OK 55160 bytes
+logo fm103: OK 43853 bytes
+logo fm102: OK 20191 bytes
+logo eco99: OK 51387 bytes
+logo fm100: OK 70349 bytes
+logo kan_88: OK 15923 bytes
+logo kan_tarbut: OK 8316 bytes
+logo kan_moreshet: OK 8516 bytes
+logo kan_reka: OK 10651 bytes
+== song lookups
+song RawSong(artist=Gotye, title=Somebody That I Used to Know) -> album=Making Mirrors year=2011 art=true lyr=[] com=[] wr=[Person(he=null, en=Luiz Bonfá), Person(he=null, en=Wally De Backer)] artistEn=Gotye artistHe=null
+  album art load: OK
+song RawSong(artist=עומר אדם, title=תל אביב) -> album=מוזיקה ושקט year=2013 art=true lyr=[Person(he=דורון מדלי, en=null)] com=[Person(he=דורון מדלי, en=null)] wr=[] artistEn=Omer Adam artistHe=עומר אדם
+  album art load: OK
+song RawSong(artist=שלמה ארצי, title=תרצה) -> album=null year=null art=false lyr=[] com=[] wr=[] artistEn=Shlomo Artzi artistHe=שלמה ארצי
+kan gimel track now: KanTrack(title=כשתשוב, artists=[Cilla Dagan], program=סופשבוע געגוע, programImage=https://www.kan.org.il/media/nglbf5fn/סופשבוע-געגוע-1569.jpg, endTime=2026-12-19T04:33:02.780Z)
+kan 88 track now: KanTrack(title=Every Time You Go Away, artists=[Paul Young], program=לופ 88, programImage=https://www.kan.org.il/media/clxmnjop/60-9060_88_3_169.jpg, endTime=2026-12-19T04:34:26Z)
+glz live: [LiveSegment(title=מוזיקה ברצף, desc=אברהם טל - אני איתְךָ, start=2026-12-19T04:26:00Z, end=2026-12-19T04:30:03Z, image=https://glz.co.il/media/2783/גלגלצ-באנר-לילה-טוב-2x.png?anchor=center&mode=crop&width=300&height=200), LiveSegment(title=מוזיקה ברצף, desc=אברהם טל - אני איתְךָ, start=2026-12-19T04:30:03Z, end=null, image=https://glz.co.il/media/2783/גלגלצ-באנר-לילה-טוב-2x.png?anchor=center&mode=crop&width=300&height=200)]
+== app screens
+screenshot 01_favorites saved
+== playback
+play galgalatz: PLAYING after 1.9s | title=אני איתְךָ | artist=אברהם טל | uri=https://glzwizzlv.bynetcdn.com/glglz_mp3
+screenshot 02_playing_galgalatz saved
+screenshot 04_full_player saved
+screenshot 05_full_player_scrolled saved
+play kan_bet: PLAYING after 2.6s | title=פסטיבל מספרי סיפורים עם יוסי אלפי | artist=Kan Bet (Reshet Bet) | uri=https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_reshet_bet/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions
+play kan_gimel: PLAYING after 2.7s | title=כשתשוב | artist=צילה דגן | uri=https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/radio/kan_gimel/live.livx/playlist.m3u8?bitrate=192000&audioId=1&lang=pol&renditions
+play galatz: PLAYING after 1.6s | title=אולדיז | artist=Galei Tzahal (Army Radio) | uri=https://glzwizzlv.bynetcdn.com/glz_mp3
+play fm103: PLAYING after 1.4s | title=שבת עברית | artist=103FM | uri=https://cdn.cybercdn.live/103FM/Live/icecast.audio
+play fm102: PLAYING after 2.1s | title=סופשבוע לג'נדס ב-102 תל אביב | artist=Radio Tel Aviv 102FM | uri=https://102.livecdn.biz/102fm_aac
+play eco99: PLAYING after 1.7s | title=Eco 99FM | artist=null | uri=https://eco01.livecdn.biz/ecolive/99fm_aac/icecast.audio
+play fm100: PLAYING after 1.6s | title=NON STOP MUSIC | artist=Radius 100FM | uri=https://cdn.cybercdn.live/Radios_100FM/Audio/icecast.audio
+== switching again (warm)
+switch galgalatz: PLAYING after 1.1s
+  info galgalatz: StreamInfo(stationId=galgalatz, format=MP3, kbps=128, measuredKbps=null, sampleRateHz=44100, channels=2, stereoSideDb=null, streamType=Continuous, server=nginx, host=glzwizzlv.bynetcdn.com, linkNumber=1, linkCount=3, savingData=false, bufferSeconds=58, playingSinceMs=1797654809665, dropouts=0, reconnects=0, bytes=982168, streamName=glz, streamGenre=glglz, streamDescription=glglz)
+switch kan_bet: PLAYING after 3.6s
+  info kan_bet: StreamInfo(stationId=kan_bet, format=AAC, kbps=192, measuredKbps=null, sampleRateHz=48000, channels=2, stereoSideDb=null, streamType=HLS, server=Apache, host=n-121-5.il.cdn-redge.media, linkNumber=1, linkCount=4, savingData=false, bufferSeconds=1, playingSinceMs=1797654817871, dropouts=0, reconnects=0, bytes=167856, streamName=null, streamGenre=null, streamDescription=null)
+switch kan_gimel: PLAYING after 3.0s
+  info kan_gimel: StreamInfo(stationId=kan_gimel, format=AAC, kbps=192, measuredKbps=null, sampleRateHz=48000, channels=2, stereoSideDb=null, streamType=HLS, server=null, host=n-121-12.il.cdn-redge.media, linkNumber=1, linkCount=4, savingData=false, bufferSeconds=4, playingSinceMs=1797654825305, dropouts=0, reconnects=0, bytes=284839, streamName=null, streamGenre=null, streamDescription=null)
+switch galatz: PLAYING after 1.6s
+  info galatz: StreamInfo(stationId=galatz, format=MP3, kbps=128, measuredKbps=null, sampleRateHz=44100, channels=2, stereoSideDb=null, streamType=Continuous, server=nginx, host=glzwizzlv.bynetcdn.com, linkNumber=1, linkCount=3, savingData=false, bufferSeconds=58, playingSinceMs=1797654831391, dropouts=0, reconnects=0, bytes=998531, streamName=glz, streamGenre=glz, streamDescription=glz_mp3)
+switch fm103: PLAYING after 1.6s
+  info fm103: StreamInfo(stationId=fm103, format=MP3, kbps=128, measuredKbps=null, sampleRateHz=44100, channels=2, stereoSideDb=null, streamType=Continuous, server=Nimble Streamer, host=cdn.cybercdn.live, linkNumber=1, linkCount=1, savingData=false, bufferSeconds=26, playingSinceMs=1797654837531, dropouts=0, reconnects=0, bytes=553459, streamName=103FM, streamGenre=News, streamDescription=null)
+switch fm102: PLAYING after 2.8s
+  info fm102: StreamInfo(stationId=fm102, format=HE-AAC, kbps=64, measuredKbps=null, sampleRateHz=24000, channels=2, stereoSideDb=null, streamType=Continuous, server=Nimble Streamer, host=102.livecdn.biz, linkNumber=1, linkCount=2, savingData=false, bufferSeconds=9, playingSinceMs=1797654844858, dropouts=0, reconnects=0, bytes=112393, streamName=Radio Tel Aviv 102FM, streamGenre=Rock, streamDescription=Streaming By MediaCast)
+switch eco99: PLAYING after 1.9s
+  info eco99: StreamInfo(stationId=eco99, format=HE-AAC, kbps=64, measuredKbps=null, sampleRateHz=24000, channels=2, stereoSideDb=null, streamType=Continuous, server=Nimble Streamer, host=eco01.livecdn.biz, linkNumber=1, linkCount=2, savingData=false, bufferSeconds=21, playingSinceMs=1797654851296, dropouts=0, reconnects=0, bytes=200869, streamName=This is my server name, streamGenre=Rock, streamDescription=This is my server description)
+switch fm100: PLAYING after 1.6s
+  info fm100: StreamInfo(stationId=fm100, format=MP3, kbps=128, measuredKbps=null, sampleRateHz=44100, channels=2, stereoSideDb=null, streamType=Continuous, server=Nimble Streamer, host=cdn.cybercdn.live, linkNumber=1, linkCount=1, savingData=false, bufferSeconds=26, playingSinceMs=1797654857472, dropouts=0, reconnects=0, bytes=481003, streamName=Radios 100FM (רדיוס 100FM), streamGenre=pop,hits,top 40,israeli pop,music, streamDescription=null)
+screenshot 05_after_switch_to_fm100 saved
+== schedules
+schedule fm102: now=Program(title=סופשבוע לג'נדס ב-102 תל אביב, host=null, start=2026-12-19T04:00:00Z, end=2026-12-19T05:00:00Z, image=null, typical=true) next=null
+schedule fm103: now=Program(title=שבת עברית, host=null, start=2026-12-18T22:00:00Z, end=2026-12-19T19:00:00Z, image=null, typical=true) next=null
+kan gimel song: KanTrack(title=היה לי חבר היה לי אח, artists=[Lehakat Heyl Ha'avir], program=סופשבוע געגוע, programImage=https://www.kan.org.il/media/nglbf5fn/סופשבוע-געגוע-1569.jpg, endTime=2026-12-19T04:37:21.160Z)
+kan 88 song: KanTrack(title=Every Time You Go Away, artists=[Paul Young], program=לופ 88, programImage=https://www.kan.org.il/media/clxmnjop/60-9060_88_3_169.jpg, endTime=2026-12-19T04:34:26Z)
+== song identification (Shazam)
+  fm102 +16s: match: Procol Harum - A Whiter Shade of Pale (Original Single Version (2007 Remaster))
+identify fm102: song=Procol Harum - A Whiter Shade of Pale) | album=A Whiter Shade of Pale (Original Single Version) [2007 Remaster] - Single year=1967 art=true by=shazam dur=248947 | car/notification title=A Whiter Shade of Pale) artist=Procol Harum
+screenshot 07_shazam_fm102_full_player saved
+  info fm102 (after 25 s): StreamInfo(stationId=fm102, format=HE-AAC, kbps=64, measuredKbps=64, sampleRateHz=24000, channels=2, stereoSideDb=-36.006162642662964, streamType=Continuous, server=Nimble Streamer, host=102.livecdn.biz, linkNumber=1, linkCount=2, savingData=false, bufferSeconds=8, playingSinceMs=1797654868408, dropouts=0, reconnects=0, bytes=449513, streamName=Radio Tel Aviv 102FM, streamGenre=Rock, streamDescription=Streaming By MediaCast)
+screenshot 08_station_info saved
+screenshot 09_station_info_scrolled saved
+  fm100 +1s: match: Procol Harum - A Whiter Shade of Pale (Original Single Version (2007 Remaster))
+  fm100 +15s: no match
+identify fm100: song=null | car/notification title=NON STOP MUSIC artist=Radius 100FM
+  eco99 +1s: no match
+  eco99 +35s: match: Duran Duran - Come Undone
+identify eco99: song=Duran Duran - Come Undone | album=Duran Duran (The Wedding Album) year=1993 art=true by=shazam dur=256520 | car/notification title=Come Undone artist=Duran Duran
+== people lookups
+  person Bryan Adams: PersonInfo(query=Bryan Adams, found=true, qid=Q482907, nameHe=בריאן אדמס, nameEn=Bryan Adams, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Bryan_Adams_2026.jpg/250px-Bryan_Adams_2026.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=false, born=1959-11-05, died=null, checkedAt=1797655044087, deezerTried=false, israeli=false)
+  person נעמי שמר: PersonInfo(query=נעמי שמר, found=true, qid=Q238719, nameHe=נעמי שמר, nameEn=Naomi Shemer, imageUrl=https://thumb.wikimedia.org/wikipedia/he/thumb/8/8e/Naomishemer.jpg/250px-Naomishemer.jpg?utm_source=he.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=false, born=1930-07-13, died=2004-06-26, checkedAt=1797655046248, deezerTried=false, israeli=true)
+  person Uzi Fox: PersonInfo(query=Uzi Fox, found=true, qid=Q6981176, nameHe=עוזי פוקס, nameEn=Uzi Fux, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Uzifux1.jpg/250px-Uzifux1.jpg?utm_source=he.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=false, born=1947-02-06, died=null, checkedAt=1797655048318, deezerTried=false, israeli=true)
+  person Hi Five: PersonInfo(query=Hi Five, found=true, qid=Q7041204, nameHe=היי פייב, nameEn=Hi-Five, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Iggy_Waxman_and_Hi_Five_band_D504-078.jpg/250px-Iggy_Waxman_and_Hi_Five_band_D504-078.jpg?utm_source=he.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=true, born=1996, died=null, checkedAt=1797655050331, deezerTried=false, israeli=true)
+  person Talma Alyagon: PersonInfo(query=Talma Alyagon, found=true, qid=Q6910973, nameHe=תלמה אליגון-רוז, nameEn=Talma Alyagon-Rose, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/%D7%AA%D7%9C%D7%9E%D7%94_%D7%90%D7%9C%D7%99%D7%92%D7%95%D7%9F-%D7%A8%D7%95%D7%96_-_10.2010_%D7%A7%D7%A8%D7%93%D7%99%D7%98_%D7%90%D7%9C%D7%95%D7%9F_%D7%A1%D7%99%D7%92%D7%95%D7%95%D7%99.JPG/250px-%D7%AA%D7%9C%D7%9E%D7%94_%D7%90%D7%9C%D7%99%D7%92%D7%95%D7%9F-%D7%A8%D7%95%D7%96_-_10.2010_%D7%A7%D7%A8%D7%93%D7%99%D7%98_%D7%90%D7%9C%D7%95%D7%9F_%D7%A1%D7%99%D7%92%D7%95%D7%95%D7%99.JPG?utm_source=he.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=false, born=1944-04-16, died=null, checkedAt=1797655052421, deezerTried=false, israeli=true)
+  person Richard Been Stannard: null
+  person Five: PersonInfo(query=Five, found=true, qid=Q24791, nameHe=פייב, nameEn=Five, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Five_in_Australia.jpg/250px-Five_in_Australia.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=true, born=1997, died=null, checkedAt=1797655064920, deezerTried=false, israeli=false)
+  person Jim Vallance: PersonInfo(query=Jim Vallance, found=true, qid=Q1475253, nameHe=ג'ים ואלנס, nameEn=Jim Vallance, imageUrl=null, isGroup=false, born=1952-05-31, died=null, checkedAt=1797655067143, deezerTried=true, israeli=false)
+  person אבנר טואג: PersonInfo(query=אבנר טואג, found=true, qid=Q141844004, nameHe=אבנר טואג, nameEn=Avner Tueg, imageUrl=https://cdn-images.dzcdn.net/images/artist/0b4f21e0692197615e23a2bfd29b5ef4/500x500-000000-80-0-0.jpg, isGroup=false, born=1990, died=null, checkedAt=1797655069701, deezerTried=true, israeli=false)
+  person Avner Tueg: PersonInfo(query=Avner Tueg, found=true, qid=Q141844004, nameHe=אבנר טואג, nameEn=Avner Tueg, imageUrl=https://cdn-images.dzcdn.net/images/artist/0b4f21e0692197615e23a2bfd29b5ef4/500x500-000000-80-0-0.jpg, isGroup=false, born=1990, died=null, checkedAt=1797655073180, deezerTried=true, israeli=false)
+== visualizer styles
+  galgalatz song: Ashe - Stop The Wedding! | people=[SongPerson(name=Ashe, performer=true, words=false, music=false, writer=false, info=null), SongPerson(name=Ashlyn Wilson, performer=false, words=false, music=false, writer=true, info=null), SongPerson(name=Noah Conrad, performer=false, words=false, music=false, writer=true, info=null), SongPerson(name=Annika Bennett, performer=false, words=false, music=false, writer=true, info=null)]
+  stereo width galgalatz: -11.012148490790576 dB | info=2
+screenshot 12_auto_open_full_player saved
+screenshot 13_action_row saved
+screenshot 10_viz_bars saved
+screenshot 11_people_cards saved
+screenshot 10_viz_mirror saved
+screenshot 10_viz_wave saved
+screenshot 10_viz_ring saved
+== tunein
+search magic 98.3: [ti:s31005 Magic 98.3, ti:s87117 Magic, ti:s222592 Magic 102.7, ti:s342972 MAGIC RADIO, ti:s16845 Magic FM]
+play Magic 98.3: PLAYING after 2.8s | title=Magic 98.3 | artist=null | uri=https://playerservices.streamtheworld.com/api/livestream-redirect/WMGQFM.mp3?DIST=TuneIn&TGT=TuneIn&maxServers=2&gdpr=0&partnertok=eyJhbGciOiJIUzI1NiIsImtpZCI6InR1bmVpbiIsInR5cCI6IkpXVCJ9.eyJ0cnVzdGVkX3BhcnRuZXIiOnRydWUsImlhdCI6MTc5NzY1NTE2OSwiaXNzIjoidGlzcnYifQ.WPh-B5OJtf_Jz5n071EDhJsyjypSn6FFdnY0U_UN1GU
+screenshot 06_tunein_magic saved
+== build 1: discover
+trending: 20 | Classic Vinyl HD [US/English/320] ; Radio Armisa [IT/English, Italian/0] ; 101 SMOOTH JAZZ [US/English/192] ; MANGORADIO [DE/English, German/128] ; Radio Paradise Main Mix (EU) 320k AAC [US/English/320] ; Heart 80s [GB/English/128] ; Dance Wave! [null/English/128] ; Fox News Radio [US/American english/64]
+forYou: 20 | 102.7 KIIS FM Los Angeles [US/English/0] ; Kol Rega קול רגע 91.5/96 [IL/Hebrew/0] ; Heart 80s [GB/English/128] ; Capital FM London [GB/English/128] ; NPR 24 Hour Program Stream [US/English/96] ; Fox News Radio [US/American english/64] ; NBC News Radio [US/English/0] ; Heart 90s [GB/English/128]
+timeOfDay 8: 17 | Kan Bet (Reshet Bet) [IL/null/192] ; Galei Tzahal (Army Radio) [IL/null/128] ; 103FM [IL/null/128] ; WALM 2 HD [US/English/320] ; NPR 24 Hour Program Stream [US/English/96] ; NBC News Radio [US/English/0] ; LBC London (National stream) [GB/English/48] ; Radio Plus Mauritius [MU/English, French, Macedonian/128]
+timeOfDay 13: 13 | .977 Hitz [US/English/128] ; .977 The Mix [US/English/128] ; Miami Beach Radio [US/English/128] ; Oriat FM [UZ/English, Uzbek/320] ; __TRANCE__ by rautemusik (rm.fm) [DE/English, German/192] ; 100hitz - Top 40 [US/English/128] ; _DEEJAY REMIXE_ Your Radio for finest House, EDM, Electro, Dance, Mashup, Hypertechno, Techno, Bootleg, Charts, Top40, Chillout, Lounge, HipHop, Urban & Latin Party DJ Remixes! [DE/American english, English, German, Swiss german/192] ; 0nlineradio REMIX [DE/English, German/192]
+timeOfDay 18: 20 | Classic Vinyl HD [US/English/320] ; Radio Armisa [IT/English, Italian/0] ; .977 80s [US/English/128] ; .977 The Mix [US/English/128] ; Big R Radio - 80s Metal FM [US/English/128] ; Heart 80s [GB/English/128] ; Hard Rock Heaven [US/English/128] ; LOVE RADIO Only Love Songs 70s80s90s - www.love.radio [US/English/192]
+timeOfDay 23: 20 | Classic Vinyl HD [US/English/320] ; 101 SMOOTH JAZZ [US/English/192] ; SomaFM Groove Salad (128k MP3) [US/English/128] ; SomaFM Secret Agent (128k MP3) [US/English/128] ; Jazz Lounge [MY/English/320] ; Smooth Chill [GB/English/128] ; SomaFM Lush (128k MP3) [US/English/128] ; Chilltrax [US/English/128]
+collection israeli_hits: 9 | Galgalatz [IL/null/128] ; Radio Tel Aviv 102FM [IL/null/64] ; Eco 99FM [IL/null/64] ; Radius 100FM [IL/null/128] ; Kol Rega קול רגע 91.5/96 [IL/Hebrew/0] ; 100fm - 100% Movies [IL/English/128] ; Imsostablee Radio [IL/null/320] ; yStream [IL/null/128]
+collection top40: 40 | .977 Hitz [US/English/128] ; .977 The Mix [US/English/128] ; Miami Beach Radio [US/English/128] ; Oriat FM [UZ/English, Uzbek/320] ; __TRANCE__ by rautemusik (rm.fm) [DE/English, German/192] ; 100hitz - Top 40 [US/English/128] ; _DEEJAY REMIXE_ Your Radio for finest House, EDM, Electro, Dance, Mashup, Hypertechno, Techno, Bootleg, Charts, Top40, Chillout, Lounge, HipHop, Urban & Latin Party DJ Remixes! [DE/American english, English, German, Swiss german/192] ; 0nlineradio REMIX [DE/English, German/192]
+collection classic_rock: 40 | Soft Classic Rock Radio [US/English/128] ; Nostalgie New York [US/null/128] ; 1.FM - Rock Classics Radio [CH/English/256] ; metal rock radio [US/English/128] ; Megarock Radio 320k [US/English/320] ; St Louis Classic Rock [US/English/256] ; 70 80 90 Vibrazioni Rock Radio [CA/English/128] ; Easy FM [LT/English, Lithuanian/256]
+collection jazz: 40 | Classic Vinyl HD [US/English/320] ; 101 SMOOTH JAZZ [US/English/192] ; Anon.FM [RU/English, Russian, Ukrainian/192] ; SomaFM Secret Agent (128k MP3) [US/English/128] ; Jazz Lounge [MY/English/320] ; Jazz London Radio [GB/null/256] ; 101 SMOOTH JAZZ MELLOW MIX [US/English/192] ; Nostalgie New York [US/null/128]
+collection mizrahi: 3 | נושמים מזרחית - Noshmim Mizrahit [IL/Hebrew/128] ; Mizrahit FM Best [IL/Hebrew/128] ; Radios 100FM - 100% Mizrachit (מזרחי) [IL/null/128]
+collection eighties: 40 | .977 80s [US/English/128] ; .977 The Mix [US/English/128] ; Big R Radio - 80s Metal FM [US/English/128] ; Heart 80s [GB/English/128] ; Hard Rock Heaven [US/English/128] ; LOVE RADIO Only Love Songs 70s80s90s - www.love.radio [US/English/192] ; SomaFM Underground 80s (128k MP3) [US/English/128] ; 1000 HITS 80s [ES/English/128]
+collection chill: 40 | Classic Vinyl HD [US/English/320] ; SomaFM Groove Salad (128k MP3) [US/English/128] ; SomaFM Secret Agent (128k MP3) [US/English/128] ; Smooth Chill [GB/English/128] ; SomaFM Lush (128k MP3) [US/English/128] ; Chilltrax [US/English/128] ; SomaFM Drone Zone (128k MP3) [US/English/128] ; Ambient Modern [US/English/256]
+collection news_en: 40 | NPR 24 Hour Program Stream [US/English/96] ; NBC News Radio [US/English/0] ; LBC London (National stream) [GB/English/48] ; Radio Plus Mauritius [MU/English, French, Macedonian/128] ; LBC London (London stream) AAC [GB/English/48] ; LBC London News [GB/English/48] ; MSNBC [US/English/96] ; Beat FM 96.3 [UG/English, Luganda/128]
+collection jewish: 17 | Kan Moreshet [IL/null/192] ; קול חי - Kol Chai [IL/Hebrew/128] ; Chabad.org Jewish Music [US/English, Hebrew, Yiddish/128] ; קול חי מיוזיק - Kol Chai Music [IL/Hebrew/128] ; Chabad.org Torah Classes Radio [US/English, Hebrew/128] ; כאן רקע Kan Reka [IL/null/0] ; NSN - Nachum Segal Network [US/English/128] ; J-AIR - Melbourne - 88.0 FM (MP3) [AU/English/128]
+collection classical: 40 | Your Classical - Relax [US/English/128] ; Classic FM [GB/English/128] ; BEAUTIFUL Instrumentals [MX/English/128] ; Classic FM UK [GB/English/48] ; 1.FM - Otto's Baroque Music Radio [CH/English/256] ; Your Classical - Peaceful Piano [US/null/128] ; Linn Classical [GB/English/320] ; BBC Radio 3 (128k) [GB/English/0]
+collection dance: 40 | Radio Armisa [IT/English, Italian/0] ; Heart Dance [GB/English/128] ; Kiss FM 87.6, 87.8 & 88.0 Melbourne, VIC [AU/English/128] ; ElectroDanceWorld Radio [ES/English, Spanish/128] ; PulseEDM Dance Music Radio [US/English/128] ; B4B Deep House [FR/English, French/128] ; BBC Radio 6 Music [GB/English/0] ; Technolovers ELECTRO HOUSE [DE/English, German/192]
+genre counts: {israeli=184, pop=5721, hits=1544, news=3034, talk=1760, rock=2939, oldies=1352, 80s=1135, 90s=903, dance=1537, jazz=1173, classical=1197, chill=412, mizrahi=0, jewish=0, country=831, hiphop=319, soul=484, sports=371, kids=107, reggae=284, latin=253, metal=405, blues=332, folk=634, world=231, comedy=104}
+genre israeli: 111 | Galgalatz [IL/null/128] ; Kan Bet (Reshet Bet) [IL/null/192] ; Kan Gimel (Reshet Gimel) [IL/null/192] ; Galei Tzahal (Army Radio) [IL/null/128] ; 103FM [IL/null/128] ; Radio Tel Aviv 102FM [IL/null/64] ; Eco 99FM [IL/null/64] ; Radius 100FM [IL/null/128]
+genre hits: 221 | Galgalatz [IL/null/128] ; Radius 100FM [IL/null/128] ; Nrj Hits [FR/French/128] ; Radio 105 Network [IT/Italian/128] ; 90s90s Hits [DE/German/0] ; Free FM Top 100 India [IN/English, Hindi/128] ; Top Hits [US/English/128] ; NRJ Paris [FR/French/128]
+genre chill: 262 | Classic Vinyl HD [US/English/320] ; SomaFM Groove Salad (128k MP3) [US/English/128] ; Classic Vinyl HD Opus [US/English/192] ; Ambient Sleeping Pill [US/English/256] ; Smooth Chill [GB/English/128] ; SomaFM Secret Agent (128k MP3) [US/English/128] ; KEXP [US/English/162] ; IBIZA CHILLOUT LOUNGE - Ambient, Deep House, Balearic, Smooth Jazz, Acoustic, Chill House, Lo-Fi, Chillwave, Dream Pop, Electro, Tropical House, Sunset Chill, Café del Mar, Soft Electronica, Slow House, Ambient, Relax, Easy Listening, Beach Vibes, Summer [DE/English, German/192]
+genre mizrahi: 17 | נושמים מזרחית - Noshmim Mizrahit [IL/Hebrew/128] ; Mizrahit FM Best [IL/Hebrew/128] ; Radios 100FM - 100% Mizrachit (מזרחי) [IL/null/128] ; OM Kalthom [EG/Arabic/128] ; Fairuz فيروز [LB/Arabic/128] ; Medi1 Tarab [MA/Arabic/128] ; Wa3 Radio وع [LB/Arabic, English, French/128] ; Almas FM / ألماس إف إم [AE/Arabic, English/192]
+genre jewish: 17 | Kan Moreshet [IL/null/192] ; קול חי - Kol Chai [IL/Hebrew/128] ; כאן רקע Kan Reka [IL/null/0] ; קול חי מיוזיק - Kol Chai Music [IL/Hebrew/128] ; Chabad.org Torah Classes Radio [US/English, Hebrew/128] ; Chabad.org Jewish Music [US/English, Hebrew, Yiddish/128] ; Israeli Jewish Radio Florida - 107.1 FM Miami [US/Hebrew/0] ; ברסלב פוריו: קצר וקולע [IL/Hebrew/128]
+languages: [hebrew:99, english:18403, spanish:7296, german:5620, french:3314, chinese:2652, portuguese:2078, italian:1544, russian:1442, greek:1165, dutch:1048, polish:760, arabic:629, romanian:420, turkish:388]
+language hebrew: 93 | Galgalatz [IL/null/128] ; Kan Bet (Reshet Bet) [IL/null/192] ; Kan Gimel (Reshet Gimel) [IL/null/192] ; Galei Tzahal (Army Radio) [IL/null/128] ; 103FM [IL/null/128] ; Radio Tel Aviv 102FM [IL/null/64] ; Eco 99FM [IL/null/64] ; Radius 100FM [IL/null/128]
+== build 1: my streams import
+parsed=2 added=2 myStreams=[Test Stream One, Test Two]
+== build 1: car song info
+car root: [fav=Favorites, nowinfo=Song info, recent=Recent, browse=Stations]
+  info nowinfo/song: ⁨It's All Coming Back to Me Now⁩ (1996) | Céline Dion | art=content://com.israeliradio.app.artwork/img/e2ef6929a79d771d3a40f2dea7a2183a7c8d545981a784387875fed7b81ead90?u=https%3A%2F%2Fis1-ssl.mzstatic.com%2Fimage%2Fthumb%2FMusic125%2Fv4%2Ffd%2F2c%2Ffa%2Ffd2cfa89-c6c4-e564-8e6e-7f03a5377744%2F886447854761.jpg%2F600x600bb.jpg
+  info nowinfo/row0: Falling Into You | Album | art=content://com.israeliradio.app.artwork/img/e2ef6929a79d771d3a40f2dea7a2183a7c8d545981a784387875fed7b81ead90?u=https%3A%2F%2Fis1-ssl.mzstatic.com%2Fimage%2Fthumb%2FMusic125%2Fv4%2Ffd%2F2c%2Ffa%2Ffd2cfa89-c6c4-e564-8e6e-7f03a5377744%2F886447854761.jpg%2F600x600bb.jpg
+  info nowinfo/sound: Synth-pop · Synth, Drums, Guitar · 145 BPM · E major | Sound | art=content://com.israeliradio.app.artwork/img/e2ef6929a79d771d3a40f2dea7a2183a7c8d545981a784387875fed7b81ead90?u=https%3A%2F%2Fis1-ssl.mzstatic.com%2Fimage%2Fthumb%2FMusic125%2Fv4%2Ffd%2F2c%2Ffa%2Ffd2cfa89-c6c4-e564-8e6e-7f03a5377744%2F886447854761.jpg%2F600x600bb.jpg
+  info nowinfo/p0: Céline Dion (58) | Artist | art=content://com.israeliradio.app.artwork/img/3b762823d5921a4c18d5377b01054e30bc89a283ea5366215c5a97e136c8ddc5?u=https%3A%2F%2Fthumb.wikimedia.org%2Fwikipedia%2Fcommons%2Fthumb%2Fa%2Fad%2FC%25C3%25A9line_Dion._La_Plenitude_Arena%252C_Par%25C3%25ADs._2026._06_%2528cropped%2529.jpg%2F250px-C%25C3%25A9line_Dion._La_Plenitude_Arena%252C_Par%25C3%25ADs._2026._06_%2528cropped%2529.jpg%3Futm_source%3Den.wikipedia.org%26utm_campaign%3Dapi%26utm_content%3Dthumbnail
+  info nowinfo/nowriters: Songwriters not listed for this song | null | art=null
+  info nowinfo/stream: Galgalatz | MP3 · 128 kbps · Stereo | art=content://com.israeliradio.app.artwork/station/galgalatz?v=43eeea61b
+  info nowinfo/next: Next: עדן לוי | null | art=null
+info tap: before=(galgalatz, 3) after=(galgalatz, 3) (3=ready, 2=buffering)
+car art: song=Celine Dion - It's All Coming Back To Me Now photos=1 uri=content://com.israeliradio.app.artwork/comp/comp_11ca0eff68f62ee6607c82eb1d4934d918f22443.png
+car art fixed: content://com.israeliradio.app.artwork/comp/comp_00813fd91ff53afbb30fa8ce36823b8340211806.png
+car art singer: content://com.israeliradio.app.artwork/comp/comp_14953be521fffeca77f47bdda3a6acf059378dc9.png
+forged image link refused: true
+== build 1: screens
+screenshot 20_home_top saved
+  swipe 1: playing galgalatz -> galgalatz
+screenshot 21_home_rows saved
+  swipe 2: playing galgalatz -> galgalatz
+screenshot 22_home_more saved
+  swipe 3: playing galgalatz -> galgalatz
+screenshot 22b_home_end saved
+  swipe 4: playing galgalatz -> galgalatz
+screenshot 22d_home_end2 saved
+screenshot 22c_collection saved
+screenshot 23_browse saved
+screenshot 24_browse_genres saved
+  (couldn't find "Mizrahi" on screen)
+screenshot 24b_browse_more saved
+screenshot 27_settings_top saved
+screenshot 28_equalizer saved
+screenshot 27b_settings_middle saved
+screenshot 27c_settings_end saved
+screenshot 29_settings_car saved
+  (couldn't find "Customize Home" on screen)
+  (couldn't find "Back up" on screen)
+screenshot 29d_settings_dialog saved
+screenshot 30_player_top saved
+screenshot 30b_player_insights saved
+  (couldn't find "Details" on screen)
+  music state: available=true kind=MUSIC ready=true styles=[]
+screenshot 32_music_wheel saved
+screenshot 40_he_large_home saved
+  (couldn't find "הגדרות" on screen)
+  (couldn't find "ראשי" on screen)
+  (couldn't find "בית" on screen)
+screenshot 42_he_large_player saved
+screenshot 42b_he_large_player_more saved
+== build 2: podcasts
+top il: 50 | אחד ביום [true] ; פודקאסט שולחן 4 [true] ; השבוע - פודקאסט הארץ [true] ; למי אכפת [true] ; הקרנף - עם יואב רבינוביץ׳ [true]
+top us: 49 | The Daily ; The Joe Rogan Experience ; Crime Junkie ; Dateline NBC ; Up First from NPR
+search כאן: 44 | תשמעו סיפור עם בן שני ; כאן 88 הסכתים ; סדרתיות ; פגישה - עם רוני קובן Meeting with Roni Koban Podcast
+feed אחד ביום: 300 episodes | first=הצומת של הרשימה המשותפת / 1994s / https://traffic.omny.fm/d/clips/2ee97a4e-8795-4260-9648-accf
+episode play: playing=true pos=13431 dur=2029515 afterForward=46369 speed=1.0
+saved progress: EpisodeProgress(positionMs=46055, durationMs=2029515, updatedAt=1797655465180)
+screenshot 30_episode_player saved
+== build 2: recorder
+record galgalatz: bytes=1227744 file=Galgalatz 2026-12-19 04-44.mp3 error=null
+record kan_bet: bytes=582985 file=Kan Bet (Reshet Bet) 2026-12-19 04-44.aac error=null
+recordings: Kan Bet (Reshet Bet) 2026-12-19 04-44.aac 582985B 24001ms ; Galgalatz 2026-12-19 04-44.mp3 1227744B 76734ms
+play recording: playing=true pos=5724 dur=23988
+== build 2: map + screens
+geo stations: 2768 | IL=22
+screenshot 31_podcasts saved
+screenshot 32_show_page saved
+screenshot 33_radio_map saved
+  light map ready=true shown=2768 last=null
+screenshot 33b_radio_map_tapped saved
+  (couldn't find "Recordings")
+screenshot 35_home_with_podcasts saved
+screenshot 36_settings_home_order saved
+now playing store: null
+== build 4: transliterated Hebrew, merged people
+transliterated: he=null – null | inHebrew=false album=null null
+sombr people: sombr perf=true writer=true words=false music=false
+english stays english: inHebrew=false he=null – null
+== build 5: garbled titles, hosts, Hebrew titles, tap to refresh
+garbled: null | ok: RawSong(artist=Dikla, title=Yi'eh Lanu Tov)
+hosts 'אפי טריגר': אפי טריגר found=true photo=true years=b. 1977 · age 49
+hosts 'עם אסף ליברמן וקובי מידן': אסף ליברמן found=true photo=true years=b. 1984 · age 42, קובי מידן found=true photo=true years=b. 1958 · age 68
+hosts 'Efi Triger': Efi Triger found=true photo=true years=b. 1977 · age 49
+person Dikla: he=דיקלה en=Dikla qid=Q12405808 photo=true
+person Shai Tsabari: he=שי צברי en=Shai Tsabari qid=Q19201040 photo=true
+person Shay Tzabari: he=null en=null qid=null photo=false
+person Red Hot Chili Peppers: he=רד הוט צ'ילי פפרז en=Red Hot Chili Peppers qid=Q10708 photo=true
+person Bryan Adams: he=בריאן אדמס en=Bryan Adams qid=Q482907 photo=true
+dikla: he=דיקלה – יהיה לנו טוב | inHebrew=true
+ozeri+tzabari: he=null – null
+band years: formed 1982 / הוקמה ב־1982
+refresh: first=STARTED second=TOO_SOON (expect STARTED, TOO_SOON)
+after refresh: Mika Moshe – מזל שאתה פה src=shazam host=null program=מוזיקה ברצף
+screenshot 50_player_after_refresh saved
+== build 3: names, photos, report
+hebrewName The High Windows: החלונות הגבוהים
+hebrewName Hi Five: היי פייב
+The The: PersonInfo(query=The The, found=true, qid=Q1354463, nameHe=The The, nameEn=The The, imageUrl=https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/The_The_%28Matt_Johnson%29_live_at_Rock_City%2C_Nottingham_6th_September_2024_%2853988926890%29.jpg/250px-The_The_%28Matt_Johnson%29_live_at_Rock_City%2C_Nottingham_6th_September_2024_%2853988926890%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail, isGroup=true, born=1979, died=null, checkedAt=1797655730382, deezerTried=false, israeli=false)
+sombr: null photo=true
+report: OnAir-report-20261219-0448.txt 423295 bytes
+== build 3: map in dark mode (last: a crash here would end the test)
+screenshot 40_map_dark_10s saved
+  map alive at 10s ready=true shown=2768 crashes=0 last=null
+screenshot 40_map_dark_20s saved
+  map alive at 20s ready=true shown=2768 crashes=0 last=null
+screenshot 40_map_dark_30s saved
+  map alive at 30s ready=true shown=2768 crashes=0 last=null
+screenshot 41_map_zoomed saved
+  map alive after zoom
+  map closed fine
+history galgalatz: 6/[דני רובס - משהו חדש מתחיל, מיקה משה - מזל שאתה פה, Celine Dion - It's All Coming Back To Me Now, Ashe - Stop The Wedding!, גזוז - אמא ודני]
+screenshot 03_after_playback saved
+== done

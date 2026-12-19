@@ -1,0 +1,26 @@
+
+com.israeliradio.app.DeviceCheckTest:s_glBindAttribLocation: bind attrib 0 name position
+s_glBindAttribLocation: bind attrib 1 name color
+s_glBindAttribLocation: bind attrib 2 name localCoord
+.
+com.israeliradio.app.ReleaseChecksTest:....
+com.israeliradio.app.MusicDeviceTest:
+Error in modelsMatchTheOriginals(com.israeliradio.app.MusicDeviceTest):
+java.lang.AssertionError: music score
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.MusicDeviceTest.modelsMatchTheOriginals(MusicDeviceTest.kt:73)
+.
+
+Time: 1,133.824
+There was 1 failure:
+1) modelsMatchTheOriginals(com.israeliradio.app.MusicDeviceTest)
+java.lang.AssertionError: music score
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.MusicDeviceTest.modelsMatchTheOriginals(MusicDeviceTest.kt:73)
+
+FAILURES!!!
+Tests run: 7,  Failures: 1
+
+
