@@ -402,13 +402,17 @@ private val BILINGUAL_DECO = Regex(
 )
 private val DIGITS_BRACKET = Regex("\\s*[(\\[]\\s*[\\d\\s'\"]+[)\\]]")
 
+private val VERSION_DECO = Regex("\\s*[(\\[][^)\\]]*(remaster|live|version|edit|mix|acoustic|radio|mono|stereo|demo|bonus|instrumental|unplugged)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE)
+
 fun splitBilingualTitle(title: String): Pair<String?, String?> {
-    val clean = title.replace(BILINGUAL_DECO, "").replace(DIGITS_BRACKET, "").trim().ifEmpty { title }
+    // Version notes are dropped from the name; guest and other notes only don't count as a translation.
+    val shown = title.replace(VERSION_DECO, "").trim().ifEmpty { title }
+    val clean = shown.replace(BILINGUAL_DECO, "").replace(DIGITS_BRACKET, "").trim().ifEmpty { shown }
     val m = Regex("^(.+?)\\s*\\(([^()]+)\\)\\s*$").find(clean)?.groupValues
     if (m != null && hasHebrew(m[1]) != hasHebrew(m[2]) && m[1].count { it.isLetter() } >= 2 && m[2].count { it.isLetter() } >= 2) {
         return if (hasHebrew(m[1])) m[1].trim() to m[2].trim() else m[2].trim() to m[1].trim()
     }
-    return if (hasHebrew(clean)) clean to null else null to clean
+    return if (hasHebrew(clean)) shown to null else null to shown
 }
 
 /** Finds the Hebrew title that a transliterated title stands for ("Mealay Dmama" → "מעלי דממה"). Pure, unit-tested. */

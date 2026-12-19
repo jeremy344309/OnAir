@@ -239,6 +239,16 @@ class NowPlayingTracker(
                 poll = minOf(poll, (untilEnd ?: 25_000L).coerceIn(8_000L, 30_000L))
             }
 
+            // Radius group stations (100FM, Nostalgia 96.3) publish their song names in a feed of their own.
+            st.radiusFeed()?.let { name ->
+                val rt = enricher.radiusTrack(name)
+                if (rt != null) {
+                    hasSongSource = true
+                    raw = rt.takeIf { it.artist.isNotEmpty() }
+                }
+                poll = minOf(poll, 20_000L)
+            }
+
             // A loop that was replaced (station change, tap to re-check) must not overwrite the new one's state.
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             sourceHasSongs = hasSongSource
@@ -411,6 +421,7 @@ class NowPlayingTracker(
             song?.identifiedBy == "shazam" -> "shazam"
             sourceHasSongs -> "feed"
             icyRaw != null -> "icy"
+            song == null && identifier != null && idMode() != SongIdMode.OFF && identifier.missesSince(stationSince) > 0 -> "unrecognized"
             identifier != null && idMode() != SongIdMode.OFF -> "listening"
             else -> null
         }

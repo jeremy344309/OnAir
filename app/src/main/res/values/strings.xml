@@ -295,4 +295,6 @@
     <string name="idle_stop_never">Never</string>
     <string name="idle_stop_after_fmt">After %1$d minutes</string>
     <string name="recordings_where_old">Saved in the app\'s own storage on your phone (removed if you uninstall the app).</string>
+    <string name="info_src_unrecognized">Not published by the station; Shazam couldn\'t recognise the song yet</string>
+    <string name="song_unrecognized">Couldn\'t recognise this song · still listening</string>
 </resources>

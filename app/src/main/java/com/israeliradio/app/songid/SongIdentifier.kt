@@ -143,15 +143,14 @@ class SongIdentifier(
             } else {
                 lastAttempt = "no match"
                 misses++
-                if (current != null && misses >= 2) {
-                    current = null
-                    onChange()
-                }
+                if (current != null && misses >= 2) current = null
+                // Let the screen say the song couldn't be recognised (and keep trying).
+                onChange()
+                // Keep listening at a steady pace: a station without song names relies on this.
                 dueAt = t + when (misses) {
                     1 -> 20_000L
-                    2 -> 45_000L
-                    3 -> 90_000L
-                    else -> 180_000L
+                    2 -> 40_000L
+                    else -> 60_000L
                 }
             }
         }

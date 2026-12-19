@@ -829,6 +829,21 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         return facts
     }
 
+    /**
+     * The song now playing on a Radius group station, from its own feed
+     * (rds.streamgates.net/RadioMuxMeta/xml/<name>.xml). Returns null if the feed can't be read,
+     * and an empty song (no artist) during talk ("LIVE" or ".").
+     */
+    suspend fun radiusTrack(name: String): RawSong? = runCatching {
+        val text = get("https://rds.streamgates.net/RadioMuxMeta/xml/$name.xml", BROWSER_UA, mapOf("Accept" to "application/xml,text/xml"))
+        fun tag(t: String) = Regex("<$t>\\s*(?:<!\\[CDATA\\[)?(.*?)(?:]]>)?\\s*</$t>", RegexOption.DOT_MATCHES_ALL).find(text)?.groupValues?.get(1)?.let { cleanText(it) }.orEmpty()
+        val artist = tag("Artist"); val title = tag("Title")
+        if (!text.contains("<MultixData", ignoreCase = true)) return@runCatching null
+        val talk = setOf("", "live", ".", "-", "100fm", "radios", "nostalgia")
+        if (artist.lowercase() in talk || title.lowercase() in talk) RawSong("", "")
+        else parseStreamTitle("$artist - $title") ?: RawSong("", "")
+    }.getOrNull()
+
     /** Kan's live song recognition for a Kan channel (null if nothing is recognized). */
     suspend fun kanTrack(channelId: String): KanTrackParser.KanTrack? = runCatching {
         KanTrackParser.parse(

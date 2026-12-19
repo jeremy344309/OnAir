@@ -34,7 +34,8 @@ class ReviewFixesTest {
         assertFalse(isOtherVersion("Credit in the Straight World", "Credit in the Straight World"))
         // Real other versions still are.
         assertTrue(isOtherVersion("Song - Live at Wembley", "Song"))
-        assertTrue(isOtherVersion("Song (Radio Edit)", "Song"))
+        // A radio edit is the same recording (often the only version a store has).
+        assertFalse(isOtherVersion("Song (Radio Edit)", "Song"))
         assertTrue(isOtherVersion("Song (Club Mix)", "Song"))
         assertTrue(isOtherVersion("שיר - הופעה חיה", "שיר"))
         // ...unless the station said so itself.

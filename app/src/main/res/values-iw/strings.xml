@@ -293,4 +293,6 @@
     <string name="idle_stop_never">אף פעם</string>
     <string name="idle_stop_after_fmt">אחרי %1$d דקות</string>
     <string name="recordings_where_old">נשמרות באחסון של האפליקציה בטלפון (יימחקו אם תסירו את האפליקציה).</string>
+    <string name="info_src_unrecognized">לא מתפרסם על ידי התחנה; Shazam עוד לא זיהה את השיר</string>
+    <string name="song_unrecognized">לא זוהה השיר · ממשיכים להאזין</string>
 </resources>

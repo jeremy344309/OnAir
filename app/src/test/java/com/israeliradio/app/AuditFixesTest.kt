@@ -1,0 +1,174 @@
+package com.israeliradio.app
+
+import com.israeliradio.app.analysis.HeadsLoader
+import com.israeliradio.app.analysis.MelFrontend
+import com.israeliradio.app.analysis.ProfileAccumulator
+import com.israeliradio.app.analysis.Resampler
+import com.israeliradio.app.analysis.SoundKind
+import com.israeliradio.app.analysis.SoundScene
+import com.israeliradio.app.analysis.ToneAnalyzer
+import com.israeliradio.app.analysis.YamnetLabels
+import com.israeliradio.app.analysis.halfToFloat
+import com.israeliradio.app.songinfo.WikiInfobox
+import com.israeliradio.app.songinfo.artistsMatch
+import com.israeliradio.app.songinfo.cleanText
+import com.israeliradio.app.songinfo.isOtherVersion
+import com.israeliradio.app.songinfo.parseStreamTitle
+import com.israeliradio.app.songinfo.repairMojibake
+import com.israeliradio.app.songinfo.respace
+import com.israeliradio.app.songinfo.songKey
+import com.israeliradio.app.songinfo.spacelessHebrew
+import com.israeliradio.app.songinfo.splitBilingualTitle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+class AuditFixesTest {
+    @Test fun bilingualDecorations() {
+        assertEquals(null to "Tel Aviv (feat. נועה קירל)", splitBilingualTitle("Tel Aviv (feat. נועה קירל)"))
+        assertEquals("יהלומים" to null, splitBilingualTitle("יהלומים (Sped Up)").let { it.first?.substringBefore(" (") to it.second })
+        assertEquals("לולה" to "Lola", splitBilingualTitle("Lola (לולה)"))
+        assertEquals(null to "Song (2024)", splitBilingualTitle("Song (2024)"))
+    }
+
+    @Test fun streamTitles() {
+        assertNotNull(parseStreamTitle("Taylor Swift - 22"))
+        assertNotNull(parseStreamTitle("Idina Menzel - Into the Unknown"))
+        assertNull(parseStreamTitle("Static & Ben El - ???? ????"))
+        assertNull(parseStreamTitle("להזמנות - 03-1234567"))
+        assertNull(parseStreamTitle("Unknown - Unknown"))
+        assertEquals("Simon & Garfunkel", parseStreamTitle("Simon &amp; Garfunkel - The Boxer")?.artist)
+        assertEquals("עומר אדם", parseStreamTitle("òåîø àãí - úì àáéá")?.artist)
+        assertNull(parseStreamTitle("\u200F - \u200F"))
+    }
+
+    @Test fun mojibakeAndClean() {
+        assertEquals("שלום", repairMojibake("ùìåí"))
+        assertEquals("Café", repairMojibake("Café"))
+        assertEquals("a b", cleanText(" a\u200B  b\u200F "))
+    }
+
+    @Test fun matchingIgnoresAccentsAndJoiners() {
+        assertTrue(artistsMatch("Beyonce", "Beyoncé"))
+        assertEquals(songKey("א", "בית־ספר"), songKey("א", "בית ספר"))
+        assertEquals(songKey("צ'ילבה", "x"), songKey("צ´ילבה", "x"))
+    }
+
+    @Test fun spacelessNames() {
+        assertTrue(spacelessHebrew("לאזכרתיכמהיופיישבי"))
+        assertFalse(spacelessHebrew("לא זכרתי כמה יופי יש בי"))
+        assertEquals("לא זכרתי כמה יופי יש בי", respace("לאזכרתיכמהיופיישבי", listOf(null, "משהו אחר", "לא זכרתי כמה יופי יש בי")))
+        assertNull(respace("לאזכרתיכמהיופיישבי", listOf("שיר אחר")))
+    }
+
+    @Test fun radioEditIsSameRecording() {
+        assertFalse(isOtherVersion("Levels (Radio Edit) Levels - Single", "Levels"))
+        assertTrue(isOtherVersion("Levels (Live)", "Levels"))
+    }
+
+    @Test fun wikiRefsAreNotPeople() {
+        val names = WikiInfobox.names("[[ג'וני שועלי]]{{הערה|{{אקו\"ם|1044716}}, באתר [[אקו\"ם]]}}")
+        assertEquals(listOf("ג'וני שועלי"), names)
+        assertEquals(listOf("נעמי שמר", "יוסי בנאי"), WikiInfobox.names("נעמי שמר{{ש}}יוסי בנאי"))
+    }
+
+    // ---------------------------------------------------------------- music analysis
+
+    private fun sine(freqs: List<Double>, seconds: Double, rate: Int = 16000, amp: Double = 0.2) =
+        FloatArray((seconds * rate).toInt()) { i -> freqs.sumOf { f -> amp * sin(2 * PI * f * i / rate) }.toFloat() }
+
+    @Test fun halfFloats() {
+        assertEquals(1f, halfToFloat(0x3C00), 0f)
+        assertEquals(-2f, halfToFloat(0xC000), 0f)
+        assertEquals(0.5f, halfToFloat(0x3800), 0f)
+        assertTrue(halfToFloat(0x7C00).isInfinite())
+    }
+
+    @Test fun melFrontendShape() {
+        val x = sine(listOf(440.0), 2.2)
+        val out = FloatArray(MelFrontend.PATCH * MelFrontend.BANDS)
+        assertEquals(MelFrontend.PATCH, MelFrontend.compute(x, out, MelFrontend.PATCH))
+        // A 440 Hz tone: the loudest band is the one around 440 Hz, and values are finite.
+        val row = out.copyOfRange(10 * 96, 11 * 96)
+        assertTrue(row.all { it.isFinite() && it >= 0f })
+        val peak = row.indices.maxByOrNull { row[it] }!!
+        assertTrue("peak band $peak", peak in 20..32)
+    }
+
+    @Test fun resamplerRemovesHighFrequencies() {
+        // 12 kHz at 44.1 kHz can't exist at 16 kHz: it must be filtered out, not folded down to 4 kHz.
+        val hi = Resampler.to16k(sine(listOf(12000.0), 1.0, 44100), 44100)
+        val lo = Resampler.to16k(sine(listOf(1000.0), 1.0, 44100), 44100)
+        fun rms(a: FloatArray) = sqrt(a.drop(200).dropLast(200).sumOf { (it * it).toDouble() } / (a.size - 400))
+        assertTrue("12 kHz leaked: ${rms(hi)}", rms(hi) < 0.01)
+        assertTrue("1 kHz lost: ${rms(lo)}", abs(rms(lo) - 0.2 / sqrt(2.0)) < 0.02)
+        assertEquals(16000, lo.size, 2)
+    }
+
+    @Test fun keyOfAChord() {
+        // C major triad over several octaves → C major (or its relative A minor at worst).
+        val x = sine(listOf(130.81, 164.81, 196.0, 261.63, 329.63, 392.0, 523.25), 6.0, amp = 0.05)
+        val k = ToneAnalyzer.keyFromChroma(ToneAnalyzer.chroma(x)!!)
+        assertNotNull(k)
+        assertTrue("got ${k!!.name()}", (k.tonic == 0 && !k.minor) || (k.tonic == 9 && k.minor))
+    }
+
+    @Test fun tempoOfAClickTrack() {
+        for (bpm in listOf(90.0, 120.0, 140.0)) {
+            val rate = 16000
+            val x = FloatArray(rate * 12)
+            val period = (60.0 / bpm * rate).toInt()
+            var p = 0
+            while (p < x.size) { for (i in 0 until 400) if (p + i < x.size) x[p + i] = (sin(i * 0.9) * (1 - i / 400.0)).toFloat() * 0.8f; p += period }
+            val t = ToneAnalyzer.tempo(ToneAnalyzer.onsetEnvelope(x))
+            assertNotNull(t)
+            assertEquals("for $bpm", bpm, t!!.first.toDouble(), bpm * 0.04)
+        }
+    }
+
+    @Test fun soundKinds() {
+        val labels = YamnetLabels(listOf("Speech", "Music", "Singing", "Conversation"))
+        val scene = SoundScene(labels)
+        assertEquals(SoundKind.QUIET, scene.classify(0.9f, 0f, 0.0001f))
+        assertEquals(SoundKind.MUSIC, scene.classify(0.8f, 0.1f, 0.1f))
+        assertEquals(SoundKind.TALK, scene.classify(0.05f, 0.8f, 0.1f))
+        // Rap: speech-like vocals over music count as music.
+        assertEquals(SoundKind.MUSIC, scene.classify(0.4f, 0.5f, 0.1f, singing = 0.3f))
+    }
+
+    @Test fun profileEdgeCases() {
+        val acc = ProfileAccumulator(List(400) { if (it == 399) "Non-Music---Speech" else "Rock---Style$it" }, emptyMap(), null)
+        val s0 = acc.summary()
+        assertFalse(s0.ready)
+        assertTrue(s0.styles.isEmpty())
+        // A patch that sounds like speech is ignored.
+        val talk = FloatArray(400).also { it[399] = 0.9f }
+        assertFalse(acc.addPatch(talk, FloatArray(1280)))
+        val rock = FloatArray(400).also { it[5] = 0.8f }
+        repeat(4) { assertTrue(acc.addPatch(rock, FloatArray(1280))) }
+        val s = acc.summary()
+        assertTrue(s.ready)
+        assertEquals("Rock---Style5", s.styles.first().label)
+    }
+
+    @Test fun headsFileReads() {
+        // A tiny heads file: one 2→2 softmax layer.
+        val bin = java.nio.ByteBuffer.allocate(12 + 8 + 8).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bin.putInt(2); bin.putInt(2); bin.putInt(3)
+        listOf(0x3C00, 0, 0, 0x3C00).forEach { bin.putShort(it.toShort()) }
+        bin.putFloat(0f); bin.putFloat(0f)
+        val heads = HeadsLoader.load("""{"embedding":2,"heads":[{"name":"t","offset":0,"layers":1,"classes":["a","b"]}]}""", bin.array())
+        val p = heads["t"]!!.predict(floatArrayOf(2f, 0f))
+        assertTrue(p[0] > p[1])
+        assertEquals(1f, p.sum(), 1e-5f)
+        // A broken head is skipped, not fatal.
+        assertTrue(HeadsLoader.load("""{"embedding":2,"heads":[{"name":"t","offset":99,"layers":1}]}""", bin.array()).isEmpty())
+    }
+}
