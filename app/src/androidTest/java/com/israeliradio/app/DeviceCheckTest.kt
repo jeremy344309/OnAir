@@ -383,13 +383,53 @@ class DeviceCheckTest {
             if (tapText("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
             swipeUp(); delay(3_000); screenshot("24b_browse_more")
             tapText("Settings"); delay(2_500)
+            screenshot("27_settings_top")
             if (tapText("Equalizer")) { delay(2_500); screenshot("28_equalizer"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-            dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Home screen")), 1_000)
-            dev.findObject(androidx.test.uiautomator.By.scrollable(true))?.let { s ->
-                runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Song info tab") }
-            }
-            delay(1_000); screenshot("29_settings_car")
+            swipeUp(); delay(1_500); screenshot("27b_settings_middle")
+            swipeUp(); delay(1_500); screenshot("27c_settings_end")
+            if (tapText("Android Auto")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+            if (tapText("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+            if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+            if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
             c.user.setOpenPlayer(true)
+
+            // Music insights in the full player (a music station, about a minute of listening).
+            tapText("Home"); delay(2_000)
+            withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
+            delay(3_000)
+            ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            delay(2_000)
+            if (!dev.hasObject(androidx.test.uiautomator.By.text("Recently played"))) sh("input tap ${w / 2} ${(h * 0.80).toInt()}")
+            delay(55_000)
+            screenshot("30_player_top")
+            swipeUp(); delay(2_000); screenshot("30b_player_insights")
+            if (tapText("Details")) { delay(2_500); screenshot("31_music_details"); swipeUp(); delay(1_500); screenshot("31b_music_details_more"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+            log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} ready=${m.summary?.ready} styles=${m.summary?.styles?.take(2)?.map { it.label }}" }}")
+            c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL); delay(4_000)
+            sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 400"); delay(1_500)
+            screenshot("32_music_wheel")
+            c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.BARS)
+            sh("input keyevent KEYCODE_BACK"); delay(1_500)
+
+            // Hebrew, large text, narrow screen: nothing cut off or reversed.
+            sh("settings put system font_scale 1.5"); sh("wm size 720x1560"); sh("wm density 320")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("iw"))
+            }
+            delay(4_000)
+            ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            delay(4_000)
+            screenshot("40_he_large_home")
+            if (tapText("הגדרות")) { delay(2_000); screenshot("41_he_large_settings"); swipeUp(); delay(1_200); screenshot("41b_he_large_settings_more") }
+            if (tapText("ראשי") || tapText("בית")) delay(1_500)
+            sh("input tap 360 ${(1560 * 0.80).toInt()}"); delay(4_000)
+            screenshot("42_he_large_player"); swipeUp(); delay(1_500); screenshot("42b_he_large_player_more")
+            sh("input keyevent KEYCODE_BACK"); delay(1_000)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList())
+            }
+            sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density 420")
+            delay(3_000)
         }
         c.user.setEq(com.israeliradio.app.data.EqSettings())
         parsed.forEach { e -> c.user.removeMyStream(com.israeliradio.app.data.PlaylistImport.station(e.name, e.url).id) }
