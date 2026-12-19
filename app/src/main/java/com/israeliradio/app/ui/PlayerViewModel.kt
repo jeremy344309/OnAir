@@ -338,6 +338,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val openPlayerEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
     val theme: StateFlow<String> = c.user.theme
+    val localFiles get() = c.localFiles
     fun setTheme(t: String) = viewModelScope.launch { c.user.setTheme(t) }
     val musicInsights: StateFlow<Boolean> = c.user.musicInsights
     fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }

@@ -1,0 +1,150 @@
+package com.israeliradio.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.R
+import com.israeliradio.app.data.LocalFile
+import com.israeliradio.app.ui.theme.Spacing
+import kotlinx.coroutines.launch
+
+/**
+ * Your own music: pick folders on the phone, and play their music files (and the sound of video
+ * files), folder by folder, picking up where you left off.
+ */
+@Composable
+fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
+    val lib = vm.localFiles
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { lib.load() }
+    val files by lib.files.collectAsStateWithLifecycle()
+    val folders by lib.folders.collectAsStateWithLifecycle()
+    val scanning by lib.scanning.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) scope.launch { lib.addFolder(uri) }
+    }
+    androidx.activity.compose.BackHandler(enabled = folder != null) { folder = null }
+    Column(Modifier.fillMaxSize()) {
+        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (folders.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(R.drawable.sym_library_music), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.padding(Spacing.s))
+                Text(stringResource(R.string.my_files_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.padding(Spacing.s))
+                FilledTonalButton(onClick = { pick.launch(null) }) { Text(stringResource(R.string.my_files_add)) }
+            }
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.my_files_search)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                shape = MaterialTheme.shapes.extraLarge,
+            )
+            IconButton(onClick = { pick.launch(null) }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.my_files_add)) }
+            IconButton(onClick = { scope.launch { lib.rescan() } }, enabled = !scanning) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) }
+        }
+        val q = query.trim()
+        val shownFolders = files.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val list: List<LocalFile> = when {
+            q.isNotEmpty() -> files.filter { it.name.contains(q, true) || it.folder.contains(q, true) }
+            folder != null -> files.filter { it.folder == folder }
+            shownFolders.size <= 1 -> files
+            else -> emptyList()
+        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+            if (q.isEmpty() && folder == null && shownFolders.size > 1) {
+                items(shownFolders, key = { "f:$it" }) { f ->
+                    val n = files.count { it.folder == f }
+                    NavRow(f.ifEmpty { stringResource(R.string.my_files) }.substringAfterLast('/'), iconRes = R.drawable.sym_folder,
+                        subtitle = stringResource(R.string.my_files_count_fmt, n)) { folder = f }
+                }
+                item(key = "chosen") {
+                    Text(stringResource(R.string.my_files_folders), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s))
+                }
+                items(folders, key = { "t:$it" }) { t ->
+                    Row(Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                        Text(lib.folderName(t), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { removing = t }) { Text(stringResource(R.string.remove)) }
+                    }
+                }
+            }
+            items(list, key = { it.uri }) { f ->
+                val current = player.station?.id == f.id
+                Row(
+                    Modifier.fillMaxWidth().clickable { vm.play(f.toStation()) }
+                        .background(if (current) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(if (f.isVideo) R.drawable.sym_album else R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Spacer(Modifier.width(Spacing.l))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(f.folder.ifEmpty { null }, f.name.substringAfterLast('.', "").uppercase().ifEmpty { null },
+                            if (f.isVideo) stringResource(R.string.my_files_sound_only) else null).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (files.isEmpty() && !scanning) item { MessageBox(stringResource(R.string.my_files_none_found)) }
+        }
+    }
+    removing?.let { t ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            text = { Text(stringResource(R.string.my_files_remove_confirm_fmt, lib.folderName(t))) },
+            confirmButton = { TextButton(onClick = { removing = null; scope.launch { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}

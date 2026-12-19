@@ -367,4 +367,14 @@
     <string name="delete_recording_confirm">למחוק את ההקלטה מהטלפון? אי אפשר לבטל.</string>
     <string name="error_gave_up">התחנה לא זמינה. לחצו על ניגון כדי לנסות שוב.</string>
     <string name="error_episode">לא הצלחנו לנגן. בדקו את החיבור ונסו שוב.</string>
+    <string name="my_files">הקבצים שלי</string>
+    <string name="my_files_sub">מוזיקה והצליל של סרטונים בטלפון</string>
+    <string name="my_files_empty">בחרו תיקייה עם מוזיקה (או סרטונים) בטלפון כדי לנגן את הקבצים כאן וברכב.</string>
+    <string name="my_files_add">הוספת תיקייה</string>
+    <string name="my_files_search">חיפוש בקבצים</string>
+    <string name="my_files_count_fmt">%1$d קבצים</string>
+    <string name="my_files_folders">התיקיות שבחרתם</string>
+    <string name="my_files_sound_only">צליל בלבד</string>
+    <string name="my_files_none_found">לא נמצאו קבצי מוזיקה בתיקיות האלה.</string>
+    <string name="my_files_remove_confirm_fmt">להפסיק להשתמש ב%1$s? הקבצים נשארים בטלפון.</string>
 </resources>

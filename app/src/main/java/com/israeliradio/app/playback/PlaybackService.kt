@@ -317,7 +317,10 @@ class PlaybackService : MediaLibraryService() {
             .setStuckPlayingNotEndingTimeoutMs(Int.MAX_VALUE)
             .setSeekBackIncrementMs(15_000)
             .setSeekForwardIncrementMs(30_000)
-            .build()
+            .build().also { p ->
+                // Video files from your folders play their sound only (no picture is decoded).
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+            }
     }
 
     private fun candidatesFor(st: Station, q: Quality, forceLow: Boolean = false): List<String> =
@@ -1016,10 +1019,24 @@ class PlaybackService : MediaLibraryService() {
                 browsableItem(MediaIds.USA, "${flagEmoji("US")} " + getString(R.string.usa)),
                 if (userState().myStreams.isNotEmpty()) browsableItem(MediaIds.MY_STREAMS, getString(R.string.my_streams)) else null,
                 if (c.user.podcastsTab.value) browsableItem(MediaIds.PODCASTS, getString(R.string.tab_podcasts)) else null,
+                if (c.localFiles.load().let { c.localFiles.files.value.isNotEmpty() }) browsableItem(MediaIds.MY_FILES, getString(R.string.my_files)) else null,
                 browsableItem(MediaIds.CATEGORIES, getString(R.string.genres)),
                 browsableItem(MediaIds.COUNTRIES, getString(R.string.countries)),
             )
             parentId == MediaIds.USA -> stations(c.directory.country("US"))
+            parentId == MediaIds.MY_FILES -> {
+                c.localFiles.load()
+                val all = c.localFiles.files.value
+                val folders = all.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+                if (folders.size <= 1) all.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).take(300).map { stationItem(this, it.toStation().also { s -> c.registry.remember(s) }) }
+                else folders.take(200).map { f -> browsableItem(MediaIds.FILE_FOLDER_PREFIX + f, f.ifEmpty { getString(R.string.my_files) }.substringAfterLast('/')) }
+            }
+            parentId.startsWith(MediaIds.FILE_FOLDER_PREFIX) -> {
+                c.localFiles.load()
+                val f = parentId.removePrefix(MediaIds.FILE_FOLDER_PREFIX)
+                c.localFiles.files.value.filter { it.folder == f }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).take(300)
+                    .map { stationItem(this, it.toStation().also { s -> c.registry.remember(s) }) }
+            }
             parentId == MediaIds.CATEGORIES -> GENRES.map { browsableItem(MediaIds.TAG_PREFIX + it.id, "${it.emoji} ${it.label(he)}") }
             parentId == MediaIds.COUNTRIES -> c.directory.countries().take(80).map {
                 browsableItem(MediaIds.COUNTRY_PREFIX + it.code, "${flagEmoji(it.code)} ${countryName(it.code, it.name)}")
@@ -1043,6 +1060,7 @@ class PlaybackService : MediaLibraryService() {
         c.registry[id]
             ?: (if (id.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(id)?.toStation()?.also { c.registry.remember(it) } else null)
             ?: (if (id.startsWith("rec:")) ownRecording(id) else null)
+            ?: (if (id.startsWith(com.israeliradio.app.data.LocalFiles.PREFIX)) { c.localFiles.load(); c.localFiles.byId(id)?.toStation()?.also { c.registry.remember(it) } } else null)
             ?: userState().let { s -> (s.favorites + s.recents + s.myStreams).firstOrNull { it.id == id } }
             ?: c.directory.resolve(id)
 
@@ -1054,6 +1072,16 @@ class PlaybackService : MediaLibraryService() {
             ?.also { c.registry.remember(it) }
 
     private suspend fun playlistFor(st: Station): MediaSession.MediaItemsWithStartPosition {
+        if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) {
+            // A file of yours: its whole folder is queued (next/previous), starting where you left off.
+            c.localFiles.load(); c.podcasts.awaitLoaded()
+            val lf = c.localFiles.byId(st.id)
+            val list = lf?.let { c.localFiles.sameFolder(it) }?.takeIf { it.isNotEmpty() } ?: listOfNotNull(lf)
+            val items = (list.ifEmpty { null }?.map { it.toStation() } ?: listOf(st)).onEach { c.registry.remember(it) }
+            val idx = items.indexOfFirst { it.id == st.id }.coerceAtLeast(0)
+            val start = c.podcasts.progress(st.id)?.takeIf { !it.finished }?.positionMs ?: 0L
+            return MediaSession.MediaItemsWithStartPosition(items.map { stationItem(this, it, it.streams.firstOrNull() ?: "") }, idx, start)
+        }
         if (st.isOnDemand) {
             // Pick up where you left off (unless you finished it).
             c.podcasts.awaitLoaded()

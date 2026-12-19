@@ -130,6 +130,9 @@ class AppContainer(context: Context) {
     /** The stream link playing right now: station id → link (used by the recorder). */
     val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
 
+    /** Your own music files (folders you chose). */
+    val localFiles = com.israeliradio.app.data.LocalFiles(context.applicationContext)
+
     /** Station id the player gave up on after 10 minutes of failures (null otherwise). */
     val playbackGaveUp = MutableStateFlow<String?>(null)
 

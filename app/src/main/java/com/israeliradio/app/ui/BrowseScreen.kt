@@ -72,6 +72,7 @@ sealed interface BrowseRoute {
     data object MyStreams : BrowseRoute
     data object Map : BrowseRoute
     data object Recordings : BrowseRoute
+    data object Files : BrowseRoute
 }
 
 @Composable
@@ -141,6 +142,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
         BrowseRoute.Map -> stringResource(R.string.radio_map)
         BrowseRoute.Recordings -> stringResource(R.string.recordings)
+        BrowseRoute.Files -> stringResource(R.string.my_files)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -161,6 +163,10 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         }
         if (route == BrowseRoute.Recordings) {
             RecordingsList(vm, player)
+            return@Column
+        }
+        if (route == BrowseRoute.Files) {
+            MyFilesScreen(vm, player)
             return@Column
         }
         OutlinedTextField(
@@ -282,6 +288,9 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                         }
                         NavRow(stringResource(R.string.recordings), iconRes = R.drawable.ic_record, subtitle = stringResource(R.string.recordings_sub)) {
                             go(BrowseRoute.Recordings)
+                        }
+                        NavRow(stringResource(R.string.my_files), iconRes = R.drawable.sym_folder_open, subtitle = stringResource(R.string.my_files_sub)) {
+                            go(BrowseRoute.Files)
                         }
                     }
                 }

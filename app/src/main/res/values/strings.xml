@@ -369,4 +369,14 @@
     <string name="delete_recording_confirm">Delete this recording from your phone? This can\'t be undone.</string>
     <string name="error_gave_up">Station unavailable. Press play to try again.</string>
     <string name="error_episode">Couldn\'t play this. Check the connection and try again.</string>
+    <string name="my_files">My files</string>
+    <string name="my_files_sub">Music and the sound of videos on your phone</string>
+    <string name="my_files_empty">Choose a folder with music (or videos) on your phone to play its files here and in the car.</string>
+    <string name="my_files_add">Add a folder</string>
+    <string name="my_files_search">Search your files</string>
+    <string name="my_files_count_fmt">%1$d files</string>
+    <string name="my_files_folders">Folders you chose</string>
+    <string name="my_files_sound_only">sound only</string>
+    <string name="my_files_none_found">No music files found in these folders.</string>
+    <string name="my_files_remove_confirm_fmt">Stop using %1$s? The files stay on your phone.</string>
 </resources>

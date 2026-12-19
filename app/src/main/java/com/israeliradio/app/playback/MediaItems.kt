@@ -27,6 +27,8 @@ object MediaIds {
     const val PODCAST_PREFIX = "pod/"
     const val COUNTRY_PREFIX = "country/"
     const val TAG_PREFIX = "tag/"
+    const val MY_FILES = "browse/files"
+    const val FILE_FOLDER_PREFIX = "files/"
 }
 
 /** Curated categories offered in the app and in the car (tag on radio-browser.info). */
