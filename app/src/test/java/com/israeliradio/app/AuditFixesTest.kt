@@ -109,7 +109,7 @@ class AuditFixesTest {
         fun rms(a: FloatArray) = sqrt(a.drop(200).dropLast(200).sumOf { (it * it).toDouble() } / (a.size - 400))
         assertTrue("12 kHz leaked: ${rms(hi)}", rms(hi) < 0.01)
         assertTrue("1 kHz lost: ${rms(lo)}", abs(rms(lo) - 0.2 / sqrt(2.0)) < 0.02)
-        assertEquals(16000, lo.size, 2)
+        assertTrue("size ${lo.size}", abs(lo.size - 16000) <= 2)
     }
 
     @Test fun keyOfAChord() {
