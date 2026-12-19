@@ -432,7 +432,7 @@ private fun FlagBubble(code: String?, label: String, onClick: () -> Unit) {
                 .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) {
-            if (code != null) Text(flagEmoji(code), fontSize = 40.sp)
+            if (code != null) Text(flagEmoji(code), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.toSp() })
             else Icon(painterResource(R.drawable.ic_public), null, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(4.dp))

@@ -86,6 +86,7 @@ fun ArtistLine(
                             .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                             .background(MaterialTheme.colorScheme.secondaryContainer)
                             .then(if (onOpen != null) Modifier.clickable { onOpen(url) } else Modifier),
+                        onError = { photoFailed(url, it.result.throwable) },
                     )
                 }
             }

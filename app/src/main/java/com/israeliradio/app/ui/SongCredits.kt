@@ -129,6 +129,12 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
     return rows
 }
 
+/** A photo that couldn't be shown is noted in the diagnostic report (which site, and why). */
+fun photoFailed(url: String?, e: Throwable?) {
+    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "?"
+    com.israeliradio.app.Diag.log("photo", "couldn't show a photo from $host: ${e?.javaClass?.simpleName ?: ""} ${e?.message?.take(80) ?: ""}")
+}
+
 // ------------------------------------------------------------------ larger pictures
 
 /** A bigger version of a picture link, where the site offers one (Apple, Wikipedia, Deezer). */
@@ -226,6 +232,7 @@ private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, show
             AsyncImage(
                 model = img, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                onError = { photoFailed(img, it.result.throwable) },
             )
             Spacer(Modifier.width(6.dp))
         }

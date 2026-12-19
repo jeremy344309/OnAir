@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -180,16 +181,20 @@ fun GradientTile(
     height: Dp = 96.dp,
     onClick: () -> Unit,
 ) {
+    // Grows with large text instead of cutting it off; the emoji keeps its size whatever the text size.
+    val emojiSize = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toSp() }
     Box(
-        modifier.height(height).clip(RoundedCornerShape(20.dp))
+        modifier.heightIn(min = height).clip(MaterialTheme.shapes.large)
             .background(Brush.linearGradient(listOf(Color(from), Color(to))))
             .clickable(onClick = onClick),
     ) {
         Text(
-            emoji, fontSize = 40.sp,
+            emoji, fontSize = emojiSize,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 10.dp),
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+        // A soft shade behind the words keeps white text readable on light colours.
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.38f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 12.dp, top = 44.dp)) {
             Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
         }
