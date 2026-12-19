@@ -48,7 +48,31 @@ class MusicAnalysisCheck {
             val bb = ByteBuffer.allocate(mel.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             bb.asFloatBuffer().put(mel)
             File(out, "$id.mel.f32").writeBytes(bb.array())
-            val t = ToneAnalyzer.analyze(x)
+            // The phone's own path: 44.1 kHz audio through the app's resampler.
+            val f44 = File(dir, "clips/$id.44k.f32")
+            val phone = if (f44.exists()) Resampler.to16k(readF32(f44), 44100) else x
+            if (f44.exists()) {
+                val pf = MelFrontend.frameCount(phone.size).let { it - it % MelFrontend.PATCH }
+                if (pf > 0) {
+                    val pm = FloatArray(pf * MelFrontend.BANDS)
+                    MelFrontend.compute(phone, pm, pf)
+                    val pb = ByteBuffer.allocate(pm.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+                    pb.asFloatBuffer().put(pm)
+                    File(out, "$id.phone.mel.f32").writeBytes(pb.array())
+                }
+            }
+            // Key and tempo as the phone does them: 12-second windows every 4 seconds, accumulated.
+            val accTone = ProfileAccumulator(emptyList(), emptyMap(), null)
+            var w = 0
+            while (w + 12 * 16000 <= phone.size) {
+                val seg = phone.copyOfRange(w, w + 12 * 16000)
+                val raw = ToneAnalyzer.chroma(seg)
+                accTone.addTone(ToneAnalyzer.analyze(seg, raw), raw)
+                w += 4 * 16000
+            }
+            val sum = accTone.summary()
+            val tWhole = ToneAnalyzer.analyze(phone)
+            val t = tWhole.copy(key = sum.key ?: tWhole.key, bpm = sum.bpm ?: tWhole.bpm, bpmConfidence = sum.bpmConfidence ?: tWhole.bpmConfidence)
             val kind = ref?.get(id)?.jsonObject?.get("yamnet_mean")?.jsonArray?.let { arr ->
                 val scores = FloatArray(arr.size) { arr[it].jsonPrimitive.float }
                 scene.classify(yam.max(scores, yam.music), yam.max(scores, yam.speech), 0.05f).name

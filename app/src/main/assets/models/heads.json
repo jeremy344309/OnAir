@@ -331,26 +331,6 @@
    ],
    "type": "multi-class classifier",
    "description": "Classification of music by timbre color (dark/bright timbre)"
-  },
-  {
-   "name": "nsynth_instrument",
-   "offset": 6951652,
-   "layers": 2,
-   "classes": [
-    "mallet",
-    "string",
-    "reed",
-    "guitar",
-    "synth_lead",
-    "vocal",
-    "bass",
-    "flute",
-    "keyboard",
-    "brass",
-    "organ"
-   ],
-   "type": "multi-class classifier",
-   "description": "classification of instrument families based on effnet_b0_3M pretrained model and Nsynth dataset."
   }
  ]
 }

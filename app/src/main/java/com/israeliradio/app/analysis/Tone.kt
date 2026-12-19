@@ -150,28 +150,30 @@ object ToneAnalyzer {
             hp[i] = max(0.0, env[i] - mean).toFloat()
         }
         val minLag = (fps * 60 / 200).toInt(); val maxLag = (fps * 60 / 55).toInt()
-        if (hp.size <= maxLag * 2) return null
-        val ac = DoubleArray(maxLag + 2)
-        for (lag in minLag..maxLag + 1) {
+        // Lags out to twice the range, so every tempo can be checked against its half tempo the same way.
+        val top = minOf(maxLag * 2 + 2, hp.size / 2)
+        if (top <= maxLag + 1) return null
+        val ac = DoubleArray(top + 1)
+        for (lag in minLag..top) {
             var s = 0.0
             for (i in lag until hp.size) s += hp[i] * hp[i - lag]
             ac[lag] = s / (hp.size - lag)
         }
-        // Weight towards the tempi people tap along to (log-normal around 115 BPM).
+        // Weight towards the tempi people tap along to (log-normal around 115 BPM), and reward a lag
+        // whose double also lines up (real beats repeat).
         var best = -1.0; var bestLag = 0
         var mean = 0.0
         for (lag in minLag..maxLag) {
             val bpm = 60 * fps / lag
             val prior = kotlin.math.exp(-0.5 * (log2(bpm / 115.0) / 0.9).let { it * it })
-            // Reward lags whose double also lines up (real beats repeat).
-            val v = (ac[lag] + 0.5 * (if (lag * 2 <= maxLag + 1) ac[lag * 2] else 0.0)) * prior
+            val v = (ac[lag] + 0.5 * ac[minOf(lag * 2, top)]) * prior
             mean += ac[lag]
             if (v > best) { best = v; bestLag = lag }
         }
         mean /= (maxLag - minLag + 1)
         if (bestLag == 0 || mean <= 0) return null
         // Parabolic interpolation for a finer tempo.
-        val a = ac[bestLag - 1]; val b = ac[bestLag]; val c = ac[bestLag + 1]
+        val a = if (bestLag > minLag) ac[bestLag - 1] else ac[bestLag]; val b = ac[bestLag]; val c = ac[bestLag + 1]
         val d = a - 2 * b + c
         val shift = if (d != 0.0) (0.5 * (a - c) / d).coerceIn(-0.5, 0.5) else 0.0
         val bpm = (60 * fps / (bestLag + shift)).toFloat()
@@ -180,9 +182,9 @@ object ToneAnalyzer {
     }
 
     /** Everything at once for a stretch of audio (ideally 8–15 s). */
-    fun analyze(x: FloatArray, extraChroma: FloatArray? = null): ToneResult {
-        val acc = chroma(x) ?: FloatArray(12)
-        if (extraChroma != null) for (i in 0 until 12) acc[i] += extraChroma[i]
+    fun analyze(x: FloatArray, chromaOfX: FloatArray? = null): ToneResult {
+        // The chroma of this same audio when the caller already has it (saves doing it twice).
+        val acc = chromaOfX?.copyOf() ?: chroma(x) ?: FloatArray(12)
         val key = keyFromChroma(acc)
         val env = onsetEnvelope(x)
         val t = tempo(env)

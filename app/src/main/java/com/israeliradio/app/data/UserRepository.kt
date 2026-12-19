@@ -173,6 +173,8 @@ class UserRepository(
     /** On-device music analysis: style, instruments, mood, key and tempo (Settings → Now playing). */
     val musicInsights: StateFlow<Boolean> = prefs.map { it[musicInsightsKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
+    /** The saved value only (no default before the settings are read). */
+    val musicInsightsSaved: kotlinx.coroutines.flow.Flow<Boolean> = prefs.map { it[musicInsightsKey] ?: true }.distinctUntilChanged()
     suspend fun setMusicInsights(on: Boolean) { context.userStore.edit { it[musicInsightsKey] = on } }
 
     /** Light / dark / follow the phone. */

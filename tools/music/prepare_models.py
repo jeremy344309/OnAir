@@ -135,8 +135,7 @@ if ref_outputs is not None and os.path.isdir(f"{WORK}/eff_tf"):
 # ---------- Heads ----------
 HEADS = ["mtg_jamendo_instrument", "mtg_jamendo_genre", "mtg_jamendo_moodtheme", "mood_happy", "mood_sad",
          "mood_relaxed", "mood_aggressive", "mood_party", "mood_acoustic", "mood_electronic", "danceability",
-         "voice_instrumental", "gender", "timbre",
-         "nsynth_instrument"]
+         "voice_instrumental", "gender", "timbre"]
 
 import tensorflow as tf
 def load_graph(pb):

@@ -10,7 +10,7 @@ enum class InstrumentGroup { VOCALS, GUITAR, BASS, DRUMS, PERCUSSION, KEYS, SYNT
 enum class SoundKind { UNKNOWN, MUSIC, TALK, TALK_OVER_MUSIC, QUIET }
 
 /** Maps the YAMNet sound classes (AudioSet names) to the app's instrument families and genres. */
-class YamnetLabels(labels: List<String>) {
+class YamnetLabels(private val labels: List<String>) {
     private fun idx(vararg names: String): IntArray = names.mapNotNull { n -> labels.indexOf(n).takeIf { it >= 0 } }.toIntArray()
     val music = idx("Music")
     val speech = idx("Speech", "Conversation", "Narration, monologue", "Child speech, kid speaking", "Speech synthesizer")
@@ -53,6 +53,9 @@ class SoundScene(private val labels: YamnetLabels) {
     var middleEastern = 0f; private set
     var kind = SoundKind.UNKNOWN; private set
     private var lastMs = 0L
+    private var singing = 0f
+    private var pending = SoundKind.UNKNOWN
+    private var pendingCount = 0
 
     companion object {
         val FLOOR = mapOf(InstrumentGroup.VOCALS to 0.04f, InstrumentGroup.DRUMS to 0.04f).withDefault { 0.02f }
@@ -61,7 +64,10 @@ class SoundScene(private val labels: YamnetLabels) {
         const val EASE_S = 3.0
     }
 
-    fun reset() { level.clear(); musicScore = 0f; speechScore = 0f; middleEastern = 0f; kind = SoundKind.UNKNOWN; lastMs = 0L }
+    fun reset() {
+        level.clear(); musicScore = 0f; speechScore = 0f; middleEastern = 0f; kind = SoundKind.UNKNOWN; lastMs = 0L
+        singing = 0f; pending = SoundKind.UNKNOWN; pendingCount = 0
+    }
 
     fun update(scores: FloatArray, nowMs: Long, rms: Float) {
         val dt = if (lastMs == 0L) 10.0 else ((nowMs - lastMs) / 1000.0).coerceIn(0.05, 10.0)
@@ -77,13 +83,18 @@ class SoundScene(private val labels: YamnetLabels) {
             // Rise faster than fall.
             level[g] = cur + (v - cur) * (if (v > cur) max(a, 0.5f) else a)
         }
-        kind = classify(musicScore, speechScore, rms)
+        singing += (labels.max(scores, labels.groups[InstrumentGroup.VOCALS] ?: IntArray(0)) - singing) * a
+        // Changes only when the same answer comes twice in a row (no flicker between music and talk).
+        val k = classify(musicScore, speechScore, rms, singing)
+        if (k == kind) { pendingCount = 0 } else if (kind == SoundKind.UNKNOWN || k == pending && ++pendingCount >= 1) { kind = k; pendingCount = 0 } else { pending = k; pendingCount = 0 }
     }
 
     fun levels(): Map<InstrumentGroup, Float> = InstrumentGroup.entries.associateWith { if (kind == SoundKind.TALK || kind == SoundKind.QUIET) 0f else (level[it] ?: 0f) }
 
-    fun classify(music: Float, speech: Float, rms: Float): SoundKind = when {
+    fun classify(music: Float, speech: Float, rms: Float, singing: Float = 0f): SoundKind = when {
         rms < 0.003f -> SoundKind.QUIET
+        // Sung or rapped words over music are music, not talk.
+        music >= 0.2f && singing >= 0.08f && singing * 2.5f >= speech -> SoundKind.MUSIC
         music >= 0.35f && speech < 0.3f -> SoundKind.MUSIC
         speech >= 0.4f && music < 0.2f -> SoundKind.TALK
         speech >= 0.3f && music >= 0.2f -> SoundKind.TALK_OVER_MUSIC

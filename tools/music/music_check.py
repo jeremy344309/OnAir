@@ -35,7 +35,7 @@ def decode(src, dst, sr=16000, start=None, dur=30, extra_in=None):
 def prep():
     rows = []
     # --- MTG-Jamendo: one or more archives (~550 tracks each), pick a spread of genres ---
-    tsv = get("https://raw.githubusercontent.com/MTG/mtg-jamendo-dataset/master/data/autotagging.tsv").decode()
+    tsv = get("https://raw.githubusercontent.com/MTG/mtg-jamendo-dataset/master/data/raw_30s_cleantags_50artists.tsv").decode()
     tags = {}
     for line in tsv.splitlines()[1:]:
         p = line.split("\t")
@@ -259,9 +259,13 @@ def final():
     for cid, r in ref.items():
         k = kt.get(cid)
         if not k or not os.path.exists(f"{W}/kotlin/{cid}.mel.f32"): continue
-        mel = np.fromfile(f"{W}/kotlin/{cid}.mel.f32", dtype=np.float32).reshape(-1, 96)
+        mel16 = np.fromfile(f"{W}/kotlin/{cid}.mel.f32", dtype=np.float32).reshape(-1, 96)
         rmel = np.load(f"{W}/ref_mel_{cid}.npy")
-        n = min(len(mel), len(rmel)); s["mel"].append(float(np.max(np.abs(mel[:n] - rmel[:n]))))
+        n = min(len(mel16), len(rmel)); s["mel"].append(float(np.max(np.abs(mel16[:n] - rmel[:n]))))
+        # The model runs on the mel of the phone's own path (44.1 kHz through the app's resampler) when available.
+        pp = f"{W}/kotlin/{cid}.phone.mel.f32"
+        mel = np.fromfile(pp, dtype=np.float32).reshape(-1, 96) if os.path.exists(pp) else mel16
+        n = len(mel)
         acts, embs = [], []
         for p in range(0, n - 127, 128):
             it.set_tensor(di["index"], mel[p:p + 128][None]); it.invoke()

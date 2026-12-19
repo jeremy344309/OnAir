@@ -2,6 +2,7 @@ package com.israeliradio.app.songinfo
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -327,7 +328,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             he?.let { info = info.copy(artistHe = it) }
         }
 
-        kotlin.coroutines.coroutineContext.let { ctx -> kotlinx.coroutines.ensureActive(ctx) }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (fresh && known != null) info = info.fillFrom(known, preferOwn = true)
         info = info.copy(complete = true, rules = RULES, checkedAt = System.currentTimeMillis(), partial = troubled)
         onUpdate(info)

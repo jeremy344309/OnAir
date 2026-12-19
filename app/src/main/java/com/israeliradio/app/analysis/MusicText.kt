@@ -122,12 +122,12 @@ object MusicText {
     fun tempo(s: MusicSummary, he: Boolean): String? =
         s.bpm?.takeIf { (s.bpmConfidence ?: 0f) >= 0.15f }?.let { "${it.toInt()} BPM" }
 
-    fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.25f }?.name(he)
+    fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.35f && s.seconds >= 12 }?.name(he)
 
     /** One line for the car's Song info tab: "Indie Rock · Guitar, drums · 120 BPM · A minor". */
     fun carLine(s: MusicSummary, he: Boolean): String? {
         if (!s.ready) return null
-        val inst = s.groups.entries.sortedByDescending { it.value }.take(3).map { group(it.key, he) }
+        val inst = s.groupLevels.entries.sortedByDescending { it.value }.take(3).map { group(it.key, he) }
         val parts = listOfNotNull(styles(s, he, 1).firstOrNull(), inst.takeIf { it.isNotEmpty() }?.joinToString(", "), tempo(s, he), key(s, he))
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }

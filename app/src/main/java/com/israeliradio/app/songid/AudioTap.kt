@@ -18,6 +18,7 @@ class AudioTap {
     private var ring = ShortArray(0)
     private var pos = 0
     private var filled = 0
+    private var written = 0L
     // Stereo width: energy of (L-R) vs (L+R) over the last ~5 seconds.
     private var sideSum = 0.0
     private var midSum = 0.0
@@ -60,6 +61,7 @@ class AudioTap {
                 }
             }
             ring[pos] = (sum / channels).toShort()
+            written++
             pos = (pos + 1) % ring.size
             if (filled < ring.size) filled++
             i += channels
@@ -84,6 +86,31 @@ class AudioTap {
         }
         true
     }
+
+    /**
+     * The last [seconds] of audio as 16 kHz mono floats, resampled with a proper low-pass filter
+     * (for the music analysis). Null if there isn't that much yet.
+     */
+    fun snapshotFloat16k(seconds: Double): FloatArray? {
+        val (clip, sampleRate) = synchronized(lock) {
+            val need = (seconds * rate).toInt() + 64
+            if (rate == 0 || need <= 0 || filled < need) return null
+            val out = FloatArray(need)
+            var p = (pos - need + ring.size) % ring.size
+            for (i in 0 until need) {
+                out[i] = ring[p] / 32768f
+                p = (p + 1) % ring.size
+            }
+            out to rate
+        }
+        val y = com.israeliradio.app.analysis.Resampler.to16k(clip, sampleRate)
+        // Drop the filter's warm-up at the start.
+        val want = (seconds * 16000).toInt()
+        return if (y.size >= want) y.copyOfRange(y.size - want, y.size) else null
+    }
+
+    /** Total frames ever written (lets the analysis tell new audio from audio it has seen). */
+    val framesWritten: Long get() = synchronized(lock) { written }
 
     /** Seconds of continuous audio available. */
     fun available(): Double = synchronized(lock) { if (rate == 0) 0.0 else filled.toDouble() / rate }

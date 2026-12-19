@@ -1,6 +1,7 @@
 package com.israeliradio.app.analysis
 
 import android.content.Context
+import android.os.SystemClock
 import com.israeliradio.app.Diag
 import com.israeliradio.app.songid.AudioTap
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +29,10 @@ import java.util.concurrent.Executors
 
 /** What the UI shows about the music right now. */
 data class MusicState(
-    /** null = not checked yet, false = the models can't run on this phone (feature hidden). */
+    /** null = not checked yet, false = the analysis can't run on this phone (feature hidden). */
     val available: Boolean? = null,
+    /** Why it can't run (for Settings), when [available] is false. */
+    val unavailableReason: String? = null,
     val kind: SoundKind = SoundKind.UNKNOWN,
     /** Live instrument family levels 0..1 (only while the player screen is open). */
     val levels: Map<InstrumentGroup, Float> = emptyMap(),
@@ -37,7 +40,7 @@ data class MusicState(
     val summary: MusicSummary? = null,
     /** Still collecting audio for [summary]. */
     val listening: Boolean = false,
-    /** The song the summary belongs to (null for an unnamed stretch of music). */
+    /** The song the summary belongs to: its song key, or "@station" for music without a song name. */
     val songKey: String? = null,
 )
 
@@ -46,22 +49,38 @@ data class MusicState(
  * YAMNet for what is sounding right now, the Discogs-EffNet music model (≈30 s per song, once)
  * for style, instruments and mood, and plain signal processing for key and tempo.
  *
- * Everything is optional: if a model can't load or keeps failing, the feature switches itself off
- * for this run of the app and the rest of the app carries on as before.
+ * Everything is optional: if a model can't load, keeps failing, or the app ever closed in the
+ * middle of an analysis step, the feature switches itself off and the rest of the app carries on.
  */
 class MusicAnalyzer(private val context: Context, private val tap: AudioTap, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(MusicState())
     val state: StateFlow<MusicState> = _state.asStateFlow()
 
-    private data class Conditions(val enabled: Boolean = true, val playing: Boolean = false, val uiVisible: Boolean = false,
-                                  val songKey: String? = null, val stationId: String? = null)
+    private data class Conditions(
+        /** null until the saved setting has been read. */
+        val enabled: Boolean? = null,
+        val playing: Boolean = false,
+        val uiVisible: Boolean = false,
+        val carInfo: Boolean = false,
+        val songKey: String? = null,
+        val stationId: String? = null,
+    )
     private val cond = MutableStateFlow(Conditions())
 
-    fun setEnabled(on: Boolean) = cond.value.let { if (it.enabled != on) cond.value = it.copy(enabled = on) }
-    fun setPlaying(on: Boolean) = cond.value.let { if (it.playing != on) cond.value = it.copy(playing = on) }
-    fun setUiVisible(on: Boolean) = cond.value.let { if (it.uiVisible != on) cond.value = it.copy(uiVisible = on) }
-    fun setSong(stationId: String?, songKey: String?) = cond.value.let {
-        if (it.songKey != songKey || it.stationId != stationId) cond.value = it.copy(songKey = songKey, stationId = stationId)
+    fun setEnabled(on: Boolean) {
+        cond.value = cond.value.copy(enabled = on)
+        if (!on) _state.value = MusicState(available = _state.value.available, unavailableReason = _state.value.unavailableReason)
+    }
+    fun setPlaying(on: Boolean) { cond.value = cond.value.copy(playing = on) }
+    fun setUiVisible(on: Boolean) { cond.value = cond.value.copy(uiVisible = on) }
+    fun setCarInfo(on: Boolean) { cond.value = cond.value.copy(carInfo = on) }
+    fun setSong(stationId: String?, songKey: String?) {
+        val c = cond.value
+        if (c.songKey == songKey && c.stationId == stationId) return
+        cond.value = c.copy(songKey = songKey, stationId = stationId)
+        // The previous song's results go at once (not when the next step runs).
+        val cached = songKey?.let { k -> synchronized(cache) { cache[k] } }
+        _state.value = _state.value.copy(summary = cached, listening = cached == null, songKey = songKey ?: "@$stationId", levels = emptyMap())
     }
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "music-analysis").apply { priority = Thread.MIN_PRIORITY + 1; isDaemon = true } }
@@ -73,23 +92,41 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     private var styleLabels: List<String> = emptyList()
     private var yamLabels: YamnetLabels? = null
     private var failures = 0
-    private var disabled = false
+    @Volatile private var disabled = false
+    private var effnetOk = true
 
-    private val cacheFile = File(context.filesDir, "music_cache.json")
+    private val prefs by lazy { context.getSharedPreferences("music", Context.MODE_PRIVATE) }
+    private val marker by lazy { File(context.noBackupFilesDir, "music_running") }
+    private val cacheFile by lazy { File(context.filesDir, "music_cache.json") }
     private val cache = object : LinkedHashMap<String, MusicSummary>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MusicSummary>?) = size > CACHE_SIZE
     }
+    private var cacheLoaded = false
     private var cacheDirty = false
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     companion object {
         const val PATCHES_PER_SONG = 15
+        /** Patches kept for music without a song name (a rolling ~30 s window). */
+        private const val ROLLING_PATCHES = 12
         private const val CACHE_SIZE = 400
-        private const val SEGMENT_MAX_MS = 8 * 60_000L
+        /** Ignore audio right after a song change (song names often arrive a little early or late). */
+        private const val SETTLE_MS = 8_000L
+        /** A "song" name that doesn't change for this long is a program name, not a song: not cached. */
+        private const val STUCK_NAME_MS = 10 * 60_000L
+        private const val MAX_CRASHES = 2
+    }
+
+    /** Forget an automatic switch-off (Settings: try again). */
+    fun resetSafety() {
+        prefs.edit().putInt("crashes", 0).apply()
+        disabled = false
+        _state.value = MusicState()
     }
 
     fun start() {
         if (job != null) return
+        checkCrashLoop()
         job = scope.launch(worker + SupervisorJob()) {
             try { loop() } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -104,11 +141,44 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         scope.launch(worker) { saveCache(); closeModels() }
     }
 
-    private fun disable(why: String) {
+    /**
+     * The app closing in the middle of an analysis step (a crash inside the model runtime, which
+     * can't be caught) leaves a marker behind; after two of those the feature stays off.
+     */
+    private fun checkCrashLoop() {
+        runCatching {
+            val version = com.israeliradio.app.BuildConfig.VERSION_CODE
+            if (prefs.getInt("version", 0) != version) prefs.edit().putInt("version", version).putInt("crashes", 0).apply()
+            if (marker.exists()) {
+                marker.delete()
+                val n = prefs.getInt("crashes", 0) + 1
+                prefs.edit().putInt("crashes", n).apply()
+                Diag.log("music", "the app closed during a music analysis step ($n)")
+            }
+            if (prefs.getInt("crashes", 0) >= MAX_CRASHES) disable("switched off after the app closed twice during analysis", "crashed")
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            if (am?.isLowRamDevice == true) disable("not run on a low-memory phone", "low_memory")
+        }
+    }
+
+    private var guardedRuns = 0
+    /**
+     * Marks the start and end of a model step on disk, so a crash inside the model runtime is noticed
+     * at the next start. Only the first steps of each run of the app are marked (that's where a
+     * runtime that doesn't work on a phone fails), to spare the phone's storage.
+     */
+    private inline fun <T> guarded(block: () -> T): T {
+        if (guardedRuns >= 30) return block()
+        guardedRuns++
+        runCatching { marker.writeText("1") }
+        try { return block() } finally { runCatching { marker.delete() } }
+    }
+
+    private fun disable(why: String, reason: String = "error") {
         Diag.log("music", why)
         disabled = true
         closeModels()
-        _state.value = MusicState(available = false)
+        _state.value = MusicState(available = false, unavailableReason = reason)
     }
 
     private fun closeModels() {
@@ -116,30 +186,52 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         effnet = null; yamnet = null
     }
 
-    private fun loadAsset(name: String): MappedByteBuffer {
-        val fd = context.assets.openFd(name)
-        FileInputStream(fd.fileDescriptor).channel.use { ch -> return ch.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength) }
-    }
+    private fun loadAsset(name: String): MappedByteBuffer =
+        context.assets.openFd(name).use { fd ->
+            FileInputStream(fd.fileDescriptor).use { stream ->
+                stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+            }
+        }
 
     private fun ensureModels(): Boolean {
         if (disabled) return false
-        if (effnet != null && yamnet != null) return true
+        if (yamnet != null) return true
         return try {
-            val t0 = System.currentTimeMillis()
-            val opts = { Interpreter.Options().setNumThreads(2) }
-            yamnet = Interpreter(loadAsset("models/yamnet.tflite"), opts())
-            effnet = Interpreter(loadAsset("models/effnet.tflite"), opts())
-            if (heads.isEmpty()) {
-                heads = HeadsLoader.load(
-                    context.assets.open("models/heads.json").bufferedReader().use { it.readText() },
-                    context.assets.open("models/heads.bin").use { it.readBytes() },
-                )
-                styleLabels = json.decodeFromString<List<String>>(context.assets.open("models/effnet_labels.json").bufferedReader().use { it.readText() })
+            val t0 = SystemClock.elapsedRealtime()
+            if (yamLabels == null) {
                 yamLabels = YamnetLabels(json.decodeFromString<List<String>>(context.assets.open("models/yamnet_labels.json").bufferedReader().use { it.readText() }))
+                check(yamLabels?.valid == true) { "sound labels unreadable" }
                 loadCache()
             }
-            check(yamLabels?.valid == true && styleLabels.size == 400) { "labels don't match the models" }
-            Diag.log("music", "models ready in ${System.currentTimeMillis() - t0} ms (${heads.size} heads)")
+            val opts = { Interpreter.Options().setNumThreads(2) }
+            guarded {
+                yamnet = Interpreter(loadAsset("models/yamnet.tflite"), opts()).also { m ->
+                    check(m.getInputTensor(0).numElements() == 15600) { "unexpected sound model input" }
+                    check(m.getOutputTensor(0).numElements() == 521) { "unexpected sound model output" }
+                }
+            }
+            // The music model and its classifiers are optional: without them the live view still works.
+            if (effnetOk) try {
+                if (heads.isEmpty()) {
+                    heads = HeadsLoader.load(
+                        context.assets.open("models/heads.json").bufferedReader().use { it.readText() },
+                        context.assets.open("models/heads.bin").use { it.readBytes() },
+                    ) { name, e -> Diag.log("music", "classifier $name skipped: $e") }
+                    styleLabels = json.decodeFromString<List<String>>(context.assets.open("models/effnet_labels.json").bufferedReader().use { it.readText() })
+                }
+                guarded {
+                    effnet = Interpreter(loadAsset("models/effnet.tflite"), opts()).also { m ->
+                        check(m.getInputTensor(0).numElements() == MelFrontend.PATCH * MelFrontend.BANDS) { "unexpected music model input" }
+                        val sizes = (0 until m.outputTensorCount).map { m.getOutputTensor(it).numElements() }.toSet()
+                        check(sizes == setOf(400, 1280) && styleLabels.size == 400) { "unexpected music model outputs $sizes" }
+                    }
+                }
+            } catch (e: Throwable) {
+                effnetOk = false
+                runCatching { effnet?.close() }; effnet = null
+                Diag.log("music", "music model unavailable (live sounds still work): $e")
+            }
+            Diag.log("music", "models ready in ${SystemClock.elapsedRealtime() - t0} ms (${heads.size} classifiers, music model ${if (effnet != null) "on" else "off"})")
             _state.value = _state.value.copy(available = true)
             true
         } catch (e: Throwable) {
@@ -152,52 +244,71 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         var acc: ProfileAccumulator? = null
         var scene: SoundScene? = null
         var currentKey: String? = null
+        var currentStation: String? = null
         var segmentStart = 0L
+        var keySince = 0L
         var lastPatch = 0L
         var lastTone = 0L
         var talkSince = 0L
-        var lastSave = System.currentTimeMillis()
+        var lastSave = SystemClock.elapsedRealtime()
         var complete = false
-        var currentStation: String? = null
+        var lastFrames = -1L
+        var idleSince = 0L
         while (kotlin.coroutines.coroutineContext.isActive) {
-            val c = cond.first { it.enabled && it.playing }
+            val c = cond.first { it.enabled == true && it.playing }
             if (!ensureModels()) return
             val labels = yamLabels!!
             if (acc == null) acc = ProfileAccumulator(styleLabels, heads, labels)
             if (scene == null) scene = SoundScene(labels)
-            val now = System.currentTimeMillis()
-            // A new song (or a new stretch of music when the song isn't known).
+            val now = SystemClock.elapsedRealtime()
             val key = c.songKey
-            val newSegment = key == null && currentKey == null && (now - segmentStart > SEGMENT_MAX_MS || (talkSince > 0 && now - talkSince > 20_000 && scene.kind == SoundKind.MUSIC))
-            if (key != currentKey || newSegment || c.stationId != currentStation) {
-                if (currentKey != null && acc.patchCount > 0) remember(currentKey, acc.summary())
-                acc.reset(); scene.reset(); currentKey = key; currentStation = c.stationId; segmentStart = now; lastPatch = 0; lastTone = 0; talkSince = 0
+            // A new song, a new station, or (music without a song name) a new stretch after a talk break.
+            val afterTalk = key == null && talkSince > 0 && now - talkSince > 20_000 && scene.kind == SoundKind.MUSIC
+            if (key != currentKey || c.stationId != currentStation || afterTalk) {
+                if (currentKey != null && acc.patchCount > 0 && now - keySince < STUCK_NAME_MS) remember(currentKey, acc.summary())
+                acc.reset(); scene.reset()
+                if (key != currentKey) keySince = now
+                currentKey = key; currentStation = c.stationId
+                segmentStart = now; lastPatch = 0; lastTone = 0; talkSince = 0
                 val cached = key?.let { synchronized(cache) { cache[it] } }
-                complete = cached != null && cached.seconds >= PATCHES_PER_SONG * 2 - 2
-                _state.value = MusicState(available = true, summary = cached, listening = !complete, songKey = key ?: "@${c.stationId}")
+                complete = cached != null && cached.seconds >= (PATCHES_PER_SONG - 3) * 2
+                _state.value = _state.value.copy(available = true, summary = cached, listening = !complete, songKey = key ?: "@${c.stationId}", levels = emptyMap())
             }
+            // Nothing left to work out and nobody looking: rest (and free the models after a while).
+            val watching = c.uiVisible || c.carInfo
+            if (complete && key != null && !watching) {
+                if (idleSince == 0L) idleSince = now
+                if (now - idleSince > 60_000 && yamnet != null) { closeModels(); Diag.log("music", "resting until needed") }
+                cond.first { it.songKey != key || it.uiVisible || it.carInfo || it.enabled != true || !it.playing }
+                continue
+            }
+            idleSince = 0L
             val step = if (c.uiVisible) 1000L else 2000L
-            val clip = tap.snapshot(2.1)
-            if (clip == null || clip.size < MelFrontend.PATCH_SAMPLES) { delay(step); continue }
-            val x = FloatArray(clip.size) { clip[it] / 32768f }
+            // Only new audio is analysed (a paused stream or a reconnect gives none).
+            val frames = tap.framesWritten
+            if (frames == lastFrames) { delay(step); continue }
+            lastFrames = frames
+            val x = tap.snapshotFloat16k(2.1)
+            if (x == null || x.size < MelFrontend.PATCH_SAMPLES) { delay(step); continue }
             var sum = 0.0; for (v in x) sum += v * v
             val rms = kotlin.math.sqrt(sum / x.size).toFloat()
             try {
-                val scores = runYamnet(x)
+                val scores = guarded { runYamnet(x) }
                 scene.update(scores, now, rms)
                 if (scene.kind == SoundKind.MUSIC) acc.addYamnet(scores)
                 if (scene.kind == SoundKind.TALK) { if (talkSince == 0L) talkSince = now } else if (scene.kind == SoundKind.MUSIC) talkSince = 0L
-                if (!complete && scene.kind == SoundKind.MUSIC && now - lastPatch >= 2000 && now - segmentStart > 4000) {
-                    val (styles, emb) = runEffnet(x)
-                    acc.addPatch(styles, emb)
+                val settled = now - segmentStart > SETTLE_MS
+                if (effnet != null && !complete && settled && scene.kind == SoundKind.MUSIC && now - lastPatch >= 2000) {
+                    val (styles, emb) = guarded { runEffnet(x) }
+                    acc.addPatch(styles, emb, if (key == null) ROLLING_PATCHES else Int.MAX_VALUE)
                     lastPatch = now
-                    if (acc.patchCount >= PATCHES_PER_SONG) complete = true
+                    // Music without a song name keeps a rolling estimate (never "complete").
+                    if (key != null && acc.patchCount >= PATCHES_PER_SONG) complete = true
                 }
-                if (scene.kind == SoundKind.MUSIC && now - lastTone >= (if (complete) 8000 else 4000)) {
-                    tap.snapshot(12.0)?.let { s ->
-                        val y = FloatArray(s.size) { s[it] / 32768f }
+                if (settled && scene.kind == SoundKind.MUSIC && now - lastTone >= (if (complete) 8000 else 4000)) {
+                    tap.snapshotFloat16k(12.0)?.let { y ->
                         val raw = ToneAnalyzer.chroma(y)
-                        acc.addTone(ToneAnalyzer.analyze(y), raw)
+                        acc.addTone(ToneAnalyzer.analyze(y, raw), raw)
                     }
                     lastTone = now
                 }
@@ -207,54 +318,59 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 Diag.log("music", "analysis step failed: $e")
                 if (++failures >= 3) { disable("analysis failed 3 times in a row"); return }
             }
+            // A newer song or setting may have arrived while this step ran: don't show stale results.
+            val live = cond.value
+            if (live.songKey != key || live.stationId != c.stationId || live.enabled != true) continue
             val summary = if (acc.patchCount > 0) acc.summary().let { s ->
-                // Keep a cached full analysis if this run has less audio so far.
                 val cached = _state.value.summary
-                if (cached != null && cached.seconds > s.seconds && currentKey != null) cached.copy(bpm = s.bpm ?: cached.bpm) else s
+                if (cached != null && key != null && cached.seconds > s.seconds) cached else s
             } else _state.value.summary
             _state.value = _state.value.copy(
                 kind = scene.kind,
-                levels = if (c.uiVisible) scene.levels() else emptyMap(),
+                levels = if (live.uiVisible) scene.levels() else emptyMap(),
                 summary = summary,
-                listening = !complete,
+                listening = !complete && (summary?.ready != true),
             )
-            if (now - lastSave > 60_000) { if (currentKey != null && acc.patchCount > 0) remember(currentKey, acc.summary()); saveCache(); lastSave = now }
+            if (now - lastSave > 120_000) { saveCache(); lastSave = now }
             delay(step)
         }
     }
 
+    private val yamIn: ByteBuffer by lazy { ByteBuffer.allocateDirect(15600 * 4).order(ByteOrder.nativeOrder()) }
+    private val yamOut = Array(1) { FloatArray(521) }
+
     private fun runYamnet(x: FloatArray): FloatArray {
         val m = yamnet ?: error("no model")
         val n = 15600
-        val input = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder())
+        yamIn.rewind()
         val off = x.size - n
-        for (i in 0 until n) input.putFloat(x[off + i])
-        input.rewind()
-        val out = Array(1) { FloatArray(521) }
-        m.run(input, out)
-        return out[0]
+        for (i in 0 until n) yamIn.putFloat(x[off + i])
+        yamIn.rewind()
+        m.run(yamIn, yamOut)
+        return yamOut[0].copyOf()
     }
 
     private val melBuf = FloatArray(MelFrontend.PATCH * MelFrontend.BANDS)
+    private val effIn: ByteBuffer by lazy { ByteBuffer.allocateDirect(melBuf.size * 4).order(ByteOrder.nativeOrder()) }
+    private val effStyles = Array(1) { FloatArray(400) }
+    private val effEmb = Array(1) { FloatArray(1280) }
+
     private fun runEffnet(x: FloatArray): Pair<FloatArray, FloatArray> {
         val m = effnet ?: error("no model")
-        val start = x.size - MelFrontend.PATCH_SAMPLES
-        val seg = x.copyOfRange(start, x.size)
+        val seg = x.copyOfRange(x.size - MelFrontend.PATCH_SAMPLES, x.size)
         check(MelFrontend.compute(seg, melBuf, MelFrontend.PATCH) == MelFrontend.PATCH) { "short audio" }
-        val input = ByteBuffer.allocateDirect(melBuf.size * 4).order(ByteOrder.nativeOrder())
-        input.asFloatBuffer().put(melBuf); input.rewind()
+        effIn.rewind(); effIn.asFloatBuffer().put(melBuf); effIn.rewind()
         val outs = HashMap<Int, Any>()
-        val a = Array(1) { FloatArray(400) }; val b = Array(1) { FloatArray(1280) }
         for (i in 0 until m.outputTensorCount) {
-            val last = m.getOutputTensor(i).shape().last()
-            outs[i] = if (last == 400) a else b
+            outs[i] = when (m.getOutputTensor(i).numElements()) { 400 -> effStyles; 1280 -> effEmb; else -> error("unexpected output") }
         }
-        m.runForMultipleInputsOutputs(arrayOf<Any>(input), outs)
-        return a[0] to b[0]
+        m.runForMultipleInputsOutputs(arrayOf<Any>(effIn), outs)
+        return effStyles[0].copyOf() to effEmb[0].copyOf()
     }
 
     private fun remember(key: String, s: MusicSummary) {
-        if (!s.ready) return
+        // Only a full, consistent analysis is kept for next time.
+        if (!s.ready || s.seconds < 20) return
         synchronized(cache) {
             val old = cache[key]
             if (old == null || s.seconds >= old.seconds) { cache[key] = s; cacheDirty = true }
@@ -262,11 +378,14 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     }
 
     private fun loadCache() {
+        if (cacheLoaded) return
+        cacheLoaded = true
         runCatching {
             if (!cacheFile.exists()) return
+            if (cacheFile.length() > 2_000_000) { cacheFile.delete(); return }
             val m = json.decodeFromString(MapSerializer(String.serializer(), MusicSummary.serializer()), cacheFile.readText())
             synchronized(cache) { m.filterValues { it.version == MusicSummary.VERSION }.forEach { (k, v) -> cache[k] = v } }
-        }.onFailure { Diag.log("music", "cache unreadable, starting fresh: $it"); cacheFile.delete() }
+        }.onFailure { Diag.log("music", "saved results unreadable, starting fresh: $it"); cacheFile.delete() }
     }
 
     private fun saveCache() {
@@ -277,6 +396,6 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
             tmp.writeText(json.encodeToString(MapSerializer(String.serializer(), MusicSummary.serializer()), snapshot))
             if (!tmp.renameTo(cacheFile)) { cacheFile.delete(); tmp.renameTo(cacheFile) }
             cacheDirty = false
-        }.onFailure { Diag.log("music", "cache not saved: $it") }
+        }.onFailure { Diag.log("music", "results not saved: $it") }
     }
 }

@@ -25,16 +25,23 @@ internal fun halfToFloat(h: Int): Float {
     return java.lang.Float.intBitsToFloat(bits)
 }
 
-/** One dense layer: y = act(x·W + b), W stored rows=inputs, cols=outputs. */
-class Dense(val inputs: Int, val outputs: Int, val w: FloatArray, val b: FloatArray, val act: Int) {
+/** All 65536 half-precision values as floats (256 KB), for fast weight reads. */
+internal val HALF_TABLE: FloatArray by lazy { FloatArray(65536) { halfToFloat(it) } }
+
+/**
+ * One dense layer: y = act(x·W + b), W stored rows=inputs, cols=outputs, kept as half-precision
+ * (half the memory of floats) and widened while multiplying.
+ */
+class Dense(val inputs: Int, val outputs: Int, private val w: ShortArray, val b: FloatArray, val act: Int) {
     fun apply(x: FloatArray): FloatArray {
         require(x.size == inputs) { "expected $inputs inputs, got ${x.size}" }
+        val t = HALF_TABLE
         val y = b.copyOf()
         for (i in 0 until inputs) {
             val xi = x[i]
             if (xi == 0f) continue
             val row = i * outputs
-            for (j in 0 until outputs) y[j] += xi * w[row + j]
+            for (j in 0 until outputs) y[j] += xi * t[w[row + j].toInt() and 0xffff]
         }
         when (act) {
             ACT_RELU -> for (j in y.indices) if (y[j] < 0f) y[j] = 0f
@@ -69,26 +76,34 @@ class Head(val name: String, val classes: List<String>, private val layers: List
 object HeadsLoader {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Reads heads.bin (layer header: inputs, outputs, activation as int32; W as float16; b as float32). */
-    fun load(indexJson: String, bin: ByteArray, only: Set<String>? = null): Map<String, Head> {
+    /**
+     * Reads heads.bin (layer header: inputs, outputs, activation as int32; W as float16; b as float32).
+     * A head that can't be read is skipped (the others still work).
+     */
+    fun load(indexJson: String, bin: ByteArray, only: Set<String>? = null, onSkip: (String, Throwable) -> Unit = { _, _ -> }): Map<String, Head> {
         val index = json.decodeFromString(HeadsIndex.serializer(), indexJson)
         val buf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
         val out = LinkedHashMap<String, Head>()
         for (h in index.heads) {
             if (only != null && h.name !in only) continue
+            try { out[h.name] = readHead(buf, h) } catch (e: Exception) { onSkip(h.name, e) }
+        }
+        return out
+    }
+
+    private fun readHead(buf: ByteBuffer, h: HeadInfo): Head {
+            require(h.offset in 0 until buf.capacity()) { "bad offset" }
             buf.position(h.offset)
             val layers = ArrayList<Dense>()
             repeat(h.layers) {
                 val inputs = buf.int; val outputs = buf.int; val act = buf.int
                 require(inputs in 1..8192 && outputs in 1..8192 && act in 0..4) { "bad layer in ${h.name}" }
-                val w = FloatArray(inputs * outputs) { halfToFloat(buf.short.toInt() and 0xffff) }
+                val w = ShortArray(inputs * outputs) { buf.short }
                 val b = FloatArray(outputs) { buf.float }
                 layers += Dense(inputs, outputs, w, b, act)
             }
             for (k in 1 until layers.size) require(layers[k].inputs == layers[k - 1].outputs) { "shape mismatch in ${h.name}" }
             require(h.classes.isEmpty() || h.classes.size == layers.last().outputs) { "class count mismatch in ${h.name}" }
-            out[h.name] = Head(h.name, h.classes, layers)
-        }
-        return out
+            return Head(h.name, h.classes, layers)
     }
 }

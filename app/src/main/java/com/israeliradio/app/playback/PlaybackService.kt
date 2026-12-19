@@ -206,7 +206,7 @@ class PlaybackService : MediaLibraryService() {
         // On-device music analysis (Settings → Music insights). Never allowed to affect playback.
         runCatching {
             c.music.start()
-            scope.launch { c.user.musicInsights.collect { c.music.setEnabled(it) } }
+            scope.launch { c.user.musicInsightsSaved.collect { c.music.setEnabled(it) } }
             scope.launch {
                 c.nowPlaying.collect { np -> c.music.setSong(np?.stationId ?: currentStation()?.id, np?.song?.key) }
             }
@@ -851,7 +851,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayingNow = isPlaying
-            runCatching { c.music.setPlaying(isPlaying) }
+            // Live radio and your own files are analysed; podcasts (mostly talk) and recordings are not.
+            runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
             if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
             if (isPlaying && lastRecordedId != st.id) {
@@ -1092,6 +1093,7 @@ class PlaybackService : MediaLibraryService() {
             if (isCar(controller) && carControllers.decrementAndGet() <= 0) {
                 carControllers.set(0)
                 com.israeliradio.app.Diag.event(this@PlaybackService, "car disconnected")
+                runCatching { c.music.setCarInfo(false) }
                 if (!player.playWhenReady) scheduleIdleStop()
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }
@@ -1103,6 +1105,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (isCar(controller) && carControllers.incrementAndGet() == 1) {
                 com.israeliradio.app.Diag.event(this@PlaybackService, "car connected")
+                runCatching { c.music.setCarInfo(c.user.carInfoTab.value) }
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()

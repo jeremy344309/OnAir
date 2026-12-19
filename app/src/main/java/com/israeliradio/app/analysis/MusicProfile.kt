@@ -20,8 +20,8 @@ data class MusicSummary(
     val genres: List<Scored> = emptyList(),
     /** Instruments heard in the song (MTG-Jamendo instrument tags), best first. */
     val instruments: List<Scored> = emptyList(),
-    /** Instrument families for the icons, 0..1. */
-    val groups: Map<InstrumentGroup, Float> = emptyMap(),
+    /** Instrument families for the icons (InstrumentGroup names), 0..1. Plain strings so a renamed family can't break saved results. */
+    val groups: Map<String, Float> = emptyMap(),
     /** Themes/moods like "energetic", "romantic", best first. */
     val themes: List<Scored> = emptyList(),
     val happy: Float? = null,
@@ -57,7 +57,9 @@ data class MusicSummary(
         val parts = listOfNotNull(aggressive, party, relaxed?.let { 1 - it }, danceable?.let { it * 0.8f }, punch)
         return if (parts.isEmpty()) null else (parts.sum() / parts.size).coerceIn(0f, 1f)
     }
-    companion object { const val VERSION = 1; const val MIN_SECONDS = 6 }
+    /** Instrument families as enum values (unknown names are skipped). */
+    val groupLevels: Map<InstrumentGroup, Float> get() = groups.mapNotNull { (k, v) -> runCatching { InstrumentGroup.valueOf(k) }.getOrNull()?.let { it to v } }.toMap()
+    companion object { const val VERSION = 2; const val MIN_SECONDS = 6 }
 }
 
 /**
@@ -65,9 +67,11 @@ data class MusicSummary(
  * song, then summarises them. Not thread-safe: use from one worker.
  */
 class ProfileAccumulator(private val styleLabels: List<String>, private val heads: Map<String, Head>, private val yam: YamnetLabels?) {
-    private var patches = 0
-    private var styleSum: FloatArray? = null
-    private val headSum = HashMap<String, FloatArray>()
+    private class Patch(val styles: FloatArray, val heads: Map<String, FloatArray>)
+    private val list = ArrayList<Patch>()
+    private val patches: Int get() = list.size
+    /** Indexes of the "Non-Music" styles (speech, comedy, field recordings…). */
+    private val nonMusic = styleLabels.indices.filter { styleLabels[it].startsWith("Non-Music") }
     private var yamSum: FloatArray? = null
     private var yamCount = 0
     private val chromaSum = FloatArray(12)
@@ -77,22 +81,39 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     val patchCount: Int get() = patches
 
     fun reset() {
-        patches = 0; styleSum = null; headSum.clear(); yamSum = null; yamCount = 0
+        list.clear(); yamSum = null; yamCount = 0
         java.util.Arrays.fill(chromaSum, 0f); tone = null; bpms.clear()
     }
 
-    /** One music-model patch: [styles] = 400 Discogs activations, [embedding] = 1280 values. */
-    fun addPatch(styles: FloatArray, embedding: FloatArray) {
-        val s = styleSum ?: FloatArray(styles.size).also { styleSum = it }
-        if (s.size != styles.size) return
-        for (i in styles.indices) s[i] += styles[i]
-        for ((name, h) in heads) {
-            if (h.inputs != embedding.size) continue
-            val p = h.predict(embedding)
-            val acc = headSum.getOrPut(name) { FloatArray(p.size) }
-            for (i in p.indices) acc[i] += p[i]
+    /**
+     * One music-model patch: [styles] = 400 Discogs activations, [embedding] = 1280 values.
+     * Returns false (and ignores it) when the model hears speech rather than music.
+     */
+    fun addPatch(styles: FloatArray, embedding: FloatArray, maxPatches: Int = Int.MAX_VALUE): Boolean {
+        if (styles.size != styleLabels.size) return false
+        val talk = nonMusic.maxOfOrNull { styles[it] } ?: 0f
+        if (talk > 0.35f) return false
+        val outs = HashMap<String, FloatArray>()
+        for ((name, h) in heads) if (h.inputs == embedding.size) runCatching { outs[name] = h.predict(embedding) }
+        list += Patch(styles.copyOf(), outs)
+        // A rolling window (music with no song name): the oldest patch goes.
+        while (list.size > maxPatches) list.removeAt(0)
+        return true
+    }
+
+    /** Per-class mean without the most extreme 20% at each end (an outro or a jingle can't sway it). */
+    private fun trimmed(values: List<FloatArray>): FloatArray? {
+        if (values.isEmpty()) return null
+        val n = values.first().size
+        val cut = if (values.size >= 5) values.size / 5 else 0
+        val col = FloatArray(values.size)
+        return FloatArray(n) { j ->
+            for (k in values.indices) col[k] = values[k].getOrElse(j) { 0f }
+            col.sort()
+            var sum = 0f; var c = 0
+            for (k in cut until values.size - cut) { sum += col[k]; c++ }
+            if (c == 0) 0f else sum / c
         }
-        patches++
     }
 
     fun addYamnet(scores: FloatArray) {
@@ -111,7 +132,12 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     /** Song-level chroma so far (for a steadier key). */
     fun chromaSoFar(): FloatArray = chromaSum.copyOf()
 
-    private fun avg(name: String): FloatArray? = headSum[name]?.let { a -> FloatArray(a.size) { a[it] / patches } }
+    private val avgCache = HashMap<String, FloatArray?>()
+    private var avgFor = -1
+    private fun avg(name: String): FloatArray? {
+        if (avgFor != list.size) { avgCache.clear(); avgFor = list.size }
+        return avgCache.getOrPut(name) { trimmed(list.mapNotNull { it.heads[name] }) }
+    }
     private fun prob(name: String, cls: String): Float? {
         val h = heads[name] ?: return null
         val i = h.classes.indexOf(cls).takeIf { it >= 0 } ?: return null
@@ -124,8 +150,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     }
 
     fun summary(): MusicSummary {
-        val st = styleSum?.let { s ->
-            val a = FloatArray(s.size) { s[it] / patches.coerceAtLeast(1) }
+        val st = trimmed(list.map { it.styles })?.let { a ->
             a.indices.sortedByDescending { a[it] }.take(5).filter { a[it] >= 0.05f && it < styleLabels.size }.map { Scored(styleLabels[it], a[it]) }
         } ?: emptyList()
         val yamAvg = yamSum?.let { s -> FloatArray(s.size) { s[it] / yamCount.coerceAtLeast(1) } }
@@ -135,7 +160,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             val fromYam = if (yam != null && yamAvg != null) ((yam.max(yamAvg, yam.groups[g] ?: IntArray(0)) - SoundScene.FLOOR.getValue(g)) /
                 (SoundScene.CEIL.getValue(g) - SoundScene.FLOOR.getValue(g))).coerceIn(0f, 1f) else 0f
             maxOf(fromSong, fromYam * 0.8f)
-        }.filterValues { it > 0.15f }
+        }.filterValues { it > 0.15f }.mapKeys { it.key.name }
         val voice = prob("voice_instrumental", "voice")
         // Steadier tempo: confidence-weighted median of the estimates so far.
         val bpm = bpms.sortedBy { it.first }.let { list ->
