@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.israeliradio.app.R
+import com.israeliradio.app.container
+import androidx.compose.ui.graphics.drawscope.translate
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.songinfo.SongInfo
 import com.israeliradio.app.ui.theme.LocalOnAirStyle
@@ -98,7 +100,7 @@ fun rememberArtColors(key: String?, model: Any?): ArtColors? {
 fun rememberStationColors(station: Station?): ArtColors? {
     val ctx = LocalContext.current
     station ?: return null
-    val file = remember(station.id) { ctx.container.logos.cachedFile(station) }
+    val file: java.io.File? = remember(station.id) { ctx.container.logos.cachedFile(station) }
     val res = remember(station.logoRes) { station.logoRes?.let { ctx.resources.getIdentifier(it, "drawable", ctx.packageName) }?.takeIf { it != 0 } }
     return rememberArtColors("st:" + station.id, file ?: res ?: station.logo)
 }

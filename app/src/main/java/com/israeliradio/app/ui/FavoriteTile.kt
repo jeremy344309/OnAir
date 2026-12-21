@@ -95,12 +95,28 @@ internal fun FavoriteTile(
             CustomAccessibilityAction(removeLabel) { onRemove(); true },
         )
     }
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val stColor = rememberStationColors(station)?.main
+    // Each look draws its tiles its own way: rounded squares, circles (Retro), glowing outlines (Neon).
+    val tileShape: androidx.compose.ui.graphics.Shape = when (style.tiles) {
+        com.israeliradio.app.ui.theme.TileStyle.ROUND -> androidx.compose.foundation.shape.CircleShape
+        else -> RoundedCornerShape(if (style.corner == 0.dp) 2.dp else 18.dp)
+    }
+    val ringShape: androidx.compose.ui.graphics.Shape = when (style.tiles) {
+        com.israeliradio.app.ui.theme.TileStyle.ROUND -> androidx.compose.foundation.shape.CircleShape
+        else -> RoundedCornerShape(22.dp)
+    }
+    val glow = if (style.glow) (stColor ?: MaterialTheme.colorScheme.primary) else null
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)) else Modifier
+            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, ringShape) else Modifier
+            val frame = if (style.tiles == com.israeliradio.app.ui.theme.TileStyle.OUTLINE) Modifier.themedFrame(style, tileShape, glow)
+                else if (style.border > 0.dp || style.hardShadow > 0.dp) Modifier.themedFrame(style, tileShape)
+                else Modifier
             Box(
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).then(ring).padding(if (isCurrent) 4.dp else 0.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .then(frame)
+                    .clip(tileShape)
                     .combinedClickable(
                         onClickLabel = playLabel,
                         onLongClickLabel = moreLabel,
@@ -108,7 +124,12 @@ internal fun FavoriteTile(
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
                     ).then(tileSemantics),
             ) {
-                StationLogo(station, size = 104.dp, modifier = Modifier.fillMaxSize(), corner = 18.dp)
+                if (style.tiles == com.israeliradio.app.ui.theme.TileStyle.OUTLINE) {
+                    // Neon: the logo floats on black inside a glowing outline.
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(14.dp), contentAlignment = Alignment.Center) {
+                        StationLogo(station, size = 104.dp, modifier = Modifier.fillMaxSize(), corner = 12.dp)
+                    }
+                } else StationLogo(station, size = 104.dp, modifier = Modifier.fillMaxSize(), corner = 0.dp)
                 if (playing) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(10.dp))
@@ -156,6 +177,80 @@ internal fun FavoriteTile(
             )
         }
     }
+}
+
+/** A favorite as a row (Studio, Mediterranean): number or logo, name, what's on, and a play mark. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FavoriteRow(
+    station: Station,
+    number: Int,
+    nowLine: String?,
+    isCurrent: Boolean,
+    playing: Boolean,
+    canMoveEarlier: Boolean,
+    canMoveLater: Boolean,
+    onPlay: () -> Unit,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val cs = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val hebrew = isHebrew()
+    val name = station.displayName(hebrew)
+    val studio = style.look == com.israeliradio.app.ui.theme.Look.STUDIO
+    val earlier = stringResource(R.string.move_earlier); val later = stringResource(R.string.move_later); val removeLabel = stringResource(R.string.remove)
+    val shape = RoundedCornerShape(if (studio) 0.dp else 18.dp)
+    Box {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (studio) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
+                .clip(shape)
+                .background(if (studio) androidx.compose.ui.graphics.Color.Transparent else cs.secondaryContainer)
+                .combinedClickable(
+                    onClickLabel = stringResource(R.string.play), onLongClickLabel = stringResource(R.string.more_options),
+                    onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = listOfNotNull(name, nowLine?.takeIf { it.isNotBlank() }).joinToString(", ")
+                    customActions = listOfNotNull(
+                        if (canMoveEarlier) CustomAccessibilityAction(earlier) { onMove(-1); true } else null,
+                        if (canMoveLater) CustomAccessibilityAction(later) { onMove(1); true } else null,
+                        CustomAccessibilityAction(removeLabel) { onRemove(); true },
+                    )
+                }
+                .padding(horizontal = if (studio) 20.dp else 10.dp, vertical = if (studio) 12.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (studio) {
+                Text(
+                    "%02d".format(number), style = MaterialTheme.typography.labelMedium.copy(fontFamily = style.mono ?: style.display),
+                    color = cs.onSurfaceVariant, modifier = Modifier.width(34.dp),
+                )
+                StationLogo(station, 36.dp, corner = 2.dp)
+            } else {
+                StationLogo(station, 48.dp, corner = 24.dp)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!nowLine.isNullOrBlank()) Text(nowLine, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            when {
+                playing -> Box(Modifier.clip(RoundedCornerShape(8.dp)).background(cs.primary).padding(horizontal = 6.dp, vertical = 5.dp)) { Equalizer() }
+                studio -> Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (isCurrent) cs.secondary else cs.onSurface))
+                else -> Icon(painterResource(R.drawable.ic_play), null, tint = cs.primary, modifier = Modifier.size(22.dp))
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (canMoveEarlier) DropdownMenuItem(text = { Text(earlier) }, leadingIcon = { Icon(painterResource(R.drawable.ic_arrow_up), null) }, onClick = { menu = false; onMove(-1) })
+            if (canMoveLater) DropdownMenuItem(text = { Text(later) }, leadingIcon = { Icon(painterResource(R.drawable.ic_arrow_down), null) }, onClick = { menu = false; onMove(1) })
+            DropdownMenuItem(text = { Text(removeLabel) }, leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) }, onClick = { menu = false; onRemove() })
+        }
+    }
+    if (studio) androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
 }
 
 /** Small animated "playing" bars. */

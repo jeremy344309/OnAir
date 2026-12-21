@@ -62,7 +62,21 @@ fun RowHeader(title: String, subtitle: String? = null, action: String? = null, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val st = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+            val look = st.look
+            if (st.capsHeaders) {
+                // Studio and Neon: small capitals with spacing.
+                Text(
+                    title.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = if (look == com.israeliradio.app.ui.theme.Look.NEON) androidx.compose.ui.graphics.Color(0xFFFF2BD6) else MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = st.display), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (look == com.israeliradio.app.ui.theme.Look.RETRO || look == com.israeliradio.app.ui.theme.Look.BLOCKS) FontWeight.Normal else FontWeight.Bold,
+                )
+            }
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
