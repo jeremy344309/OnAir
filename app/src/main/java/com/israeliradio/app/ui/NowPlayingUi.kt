@@ -107,7 +107,8 @@ fun FullPlayer(
     val ctx = LocalContext.current
     val hebrew = isHebrew()
     val station = player.station
-    if (station?.isOnDemand == true) {
+    val isFile = station?.kind == com.israeliradio.app.data.LocalFiles.KIND
+    if (station?.isOnDemand == true && !isFile) {
         // Podcast episode or recording: its own player (seek bar, skip, speed).
         androidx.compose.foundation.layout.Box(Modifier.verticalScroll(rememberScrollState())) { EpisodePlayer(vm, player, station) }
         return
@@ -203,8 +204,14 @@ fun FullPlayer(
                 Text(station?.displayName(hebrew) ?: "", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 if (player.playing) { Spacer(Modifier.width(8.dp)); Equalizer(MaterialTheme.colorScheme.primary) }
             }
-            // Stream quality; tap for the station info sheet.
-            Row(
+            // Stream quality; tap for the station info sheet. (A file of yours: its folder.)
+            if (isFile) {
+                Text(
+                    station?.show ?: stringResource(R.string.my_files),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            } else Row(
                 Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable { showInfo = true }.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -360,11 +367,24 @@ fun FullPlayer(
             Spacer(Modifier.height(20.dp))
             // Media controls keep their direction in Hebrew too (previous on the left, next on the right).
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isFile && station != null) FileSeekBar(vm, station)
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (isFile) 8.dp else 20.dp)) {
+                    if (isFile) ModeButton(R.drawable.sym_shuffle, stringResource(R.string.shuffle), player.shuffle, vm::toggleShuffle)
                     // Previous/next: the station each button would switch to, under the button.
                     SkipButton(R.drawable.ic_skip_previous, stringResource(R.string.previous), player.hasPrevious, player.previousStation, vm::previous)
                     PlayButton(player, size = 76, onToggle = vm::togglePlay)
                     SkipButton(R.drawable.ic_skip_next, stringResource(R.string.next), player.hasNext, player.nextStation, vm::next)
+                    if (isFile) ModeButton(
+                        if (player.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+                        stringResource(when (player.repeat) {
+                            androidx.media3.common.Player.REPEAT_MODE_ALL -> R.string.repeat_all
+                            androidx.media3.common.Player.REPEAT_MODE_ONE -> R.string.repeat_one
+                            else -> R.string.repeat_off
+                        }),
+                        player.repeat != androidx.media3.common.Player.REPEAT_MODE_OFF, vm::cycleRepeat,
+                    )
+                }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -384,7 +404,7 @@ fun FullPlayer(
                     onFavorite,
                 )
                 if (onSchedule != null) ActionTile(R.drawable.ic_schedule, stringResource(R.string.schedule_button), false, onSchedule)
-                if (station != null) ActionTile(
+                if (station != null && !isFile) ActionTile(
                     if (recordingThis) R.drawable.ic_stop else R.drawable.ic_record,
                     if (recordingThis) formatClock(clock - (rec?.startedAt ?: clock)) else stringResource(R.string.record),
                     recordingThis,
@@ -402,17 +422,28 @@ fun FullPlayer(
             }
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
-            Text(
+            if (isFile) {
+                Text(
+                    stringResource(R.string.up_next_folder),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                )
+                if (player.upNext.isEmpty()) Text(stringResource(R.string.no_up_next), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+            } else Text(
                 stringResource(R.string.recently_played),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
             )
-            if (history.isEmpty()) {
+            if (!isFile && history.isEmpty()) {
                 Text(stringResource(R.string.no_song_history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
             }
         }
-        items(history, key = { it.song.key + it.at.epochSecond }) { e ->
+        if (isFile) items(player.upNext, key = { "q" + it.id }) { f ->
+            UpNextRow(f) { vm.playQueued(f.id) }
+        }
+        if (!isFile) items(history, key = { it.song.key + it.at.epochSecond }) { e ->
             HistoryRow(e, station, vm.songHebrew(e.song), e.song.key in savedKeys,
                 onSave = { vm.toggleSavedSong(e.song, station?.displayName(hebrew)) },
                 onLyrics = { openUrl(ctx, lyricsUrl(e.song)) })
@@ -543,5 +574,61 @@ private fun SkipButton(icon: Int, label: String, enabled: Boolean, target: Stati
                 )
             }
         }
+    }
+}
+
+
+/** Seek bar for a file of yours, with the time played and left. */
+@Composable
+private fun FileSeekBar(vm: PlayerViewModel, station: com.israeliradio.app.data.Station) {
+    var pos by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var dur by remember(station.id) { androidx.compose.runtime.mutableLongStateOf((station.durationSec ?: 0) * 1000L) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(station.id) {
+        while (true) {
+            val (p, d) = vm.position()
+            if (!dragging) pos = p
+            if (d > 0) dur = d
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).padding(bottom = 8.dp)) {
+        androidx.compose.material3.Slider(
+            value = if (dragging) dragValue else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+            onValueChange = { dragging = true; dragValue = it },
+            onValueChangeFinished = { vm.seekTo((dragValue * dur).toLong()); pos = (dragValue * dur).toLong(); dragging = false },
+            enabled = dur > 0,
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatClock(if (dragging) (dragValue * dur).toLong() else pos), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Text(if (dur > 0) "-" + formatClock((dur - pos).coerceAtLeast(0)) else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Shuffle / repeat: lit when on. */
+@Composable
+private fun ModeButton(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.padding(top = 14.dp).size(48.dp)) {
+        Icon(
+            painterResource(icon), contentDescription = label,
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** A file in "Up next": tap to play it. */
+@Composable
+private fun UpNextRow(f: com.israeliradio.app.data.Station, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(f.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }

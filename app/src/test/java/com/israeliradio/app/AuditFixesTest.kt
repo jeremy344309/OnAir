@@ -236,4 +236,24 @@ class AuditFixesTest {
         assertTrue(u.endsWith("&format=jpg&quality=85"))
         assertEquals("https://example.com/a.png", com.israeliradio.app.schedule.GlzLiveParser.glzImage("https://example.com/a.png"))
     }
+
+    @Test
+    fun fileNamesGiveArtistAndTitle() {
+        assertEquals("Idan Raichel" to "Mima'amakim", com.israeliradio.app.data.FileTags.fromName("Idan Raichel - Mima'amakim"))
+        assertEquals("עומר אדם" to "תל אביב", com.israeliradio.app.data.FileTags.fromName("עומר אדם – תל אביב"))
+        assertEquals(null, com.israeliradio.app.data.FileTags.fromName("Track 01"))
+    }
+
+    @Test
+    fun backgroundFollowsTheMood() {
+        val c = com.israeliradio.app.ui.ArtColors(androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Green, false)
+        val party = com.israeliradio.app.analysis.MusicSummary(happy = .9f, sad = .05f, relaxed = .1f, aggressive = .6f, party = .9f, danceable = .9f)
+        val sad = com.israeliradio.app.analysis.MusicSummary(happy = .05f, sad = .9f, relaxed = .8f, aggressive = .05f, party = .05f, danceable = .1f)
+        val a = com.israeliradio.app.ui.ambienceFor(c, null, party, talk = false, followMood = true)!!
+        val b = com.israeliradio.app.ui.ambienceFor(c, null, sad, talk = false, followMood = true)!!
+        val t = com.israeliradio.app.ui.ambienceFor(c, c, party, talk = true, followMood = true)!!
+        assertTrue(a.speed > b.speed && a.brightness > b.brightness && a.pulse && !b.pulse)
+        assertTrue(t.speed < b.speed && !t.pulse)
+        assertEquals(null, com.israeliradio.app.ui.ambienceFor(null, null, party, talk = false, followMood = true))
+    }
 }

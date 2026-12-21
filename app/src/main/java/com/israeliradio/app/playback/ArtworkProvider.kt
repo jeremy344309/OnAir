@@ -38,6 +38,10 @@ class ArtworkProvider : ContentProvider() {
         val segments = uri.pathSegments
         val file = if (segments.firstOrNull() == "station" && segments.size >= 2) {
             stationFile(ctx, segments[1])
+        } else if (segments.firstOrNull() == "tag" && segments.size >= 2) {
+            // A cover picture taken from one of your files' tags.
+            val name = segments[1].takeIf { Regex("tag_[0-9a-f]{40}\\.img").matches(it) } ?: throw FileNotFoundException()
+            File(File(ctx.cacheDir, "artwork"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
         } else if (segments.firstOrNull() == "comp" && segments.size >= 2) {
             val name = segments[1].takeIf { Regex("comp_[0-9a-f]{40}\\.png").matches(it) } ?: throw FileNotFoundException()
             File(File(ctx.cacheDir, "artwork"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
@@ -192,6 +196,13 @@ class ArtworkProvider : ContentProvider() {
             Uri.Builder().scheme("content").authority(authority(context)).appendPath("comp").appendPath(name).build()
 
         /** Content URI for any remote image (e.g. album art). */
+        /** A cover from a file's tags ("file://…/artwork/tag_….img"), else null. */
+        fun tagUri(context: Context, url: String): Uri? {
+            if (!url.startsWith("file:")) return null
+            val name = url.substringAfterLast('/').takeIf { Regex("tag_[0-9a-f]{40}\\.img").matches(it) } ?: return null
+            return Uri.Builder().scheme("content").authority(authority(context)).appendPath("tag").appendPath(name).build()
+        }
+
         fun remoteUri(context: Context, url: String): Uri =
             Uri.Builder().scheme("content").authority(authority(context))
                 .appendPath("img").appendPath(sign(context, url)).appendQueryParameter("u", url).build()

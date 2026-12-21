@@ -420,4 +420,11 @@
     <string name="mood_bg_desc">חם ומהיר לשירים קצביים, רגוע לשירים איטיים</string>
     <string name="mood_bg_needs_insights">צריך להפעיל את תובנות המוזיקה</string>
     <string name="open_player">פתיחת הנגן</string>
+    <string name="up_next_folder">הבא בתיקייה</string>
+    <string name="shuffle">ערבוב</string>
+    <string name="repeat_off">חזרה: כבויה</string>
+    <string name="repeat_all">חזרה על התיקייה</string>
+    <string name="repeat_one">חזרה על השיר</string>
+    <string name="file_from_tags">מהתגיות של הקובץ</string>
+    <string name="no_up_next">אין קבצים אחרי זה</string>
 </resources>

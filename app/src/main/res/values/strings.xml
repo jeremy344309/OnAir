@@ -416,4 +416,11 @@
     <string name="mood_bg_desc">Warmer and faster for upbeat songs, calm for slow ones</string>
     <string name="mood_bg_needs_insights">Turn on Music insights to use this</string>
     <string name="open_player">Open the player</string>
+    <string name="up_next_folder">Up next in this folder</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat_off">Repeat: off</string>
+    <string name="repeat_all">Repeat the folder</string>
+    <string name="repeat_one">Repeat this song</string>
+    <string name="file_from_tags">From the file\'s tags</string>
+    <string name="no_up_next">Nothing after this one</string>
 </resources>

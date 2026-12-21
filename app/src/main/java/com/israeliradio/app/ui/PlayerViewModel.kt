@@ -43,6 +43,10 @@ data class PlayerUi(
     /** The stations the previous/next buttons would switch to (shown under the buttons). */
     val previousStation: Station? = null,
     val nextStation: Station? = null,
+    /** Your files: shuffle and repeat (Player.REPEAT_MODE_*), and what plays next in the folder. */
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val upNext: List<Station> = emptyList(),
 )
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -206,6 +210,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             hasPrevious = p.hasPreviousMediaItem(),
             previousStation = runCatching { p.previousMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let { c.registry[p.getMediaItemAt(it).mediaId] } }.getOrNull(),
             nextStation = runCatching { p.nextMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let { c.registry[p.getMediaItemAt(it).mediaId] } }.getOrNull(),
+            shuffle = p.shuffleModeEnabled,
+            repeat = p.repeatMode,
+            upNext = if (st?.kind == com.israeliradio.app.data.LocalFiles.KIND) upNext(p) else emptyList(),
         )
     }
 
@@ -291,6 +298,31 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun seekBy(ms: Long) = withController { mc -> mc.seekTo((mc.currentPosition + ms).coerceIn(0, mc.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     fun seekTo(ms: Long) = withController { mc -> mc.seekTo(ms.coerceAtLeast(0)) }
+    fun toggleShuffle() = withController { mc -> mc.shuffleModeEnabled = !mc.shuffleModeEnabled }
+    /** Off → repeat the folder → repeat this one → off. */
+    fun cycleRepeat() = withController { mc ->
+        mc.repeatMode = when (mc.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+    }
+    /** Plays the queued file with this id (from "Up next"). */
+    fun playQueued(id: String) = withController { mc ->
+        val i = (0 until mc.mediaItemCount).firstOrNull { mc.getMediaItemAt(it).mediaId == id } ?: return@withController
+        mc.seekTo(i, 0L); mc.play()
+    }
+
+    /** The next files in play order (shuffle included), at most 30. */
+    private fun upNext(p: Player): List<Station> = runCatching {
+        val tl = p.currentTimeline
+        if (tl.isEmpty) return@runCatching emptyList()
+        val out = mutableListOf<Station>()
+        var i = p.currentMediaItemIndex
+        val seen = HashSet<Int>().apply { add(i) }
+        while (out.size < 30) {
+            i = tl.getNextWindowIndex(i, if (p.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+            if (i == androidx.media3.common.C.INDEX_UNSET || !seen.add(i)) break
+            c.registry[p.getMediaItemAt(i).mediaId]?.let { out += it }
+        }
+        out
+    }.getOrDefault(emptyList())
     /** Position and length of what's playing (ms). */
     fun position(): Pair<Long, Long> = controller?.let { it.currentPosition to it.duration.coerceAtLeast(0) } ?: (0L to 0L)
 
