@@ -21,7 +21,13 @@ stations. No ads, no accounts.
   who played what) are added when known. It switches itself off on phones with too little
   memory, and if it ever fails the rest of the app carries on as before.
 - **Albums:** tap an album name to see its songs.
-- **My files:** play music and video files from folders on your phone (also in the car).
+- **My files:** play music and video files from folders on your phone (also in the car), with
+  the full player: song details from the file's tags (or recognised from the audio when it has
+  none), visualizers, music insights, seek bar, shuffle, repeat and what's up next in the folder.
+- **Themes** (Settings → Theme): eight looks — My wallpaper (Android's own colours, the default),
+  Night colour, Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
+  living background that takes its colours from the cover and follows the music's mood (calm or
+  dim during talk).
 - **Podcasts, recording, equalizer, schedules** for Kan and
   Galgalatz/Galei Tzahal.
 - **Android Auto:** favorites, recent stations, browse, search, song info.
@@ -84,4 +90,5 @@ Music insights: [Essentia](https://essentia.upf.edu) models by the Music Technol
 Universitat Pompeu Fabra (Discogs-EffNet and its classifier heads, CC BY-NC-SA 4.0), and
 Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet)
 (Apache 2.0), run with [LiteRT](https://ai.google.dev/edge/litert). Icons: Material Symbols
-(Apache 2.0).
+(Apache 2.0). Fonts (SIL Open Font License 1.1, from [Google Fonts](https://github.com/google/fonts)):
+Rubik, Assistant, Secular One, Varela Round, IBM Plex Sans Hebrew and IBM Plex Mono.
