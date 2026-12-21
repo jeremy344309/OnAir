@@ -50,3 +50,21 @@ name 35d36481: Z100 New York
 name 9766d47a: Jazz Sakura
 name 9615dc04: Antenne Bayern Classic Rock
 name af6f51b1: Intense Radio
+he 60f56ca4: נושמים מזרחית
+he 7390f369: קול חי מיוזיק
+he 22cb6f71: קול חי
+he 92abc8dc: קול ברמה
+he 25d7d098: ברסלב פוריו
+he 91929581: רדיו דרום 97FM
+he b42c9d1b: רדיו התחנה 101.5FM
+he b83ca2b1: קול רגע 96FM
+he 4a3e0c55: רדיו חיפה 107.5FM
+he d60c0b3d: רדיוס נוסטלגי 96.3FM
+he d793e2f9: גלי ישראל 94FM
+he 7ded7fe1: כאן קול המוזיקה
+he 396ed271: גלגלצ רגוע
+he s209107: 100% ישראלי (רדיוס)
+he 241af301: רדיו לב המדינה 91FM
+he s316302: רדיו היום
+he s337491: רדיו כחול לבן
+he 91387713: רדיו ברסלב

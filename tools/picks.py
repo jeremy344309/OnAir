@@ -74,10 +74,11 @@ def site_logo(home):
         return best[1] if best[0] >= 96 else None
     except Exception: return None
 
-lists, NAMES, TRUST = {}, {}, set()
+lists, NAMES, HE, TRUST = {}, {}, {}, set()
 for line in open(sys.argv[1], encoding="utf-8"):
     line = line.split("#")[0].strip()
     if line.startswith("name "): k, v = line[5:].split(":", 1); NAMES[k] = v.strip(); continue
+    if line.startswith("he "): k, v = line[3:].split(":", 1); HE[k] = v.strip(); continue
     if line.startswith("trust:"): TRUST |= set(line[6:].split()); continue
     if line: k, v = line.split(":", 1); lists[k] = v.split()
 wanted = sorted({i for v in lists.values() for i in v} - BUILTIN)
@@ -115,6 +116,7 @@ def station(i):
                   bitrate=o["bitrate"], language=", ".join(l.strip().capitalize() for l in o["language"].split(",") if l.strip()) or None, region=o["state"] or None,
                   votes=o["votes"], clicks=o["clickcount"], hls=o["hls"] == 1)
     if i in NAMES: st["name"] = NAMES[i]
+    if i in HE: st["nameHe"] = HE[i]
     ok = st["streams"] if i in TRUST else [u for u in st["streams"] if plays(u)]
     if not ok: time.sleep(3); ok = [u for u in st["streams"] if plays(u)]
     size = logo_ok(st.get("logo"))
