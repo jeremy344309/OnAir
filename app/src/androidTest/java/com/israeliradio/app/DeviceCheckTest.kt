@@ -570,52 +570,62 @@ class DeviceCheckTest {
             sh("input tap ${(r.left * 0.4).toInt()} ${r.centerY()}")
             return true
         }
+        fun front() = ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        /** Scrolls the full player down until the Music insights card is on screen. */
+        suspend fun toInsights() {
+            repeat(6) {
+                if (dev.hasObject(By.textContains("Music insights")) || dev.hasObject(By.textContains("תובנות מוזיקה"))) {
+                    sh("input swipe ${w / 2} ${(h * 0.6).toInt()} ${w / 2} ${(h * 0.35).toInt()} 400"); delay(1_000); return
+                }
+                sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.3).toInt()} 400"); delay(900)
+            }
+        }
         tapText("Home"); delay(2_000)
+        c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL)
         withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
         delay(3_000)
-        ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        delay(2_000)
-        openPlayer(); delay(15_000)
-        screenshot("30_player_top")
-        dev.findObject(By.scrollable(true))?.let { runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Music insights") } }
-        delay(1_500); screenshot("30a_insights_listening")
-        delay(40_000); screenshot("30b_player_insights")
-        if (tapText("Details")) { delay(2_500); screenshot("31_music_details"); swipeUp(); delay(1_500); screenshot("31b_music_details_more"); swipeUp(); delay(1_500); screenshot("31c_music_details_end"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-        log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()}" }}")
-        c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL); delay(1_000)
-        repeat(3) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 300"); delay(600) }
-        delay(8_000); screenshot("32_music_wheel")
+        front(); delay(2_000)
+        openPlayer(); delay(20_000)
+        screenshot("32_music_wheel")
         c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.BARS)
+        toInsights(); delay(1_000); screenshot("30a_insights_early")
+        delay(35_000); screenshot("30b_player_insights")
+        log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} listening=${m.listening} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()} live=${m.levels.filterValues { it > 0.12f }.keys}" }}")
+        if (tapText("Details")) {
+            delay(2_500); screenshot("31_music_details")
+            swipeUp(); delay(1_500); screenshot("31b_music_details_more")
+            swipeUp(); delay(1_500); screenshot("31c_music_details_end")
+            sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        }
         // A talk station: the card should say it's talk, not invent music.
         withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("kan_bet").build()); controller.prepare(); controller.play() }
         delay(25_000)
-        dev.findObject(By.scrollable(true))?.let { runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Music insights") } }
-        delay(1_000); screenshot("33_insights_talk")
-        log("  talk station: kind=${c.music.state.value.kind} summary=${c.music.state.value.summary?.styles?.take(2)?.map { it.label }}")
-        sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        toInsights(); delay(1_000); screenshot("33_insights_talk")
+        log("  talk station: kind=${c.music.state.value.kind} listening=${c.music.state.value.listening} summary=${c.music.state.value.summary?.styles?.take(2)?.map { it.label }}")
         withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
+        sh("input keyevent KEYCODE_BACK"); delay(1_500)
 
         // Hebrew (chosen the way a user does), large text, narrow screen: nothing cut off or reversed.
+        front(); delay(2_000)
         tapText("Settings"); delay(1_500)
         if (tapText("Language")) { delay(1_200); tapText("עברית"); delay(5_000) }
         sh("settings put system font_scale 1.5"); sh("wm size 720x1560"); sh("wm density 320")
-        delay(4_000)
+        delay(4_000); front(); delay(2_000)
         screenshot("40_he_large_settings")
         swipeUp(); delay(1_200); screenshot("40b_he_large_settings_more")
         tapText("בית"); delay(3_000)
         screenshot("41_he_large_home")
         openPlayer(); delay(4_000)
-        screenshot("42_he_large_player"); swipeUp(); delay(1_500); screenshot("42b_he_large_player_more")
-        swipeUp(); delay(1_500); screenshot("42c_he_large_player_end")
+        screenshot("42_he_large_player")
+        toInsights(); delay(1_000); screenshot("42b_he_large_insights")
+        if (tapText("פרטים")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         sh("input keyevent KEYCODE_BACK"); delay(1_000)
         sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density reset")
-        delay(2_000)
+        delay(2_000); front(); delay(2_000)
         tapText("הגדרות"); delay(1_500)
         if (tapText("שפה")) { delay(1_200); tapText("English"); delay(5_000) }
-        if (!dev.hasObject(By.text("Settings"))) {
-            c.user.setAppLanguage("")
-            InstrumentationRegistry.getInstrumentation().runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList()) }
-        }
+        c.user.setAppLanguage("")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList()) }
         delay(3_000)
     }
 
