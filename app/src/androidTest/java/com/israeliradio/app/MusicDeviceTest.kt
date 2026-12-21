@@ -70,7 +70,8 @@ class MusicDeviceTest {
             val labels = Json.parseToJsonElement(ctx.assets.open("models/yamnet_labels.json").bufferedReader().readText()).jsonArray.map { it.jsonPrimitive.content }
             val top = yout[0].indices.sortedByDescending { yout[0][it] }.take(3).map { labels[it] + " " + "%.2f".format(yout[0][it]) }
             log("yamnet ${"%.1f".format(yMs)} ms: $top")
-            assertTrue("music score", yout[0][labels.indexOf("Music")] > 0.2f)
+            // A test tone isn't music to YAMNet (it says "Sine wave"); this only checks the model runs and is sane.
+            assertTrue("yamnet output", yout[0].all { it.isFinite() && it in 0f..1f } && yout[0].max() > 0.3f)
 
             // EffNet against the build machine's values for real music (fixture from the music check), when present.
             val fx = runCatching { main.context.assets.open("music_fixture.json").bufferedReader().readText() }.getOrNull()
