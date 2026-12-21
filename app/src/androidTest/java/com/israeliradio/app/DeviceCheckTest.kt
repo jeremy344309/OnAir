@@ -558,6 +558,8 @@ class DeviceCheckTest {
         if (tapText("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        if (tapText("Theme")) { delay(2_000); screenshot("29e_theme_page"); swipeUp(); delay(1_200); screenshot("29f_theme_page_more"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         c.user.setOpenPlayer(true)
 
         // Music insights in the full player (a music station, about a minute of listening).
@@ -598,6 +600,18 @@ class DeviceCheckTest {
             swipeUp(); delay(1_500); screenshot("31c_music_details_end")
             sh("input keyevent KEYCODE_BACK"); delay(1_500)
         }
+        // Every look: the player (with its living background), then Home.
+        sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 300"); delay(400)
+        repeat(5) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 250"); delay(300) }
+        for (look in com.israeliradio.app.ui.theme.Look.entries) {
+            c.user.setLook(look.name); delay(3_000); screenshot("50_player_${look.name.lowercase()}")
+        }
+        sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        for (look in com.israeliradio.app.ui.theme.Look.entries) {
+            c.user.setLook(look.name); delay(3_000); screenshot("51_home_${look.name.lowercase()}")
+        }
+        c.user.setLook("WALLPAPER"); delay(1_000)
+        openPlayer(); delay(2_000)
         // A talk station: the card should say it's talk, not invent music.
         withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("kan_bet").build()); controller.prepare(); controller.play() }
         delay(25_000)
