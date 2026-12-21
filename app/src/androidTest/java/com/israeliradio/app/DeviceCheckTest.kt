@@ -559,16 +559,19 @@ class DeviceCheckTest {
         if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        repeat(5) { if (!dev.hasObject(By.text("Theme"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.45).toInt()} 400"); delay(700) } }
         if (tapText("Theme")) { delay(2_000); screenshot("29e_theme_page"); swipeUp(); delay(1_200); screenshot("29f_theme_page_more"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         c.user.setOpenPlayer(true)
 
         // Music insights in the full player (a music station, about a minute of listening).
         /** Opens the full player by tapping the mini player (left of its play/pause button). */
         fun openPlayer(): Boolean {
+            // On Home the large "now playing" card takes the place of the small bar: use another tab.
+            dev.wait(Until.findObject(By.text("Stations")), 2_000)?.let { o -> runCatching { o.click() }; Thread.sleep(1_500) }
             val btn = dev.wait(Until.findObject(By.descContains("Pause")), 3_000)
                 ?: dev.wait(Until.findObject(By.descContains("השהיה")), 1_000)
                 ?: dev.wait(Until.findObject(By.descContains("Play")), 1_000)
-            val r = btn?.visibleBounds ?: return false.also { log("  (mini player not found)") }
+            val r = runCatching { btn?.visibleBounds }.getOrNull() ?: return false.also { log("  (mini player not found)") }
             sh("input tap ${(r.left * 0.4).toInt()} ${r.centerY()}")
             return true
         }
