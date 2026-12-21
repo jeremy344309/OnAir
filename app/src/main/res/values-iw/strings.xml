@@ -395,4 +395,28 @@
     </plurals>
     <string name="clear_search">ניקוי החיפוש</string>
     <string name="on_air_label">בשידור</string>
+    <string name="look_title">ערכת נושא</string>
+    <string name="look_intro">משנה את כל האפליקציה: הבית, הנגן, ההגדרות והרשימות.</string>
+    <string name="look_wallpaper">הטפט שלי</string>
+    <string name="look_wallpaper_desc">הצבעים של אנדרואיד, בהיר או כהה</string>
+    <string name="look_night">לילה צבעוני</string>
+    <string name="look_night_desc">סגול עמוק וזהב חם</string>
+    <string name="look_day">אור יום</string>
+    <string name="look_day_desc">בהיר, רך וצבעוני</string>
+    <string name="look_studio">סטודיו</string>
+    <string name="look_studio_desc">שחור ולבן, נקודה אדומה אחת</string>
+    <string name="look_retro">רדיו רטרו</string>
+    <string name="look_retro_desc">רדיו משנות ה־70 בגווני עץ חמים</string>
+    <string name="look_neon">ניאון</string>
+    <string name="look_neon_desc">שחור עם קווים זוהרים</string>
+    <string name="look_sea">ים תיכוני</string>
+    <string name="look_sea_desc">כחול ים, חול ולבן</string>
+    <string name="look_blocks">קוביות צבעוניות</string>
+    <string name="look_blocks_desc">עבה, בוהק ושובב</string>
+    <string name="look_mode_fixed">נקבע לפי ערכת הנושא</string>
+    <string name="living_bg">רקע חי</string>
+    <string name="living_bg_desc">בנגן, מצבעי העטיפה</string>
+    <string name="mood_bg">לפי האווירה של המוזיקה</string>
+    <string name="mood_bg_desc">חם ומהיר לשירים קצביים, רגוע לשירים איטיים</string>
+    <string name="mood_bg_needs_insights">צריך להפעיל את תובנות המוזיקה</string>
 </resources>

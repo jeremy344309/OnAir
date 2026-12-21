@@ -342,6 +342,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Work that must finish even if the screen that started it closes (saved in the app's scope). */
     fun inApp(block: suspend () -> Unit) { c.appScope.launch { runCatching { block() }.onFailure { com.israeliradio.app.Diag.log("app", "background task failed: $it") } } }
     fun setTheme(t: String) = viewModelScope.launch { c.user.setTheme(t) }
+    val look: StateFlow<String> = c.user.look
+    fun setLook(l: String) = viewModelScope.launch { c.user.setLook(l) }
+    val livingBackground: StateFlow<Boolean> = c.user.livingBackground
+    fun setLivingBackground(on: Boolean) = viewModelScope.launch { c.user.setLivingBackground(on) }
+    val moodBackground: StateFlow<Boolean> = c.user.moodBackground
+    fun setMoodBackground(on: Boolean) = viewModelScope.launch { c.user.setMoodBackground(on) }
     val musicInsights: StateFlow<Boolean> = c.user.musicInsights
     fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }
     /** The music analysis' live state (style, instruments, mood…). */

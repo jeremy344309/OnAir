@@ -22,16 +22,17 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()
-            // The bars' icons follow the app's own Light/Dark choice, not just the phone's mode.
+            val look by vm.look.collectAsStateWithLifecycle()
+            // The bars' icons follow the app's own look and Light/Dark choice, not just the phone's mode.
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val dark = when (theme) { "LIGHT" -> false; "DARK" -> true; else -> systemDark }
+            val dark = com.israeliradio.app.ui.theme.Look.of(look).isDark(when (theme) { "LIGHT" -> false; "DARK" -> true; else -> systemDark })
             androidx.compose.runtime.LaunchedEffect(dark) {
                 enableEdgeToEdge(
                     statusBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
                     navigationBarStyle = androidx.activity.SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
                 )
             }
-            RadioTheme(theme) { MainScreen(vm) }
+            RadioTheme(theme, look) { MainScreen(vm) }
         }
     }
 

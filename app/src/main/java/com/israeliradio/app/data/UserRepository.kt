@@ -76,6 +76,9 @@ class UserRepository(
     private val peoplePhotosKey = booleanPreferencesKey("people_photos")
     private val musicInsightsKey = booleanPreferencesKey("music_insights")
     private val themeKey = androidx.datastore.preferences.core.stringPreferencesKey("theme")
+    private val lookKey = androidx.datastore.preferences.core.stringPreferencesKey("look")
+    private val livingBgKey = booleanPreferencesKey("living_bg")
+    private val moodBgKey = booleanPreferencesKey("mood_bg")
     private val appLangKey = androidx.datastore.preferences.core.stringPreferencesKey("app_lang")
     private val peopleYearsKey = booleanPreferencesKey("people_years")
     private val openPlayerKey = booleanPreferencesKey("open_player")
@@ -181,6 +184,21 @@ class UserRepository(
     val theme: StateFlow<String> = prefs.map { it[themeKey] ?: "SYSTEM" }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "SYSTEM")
     suspend fun setTheme(t: String) { context.userStore.edit { it[themeKey] = t } }
+
+    /** The app's look (Settings → Appearance → Theme); "WALLPAPER" = Android's own colours. */
+    val look: StateFlow<String> = prefs.map { it[lookKey] ?: "WALLPAPER" }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "WALLPAPER")
+    suspend fun setLook(l: String) { context.userStore.edit { it[lookKey] = l } }
+
+    /** The player's moving background from the cover's colours. */
+    val livingBackground: StateFlow<Boolean> = prefs.map { it[livingBgKey] ?: true }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
+    suspend fun setLivingBackground(on: Boolean) { context.userStore.edit { it[livingBgKey] = on } }
+
+    /** The background follows the music's mood and beat (needs Music insights). */
+    val moodBackground: StateFlow<Boolean> = prefs.map { it[moodBgKey] ?: true }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
+    suspend fun setMoodBackground(on: Boolean) { context.userStore.edit { it[moodBgKey] = on } }
 
     /**
      * The in-app language ("" = the phone's), also kept here because on Android 8–12 the player,
@@ -398,12 +416,14 @@ class UserRepository(
             "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",
             "car_photos" to "b", "eq_on" to "b", "idle_stop" to "s",
             "music_insights" to "b", "theme" to "s", "app_lang" to "s",
+            "look" to "s", "living_bg" to "b", "mood_bg" to "b",
         )
         private val ENUMS: Map<String, Set<String>> = mapOf(
             "quality" to Quality.entries.map { it.name }.toSet(),
             "song_lang" to SongLanguage.entries.map { it.name }.toSet(),
             "song_id" to com.israeliradio.app.songid.SongIdMode.entries.map { it.name }.toSet(),
             "theme" to setOf("SYSTEM", "LIGHT", "DARK"),
+            "look" to setOf("WALLPAPER", "NIGHT", "DAY", "STUDIO", "RETRO", "NEON", "SEA", "BLOCKS"),
             "app_lang" to setOf("", "en", "iw"),
         )
         private val strictJson = Json { ignoreUnknownKeys = true }
