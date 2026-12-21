@@ -557,8 +557,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
          * Null when the title is just a show's name.
          */
         fun hostFromTitle(title: String?): String? {
-            val t = title?.replace(Regex("\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 } ?: return null
-            Regex("(?:^|\s|\|)(?:עם|בהגשת)\s+(.+)$").find(t)?.let { m ->
+            val t = title?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 } ?: return null
+            Regex("(?:^|\\s|\\|)(?:עם|בהגשת)\\s+(.+)$").find(t)?.let { m ->
                 return m.groupValues[1].trim().takeIf { hostNames(it).isNotEmpty() }
             }
             val words = t.split(' ')

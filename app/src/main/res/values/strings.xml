@@ -415,4 +415,5 @@
     <string name="mood_bg">Follow the music\'s mood</string>
     <string name="mood_bg_desc">Warmer and faster for upbeat songs, calm for slow ones</string>
     <string name="mood_bg_needs_insights">Turn on Music insights to use this</string>
+    <string name="open_player">Open the player</string>
 </resources>

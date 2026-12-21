@@ -188,7 +188,7 @@ class NowPlayingTracker(
                 program = prog?.title; programImage = prog?.image
                 // Galgalatz names many shows after their host ("אחינעם בר") and gives no host line.
                 host = prog?.desc?.takeIf { !GlzLiveParser.looksLikeSong(it) }
-                    ?: com.israeliradio.app.songinfo.People.hostFromTitle(prog?.title)
+                    ?: com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle(prog?.title)
                 nextProgram = live.nextTitle
                 val seg = live.currentSong(now)
                 raw = seg?.desc?.let { parseStreamTitle(it) }
@@ -223,7 +223,7 @@ class NowPlayingTracker(
                 val p = runCatching { schedules.currentProgram(st, now) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                 val next = runCatching { schedules.nextProgram(st, now)?.title }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                program = p?.title; host = p?.host ?: com.israeliradio.app.songinfo.People.hostFromTitle(p?.title); programImage = p?.image
+                program = p?.title; host = p?.host ?: com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle(p?.title); programImage = p?.image
                 nextProgram = next
                 poll = 60_000L
             }

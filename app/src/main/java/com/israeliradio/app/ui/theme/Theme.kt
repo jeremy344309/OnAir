@@ -42,6 +42,12 @@ object Spacing {
 
 /** The app's looks (Settings → Appearance → Theme). WALLPAPER is Android's own colours. */
 enum class Look { WALLPAPER, NIGHT, DAY, STUDIO, RETRO, NEON, SEA, BLOCKS;
+    /** Whether the look is dark (WALLPAPER follows the light/dark choice). */
+    fun isDark(wallpaperDark: Boolean) = when (this) {
+        WALLPAPER -> wallpaperDark
+        NIGHT, NEON -> true
+        else -> false
+    }
     companion object { fun of(s: String?) = entries.firstOrNull { it.name == s } ?: WALLPAPER }
 }
 
@@ -80,6 +86,7 @@ val LocalOnAirStyle = staticCompositionLocalOf { styleFor(Look.WALLPAPER, false)
 
 // ---------------------------------------------------------------- fonts (bundled, all with Hebrew)
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun variable(res: Int, vararg weights: Int) = FontFamily(
     weights.map { w -> Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
 )
@@ -183,12 +190,6 @@ private fun schemeFor(look: Look, dark: Boolean): ColorScheme {
     }
 }
 
-/** Whether a look is dark (WALLPAPER follows the light/dark choice). */
-fun Look.isDark(wallpaperDark: Boolean) = when (this) {
-    Look.WALLPAPER -> wallpaperDark
-    Look.NIGHT, Look.NEON -> true
-    else -> false
-}
 
 fun styleFor(look: Look, dark: Boolean): OnAirStyle {
     val lin = { a: Long, b: Long, cc: Long? -> Brush.linearGradient(listOfNotNull(c(a), c(b), cc?.let { c(it) })) }

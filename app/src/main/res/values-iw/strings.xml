@@ -419,4 +419,5 @@
     <string name="mood_bg">לפי האווירה של המוזיקה</string>
     <string name="mood_bg_desc">חם ומהיר לשירים קצביים, רגוע לשירים איטיים</string>
     <string name="mood_bg_needs_insights">צריך להפעיל את תובנות המוזיקה</string>
+    <string name="open_player">פתיחת הנגן</string>
 </resources>

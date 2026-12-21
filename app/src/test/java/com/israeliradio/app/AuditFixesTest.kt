@@ -217,7 +217,7 @@ class AuditFixesTest {
 
     @Test
     fun hostsFromShowTitles() {
-        val h = com.israeliradio.app.songinfo.People::hostFromTitle
+        val h = { s: String? -> com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle(s) }
         assertEquals("אחינעם בר", h("אחינעם בר"))
         assertEquals("מאיה אלקולומברה", h("מאיה אלקולומברה"))
         assertEquals("ערן אליקים", h("עשורים עם ערן אליקים"))
