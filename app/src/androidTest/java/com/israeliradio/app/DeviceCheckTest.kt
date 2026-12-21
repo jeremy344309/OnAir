@@ -134,8 +134,11 @@ class DeviceCheckTest {
             if (id == "galgalatz") {
                 screenshot("02_playing_galgalatz")
                 // Open the full player by tapping the mini player (just above the bottom navigation).
+                // Home shows a large card instead of the small bar: go to Stations first.
                 val dm = ctx.resources.displayMetrics
                 val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+                runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.text("Stations")), 3_000)?.click() }
+                delay(2_000)
                 ua.executeShellCommand("input tap ${dm.widthPixels / 3} ${(dm.heightPixels * 0.875).toInt()}").close()
                 delay(4_000)
                 screenshot("04_full_player")
@@ -236,7 +239,9 @@ class DeviceCheckTest {
             val dm = ctx.resources.displayMetrics
             // Starting a station from the app should open the full player by itself.
             delay(2_000)
-            ua.executeShellCommand("input tap ${(dm.widthPixels * 0.50).toInt()} ${(dm.heightPixels * 0.23).toInt()}").close()
+            // Tap a favorite (Home's top now holds the "now playing" card).
+            val tile = runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.textContains("Kan Bet")), 3_000) }.getOrNull()
+            if (tile != null) runCatching { tile.click() } else ua.executeShellCommand("input tap ${(dm.widthPixels * 0.50).toInt()} ${(dm.heightPixels * 0.5).toInt()}").close()
             delay(6_000)
             screenshot("12_auto_open_full_player")
             ua.executeShellCommand("input swipe ${dm.widthPixels / 2} ${(dm.heightPixels * 0.8).toInt()} ${dm.widthPixels / 2} ${(dm.heightPixels * 0.3).toInt()} 400").close()
