@@ -54,7 +54,10 @@ fun ArtistLine(
     fallbackImage: String? = null,
     /** Tapping a photo opens it full screen. */
     onOpen: ((String) -> Unit)? = null,
+    /** Small version with a label above the name (the show's host under a playing song). */
+    compactLabel: String? = null,
 ) {
+    val compact = compactLabel != null
     val people = if (photos) performers.filter { it.info?.imageUrl != null }.take(3) else emptyList()
     val withPhoto: List<Pair<String, String>> = people.map { it.info!!.imageUrl!! to it.name }
         .ifEmpty { if (photos && fallbackImage != null) listOf(fallbackImage to text) else emptyList() }
@@ -74,8 +77,8 @@ fun ArtistLine(
     }.joinToString(" · ")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (withPhoto.isNotEmpty()) {
-            val size = 56.dp
-            val step = 36.dp
+            val size = if (compact) 36.dp else 56.dp
+            val step = if (compact) 24.dp else 36.dp
             Box(Modifier.width(size + step * (withPhoto.size - 1)).height(size)) {
                 withPhoto.forEachIndexed { i, (url, name) ->
                     AsyncImage(
@@ -93,8 +96,12 @@ fun ArtistLine(
             Spacer(Modifier.width(10.dp))
         }
         Column(horizontalAlignment = if (withPhoto.isEmpty()) Alignment.CenterHorizontally else Alignment.Start) {
+            if (compactLabel != null) {
+                Text(compactLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
-                text, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                text, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = if (withPhoto.isEmpty()) TextAlign.Center else TextAlign.Start,
             )
             if (extra.isNotEmpty()) {

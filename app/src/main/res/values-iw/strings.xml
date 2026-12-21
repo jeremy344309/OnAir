@@ -394,4 +394,5 @@
         <item quantity="other">%1$d תחנות כאן</item>
     </plurals>
     <string name="clear_search">ניקוי החיפוש</string>
+    <string name="on_air_label">בשידור</string>
 </resources>

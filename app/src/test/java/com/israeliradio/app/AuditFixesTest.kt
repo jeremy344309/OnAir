@@ -214,4 +214,26 @@ class AuditFixesTest {
         // Only the last 6 (F♯) remain.
         assertTrue(ch[0] < 0.01f && ch[6] > 5f)
     }
+
+    @Test
+    fun hostsFromShowTitles() {
+        val h = com.israeliradio.app.songinfo.People::hostFromTitle
+        assertEquals("אחינעם בר", h("אחינעם בר"))
+        assertEquals("מאיה אלקולומברה", h("מאיה אלקולומברה"))
+        assertEquals("ערן אליקים", h("עשורים עם ערן אליקים"))
+        assertEquals("ליהיא אם", h("הג'אם של קוטנר | עם ליהיא אם"))
+        assertEquals("נוי בן חיים", h("אגן הים התיכון - המהדורה היומית בהגשת נוי בן חיים"))
+        assertEquals(null, h("מוזיקה ישראלית ברצף"))
+        assertEquals(null, h("בוקר טוב ישראל"))
+        assertEquals(null, h("NON STOP MUSIC"))
+        assertEquals(null, h("הקשב!"))
+        assertEquals(null, h("רצועת הסכתים"))
+    }
+
+    @Test
+    fun galgalatzImagesAskForJpeg() {
+        val u = com.israeliradio.app.schedule.GlzLiveParser.glzImage("https://glz.co.il/media/mtym33s5/a.png?anchor=center&mode=crop&width=300&height=200")
+        assertTrue(u.endsWith("&format=jpg&quality=85"))
+        assertEquals("https://example.com/a.png", com.israeliradio.app.schedule.GlzLiveParser.glzImage("https://example.com/a.png"))
+    }
 }

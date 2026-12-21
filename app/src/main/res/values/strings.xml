@@ -390,4 +390,5 @@
         <item quantity="other">%1$d stations here</item>
     </plurals>
     <string name="clear_search">Clear search</string>
+    <string name="on_air_label">On air</string>
 </resources>

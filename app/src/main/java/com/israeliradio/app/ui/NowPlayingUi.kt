@@ -248,9 +248,31 @@ fun FullPlayer(
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.identified_by_shazam), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                np?.program?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.on_air_fmt, it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val onAir = np
+                onAir?.program?.let { program ->
+                    Spacer(Modifier.height(8.dp))
+                    // The show and its host under the song: photo and age when known (or the show's picture).
+                    val hostText = onAir.host
+                    val hosts by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), hostText, refreshTick, showPhotos, showYears) {
+                        value = if (hostText != null && (showPhotos || showYears)) vm.hosts(hostText) else emptyList()
+                    }
+                    val found = hosts.filter { it.info != null }
+                    if (hostText != null || (showPhotos && onAir.programImage != null)) {
+                        var hostViewer by remember { mutableStateOf<String?>(null) }
+                        val label = if (hostText != null && com.israeliradio.app.songinfo.normalizeName(hostText) != com.israeliradio.app.songinfo.normalizeName(program))
+                            stringResource(R.string.on_air_fmt, program) else stringResource(R.string.on_air_label)
+                        ArtistLine(
+                            hostText ?: program, found, showPhotos, showYears && hosts.size == 1,
+                            fallbackImage = onAir.programImage, onOpen = { hostViewer = it }, compactLabel = label,
+                        )
+                        hostViewer?.let { at ->
+                            val imgs = found.mapNotNull { p -> p.info?.imageUrl?.let { ViewerImage(it, p.name) } }
+                                .ifEmpty { listOfNotNull(onAir.programImage?.let { ViewerImage(it, program) }) }
+                            ImageViewer(imgs, imgs.indexOfFirst { it.url == at }.coerceAtLeast(0)) { hostViewer = null }
+                        }
+                    } else {
+                        Text(stringResource(R.string.on_air_fmt, program), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             } else {
                 Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
