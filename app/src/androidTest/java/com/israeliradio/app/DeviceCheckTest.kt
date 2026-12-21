@@ -431,7 +431,7 @@ class DeviceCheckTest {
             fun scrollTo(text: String) = runCatching {
                 androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView(text)
             }.getOrDefault(false)
-            if (tap("Podcasts")) { delay(8_000); screenshot("31_podcasts") }
+            if (tap("Library")) { delay(2_000); tap("Podcasts"); delay(8_000); screenshot("31_podcasts") }
             if (tap("N12")) { delay(6_000); screenshot("32_show_page"); tap("Back") }
             delay(1_000); front(); delay(1_500)
             if (tap("Stations")) {
@@ -445,9 +445,13 @@ class DeviceCheckTest {
                     delay(4_000); screenshot("33b_radio_map_tapped")
                     tap("Back"); delay(1_500)
                 }
-                front(); delay(1_000)
-                scrollTo("Recordings")
-                if (tap("Recordings")) { delay(3_000); screenshot("34_recordings"); tap("Back"); delay(1_000) }
+            }
+            front(); delay(1_000)
+            if (tap("Library")) {
+                delay(1_500)
+                if (tap("Recordings")) { delay(3_000); screenshot("34_recordings") }
+                if (tap("My files")) { delay(3_000); screenshot("34b_my_files") }
+                tap("Podcasts"); delay(1_000)
             }
             front(); delay(1_000)
             if (tap("Home")) { delay(4_000); screenshot("35_home_with_podcasts") }
@@ -602,6 +606,21 @@ class DeviceCheckTest {
         toInsights(); delay(1_000); screenshot("30a_insights_early")
         delay(35_000); screenshot("30b_player_insights")
         log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} listening=${m.listening} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()} live=${m.levels.filterValues { it > 0.12f }.keys}" }}")
+        // Each label and instrument opens its own page.
+        for ((chip, name) in listOf("BPM" to "37a_topic_tempo", "♪" to "37b_topic_chords", "Guitar" to "37c_topic_guitar", "Drums" to "37d_topic_drums", "Vocals" to "37e_topic_vocals")) {
+            val o = dev.wait(Until.findObject(By.textContains(chip)), 2_000)
+            if (o != null) {
+                runCatching { o.click() }; delay(4_000); screenshot(name)
+                swipeUp(); delay(1_200); screenshot(name + "_more")
+                sh("input keyevent KEYCODE_BACK"); delay(1_500)
+            } else log("  (no \"$chip\" chip to open)")
+        }
+        // A style: its Wikipedia definition and why it was shown.
+        c.music.state.value.summary?.styles?.firstOrNull()?.label?.substringAfter("---")?.let { st ->
+            val o = dev.wait(Until.findObject(By.textStartsWith(st)), 2_000)
+            if (o != null) { runCatching { o.click() }; delay(8_000); screenshot("37f_topic_style"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        }
+        log("  topics: chords=${c.music.state.value.summary?.chords} loop=${c.music.state.value.summary?.progression} share=${c.music.state.value.summary?.share} kinds=${c.music.state.value.summary?.kinds?.mapValues { e -> e.value.take(3).map { it.label } }}")
         if (tapText("Music insights")) {
             delay(2_500); screenshot("31_music_details")
             swipeUp(); delay(1_500); screenshot("31b_music_details_more")
