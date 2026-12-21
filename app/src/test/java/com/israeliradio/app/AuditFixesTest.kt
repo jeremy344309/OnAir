@@ -278,6 +278,12 @@ class AuditFixesTest {
         assertEquals(9 + 12, f.match(chord(9, 0, 4)))      // A minor
         assertEquals(5, f.match(chord(5, 9, 0)))           // F major
         assertEquals(-1, f.match(FloatArray(12) { 1f }))   // noise: no chord
+        // A real mix: every note a little, the chord's notes more.
+        val mix = FloatArray(12) { 0.7f }.also { it[7] = 1f; it[11] = 0.95f; it[2] = 0.9f }
+        assertEquals(7, f.match(mix))                      // G major
+        // A 3-chord loop G C D, not shown as four chords.
+        val three = intArrayOf(7, 7, 0, 0, 2, 2)
+        assertEquals(listOf(7, 0, 2), f.progression(IntArray(30) { three[it % 6] }))
         // Am F C G four times, two blocks each.
         val loop = intArrayOf(21, 21, 5, 5, 0, 0, 7, 7)
         val blocks = IntArray(32) { loop[it % 8] }
@@ -314,6 +320,13 @@ class AuditFixesTest {
         repeat(10) { acc.addLevels(mapOf(g to 0.0f), 1f) }   // next 10 s: none
         val s = acc.summary()
         assertEquals(0.5f, s.share[g.name]!!, 0.01f)
-        assertEquals("8800", s.timeline[g.name])
+        assertEquals("9900", s.timeline[g.name])
+    }
+
+    @Test
+    fun keysAreSpelledByLetter() {
+        assertEquals("F♯ G♯ A♯ B C♯ D♯ E♯", com.israeliradio.app.analysis.MusicKey(6, false, 1f).scaleNotes().joinToString(" ") { it.second })
+        assertEquals("D♯m", com.israeliradio.app.analysis.ChordFinder.name(3 + 12, com.israeliradio.app.analysis.MusicKey(11, false, 1f)))
+        assertEquals("G♭", com.israeliradio.app.analysis.ChordFinder.name(6, com.israeliradio.app.analysis.MusicKey(1, false, 1f)))
     }
 }

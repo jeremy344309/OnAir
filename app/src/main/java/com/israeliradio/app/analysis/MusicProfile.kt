@@ -105,7 +105,6 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     private val bucketSums = HashMap<InstrumentGroup, ArrayList<Float>>()
     private val bucketTime = ArrayList<Float>()
     private var musicSeconds = 0f
-    private val bucketClear = HashMap<InstrumentGroup, ArrayList<Float>>()
     // Chord per ≈0.5 s block of music.
     private val chordBlocks = ArrayList<Int>()
 
@@ -113,7 +112,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         list.clear(); yamSum = null; yamCount = 0
         java.util.Arrays.fill(chromaSum, 0f); tone = null; bpms.clear()
         recentYam.clear(); recentChroma.clear()
-        bucketSums.clear(); bucketTime.clear(); musicSeconds = 0f; bucketClear.clear(); chordBlocks.clear()
+        bucketSums.clear(); bucketTime.clear(); musicSeconds = 0f; chordBlocks.clear()
     }
 
     /** The families' live levels over the last [seconds] of music (for "how much of the song" and the timeline). */
@@ -126,16 +125,12 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             val list = bucketSums.getOrPut(g) { ArrayList() }
             while (list.size <= b) list += 0f
             list[b] = list[b] + v * seconds
-            val clear = bucketClear.getOrPut(g) { ArrayList() }
-            while (clear.size <= b) clear += 0f
-            if (v >= CLEARLY) clear[b] = clear[b] + seconds
         }
         musicSeconds += seconds
         // Music without a song name: only the recent past (the oldest bucket goes).
         if (rolling && bucketTime.size > ROLL_BUCKETS) {
             bucketTime.removeAt(0)
             bucketSums.values.forEach { if (it.isNotEmpty()) it.removeAt(0) }
-            bucketClear.values.forEach { if (it.isNotEmpty()) it.removeAt(0) }
             musicSeconds -= BUCKET_S
         }
     }
@@ -263,24 +258,35 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             val list = ids.filter { it < yamAvg.size }.filter { i ->
                 val v = yamAvg[i]
                 val tech = MusicGlossary.isTechnique(yam.name(i))
-                v >= floor * (if (tech) 3f else 1.5f) && v >= top * (if (tech) 0.5f else 0.3f)
+                v >= floor * (if (tech) 2f else 1f) && v >= top * (if (tech) 0.5f else 0.3f)
             }.sortedByDescending { yamAvg[it] }.take(4)
                 .map { Scored(yam.name(it), round3(yamAvg[it])) }
             if (list.isEmpty()) null else g.name to list
         }.toMap() else emptyMap()
         val heard = bucketTime.sum()
-        val share = if (heard >= 6f) bucketClear.mapNotNull { (g, c) -> round3((c.sum() / heard).coerceIn(0f, 1f)).takeIf { it >= 0.02f }?.let { g.name to it } }.toMap() else emptyMap()
+        // Live levels differ a lot between families and recordings, so each family is measured against
+        // its own loudest stretch: "playing" = at least 40% of that (and not near silence).
+        val peaks = bucketSums.mapValues { (_, sums) -> sums.indices.maxOfOrNull { i -> val t0 = bucketTime.getOrElse(i) { 0f }; if (t0 > 0f) sums[i] / t0 else 0f } ?: 0f }
+        val share = if (heard >= 6f) bucketSums.mapNotNull { (g, sums) ->
+            val peak = peaks[g] ?: 0f
+            if (peak < MIN_PEAK) return@mapNotNull null
+            var on = 0f
+            for (i in sums.indices) { val t0 = bucketTime.getOrElse(i) { 0f }; if (t0 > 0f && sums[i] / t0 >= maxOf(MIN_PEAK * 0.75f, peak * 0.4f)) on += t0 }
+            round3((on / heard).coerceIn(0f, 1f)).takeIf { it >= 0.02f }?.let { g.name to it }
+        }.toMap() else emptyMap()
         // At most 48 bars: long stretches merge neighbouring buckets (each bar then covers more seconds).
         var merge = 1
         while (bucketTime.size / merge > 48) merge *= 2
         val timeline = bucketSums.mapNotNull { (g, sums) ->
+            val peak = peaks[g] ?: 0f
+            if (peak < MIN_PEAK) return@mapNotNull null
             val n = (bucketTime.size + merge - 1) / merge
             val digits = (0 until n).joinToString("") { j ->
                 var sum = 0f; var t0 = 0f
                 for (i in j * merge until minOf((j + 1) * merge, bucketTime.size)) { sum += sums.getOrElse(i) { 0f }; t0 += bucketTime[i] }
-                if (t0 <= 0f) "0" else ((sum / t0) * 9f).toInt().coerceIn(0, 9).toString()
+                if (t0 <= 0f) "0" else ((sum / t0) / peak * 9f).toInt().coerceIn(0, 9).toString()
             }
-            if (digits.any { it >= '3' }) g.name to digits else null
+            g.name to digits
         }.toMap()
         val blocks = chordBlocks.toIntArray()
         val mainChords = ChordFinder.main(blocks)
@@ -316,8 +322,8 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         private const val ROLL_BUCKETS = 12
         private const val ROLL_CHORDS = 120
         private const val MAX_CHORDS = 1200
-        /** A family counts as clearly playing at this live level. */
-        const val CLEARLY = 0.35f
+        /** Below this live level at its loudest, a family isn't really in the song. */
+        const val MIN_PEAK = 0.08f
         /** MTG-Jamendo instrument tag → family. */
         fun groupOf(tag: String): InstrumentGroup? = when (tag) {
             "voice" -> InstrumentGroup.VOCALS

@@ -32,7 +32,12 @@ object ChordFinder {
     private val templateNorm = templates.map { t -> sqrt(t.sumOf { (it * it).toDouble() }).toFloat() }
 
     /** The chord for one chroma vector (12 values), or -1 when nothing matches well. */
-    fun match(chroma: FloatArray): Int {
+    fun match(chroma0: FloatArray): Int {
+        // Real mixes sound most notes a little (overtones, drums): only what stands above the typical
+        // note level counts, so the chord's three notes stand out.
+        val sorted = chroma0.sortedArray()
+        val median = (sorted[5] + sorted[6]) / 2f
+        val chroma = FloatArray(12) { (chroma0[it] - median).coerceAtLeast(0f) }
         var n = 0.0; for (v in chroma) n += v * v
         if (n <= 1e-9) return -1
         val norm = sqrt(n).toFloat()
