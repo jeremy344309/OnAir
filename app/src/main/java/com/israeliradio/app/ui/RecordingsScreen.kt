@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +45,7 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
     val fmt = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
     Column(Modifier.fillMaxSize()) {
         Text(
-            stringResource(R.string.recordings_where), style = MaterialTheme.typography.bodySmall,
+            stringResource(if (android.os.Build.VERSION.SDK_INT >= 29) R.string.recordings_where else R.string.recordings_where_old), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         rec?.let { r ->
@@ -80,7 +81,15 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     ctx.startActivity(Intent.createChooser(send, null))
                                 }) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
-                                IconButton(onClick = { scope.launch { vm.deleteRecording(r) } }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove)) }
+                                var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                                IconButton(onClick = { confirm = true }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove)) }
+                                if (confirm) androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { confirm = false },
+                                    text = { androidx.compose.material3.Text(stringResource(R.string.delete_recording_confirm)) },
+                                    confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; scope.launch { vm.deleteRecording(r) } }) {
+                                        androidx.compose.material3.Text(stringResource(R.string.remove), color = androidx.compose.material3.MaterialTheme.colorScheme.error) } },
+                                    dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } },
+                                )
                             }
                         },
                     )

@@ -57,17 +57,9 @@ import com.israeliradio.app.container
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.playback.flagEmoji
 
+/** The app's theme (kept for callers; see [com.israeliradio.app.ui.theme.OnAirTheme]). */
 @Composable
-fun RadioTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Color(0xFF9CC2FF), secondary = Color(0xFFB8C7E6))
-        else -> lightColorScheme(primary = Color(0xFF1A5FB4), secondary = Color(0xFF4A5F80))
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
-}
+fun RadioTheme(mode: String = "SYSTEM", content: @Composable () -> Unit) = com.israeliradio.app.ui.theme.OnAirTheme(mode, content)
 
 @Composable
 fun isHebrew(): Boolean {

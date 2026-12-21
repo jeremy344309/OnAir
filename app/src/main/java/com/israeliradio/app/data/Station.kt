@@ -52,7 +52,17 @@ data class Station(
     val show: String? = null,
     /** Episode length, when known. */
     val durationSec: Int? = null,
+    /** A song-name feed of the station's own ("radius:<name>" = Radius group's XML feed). */
+    val songFeed: String? = null,
 ) {
+    /** The Radius group feed name for this station: its own setting, or Radius Nostalgia 96.3 by name. */
+    fun radiusFeed(): String? {
+        songFeed?.takeIf { it.startsWith("radius:") }?.let { return it.removePrefix("radius:").takeIf { n -> n.matches(Regex("[A-Za-z0-9_]{2,40}")) } }
+        val text = (name + " " + (nameHe ?: "")).lowercase()
+        val israeli = countryCode == "IL" || builtIn || nameHe != null
+        return if (israeli && (text.contains("nostalgia") || text.contains("נוסטלגי")) && !text.contains("100%")) "Nostalgia" else null
+    }
+
     /** Podcast episodes and recordings: can be paused, rewound and resumed later. */
     val isOnDemand: Boolean get() = kind != null
 

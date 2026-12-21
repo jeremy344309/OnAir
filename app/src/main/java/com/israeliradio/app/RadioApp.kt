@@ -36,6 +36,24 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         container = AppContainer(this)
         // A backup restore the app was closed in the middle of: put the old data back.
         container.appScope.launch { runCatching { container.backup.recoverIfInterrupted() } }
+        // The app language for the player, the car and the widget (Android 8–12): the choice made in
+        // an earlier version (kept by AppCompat) or brought back by a restored backup.
+        runCatching {
+            val chosen = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+            val saved = com.israeliradio.app.playback.AppLanguage.saved(this)
+            if (saved.isEmpty() && chosen.isNotEmpty()) com.israeliradio.app.playback.AppLanguage.save(this, chosen.substringBefore(','))
+        }
+        container.appScope.launch {
+            runCatching {
+                val stored = container.user.appLanguageSaved()
+                if (stored.isNotEmpty() && androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty && com.israeliradio.app.playback.AppLanguage.saved(app0()).isEmpty()) {
+                    com.israeliradio.app.playback.AppLanguage.save(app0(), stored)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(stored))
+                    }
+                }
+            }
+        }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -43,6 +61,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
             runCatching { com.israeliradio.app.data.StationCatalog.refreshOnline(app, container.http) }
         }
     }
+
+    private fun app0(): android.content.Context = this
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
@@ -129,6 +149,15 @@ class AppContainer(context: Context) {
     val recorder = com.israeliradio.app.playback.StreamRecorder(context.applicationContext, http, userAgent, appScope)
     /** The stream link playing right now: station id → link (used by the recorder). */
     val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
+
+    /** Your own music files (folders you chose). */
+    val localFiles = com.israeliradio.app.data.LocalFiles(context.applicationContext)
+
+    /** Station id the player gave up on after 10 minutes of failures (null otherwise). */
+    val playbackGaveUp = MutableStateFlow<String?>(null)
+
+    /** On-device music analysis (style, instruments, mood, key, tempo) of the audio being played. */
+    val music by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope) }
 
     /** What's on air for the playing station (published by the player service). */
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)

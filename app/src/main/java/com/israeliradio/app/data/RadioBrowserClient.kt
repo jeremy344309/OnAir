@@ -137,9 +137,15 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
         }
 
     /** Tells the directory a station was played (it uses this to rank popular stations). */
+    /** Tells the directory a station was played (it counts plays). One request; the answer is an object, not a list. */
     suspend fun reportClick(stationId: String) {
         if (!stationId.startsWith(PREFIX)) return
-        runCatching { getArray("json/url/${stationId.removePrefix(PREFIX)}") }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "https://${hosts[preferred % hosts.size]}/json/url/${stationId.removePrefix(PREFIX)}"
+                http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().close()
+            }
+        }
     }
 
     private fun JsonObject.str(k: String): String? = (this[k]?.jsonPrimitive?.contentOrNull)?.trim()?.takeIf { it.isNotEmpty() }
@@ -151,6 +157,8 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
         val url = o.str("url_resolved") ?: o.str("url") ?: return null
         if (!url.startsWith("http")) return null
         val name = o.str("name")?.replace(Regex("\\s+"), " ") ?: return null
+        // The directory knows HLS streams even when the link has no ".m3u8".
+        if (o.int("hls") == 1) com.israeliradio.app.playback.StreamResolver.markHls(url)
         return Station(
             id = PREFIX + uuid,
             name = name,

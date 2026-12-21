@@ -77,10 +77,13 @@ fun Artwork(url: String?, size: Dp, corner: Dp = 14.dp, modifier: Modifier = Mod
     }
 }
 
+/** "1 h 5 min" / "42 min", in the app's language. */
+@androidx.compose.runtime.Composable
 fun formatDuration(sec: Int?): String? {
     val s = sec ?: return null
     val h = s / 3600; val m = (s % 3600) / 60
-    return if (h > 0) "${h}h ${m}m" else "${m.coerceAtLeast(1)} min"
+    return if (h > 0) androidx.compose.ui.res.stringResource(R.string.info_hours_fmt, h, m)
+    else androidx.compose.ui.res.stringResource(R.string.info_min_fmt, m.coerceAtLeast(1))
 }
 
 fun speedLabel(f: Float): String = if (f == f.toInt().toFloat()) f.toInt().toString() else f.toString()
@@ -97,13 +100,16 @@ private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(Forma
 @Composable
 fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
     val pods by vm.podcastState.collectAsStateWithLifecycle()
-    var show by remember { mutableStateOf<Podcast?>(null) }
-    var query by remember { mutableStateOf("") }
+    // Kept across tab switches and rotation (the open show is saved as text).
+    var showJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val show: Podcast? = remember(showJson) { showJson?.let { runCatching { kotlinx.serialization.json.Json.decodeFromString(Podcast.serializer(), it) }.getOrNull() } }
+    val open: (Podcast?) -> Unit = { v -> showJson = v?.let { kotlinx.serialization.json.Json.encodeToString(Podcast.serializer(), it) } }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    BackHandler(enabled = show != null || query.isNotEmpty()) { if (show != null) show = null else query = "" }
+    BackHandler(enabled = show != null || query.isNotEmpty()) { if (show != null) open(null) else query = "" }
 
     show?.let { p ->
-        ShowPage(vm, player, p, pods.subscriptions.any { it.id == p.id }, pods.progress, onBack = { show = null })
+        ShowPage(vm, player, p, pods.subscriptions.any { it.id == p.id }, pods.progress, onBack = { open(null) })
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -113,7 +119,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             placeholder = { Text(stringResource(R.string.podcasts_search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), null) } },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -126,7 +132,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
                 Load.Loading -> LoadingBox()
                 is Load.Error -> MessageBox(stringResource(R.string.load_error), onRetry = retry)
                 is Load.Ready -> if (state.value.isEmpty()) MessageBox(stringResource(R.string.no_results)) else LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.value, key = { it.id }) { p -> PodcastRow(p) { focus.clearFocus(); show = p } }
+                    items(state.value, key = { it.id }) { p -> PodcastRow(p) { focus.clearFocus(); open(p) } }
                 }
             }
             return@Column
@@ -140,7 +146,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
             if (pods.subscriptions.isNotEmpty()) item(key = "subs") {
                 RowHeader(stringResource(R.string.your_podcasts))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(pods.subscriptions, key = { it.id }) { p -> PodcastCard(p) { show = p } }
+                    items(pods.subscriptions, key = { it.id }) { p -> PodcastCard(p) { open(p) } }
                 }
             }
             for ((cc, label) in listOf("il" to R.string.top_israel, "us" to R.string.top_us)) {
@@ -151,7 +157,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
                         Load.Loading -> PlaceholderRow(120.dp)
                         is Load.Error -> MessageBox(stringResource(R.string.load_error))
                         is Load.Ready -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(state.value.take(30), key = { it.id }) { p -> PodcastCard(p) { show = p } }
+                            items(state.value.take(30), key = { it.id }) { p -> PodcastCard(p) { open(p) } }
                         }
                     }
                 }
@@ -224,7 +230,7 @@ private fun ShowPage(
         TopAppBar(
             title = { Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-            actions = { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.ic_history), stringResource(R.string.refresh)) } },
+            actions = { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) } },
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "head") {
@@ -293,6 +299,14 @@ private fun EpisodeRow(e: Episode, pr: EpisodeProgress?, current: Boolean, onPla
 /** Full player for a podcast episode or a recording: seek bar, back 15 / forward 30, speed. */
 @Composable
 fun EpisodePlayer(vm: PlayerViewModel, player: PlayerUi, station: Station) {
+    // Playback controls and the progress bar read left to right in every language.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        EpisodePlayerLtr(vm, player, station)
+    }
+}
+
+@Composable
+private fun EpisodePlayerLtr(vm: PlayerViewModel, player: PlayerUi, station: Station) {
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf((station.durationSec ?: 0) * 1000L) }
     var dragging by remember { mutableStateOf(false) }

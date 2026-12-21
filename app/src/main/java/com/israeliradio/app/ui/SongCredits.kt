@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,11 +79,12 @@ fun ageTag(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()):
     return if (age !in 0..120) null else if (date != null) "($age)" else "(~$age)"
 }
 
-data class CreditRow(val label: String, val people: List<SongPerson>, val text: String? = null)
+/** [album] marks the album row (tap: its track list). */
+data class CreditRow(val label: String, val people: List<SongPerson>, val text: String? = null, val album: Boolean = false)
 
-private data class RowLabels(val artist: String, val lyricsAndMusic: String, val lyrics: String, val music: String, val writtenBy: String, val album: String, val single: String)
-private val ROWS_EN = RowLabels("Artist", "Lyrics & music", "Lyrics", "Music", "Written by", "Album", "Single")
-private val ROWS_HE = RowLabels("ביצוע", "מילים ולחן", "מילים", "לחן", "כתיבה", "אלבום", "סינגל")
+private data class RowLabels(val artist: String, val lyricsAndMusic: String, val lyrics: String, val music: String, val writtenBy: String, val album: String, val single: String, val albumCredits: String)
+private val ROWS_EN = RowLabels("Artist", "Lyrics & music", "Lyrics", "Music", "Written by", "Album", "Single", "Album credits")
+private val ROWS_HE = RowLabels("ביצוע", "מילים ולחן", "מילים", "לחן", "כתיבה", "אלבום", "סינגל", "קרדיטים לאלבום")
 
 /**
  * The song's details as labelled rows: who sings it, who wrote the words and the music (one
@@ -102,7 +104,16 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
     if (words.isNotEmpty()) rows += CreditRow(l.lyrics, words)
     if (music.isNotEmpty()) rows += CreditRow(l.music, music)
     if (writers.isNotEmpty()) rows += CreditRow(l.writtenBy, writers)
-    val album = song.album?.takeIf { it.isNotBlank() }
+    // Only the album's credits are known (not this song's): shown clearly as the album's.
+    if (both.isEmpty() && words.isEmpty() && music.isEmpty() && writers.isEmpty() && (song.albumLyricists.isNotEmpty() || song.albumComposers.isNotEmpty())) {
+        val (wl, ml) = if (hebrew) "מילים" to "לחן" else "words" to "music"
+        val text = listOfNotNull(
+            song.albumLyricists.mapNotNull { it.name(hebrew) }.takeIf { it.isNotEmpty() }?.let { "$wl: ${it.joinToString(", ")}" },
+            song.albumComposers.mapNotNull { it.name(hebrew) }.takeIf { it.isNotEmpty() }?.let { "$ml: ${it.joinToString(", ")}" },
+        ).joinToString(" · ")
+        if (text.isNotBlank()) rows += CreditRow(l.albumCredits, emptyList(), text)
+    }
+    val album = song.album?.takeIf { it.isNotBlank() && !com.israeliradio.app.songinfo.spacelessHebrew(it) }
     if (album != null) {
         // Only the catalog says what is a single: an album can be named after its title song.
         val single = song.isSingle || album.endsWith(" - Single")
@@ -113,9 +124,15 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
             single && normalizeTitle(name) == normalizeTitle(song.title) -> year?.toString()
             else -> name + (year?.let { " ($it)" } ?: "")
         }
-        if (text != null) rows += CreditRow(if (single) l.single else l.album, emptyList(), text)
+        if (text != null) rows += CreditRow(if (single) l.single else l.album, emptyList(), text, album = !single)
     }
     return rows
+}
+
+/** A photo that couldn't be shown is noted in the diagnostic report (which site, and why). */
+fun photoFailed(url: String?, e: Throwable?) {
+    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "?"
+    com.israeliradio.app.Diag.log("photo", "couldn't show a photo from $host: ${e?.javaClass?.simpleName ?: ""} ${e?.message?.take(80) ?: ""}")
 }
 
 // ------------------------------------------------------------------ larger pictures
@@ -130,6 +147,7 @@ fun hiResUrl(url: String): String = when {
         if (original == null || original.endsWith(".svg", ignoreCase = true)) url else original
     }
     "dzcdn.net" in url || "deezer" in url -> url.replace(Regex("/\\d+x\\d+-"), "/1000x1000-")
+    "Special:FilePath" in url -> url.replace(Regex("([?&]width=)\\d+"), "$11280")
     else -> url
 }
 
@@ -156,7 +174,7 @@ fun songImages(song: SongInfo, rows: List<CreditRow>, hebrew: Boolean): List<Vie
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
+fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit, onAlbum: (() -> Unit)? = null) {
     CompositionLocalProvider(LocalLayoutDirection provides if (hebrew) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             rows.forEach { row ->
@@ -165,9 +183,18 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
                     Text(
                         row.label,
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(96.dp).padding(top = if (showPhotos && row.people.any { it.info?.imageUrl != null }) 6.dp else 1.dp),
+                        modifier = Modifier.width(104.dp).padding(top = if (showPhotos && row.people.any { it.info?.imageUrl != null }) 6.dp else 1.dp),
                     )
-                    if (row.text != null) {
+                    if (row.text != null && row.album && onAlbum != null) {
+                        // The album opens its track list.
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onAlbum), verticalAlignment = Alignment.CenterVertically) {
+                            Text(row.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
+                            androidx.compose.material3.Icon(
+                                androidx.compose.ui.res.painterResource(com.israeliradio.app.R.drawable.ic_chevron_right), null,
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else if (row.text != null) {
                         Text(row.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     } else {
                         val shown = if (expanded || row.people.size <= 3) row.people else row.people.take(3)
@@ -197,7 +224,7 @@ private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, show
     val img = p.info?.imageUrl?.takeIf { showPhotos }
     Row(
         Modifier.clip(RoundedCornerShape(16.dp))
-            .then(if (p.info?.imageUrl != null) Modifier.clickable { onOpen(p.info.imageUrl) } else Modifier)
+            .then(if (img != null) Modifier.clickable { onOpen(img) } else Modifier)
             .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -205,6 +232,7 @@ private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, show
             AsyncImage(
                 model = img, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                onError = { photoFailed(img, it.result.throwable) },
             )
             Spacer(Modifier.width(6.dp))
         }
@@ -256,6 +284,16 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, onClose: () -> Unit) {
             ) {
                 cur?.caption?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
                 if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+            }
+            androidx.compose.material3.IconButton(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(com.israeliradio.app.R.drawable.ic_close),
+                    androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close), tint = Color.White,
+                )
             }
         }
     }

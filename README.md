@@ -15,6 +15,13 @@ stations. No ads, no accounts.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
   station data are recognised from the audio (Shazam). Tap the song to re-check.
+- **Music insights** (Settings → Now playing; on by default): while music plays, the app
+  listens on the phone itself and shows the instruments it hears, the style, mood, tempo and
+  key, plus a "Music wheel" visualizer. Details from Deezer and MusicBrainz (genres, BPM,
+  who played what) are added when known. It switches itself off on phones with too little
+  memory, and if it ever fails the rest of the app carries on as before.
+- **Albums:** tap an album name to see its songs.
+- **My files:** play music and video files from folders on your phone (also in the car).
 - **Podcasts, recording, equalizer, schedules** for Kan and
   Galgalatz/Galei Tzahal.
 - **Android Auto:** favorites, recent stations, browse, search, song info.
@@ -41,6 +48,8 @@ No account, no ads, no tracking. The app talks to these services, only for what 
   Israeli stations it is also sent once for an Israeli artist's song that the station named in
   English letters, to find its Hebrew title.
 - **Map:** map tiles from OpenFreeMap.
+- **Music insights** send nothing: the sound is analysed on the phone. Album song lists and
+  music facts come from iTunes, Deezer and MusicBrainz (the song's names only).
 - **This repository on GitHub:** a daily check for a new version and for updated station links.
 
 Diagnostic reports stay on the phone unless you share one yourself.
@@ -71,3 +80,8 @@ for private use). Song recognition:
 [OpenFreeMap](https://openfreemap.org) tiles, © OpenMapTiles, data ©
 OpenStreetMap contributors; country outlines from Natural Earth via
 datasets/geo-countries.
+Music insights: [Essentia](https://essentia.upf.edu) models by the Music Technology Group,
+Universitat Pompeu Fabra (Discogs-EffNet and its classifier heads, CC BY-NC-SA 4.0), and
+Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet)
+(Apache 2.0), run with [LiteRT](https://ai.google.dev/edge/litert). Icons: Material Symbols
+(Apache 2.0).

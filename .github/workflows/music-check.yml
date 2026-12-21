@@ -1,0 +1,66 @@
+name: Music check
+# Checks the on-device music analysis (tools/music/music_check.py + MusicAnalysisCheck) on freely
+# licensed tracks of many genres and on clips from the built-in stations. Only the report is saved,
+# to the "music-check-results" branch.
+on:
+  push:
+    branches: [music-check]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: music-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      MC_DIR: /tmp/mc
+      MC_TARS: "2"
+      MC_PER_GENRE: "3"
+      MC_ROUNDS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install tools
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg > /dev/null
+          pip install -q essentia-tensorflow onnxruntime ai-edge-litert "numpy<2" 2>&1 | tail -2
+      - name: Get the clips
+        run: python tools/music/music_check.py prep
+      - name: Reference results (Essentia)
+        run: |
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 20 -o $MC_DIR/effnet.onnx https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.onnx
+          python tools/music/music_check.py reference 2>&1 | tail -40
+      - name: The app's own analysis code
+        env:
+          MUSIC_CHECK: "1"
+          MC_ASSETS: ${{ github.workspace }}/app/src/main/assets
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest --tests '*MusicAnalysisCheck*' > /tmp/kt.log 2>&1 || { grep -E "^e: |FAILED|Exception" /tmp/kt.log | head -40; exit 1; }
+      - name: Compare
+        run: python tools/music/music_check.py final
+      - name: Save the report
+        if: always()
+        run: |
+          W=$(mktemp -d); cd "$W"
+          git clone -q --depth 1 --branch music-check-results "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" . 2>/dev/null || { git init -q; git checkout -q -b music-check-results; }
+          cp $MC_DIR/report.md "report-${GITHUB_SHA::7}.md" 2>/dev/null || echo "No report" > "report-${GITHUB_SHA::7}.md"
+          cp $MC_DIR/kotlin_heads.txt "heads-${GITHUB_SHA::7}.txt" 2>/dev/null || true
+          cp $MC_DIR/fixtures.json fixtures.json 2>/dev/null || true
+          cp $MC_DIR/clips.tsv "clips-${GITHUB_SHA::7}.tsv" 2>/dev/null || true
+          git config user.name "music-bot"; git config user.email "music-bot@users.noreply.github.com"
+          git add -A; git commit -qm "Music check for ${GITHUB_SHA::7}" || true
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:music-check-results

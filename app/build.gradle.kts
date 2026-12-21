@@ -68,6 +68,11 @@ android {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
 
+    // The music models are memory-mapped straight from the APK, so they must not be compressed.
+    androidResources {
+        noCompress += listOf("tflite", "bin")
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -115,6 +120,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2")
     implementation("org.jsoup:jsoup:1.21.2")
+    // On-device music analysis (YAMNet + Discogs-EffNet models in assets/models).
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
     // Radio map: MapLibre GL JS (bundled in assets/map) in a WebView, with free OpenFreeMap tiles.
 
     testImplementation("junit:junit:4.13.2")

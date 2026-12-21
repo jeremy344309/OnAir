@@ -187,8 +187,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val st = id?.let { c.registry[it] }
         val meta = p.mediaMetadata
         val name = st?.displayName(isHebrew())
-        val title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: name
-        val artist = meta.artist?.toString()?.takeIf { it.isNotBlank() && it != title }
+        // The song as the app knows it (the player's own title has extras added while in the car).
+        val np = c.nowPlaying.value?.takeIf { it.stationId == id }
+        val song = np?.song
+        val he = songHebrew(song)
+        val title = song?.displayTitle(he) ?: np?.program ?: meta.title?.toString()?.takeIf { it.isNotBlank() && st?.isOnDemand == true } ?: name
+            ?: meta.title?.toString()?.takeIf { it.isNotBlank() }
+        val artist = (song?.displayArtist(he) ?: if (st?.isOnDemand == true) meta.artist?.toString() else null)?.takeIf { it.isNotBlank() && it != title }
         _ui.value = PlayerUi(
             station = st,
             title = title,
@@ -196,7 +201,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             playing = p.isPlaying,
             wantsToPlay = p.playWhenReady,
             buffering = p.playWhenReady && p.playbackState == Player.STATE_BUFFERING,
-            error = p.playerError?.let { describe(it) },
+            error = p.playerError?.let { describe(it, st, c.playbackGaveUp.value == id) },
             hasNext = p.hasNextMediaItem(),
             hasPrevious = p.hasPreviousMediaItem(),
             previousStation = runCatching { p.previousMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let { c.registry[p.getMediaItemAt(it).mediaId] } }.getOrNull(),
@@ -204,16 +209,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun isHebrew(): Boolean {
-        val lang = getApplication<Application>().resources.configuration.locales[0].language
-        return lang == "iw" || lang == "he"
-    }
+    // The app's own language, also on Android 8–12 where the application's resources don't follow it.
+    private fun isHebrew(): Boolean = com.israeliradio.app.playback.isHebrewUi(getApplication())
 
-    private fun describe(e: PlaybackException): String {
-        val ctx = getApplication<Application>()
-        return when (e.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> ctx.getString(R.string.error_network)
+    private fun describe(e: PlaybackException, st: com.israeliradio.app.data.Station?, gaveUp: Boolean): String {
+        val ctx = com.israeliradio.app.playback.AppLanguage.wrap(getApplication())
+        return when {
+            gaveUp -> ctx.getString(R.string.error_gave_up)
+            e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> ctx.getString(R.string.error_network)
+            st?.isOnDemand == true -> ctx.getString(R.string.error_episode)
             else -> ctx.getString(R.string.error_stream)
         }
     }
@@ -301,7 +306,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleRecording(station: Station) = viewModelScope.launch {
         if (c.recorder.isRecording(station.id)) { c.recorder.stop(); return@launch }
         val url = c.playingUri.value?.takeIf { it.first == station.id }?.second
-            ?: runCatching { c.resolver.resolve(station.streams.first()) }.getOrDefault(station.streams.first())
+            ?: runCatching { c.resolver.resolve(station.streams.first()) }.getOrDefault(station.streams.firstOrNull().orEmpty())
         c.recorder.start(station, url, station.displayName(isHebrew()))
     }
 
@@ -332,6 +337,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Fires when the full player should open (a station was started from the app). */
     val openPlayerEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
+    val theme: StateFlow<String> = c.user.theme
+    val localFiles get() = c.localFiles
+    /** Work that must finish even if the screen that started it closes (saved in the app's scope). */
+    fun inApp(block: suspend () -> Unit) { c.appScope.launch { runCatching { block() }.onFailure { com.israeliradio.app.Diag.log("app", "background task failed: $it") } } }
+    fun setTheme(t: String) = viewModelScope.launch { c.user.setTheme(t) }
+    val musicInsights: StateFlow<Boolean> = c.user.musicInsights
+    fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }
+    /** The music analysis' live state (style, instruments, mood…). */
+    val music = c.music.state
+    fun setPlayerVisible(on: Boolean) = runCatching { c.music.setUiVisible(on) }
+    fun retryMusic() = runCatching { c.music.resetSafety() }
+    fun setAppLanguage(tag: String) = viewModelScope.launch { c.user.setAppLanguage(tag) }
+    suspend fun albumTracks(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.albumTracks(song) }.getOrNull()
+    suspend fun musicFacts(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.musicFacts(song) }.getOrNull()
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
     fun play(station: Station) {

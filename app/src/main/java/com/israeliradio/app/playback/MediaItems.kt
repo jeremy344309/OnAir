@@ -27,6 +27,8 @@ object MediaIds {
     const val PODCAST_PREFIX = "pod/"
     const val COUNTRY_PREFIX = "country/"
     const val TAG_PREFIX = "tag/"
+    const val MY_FILES = "browse/files"
+    const val FILE_FOLDER_PREFIX = "files/"
 }
 
 /** Curated categories offered in the app and in the car (tag on radio-browser.info). */
@@ -54,6 +56,7 @@ val CATEGORIES = listOf(
 )
 
 fun isHebrewUi(context: Context): Boolean {
+    if (android.os.Build.VERSION.SDK_INT < 33) AppLanguage.saved(context).takeIf { it.isNotEmpty() }?.let { return it == "iw" || it == "he" }
     val lang = context.resources.configuration.locales[0].language
     return lang == "iw" || lang == "he"
 }
@@ -85,7 +88,7 @@ fun infoItem(id: String, title: String, subtitle: String?, iconUri: Uri?, grid: 
         )
         .build()
 
-fun isHlsUrl(url: String): Boolean = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+fun isHlsUrl(url: String): Boolean = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) || StreamResolver.isKnownHls(url)
 
 fun browsableItem(id: String, title: String, subtitle: String? = null, iconUri: Uri? = null, grid: Boolean = false): MediaItem {
     val extras = Bundle().apply {

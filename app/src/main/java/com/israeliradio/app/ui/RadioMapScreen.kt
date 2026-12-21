@@ -95,7 +95,7 @@ fun RadioMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
             is Load.Ready -> Surface(
                 shape = RoundedCornerShape(50), tonalElevation = 2.dp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-            ) { Text(stringResource(R.string.map_stations_fmt, shown.size), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+            ) { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.map_stations_fmt, shown.size, shown.size), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
         }
         if (stack.isNotEmpty()) {
             StationStackSheet(stack, favoriteIds, player.station?.id, onDismiss = { stack = emptyList() },
@@ -114,10 +114,10 @@ fun RadioMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
                         Text(stationSubtitle(st), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { vm.toggleFavorite(st) }) {
-                        Icon(painterResource(if (st.id in favoriteIds) R.drawable.ic_star else R.drawable.ic_star_border), stringResource(R.string.add_favorite))
+                        Icon(painterResource(if (st.id in favoriteIds) R.drawable.ic_star else R.drawable.ic_star_border), stringResource(if (st.id in favoriteIds) R.string.remove_favorite else R.string.add_favorite))
                     }
                     FilledIconButton(onClick = { vm.play(st) }) {
-                        Icon(painterResource(if (player.station?.id == st.id && player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(R.string.play))
+                        Icon(painterResource(if (player.station?.id == st.id && player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(if (player.station?.id == st.id && player.wantsToPlay) R.string.pause else R.string.play))
                     }
                 }
             }
@@ -484,7 +484,7 @@ private fun StationStackSheet(
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
-            stringResource(R.string.map_stack_fmt, stations.size),
+            androidx.compose.ui.res.pluralStringResource(R.plurals.map_stack_fmt, stations.size, stations.size),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )

@@ -33,8 +33,11 @@ private val compilationWords = listOf(
 private val soundtrackWords = listOf("soundtrack", "o.s.t", "ost)", "motion picture", "music from", "music inspired", "פסקול")
 
 /** True when [candidate] looks like a live/remix/karaoke version that the station didn't play. */
+/** Names for the same recording as the plain title: "Levels (Radio Edit)" is still "Levels". */
+private val SAME_RECORDING = Regex("(?i)\\b(radio edit|radio mix|radio version|original mix|single version|album version|main mix|clean|explicit|clean version|explicit version)\\b")
+
 fun isOtherVersion(candidate: String, raw: String): Boolean {
-    val c = candidate.lowercase(); val r = raw.lowercase()
+    val c = candidate.lowercase().replace(SAME_RECORDING, " "); val r = raw.lowercase().replace(SAME_RECORDING, " ")
     val inRaw = VERSION_LATIN.findAll(r).map { it.value }.toSet()
     if (VERSION_LATIN.findAll(c).any { it.value !in inRaw }) return true
     return versionWordsHe.any { c.contains(it) && !r.contains(it) }
@@ -71,6 +74,9 @@ data class CatalogMatch(
     val albumYear: Int? = null,
     /** Apple's ID for the song. */
     val appleId: String? = null,
+    /** Apple's album ID and the store it came from. */
+    val collectionId: String? = null,
+    val country: String? = null,
 )
 
 /**
@@ -121,6 +127,8 @@ object ITunesParser {
             durationMs = best.str("trackTimeMillis")?.toLongOrNull(),
             albumYear = firstYear(best.str("releaseDate")),
             appleId = (best["trackId"] as? kotlinx.serialization.json.JsonPrimitive)?.content,
+            collectionId = (best["collectionId"] as? kotlinx.serialization.json.JsonPrimitive)?.content,
+            country = best.str("country")?.let { if (it.equals("ISR", true)) "IL" else if (it.equals("USA", true)) "US" else null },
         )
     }
 }
@@ -128,7 +136,10 @@ object ITunesParser {
 /** Deezer search API: https://api.deezer.com/search?q=… (used when iTunes has no match). */
 object DeezerParser {
     fun parse(text: String, raw: RawSong, alts: List<String> = emptyList()): CatalogMatch? {
-        val data = json.parseToJsonElement(text).jsonObject.arr("data") ?: return null
+        val root = json.parseToJsonElement(text).jsonObject
+        // Deezer's "too many requests" comes as a normal answer with an error inside: a temporary problem, not "no match".
+        root.obj("error")?.let { e -> if (e.str("code") == "4" || e.str("code") == "700") throw HttpStatus(429) }
+        val data = root.arr("data") ?: return null
         val items = data.mapNotNull { it as? JsonObject }
         val exact = items.firstOrNull { o ->
             val title = o.str("title") ?: return@firstOrNull false
@@ -146,13 +157,18 @@ object DeezerParser {
             artist = best.obj("artist")?.str("name") ?: raw.artist,
             album = album?.str("title"),
             year = null,
-            artworkUrl = album?.str("cover_xl") ?: album?.str("cover_big"),
+            // Deezer's grey placeholder (an empty picture id) is not a cover.
+            artworkUrl = (album?.str("cover_xl") ?: album?.str("cover_big"))?.takeUnless { it.contains("/images/cover//") || it.contains("d41d8cd98f00b204e9800998ecf8427e") },
             genre = null,
             isSingle = false,
             durationMs = best.str("duration")?.toLongOrNull()?.times(1000),
         )
     }
 }
+
+/** A musician on the recording and what they played. */
+@kotlinx.serialization.Serializable
+data class Player(val name: String, val instrument: String)
 
 data class Credits(
     val lyricists: List<Person> = emptyList(),
@@ -186,6 +202,21 @@ object MusicBrainzParser {
                 r.arr("artist-credit").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.plus(credit).any { anyArtist(it, raw, alts, title) }
         }.sortedBy { isOtherVersion(it.str("disambiguation") ?: "", raw.title) } // studio versions first
             .map { it.str("id")!! to firstYear(it.str("first-release-date")) }
+    }
+
+    /** Who played what on the recording ("guitar: Name"), from its artist relations. */
+    fun players(text: String): List<Player> {
+        val r = json.parseToJsonElement(text).jsonObject
+        return r.arr("relations").orEmpty().mapNotNull { rel ->
+            val o = rel as? JsonObject ?: return@mapNotNull null
+            val type = o.str("type") ?: return@mapNotNull null
+            if (type != "instrument" && type != "vocal" && type != "performer") return@mapNotNull null
+            val name = o.obj("artist")?.str("name") ?: return@mapNotNull null
+            val attrs = o.arr("attributes")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }.orEmpty()
+                .filterNot { it in setOf("additional", "guest", "solo", "minor") }
+            val what = attrs.firstOrNull() ?: if (type == "vocal") "vocals" else if (type == "instrument") "instruments" else return@mapNotNull null
+            Player(name, what)
+        }.distinct().take(20)
     }
 
     fun parseRecording(text: String): Credits {
@@ -264,11 +295,31 @@ object WikiInfobox {
         Regex("\\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\]").findAll(value).map { it.groupValues[1].trim() }
             .filterNot { it.contains(':') }.toList()
 
-    private fun stripRefs(v: String): String = v
-        .replace(Regex("<ref[^>]*/>"), "")
-        .replace(Regex("<ref[^>]*>.*?</ref>", RegexOption.DOT_MATCHES_ALL), "")
-        .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
-        .replace(Regex("\\{\\{\\s*(הערה|efn|refn|sfn|cite)[^{}]*\\}\\}", RegexOption.IGNORE_CASE), "")
+    private val REF_START = Regex("\\{\\{\\s*(הערה|efn|refn|sfn|cite|ציטוט|קישור כללי)\\b", RegexOption.IGNORE_CASE)
+    private val SEPARATOR_TEMPLATES = Regex("\\{\\{\\s*(ש|\\*|•|-|br|·|נקודה)\\s*\\}\\}", RegexOption.IGNORE_CASE)
+
+    /** Removes references, including ones with templates nested inside ({{הערה|{{ynet|…}}}}). */
+    private fun stripRefs(v: String): String {
+        var t = v
+            .replace(Regex("<ref[^>]*/>"), "")
+            .replace(Regex("<ref[^>]*>.*?</ref>", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        while (true) {
+            val m = REF_START.find(t) ?: break
+            var depth = 0; var i = m.range.first; var end = -1
+            while (i < t.length - 1) {
+                if (t[i] == '{' && t[i + 1] == '{') { depth++; i += 2; continue }
+                if (t[i] == '}' && t[i + 1] == '}') { depth--; i += 2; if (depth == 0) { end = i; break }; continue }
+                i++
+            }
+            t = if (end < 0) t.substring(0, m.range.first) else t.substring(0, m.range.first) + t.substring(end)
+        }
+        // Line-break and bullet templates separate names.
+        return t.replace(SEPARATOR_TEMPLATES, "\n")
+    }
+
+    /** Words that come from citations or websites, never people. */
+    private val NOT_NAMES = setOf("הערה", "אקו\"ם", "אקום", "באתר", "ynet", "וואלה", "mako", "שירונט", "זמרשת", "אתר", "קישור", "ארכיון")
 
     /** Names from a credits field: link texts if any, otherwise a comma/line separated list. */
     fun names(value: String?): List<String> {
@@ -280,16 +331,18 @@ object WikiInfobox {
             .toList()
         val plain = v.replace(Regex("\\[\\[[^\\]]*\\]\\]"), "\n")
             .replace(Regex("\\{\\{\\s*(hlist|ubl|unbulleted list|flatlist|plainlist)\\s*\\|?", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("\\{\\{[^{}]*\\}\\}"), "")
+            .replace(Regex("\\{\\{[^{}]*\\}\\}"), " ")
             .replace("}}", "\n").replace("{{", "\n")
             .split(Regex("<br\\s*/?>|\\n|\\*|,|;|\\|| and | & ", RegexOption.IGNORE_CASE))
             .map { it.trim().trim('\'', '"', '(', ')', '-', '–') }
             .filter { it.length in 2..60 && !it.contains('=') && it.any { c -> c.isLetter() } }
             .filterNot { w -> w in setOf("ו", "בהשתתפות", "featuring", "feat.", "with", "עם") }
+            .map { it.replace(Regex("\\s+"), " ") }
             .filterNot { hasHebrew(it) && it.split(" ").size > 4 } // Hebrew prose, not a name
         return (links + plain).flatMap { splitHebrewAnd(it) }
             .map { it.replace(Regex("\\s+"), " ").trim() }
             .filter { it.length in 2..60 }
+            .filterNot { n -> NOT_NAMES.any { normalizeName(it) == normalizeName(n) } }
             .distinctBy { normalizeName(it) }
     }
 
@@ -419,3 +472,58 @@ class HttpStatus(val code: Int, val retryAfterMs: Long? = null) : java.io.IOExce
  * requests", server error) rather than a real "not found" (e.g. 404, 400).
  */
 fun isTemporary(e: Throwable): Boolean = e is java.io.IOException && (e !is HttpStatus || e.code == 429 || e.code >= 500)
+
+/** A song on an album. */
+data class AlbumTrack(val number: Int, val disc: Int, val title: String, val durationMs: Long?, val artist: String?)
+data class AlbumTracks(val title: String, val artist: String?, val year: Int?, val artworkUrl: String?, val tracks: List<AlbumTrack>, val source: String)
+
+/** Facts from music databases shown with the on-device music estimates. */
+data class MusicFacts(val bpm: Float?, val genres: List<String>, val players: List<Player>)
+
+object AlbumTracksParser {
+    /** Apple's lookup?id=<album>&entity=song answer: the album first, then its songs. */
+    fun apple(text: String): AlbumTracks? {
+        val results = json.parseToJsonElement(text).jsonObject.arr("results")?.mapNotNull { it as? JsonObject } ?: return null
+        val album = results.firstOrNull { it.str("wrapperType") == "collection" } ?: return null
+        val songs = results.filter { it.str("wrapperType") == "track" && it.str("kind") == "song" }
+        if (songs.isEmpty()) return null
+        val albumArtist = album.str("artistName")
+        return AlbumTracks(
+            title = album.str("collectionName") ?: return null,
+            artist = albumArtist,
+            year = firstYear(album.str("releaseDate")),
+            artworkUrl = album.str("artworkUrl100")?.replace(Regex("/\\d+x\\d+bb\\."), "/300x300bb."),
+            tracks = songs.mapNotNull { o ->
+                AlbumTrack(
+                    number = o.str("trackNumber")?.toIntOrNull() ?: return@mapNotNull null,
+                    disc = o.str("discNumber")?.toIntOrNull() ?: 1,
+                    title = o.str("trackName") ?: return@mapNotNull null,
+                    durationMs = o.str("trackTimeMillis")?.toLongOrNull(),
+                    artist = o.str("artistName")?.takeIf { it != albumArtist },
+                )
+            }.sortedWith(compareBy({ it.disc }, { it.number })),
+            source = "apple",
+        )
+    }
+
+    /** MusicBrainz release with recordings. */
+    fun musicBrainz(text: String): AlbumTracks? {
+        val r = json.parseToJsonElement(text).jsonObject
+        val media = r.arr("media")?.mapNotNull { it as? JsonObject } ?: return null
+        val artist = r.arr("artist-credit")?.mapNotNull { (it as? JsonObject)?.str("name") }?.joinToString(", ")
+        val tracks = media.flatMapIndexed { di, m ->
+            m.arr("tracks").orEmpty().mapNotNull { t ->
+                val o = t as? JsonObject ?: return@mapNotNull null
+                AlbumTrack(
+                    number = o.str("position")?.toIntOrNull() ?: o.str("number")?.toIntOrNull() ?: return@mapNotNull null,
+                    disc = m.str("position")?.toIntOrNull() ?: (di + 1),
+                    title = o.str("title") ?: return@mapNotNull null,
+                    durationMs = o.str("length")?.toLongOrNull(),
+                    artist = null,
+                )
+            }
+        }
+        if (tracks.isEmpty()) return null
+        return AlbumTracks(r.str("title") ?: return null, artist, firstYear(r.str("date")), null, tracks, "musicbrainz")
+    }
+}

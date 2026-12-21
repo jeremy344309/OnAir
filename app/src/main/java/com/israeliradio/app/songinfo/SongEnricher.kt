@@ -2,6 +2,7 @@ package com.israeliradio.app.songinfo
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -76,7 +77,18 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         extra.forEach { (k, v) -> b.header(k, v) }
         val req = b.build()
         val gate = Gates.forHost(req.url.host)
-        return if (gate != null) gate.run { fetch(req) } else fetch(req)
+        // MusicBrainz often answers "busy" (503) for a moment and then works: ask again after a short wait.
+        val retries = if (req.url.host == "musicbrainz.org") 2 else 0
+        var attempt = 0
+        while (true) {
+            try {
+                return if (gate != null) gate.run { fetch(req) } else fetch(req)
+            } catch (e: HttpStatus) {
+                if (e.code != 503 || e.retryAfterMs != null || attempt >= retries) throw e
+                attempt++
+                kotlinx.coroutines.delay(1500L + kotlin.random.Random.nextLong(1500L))
+            }
+        }
     }
 
     private fun api(base: String, vararg params: Pair<String, String>): String =
@@ -89,21 +101,41 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     private suspend fun loadCache() = cacheLock.withLock {
         if (loaded) return@withLock
-        loaded = true
-        runCatching {
-            cacheFile.parentFile?.listFiles { f -> f.name.startsWith("song_cache_v") && f.name != cacheFile.name && !f.name.endsWith(".tmp") }?.forEach { it.delete() }
-        }
-        runCatching {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                cacheFile.parentFile?.listFiles { f -> f.name.startsWith("song_cache_v") && f.name != cacheFile.name && !f.name.endsWith(".tmp") && !f.name.endsWith(".bad") }?.forEach { it.delete() }
+            }
             if (cacheFile.exists()) {
-                val list = json.decodeFromString(ListSerializer(SongInfo.serializer()), cacheFile.readText())
-                list.forEach { cache[it.key] = it }
+                val text = runCatching { cacheFile.readText() }.getOrNull()
+                val arr = text?.let { t -> runCatching { json.parseToJsonElement(t) as? JsonArray }.getOrNull() }
+                if (arr == null) {
+                    // Unreadable: keep it aside instead of overwriting it with an empty list.
+                    runCatching { cacheFile.renameTo(File(cacheFile.path + ".bad")) }
+                    com.israeliradio.app.Diag.log("song", "song cache unreadable; set aside")
+                } else {
+                    // One entry at a time: a bad entry doesn't lose the rest.
+                    for (e in arr) runCatching { json.decodeFromJsonElement(SongInfo.serializer(), e) }.getOrNull()?.let { cache[it.key] = cleaned(it) }
+                }
             }
         }
+        loaded = true
     }
 
-    private suspend fun saveCache(info: SongInfo) = cacheLock.withLock {
+    /** Names a store sent without spaces are dropped (and looked up again) instead of shown. */
+    private fun cleaned(s: SongInfo): SongInfo {
+        val badAlbum = spacelessHebrew(s.album)
+        val badTitle = spacelessHebrew(s.titleHe) && !spacelessHebrew(s.title)
+        val badArtist = spacelessHebrew(s.artistHe) && !spacelessHebrew(s.artist)
+        if (!badAlbum && !badTitle && !badArtist) return s
+        return s.copy(
+            album = s.album.takeUnless { badAlbum }, titleHe = s.titleHe.takeUnless { badTitle }, artistHe = s.artistHe.takeUnless { badArtist },
+            complete = false,
+        )
+    }
+
+    private suspend fun saveCache(info: SongInfo, preferNew: Boolean = false) = cacheLock.withLock {
         // Details saved meanwhile (e.g. Shazam's IDs while this lookup ran) are kept.
-        cache[info.key] = info.fillFrom(cache[info.key])
+        cache[info.key] = info.fillFrom(cache[info.key], preferOwn = preferNew)
         while (cache.size > 600) cache.remove(cache.keys.first())
         val snapshot = cache.values.toList()
         withContext(Dispatchers.IO) {
@@ -129,6 +161,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     private fun needsLookup(c: SongInfo, now: Long): Boolean = when {
         !c.complete -> true
+        // A site failed last time: what's missing is looked up again, at most once a day.
+        c.partial && now - c.checkedAt > 24 * 3600_000L -> true
         // Writers found by 2.0.4's looser matching on a Hebrew song: checked once more.
         c.hasCredits -> c.rules < RULES && c.inHebrew && c.creditSource == null
         c.rules < RULES -> true
@@ -156,6 +190,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         var albumItems: List<String> = emptyList()
         var year: Int? = null
         var release: MbRelease? = null
+        var recording: String? = null
+        var albumCredits: Credits? = null
     }
 
     /**
@@ -178,7 +214,11 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             return merged
         }
 
-        var info = (base ?: start(raw)).fillFrom(known).copy(complete = false)
+        // A refresh (tap on the song) starts from the station's names and the recognition's IDs only,
+        // so a wrong cover, album or year found before can be corrected; what's still missing at the end
+        // is filled from before.
+        var info = if (fresh) start(raw).copy(isrc = base?.isrc ?: known?.isrc, appleId = base?.appleId ?: known?.appleId, identifiedBy = base?.identifiedBy ?: known?.identifiedBy)
+        else (base ?: start(raw)).fillFrom(known).copy(complete = false)
         onUpdate(info)
         var troubled = false
         val tried = mutableListOf<String>()
@@ -209,7 +249,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         //    Only for Israeli artists (or ones not found at all): a foreign song keeps its own title.
         val maybeIsraeli = info.israeliArtist || perf.parts.all { it.second == null }
         if (israeli && maybeIsraeli && !hasHebrew(raw.artist + raw.title) && info.titleHe == null) {
-            step("hebrew-original") { hebrewOriginal(raw, perf) }?.let { (heArtist, heTitle) ->
+            step("hebrew-original") { hebrewOriginal(raw, perf) }?.takeUnless { spacelessHebrew(it.second) || spacelessHebrew(it.first) }?.let { (heArtist, heTitle) ->
                 info = info.copy(artistHe = heArtist, titleHe = heTitle, artistEn = info.artistEn ?: raw.artist, titleEn = info.titleEn ?: raw.title)
                 com.israeliradio.app.Diag.log("song", "Hebrew original of ${raw.artist} – ${raw.title}: $heArtist – $heTitle")
             }
@@ -226,6 +266,15 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         if (catalog != null) {
             info = withCatalog(info, catalog, raw)
             onUpdate(info)
+        }
+        // A store album name without spaces ("לאזכרתיכמהיופיישבי"): the spaced name from another source.
+        var spacelessAlbum: String? = null
+        if (spacelessHebrew(info.album)) {
+            val damaged = info.album!!
+            val other = step("album-name") { deezerAlbumName(heArtist ?: raw.artist, heTitle ?: raw.title, names) }
+            info = info.copy(album = respace(damaged, listOf(other)))
+            if (info.album == null) spacelessAlbum = damaged
+            com.israeliradio.app.Diag.log("song", "album name without spaces from the store; " + (info.album?.let { "spaced: $it" } ?: "not shown"))
         }
 
         // 4) Writers, from the most specific source to the least.
@@ -254,6 +303,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             )
         }
         val release = facts.release
+        spacelessAlbum?.let { d -> if (info.album == null) info = info.copy(album = respace(d, listOf(release?.title))) }
         val noAlbum = info.album == null
         info = info.copy(
             year = listOfNotNull(info.year, found.mapNotNull { it.credits.year }.minOrNull(), facts.year).minOrNull(),
@@ -262,16 +312,25 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             isSingle = if (noAlbum && release != null) release.kind == "Single" else info.isSingle,
             artistHe = info.artistHe ?: found.firstNotNullOfOrNull { it.credits.artistName?.takeIf(::hasHebrew) }?.takeIf { inHebrewWorld(raw, info, israeli) },
             wikidataId = info.wikidataId ?: facts.qid,
+            mbRecording = info.mbRecording ?: facts.recording,
+            mbRelease = info.mbRelease ?: release?.id,
+            albumLyricists = info.albumLyricists.ifEmpty { facts.albumCredits?.lyricists.orEmpty() },
+            albumComposers = info.albumComposers.ifEmpty { facts.albumCredits?.composers.orEmpty() },
         )
         // 5) No cover anywhere: the album's front cover from the Cover Art Archive (MusicBrainz).
         if (info.artworkUrl == null && release != null) step("cover-art") { coverArt(release.id) }?.let { info = info.copy(artworkUrl = it) }
         // A Hebrew song whose artist came only in English (Kan sends "The High Windows"): its Hebrew name.
         if (info.inHebrew && info.artistHe == null) {
             val en = info.artistEn ?: info.artist
-            hebrewName?.let { f -> runCatching { f(en) }.getOrNull() }?.let { info = info.copy(artistHe = it) }
+            val he = hebrewName?.let { f ->
+                try { f(en) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            }
+            he?.let { info = info.copy(artistHe = it) }
         }
 
-        info = info.copy(complete = true, rules = RULES, checkedAt = System.currentTimeMillis())
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (fresh && known != null) info = info.fillFrom(known, preferOwn = true)
+        info = info.copy(complete = true, rules = RULES, checkedAt = System.currentTimeMillis(), partial = troubled)
         onUpdate(info)
         com.israeliradio.app.Diag.log(
             "song",
@@ -280,7 +339,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         )
         // A lookup that failed (offline, site busy) is not "nothing found": save it unfinished so
         // the next time this song plays the missing parts are looked up again.
-        saveCache(if (troubled && !info.hasCredits) info.copy(complete = false) else info)
+        saveCache(if (troubled && !info.hasCredits) info.copy(complete = false) else info, preferNew = fresh)
         return info
     }
 
@@ -307,7 +366,12 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         // The catalog's pick is the original release; it replaces an album we already had only
         // when that one is a less original release (e.g. Shazam named a greatest-hits album).
         val takeAlbum = info.album == null || releaseTier(catalog.album) < releaseTier(info.album)
+        // Store names whose spaces were lost are not taken as titles or artist names.
+        val catTitle = catalog.title.takeUnless { spacelessHebrew(it) }
+        val catArtist = catalog.artist.takeUnless { spacelessHebrew(it) }
         return info.copy(
+            collectionId = if (takeAlbum) catalog.collectionId ?: info.collectionId else info.collectionId ?: catalog.collectionId,
+            collectionCountry = if (takeAlbum && catalog.collectionId != null) catalog.country else info.collectionCountry ?: catalog.country,
             album = if (takeAlbum) catalog.album else info.album,
             isSingle = if (takeAlbum) catalog.isSingle else info.isSingle,
             albumYear = if (takeAlbum) catalog.albumYear else info.albumYear,
@@ -315,12 +379,30 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             artworkUrl = if (takeAlbum) catalog.artworkUrl ?: info.artworkUrl else info.artworkUrl ?: catalog.artworkUrl,
             genre = info.genre ?: catalog.genre,
             durationMs = info.durationMs ?: catalog.durationMs,
-            artistEn = info.artistEn ?: catalog.artist.takeIf { !hasHebrew(it) },
-            artistHe = info.artistHe ?: catalog.artist.takeIf { hasHebrew(it) },
-            titleHe = info.titleHe ?: catalog.title.takeIf { hasHebrew(it) },
-            titleEn = info.titleEn ?: catalog.title.takeIf { !hasHebrew(it) && !hasHebrew(raw.title) },
+            artistEn = (info.artistEn ?: catArtist?.takeIf { !hasHebrew(it) })?.let { betterSpelling(it, catArtist) },
+            artistHe = info.artistHe ?: catArtist?.takeIf { hasHebrew(it) },
+            titleHe = info.titleHe ?: catTitle?.takeIf { hasHebrew(it) },
+            titleEn = (info.titleEn ?: catTitle?.takeIf { !hasHebrew(it) && !hasHebrew(raw.title) })?.let { betterSpelling(it, catTitle) },
             appleId = info.appleId ?: catalog.appleId,
         )
+    }
+
+    /**
+     * The catalog's spelling instead of the station's when the station's is all capitals, all lower
+     * case, or differs only in case and punctuation ("OMER ADAM" → "Omer Adam").
+     */
+    private fun betterSpelling(station: String, catalog: String?): String {
+        if (catalog == null || hasHebrew(station) || hasHebrew(catalog)) return station
+        val shouting = station == station.uppercase() && station.any { it.isLetter() }
+        val flat = station == station.lowercase() && station.any { it.isLetter() }
+        val sameish = normalizeName(station) == normalizeName(catalog)
+        return if (sameish && (shouting || flat || station != catalog)) catalog else station
+    }
+
+    /** The album's name as Deezer lists it (to repair a store name without spaces). */
+    private suspend fun deezerAlbumName(artist: String, title: String, names: List<String>): String? {
+        val url = api("https://api.deezer.com/search", "q" to "$artist ${normalizeTitle(title)}", "limit" to "10")
+        return DeezerParser.parse(get(url), RawSong(artist, title), names)?.album
     }
 
     /**
@@ -362,7 +444,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
      * Lists the performer's songs (Apple's Israeli store, then the performer's songs on Wikidata)
      * and takes the one Hebrew title whose letters fit.
      */
-    private suspend fun hebrewOriginal(raw: RawSong, perf: Performers): Pair<String, String>? {
+    private suspend fun hebrewOriginal(rawIn: RawSong, perf: Performers): Pair<String, String>? {
+        // Kan's "English translation / transliteration": the transliterated side is the one to match.
+        val raw = if (rawIn.title.contains(" / ")) rawIn.copy(title = rawIn.title.split(" / ").maxByOrNull { consonantSkeleton(it).length } ?: rawIn.title) else rawIn
         if (consonantSkeleton(raw.title).length < 3) return null
         val parts = perf.parts.map { (n, p) -> n to p?.nameHe?.takeIf(::hasHebrew) }
             .takeIf { list -> list.any { it.second != null } }
@@ -523,14 +607,28 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             val albums = WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to facts.albumItems.take(5).joinToString("|"), "props" to "claims|sitelinks", "sitefilter" to "hewiki"))
             albums.values.filter { a -> a.performers.isEmpty() || a.performers.any { it in qids } }.mapNotNull { it.hewiki }.forEach { pages += it }
         }
-        val guessed = catalogAlbum?.takeIf { hasHebrew(it) && heArtist != null }?.removeSuffix(" - Single")?.removeSuffix(" - EP")
-        if (guessed != null) pages += guessed
-        for (page in pages.distinct().take(2)) {
-            val html = WikidataParser.parsedHtml(heWiki("action" to "parse", "page" to page, "prop" to "text", "redirects" to "1")) ?: continue
+        val guessed = catalogAlbum?.takeIf { hasHebrew(it) && heArtist != null && !spacelessHebrew(it) }?.removeSuffix(" - Single")?.removeSuffix(" - EP")
+        // Album pages are often named "<album> (אלבום)" or "<album> (אלבום של <artist>)" (the plain name may be another subject).
+        if (guessed != null) { pages += "$guessed (אלבום)"; heArtist?.let { pages += "$guessed (אלבום של $it)" }; pages += guessed }
+        val byName = setOfNotNull(guessed, guessed?.let { "$it (אלבום)" }, guessed?.let { g -> heArtist?.let { "$g (אלבום של $it)" } })
+        var tries = 0
+        for (page in pages.distinct()) {
+            if (tries >= 3) break
+            val html = try {
+                WikidataParser.parsedHtml(heWiki("action" to "parse", "page" to page, "prop" to "text", "redirects" to "1"))
+            } catch (e: HttpStatus) { if (e.code == 404) null else throw e } ?: continue
+            tries++
             // A page found only by name must be about this artist's album.
-            if (page == guessed && page != facts.albumPage && heArtist != null && !html.contains(heArtist)) continue
-            val rows = TrackTables.rows(html).filter { titlesMatch(it.title, title) }
-            val row = rows.distinctBy { normalizeTitle(it.title) }.singleOrNull() ?: continue
+            if (page in byName && page != facts.albumPage && heArtist != null && !html.contains(heArtist)) continue
+            val all = TrackTables.rows(html)
+            val rows = all.filter { titlesMatch(it.title, title) }
+            val row = rows.distinctBy { normalizeTitle(it.title) }.singleOrNull()
+            if (row == null) {
+                // No per-song row: the album page may credit the whole album (shown as "Album credits").
+                if (facts.albumCredits == null && heArtist != null && html.contains(heArtist) && html.contains(title.take(12)))
+                    facts.albumCredits = runCatching { albumWideCredits(page, heArtist) }.getOrNull()
+                continue
+            }
             val c = Credits(
                 lyricists = row.lyricists.map { Person(he = it) },
                 composers = row.composers.map { Person(he = it) },
@@ -539,6 +637,17 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             if (c.hasCredits) return listOf(Found(c, "album"))
         }
         return null
+    }
+
+    /** Words/music credited to a whole album (its infobox), when no track lists them per song. */
+    private suspend fun albumWideCredits(page: String, heArtist: String?): Credits? {
+        val text = WikiInfobox.wikitextOf(heWiki("action" to "parse", "page" to page, "prop" to "wikitext", "redirects" to "1")) ?: return null
+        if (heArtist != null && !text.contains(heArtist)) return null
+        val box = WikiInfobox.allParams(text).firstOrNull() ?: return null
+        fun field(vararg keys: String) = box.entries.firstOrNull { (k, _) -> keys.any { k.trim() == it } }?.value
+        val lyr = WikiInfobox.names(field("מילים", "כותבים", "כתיבה")).map { Person(he = it) }
+        val com = WikiInfobox.names(field("לחן", "לחנים", "מלחינים")).map { Person(he = it) }
+        return Credits(lyricists = lyr, composers = com).takeIf { it.hasCredits }
     }
 
     // ------------------------------------------------------------ MusicBrainz
@@ -551,8 +660,12 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
      */
     private suspend fun musicBrainz(raw: RawSong, names: List<String>, isrc: String?, facts: Facts): List<Found>? {
         var ids: List<Pair<String, Int?>> = emptyList()
-        if (isrc != null) {
-            ids = MusicBrainzReleases.isrcRecordings(get("https://musicbrainz.org/ws/2/isrc/$isrc?fmt=json&inc=artist-credits"), names).map { it to null }
+        val code = isrc?.uppercase()?.replace("-", "")?.takeIf { ISRC.matches(it) }
+        if (code != null) {
+            // An ISRC MusicBrainz doesn't know (404) just means "search by name instead".
+            ids = try {
+                MusicBrainzReleases.isrcRecordings(get("https://musicbrainz.org/ws/2/isrc/$code?fmt=json&inc=artist-credits"), names).map { it to null }
+            } catch (e: HttpStatus) { if (e.code == 404) emptyList() else throw e }
         }
         if (ids.isEmpty()) {
             val title = raw.title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
@@ -566,6 +679,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         for ((id, _) in ids.take(3)) {
             val text = get("https://musicbrainz.org/ws/2/recording/$id?inc=work-rels+work-level-rels+artist-rels+releases+release-groups&fmt=json")
             if (facts.release == null) facts.release = MusicBrainzReleases.best(text)
+            if (facts.recording == null) facts.recording = id
             val c = MusicBrainzParser.parseRecording(text)
             if (c.hasCredits) return listOf(Found(c.copy(year = listOfNotNull(c.year, searchYear).minOrNull()), "musicbrainz"))
         }
@@ -621,6 +735,121 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         return listOf(Found(Credits(lyricists = s.lyricists.map { Person(he = it) }, composers = s.composers.map { Person(he = it) }), "zemereshet"))
     }
 
+    // ------------------------------------------------------------ on demand: album tracks, music facts
+
+    private val albumCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, AlbumTracks>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AlbumTracks>?) = size > 30
+    })
+
+    /**
+     * The songs on [song]'s album, in order: Apple's album listing (its album ID, or found from the
+     * song's Apple ID), else MusicBrainz's release. Null when no listing can be found.
+     */
+    suspend fun albumTracks(song: SongInfo): AlbumTracks? {
+        val key = song.collectionId ?: song.appleId ?: song.mbRelease ?: return null
+        albumCache[key]?.let { return it }
+        val country = song.collectionCountry ?: if (song.isHebrewSong) "IL" else "US"
+        var collection = song.collectionId
+        if (collection == null && song.appleId != null) {
+            val text = runCatching { get(api("https://itunes.apple.com/lookup", "id" to song.appleId, "country" to country)) }.getOrNull()
+            collection = text?.let { t -> runCatching { (json.parseToJsonElement(t) as JsonObject)["results"] as? JsonArray }.getOrNull() }
+                ?.firstNotNullOfOrNull { ((it as? JsonObject)?.get("collectionId") as? JsonPrimitive)?.content }
+        }
+        var result: AlbumTracks? = null
+        if (collection != null) {
+            for (c in listOf(country, if (country == "IL") "US" else "IL").distinct()) {
+                val text = runCatching { get(api("https://itunes.apple.com/lookup", "id" to collection, "entity" to "song", "country" to c, "limit" to "200")) }.getOrNull() ?: continue
+                result = AlbumTracksParser.apple(text) ?: continue
+                break
+            }
+        }
+        // Too many names without spaces (a store listing problem): MusicBrainz's listing instead, when known.
+        val first = result
+        if ((first == null || first.tracks.count { spacelessHebrew(it.title) } * 3 > first.tracks.size) && song.mbRelease != null) {
+            val mb = try {
+                AlbumTracksParser.musicBrainz(get("https://musicbrainz.org/ws/2/release/${song.mbRelease}?inc=recordings+artist-credits&fmt=json"))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            if (mb != null) result = mb
+        }
+        // The current song's own (correctly spaced) title for its row.
+        val r = result?.let { a ->
+            a.copy(
+                title = a.title.let { t -> if (spacelessHebrew(t)) respace(t, listOf(song.album)) ?: song.album?.takeUnless(::spacelessHebrew) ?: t else t },
+                tracks = a.tracks.map { t -> if (spacelessHebrew(t.title)) t.copy(title = respace(t.title, listOf(song.titleHe, song.title, song.titleEn)) ?: t.title) else t },
+            )
+        }
+        r?.let { albumCache[key] = it }
+        return r
+    }
+
+    private val factsCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, MusicFacts>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MusicFacts>?) = size > 60
+    })
+
+    /** Facts about the music from the databases (asked for when the music details are opened). */
+    suspend fun musicFacts(song: SongInfo): MusicFacts {
+        factsCache[song.key]?.let { return it }
+        var bpm: Float? = null
+        // A part that fails for a passing reason (offline, the sheet closed) is not cached as "nothing known".
+        var failed = false
+        fun <T> Result<T>.noted(): Result<T> = onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            failed = true
+        }
+        runCatching {
+            val q = "${song.artistEn ?: song.artist} ${normalizeTitle(song.titleEn ?: song.title)}"
+            val text = get(api("https://api.deezer.com/search", "q" to q, "limit" to "10"))
+            val root = json.parseToJsonElement(text) as? JsonObject
+            val hit = (root?.get("data") as? JsonArray)?.mapNotNull { it as? JsonObject }?.firstOrNull { o ->
+                val t = (o["title"] as? JsonPrimitive)?.content ?: return@firstOrNull false
+                val a = ((o["artist"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: ""
+                titlesMatch(t, song.titleEn ?: song.title) && (artistsMatch(a, song.artistEn ?: song.artist) || artistsMatch(a, song.artist))
+            }
+            val id = (hit?.get("id") as? JsonPrimitive)?.content
+            if (id != null) {
+                val t = json.parseToJsonElement(get("https://api.deezer.com/track/$id")) as? JsonObject
+                bpm = (t?.get("bpm") as? JsonPrimitive)?.content?.toFloatOrNull()?.takeIf { it in 40f..250f }
+            }
+        }.noted()
+        val players = runCatching {
+            val rec = song.mbRecording ?: song.isrc?.uppercase()?.takeIf { ISRC.matches(it) }?.let { code ->
+                try {
+                    MusicBrainzReleases.isrcRecordings(get("https://musicbrainz.org/ws/2/isrc/$code?fmt=json&inc=artist-credits"), listOf(song.artist)).firstOrNull()
+                } catch (e: HttpStatus) { null }
+            }
+            rec?.let { MusicBrainzParser.players(get("https://musicbrainz.org/ws/2/recording/$it?inc=artist-rels&fmt=json")) }.orEmpty()
+        }.noted().getOrElse { emptyList() }
+        val wikiGenres = runCatching {
+            val q = song.wikidataId ?: return@runCatching emptyList<String>()
+            val claims = ((json.parseToJsonElement(wikidata("action" to "wbgetentities", "ids" to q, "props" to "claims")) as JsonObject)["entities"] as? JsonObject)
+                ?.get(q)?.let { (it as JsonObject)["claims"] as? JsonObject }?.get("P136") as? JsonArray
+            val ids = claims.orEmpty().mapNotNull { c ->
+                (((((c as? JsonObject)?.get("mainsnak") as? JsonObject)?.get("datavalue") as? JsonObject)?.get("value") as? JsonObject)?.get("id") as? JsonPrimitive)?.content
+            }.take(4)
+            if (ids.isEmpty()) emptyList() else WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels", "languages" to "he|en"))
+                .values.mapNotNull { if (song.isHebrewSong) it.labelHe ?: it.labelEn else it.labelEn ?: it.labelHe }
+        }.noted().getOrElse { emptyList() }
+        val facts = MusicFacts(bpm = bpm, genres = (listOfNotNull(song.genre) + wikiGenres).distinctBy { normalizeName(it) }, players = players)
+        if (!failed) factsCache[song.key] = facts
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        return facts
+    }
+
+    /**
+     * The song now playing on a Radius group station, from its own feed
+     * (rds.streamgates.net/RadioMuxMeta/xml/<name>.xml). Returns null if the feed can't be read,
+     * and an empty song (no artist) during talk ("LIVE" or ".").
+     */
+    suspend fun radiusTrack(name: String): RawSong? = runCatching {
+        val text = get("https://rds.streamgates.net/RadioMuxMeta/xml/$name.xml", BROWSER_UA, mapOf("Accept" to "application/xml,text/xml"))
+        fun tag(t: String) = Regex("<$t>\\s*(?:<!\\[CDATA\\[)?(.*?)(?:]]>)?\\s*</$t>", RegexOption.DOT_MATCHES_ALL).find(text)?.groupValues?.get(1)?.let { cleanText(it) }.orEmpty()
+        val artist = tag("Artist"); val title = tag("Title")
+        if (!text.contains("<MultixData", ignoreCase = true)) return@runCatching null
+        val talk = setOf("", "live", ".", "-", "100fm", "radios", "nostalgia")
+        if (artist.lowercase() in talk || title.lowercase() in talk) RawSong("", "")
+        else parseStreamTitle("$artist - $title") ?: RawSong("", "")
+    }.getOrNull()
+
     /** Kan's live song recognition for a Kan channel (null if nothing is recognized). */
     suspend fun kanTrack(channelId: String): KanTrackParser.KanTrack? = runCatching {
         KanTrackParser.parse(
@@ -636,6 +865,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         /** Bump when the lookup rules change: songs saved without writers are looked up again. */
         const val RULES = 7
+        private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
         /** A song without writers is looked up again after a week. */
         const val RECHECK_MS = 7L * 24 * 3600_000
     }
@@ -648,7 +878,7 @@ val SongInfo.hasCredits: Boolean get() = lyricists.isNotEmpty() || composers.isN
  * refresh that finds less, or a site that is down, can't erase details. Writers come as a set
  * from one source.
  */
-fun SongInfo.fillFrom(other: SongInfo?): SongInfo {
+fun SongInfo.fillFrom(other: SongInfo?, preferOwn: Boolean = false): SongInfo {
     if (other == null) return this
     val keepCredits = hasCredits || !other.hasCredits
     return copy(
@@ -656,7 +886,8 @@ fun SongInfo.fillFrom(other: SongInfo?): SongInfo {
         titleHe = titleHe ?: other.titleHe, titleEn = titleEn ?: other.titleEn,
         album = album ?: other.album, isSingle = if (album == null) other.isSingle else isSingle,
         albumYear = albumYear ?: other.albumYear,
-        year = listOfNotNull(year, other.year).minOrNull(),
+        // A refreshed lookup's year replaces the old one (which may have come from a wrong match).
+        year = if (preferOwn) year ?: other.year else listOfNotNull(year, other.year).minOrNull(),
         artworkUrl = artworkUrl ?: other.artworkUrl, genre = genre ?: other.genre,
         durationMs = durationMs ?: other.durationMs,
         lyricists = if (keepCredits) lyricists else other.lyricists,
@@ -667,5 +898,8 @@ fun SongInfo.fillFrom(other: SongInfo?): SongInfo {
         identifiedBy = identifiedBy ?: other.identifiedBy,
         israeliArtist = israeliArtist || other.israeliArtist,
         rules = maxOf(rules, other.rules), checkedAt = maxOf(checkedAt, other.checkedAt),
+        collectionId = collectionId ?: other.collectionId, collectionCountry = collectionCountry ?: other.collectionCountry,
+        mbRecording = mbRecording ?: other.mbRecording, mbRelease = mbRelease ?: other.mbRelease,
+        albumLyricists = albumLyricists.ifEmpty { other.albumLyricists }, albumComposers = albumComposers.ifEmpty { other.albumComposers },
     )
 }

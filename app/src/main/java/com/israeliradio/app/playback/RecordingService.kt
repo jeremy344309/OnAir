@@ -74,7 +74,7 @@ class RecordingService : Service() {
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_record)
             .setContentTitle(getString(R.string.recording_now_fmt, st?.stationName ?: ""))
-            .setContentText(getString(R.string.recordings_where))
+            .setContentText(getString(if (android.os.Build.VERSION.SDK_INT >= 29) R.string.recordings_where else R.string.recordings_where_old))
             .setOngoing(true)
             .setUsesChronometer(true)
             .setWhen(st?.startedAt ?: System.currentTimeMillis())

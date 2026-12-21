@@ -43,6 +43,8 @@ object Diag {
             if (enabled) runCatching {
                 val sw = StringWriter(); e.printStackTrace(PrintWriter(sw))
                 crashFile.appendText("\n=== CRASH ${LocalDateTime.now()} on ${thread.name} ===\n$sw\n")
+                // Keep only the most recent crashes (a crash loop mustn't fill the phone).
+                if (crashFile.length() > 200_000) crashFile.writeText(crashFile.readText().takeLast(100_000))
                 flush()
             }
             previous?.uncaughtException(thread, e)
@@ -86,6 +88,8 @@ object Diag {
 
     /** A stream link for the log: without its query string or login (they can hold private keys). */
     fun safeUrl(url: String?): String = url?.let {
+        // Your own files (content:// and file:// paths carry folder and file names): never in a report.
+        if (it.startsWith("content:") || it.startsWith("file:")) return "a file of yours"
         runCatching { java.net.URI(it).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":" + u.port else ""}${u.rawPath ?: ""}" } }.getOrNull()
             ?: it.substringBefore('?')
     } ?: "-"

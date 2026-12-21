@@ -3,6 +3,7 @@ package com.israeliradio.app.widget
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -58,6 +59,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 object WidgetBridge {
     private const val PREFS = "widget_state"
     private var lastKey: String? = null
+    /** The latest state, watched by a widget that is on screen (changes show at once, not after Glance's session ends). */
+    val flow = kotlinx.coroutines.flow.MutableStateFlow<State?>(null)
 
     fun publish(context: Context, stationId: String?, name: String?, title: String?, playing: Boolean) {
         val key = "$stationId|$name|$title|$playing"
@@ -66,6 +69,7 @@ object WidgetBridge {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("id", stationId).putString("name", name).putString("title", title).putBoolean("playing", playing)
             .apply()
+        flow.value = State(stationId, name, title, playing)
         val app = context.applicationContext
         app.container.appScope.launch { runCatching { RadioWidget().updateAll(app) } }
     }
@@ -81,9 +85,11 @@ object WidgetBridge {
 class RadioWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(appContext: Context, id: GlanceId) {
+        // The app's own language for the widget's texts (Android 8–12).
+        val context = com.israeliradio.app.playback.AppLanguage.wrap(appContext)
         val c = context.container
-        val state = WidgetBridge.read(context)
+        val state = WidgetBridge.flow.value ?: WidgetBridge.read(context).also { WidgetBridge.flow.value = it }
         val user = c.user.current()
         val favorites = user.favorites.take(5)
         val hebrew = isHebrewUi(context)
@@ -95,8 +101,10 @@ class RadioWidget : GlanceAppWidget() {
             st.id to (c.logos.cachedBitmap(st, 128)?.let { ImageProvider(it) } ?: logoProvider(context, st))
         }
         provideContent {
+            val live = WidgetBridge.flow.collectAsState().value ?: state
+            val now = live.id?.let { c.registry[it] } ?: current
             GlanceTheme {
-                WidgetContent(context, state, current, favorites, hebrew, logos)
+                WidgetContent(context, live, now, favorites, hebrew, logos)
             }
         }
     }
@@ -172,12 +180,23 @@ private fun WidgetContent(
 
 private val STATION_KEY = ActionParameters.Key<String>("station_id")
 
+/**
+ * Runs [block] on a player connection, then keeps the connection until playback has really started
+ * (or paused): releasing it too early lets Android close the player before a slow station starts.
+ */
 private suspend fun withController(context: Context, block: (MediaController) -> Unit) = withContext(Dispatchers.Main) {
     val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
     val controller = withTimeout(8_000) { MediaController.Builder(context, token).buildAsync().await() }
     try {
         block(controller)
-        delay(1_000)
+        withTimeoutOrNull(12_000) {
+            while (true) {
+                val settled = if (controller.playWhenReady) controller.isPlaying || controller.playerError != null else true
+                if (settled) break
+                delay(250)
+            }
+        }
+        delay(300)
     } finally {
         controller.release()
     }

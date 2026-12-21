@@ -9,6 +9,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +82,19 @@ internal fun FavoriteTile(
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val hebrew = isHebrew()
+    val playLabel = stringResource(R.string.play)
+    val moreLabel = stringResource(R.string.more_options)
+    val earlier = stringResource(R.string.move_earlier); val later = stringResource(R.string.move_later); val removeLabel = stringResource(R.string.remove)
+    val name = station.displayName(hebrew)
+    // One TalkBack stop per tile: the tappable logo carries the name, the now-playing line and the menu actions.
+    val tileSemantics = Modifier.semantics {
+        contentDescription = listOfNotNull(name, nowLine?.takeIf { it.isNotBlank() }).joinToString(", ")
+        customActions = listOfNotNull(
+            if (canMoveEarlier) CustomAccessibilityAction(earlier) { onMove(-1); true } else null,
+            if (canMoveLater) CustomAccessibilityAction(later) { onMove(1); true } else null,
+            CustomAccessibilityAction(removeLabel) { onRemove(); true },
+        )
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)) else Modifier
@@ -84,9 +102,11 @@ internal fun FavoriteTile(
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).then(ring).padding(if (isCurrent) 4.dp else 0.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .combinedClickable(
+                        onClickLabel = playLabel,
+                        onLongClickLabel = moreLabel,
                         onClick = onPlay,
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
-                    ),
+                    ).then(tileSemantics),
             ) {
                 StationLogo(station, size = 104.dp, modifier = Modifier.fillMaxSize(), corner = 18.dp)
                 if (playing) {
@@ -117,6 +137,7 @@ internal fun FavoriteTile(
         Spacer(Modifier.height(6.dp))
         Text(
             station.displayName(hebrew),
+            modifier = Modifier.clearAndSetSemantics {},
             style = MaterialTheme.typography.labelLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -126,6 +147,7 @@ internal fun FavoriteTile(
         if (!nowLine.isNullOrBlank()) {
             Text(
                 nowLine,
+                modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

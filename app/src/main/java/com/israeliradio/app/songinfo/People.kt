@@ -151,8 +151,13 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
         val artist = if (hebrew) song.artistHe ?: song.artist else song.artistEn ?: song.artist
         val artistAlt = if (hebrew) song.artistEn else song.artistHe
-        // "אבנר טואג,שי המבר" or "A feat. B": one card per artist.
-        val parts = splitArtists(artist)
+        // "אבנר טואג,שי המבר" or "A feat. B": one card per artist. But a band whose name has a comma
+        // ("Earth, Wind & Fire") is one act: the whole name is looked up first.
+        var parts = splitArtists(artist)
+        if (parts.size > 1 && artist.contains(',') && lookUp) {
+            val whole = runCatching { lookup(artist, artistAlt, performer = true) }.getOrNull()
+            if (whole?.found == true && whole.isGroup) parts = listOf(artist)
+        }
         val altParts = splitArtists(artistAlt).takeIf { it.size == parts.size }
         parts.forEachIndexed { i, a -> add(a, altParts?.get(i)) { it.copy(performer = true) } }
         song.lyricists.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(words = true) } }
@@ -161,8 +166,12 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         val alts = HashMap<String, String?>()
         parts.forEachIndexed { i, a -> alts[a] = altParts?.get(i) }
         (song.lyricists + song.composers + song.writers).forEach { p -> p.name(hebrew)?.let { alts[it] = p.name(!hebrew) } }
-        if (!lookUp) return mergeSamePeople(list.take(6))
-        return mergeSamePeople(list.take(6).map { sp -> sp.copy(info = runCatching { lookup(sp.name, alts[sp.name], sp.performer) }.getOrNull()) })
+        // Everyone credited is kept (a whole Lyrics or Music row mustn't disappear); only the first
+        // few are looked up, the rest show their names.
+        if (!lookUp) return mergeSamePeople(list)
+        return mergeSamePeople(list.mapIndexed { i, sp ->
+            if (i >= 8) sp else sp.copy(info = try { lookup(sp.name, alts[sp.name], sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
+        })
     }
 
     private fun same(a: String, b: String) = normalizeName(a) == normalizeName(b)
@@ -204,7 +213,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         val keys = names.flatMap { n -> (splitArtists(n) + n).map { normalizeName(it) } + hostNames(n).map { "host:" + normalizeName(it) } }.toSet()
         lock.withLock {
             load()
-            keys.forEach { k -> cache[k]?.let { if (!it.found || it.imageUrl == null) cache.remove(k) } }
+            // The listener asked to look again: everything about these names is looked up afresh.
+            keys.forEach { k -> cache.remove(k) }
         }
     }
 
@@ -249,8 +259,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
                 cachePut(key, withPhoto)
                 return withPhoto.takeIf { it.found }
             }
-            // Retry "not found" after a week.
-            if (c.found || System.currentTimeMillis() - c.checkedAt < 7 * 24 * 3600_000L) return c.takeIf { it.found }
+            // Retry "not found" after a week, and check found people again after 45 days (a new photo, a death).
+            val age = System.currentTimeMillis() - c.checkedAt
+            if ((c.found && age < 45 * 24 * 3600_000L) || (!c.found && age < 7 * 24 * 3600_000L)) return c.takeIf { it.found }
         }
         val tries = buildList {
             // Hebrew first when we have it: "Hi Five" alone finds an American band of the same
@@ -285,7 +296,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
         var info = (result ?: PersonInfo(query = name)).copy(query = name, checkedAt = System.currentTimeMillis())
         // Singers and bands missing a Wikipedia photo usually have one on Deezer.
-        if (info.imageUrl == null && (performer || info.found)) info = deezerPhoto(info, name, alt)
+        if (info.imageUrl == null && (performer || info.found)) info = deezerPhoto(info, name, alt, performer)
         com.israeliradio.app.Diag.log("people", "$name${alt?.let { " / $it" } ?: ""} → found=${info.found} he=${info.nameHe ?: "-"} en=${info.nameEn ?: "-"} photo=${info.imageUrl != null} ${info.qid ?: ""}")
         cachePut(key, info)
         return info.takeIf { it.found }
@@ -295,14 +306,14 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      * Artist photo from Deezer's public catalog, used only when Deezer's artist name matches.
      * Deezer's grey placeholder (no real photo) is ignored.
      */
-    private suspend fun deezerPhoto(info: PersonInfo, name: String, alt: String?): PersonInfo {
+    private suspend fun deezerPhoto(info: PersonInfo, name: String, alt: String?, performer: Boolean = true): PersonInfo {
         val trouble = Trouble()
-        val out = kotlinx.coroutines.withContext(trouble) { deezerPhotoInner(info, name, alt) }
+        val out = kotlinx.coroutines.withContext(trouble) { deezerPhotoInner(info, name, alt, performer) }
         // Deezer couldn't be reached: leave "tried" unset so it's asked again later.
         return if (out.imageUrl == null && trouble.failed) out.copy(deezerTried = info.deezerTried) else out
     }
 
-    private suspend fun deezerPhotoInner(info: PersonInfo, name: String, alt: String?): PersonInfo {
+    private suspend fun deezerPhotoInner(info: PersonInfo, name: String, alt: String?, performerHint: Boolean = true): PersonInfo {
         val names = listOfNotNull(name, alt, info.nameEn, info.nameHe).distinct()
         for (n in names) {
             // Exact-name search first ("The The" otherwise finds The Weeknd, The Who…), then a plain search.
@@ -319,8 +330,10 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             // A photo may be added to someone already identified on Wikipedia/Wikidata. Deezer alone
             // may only identify someone by an exact name of two words or more ("Eden" or "Five"
             // could be any of several artists): better no photo than the wrong person.
-            val trusted = info.found || (exact != null && hit === exact &&
-                normalizeName(exact.s("name").orEmpty()).split(' ').count { it.isNotBlank() } >= 2)
+            // Deezer's name must be exactly the person's. A one-word name ("Eden", "Rita") is trusted only for
+            // a performer already identified on Wikipedia, and only the best-known act of that name.
+            val words = normalizeName(hit?.s("name").orEmpty()).split(' ').count { it.isNotBlank() }
+            val trusted = exact != null && hit === exact && (words >= 2 || (info.found && performerHint))
             if (pic != null && trusted) return info.copy(found = true, imageUrl = pic, deezerTried = true)
         }
         return info.copy(deezerTried = true)
@@ -424,10 +437,28 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     }
 
     private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
+        if (u.host == "api.deezer.com") deezerPace()
         http.newCall(Request.Builder().url(u).build()).execute().use { r ->
             if (!r.isSuccessful) throw HttpStatus(r.code, PoliteGate.parseRetryAfter(r.header("Retry-After")))
-            json.parseToJsonElement(r.body?.string() ?: "{}") as? JsonObject ?: JsonObject(emptyMap())
+            val text = r.body?.string() ?: "{}"
+            // A page that isn't JSON (a busy page) is a temporary problem, not "not found".
+            val o = try { json.parseToJsonElement(text) as? JsonObject } catch (e: Exception) { throw HttpStatus(503) } ?: JsonObject(emptyMap())
+            (o["error"] as? JsonObject)?.let { err ->
+                val code = (err["code"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                // Deezer "too many requests" (4, 700), Wikimedia "slow down" / internal errors.
+                if (code == "4" || code == "700" || code == "ratelimited" || code == "maxlag" || code.startsWith("internal_api_error")) throw HttpStatus(503)
+            }
+            o
         }
+    }
+
+    private val deezerLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var lastDeezer = 0L
+    /** Deezer is asked at most about five times a second. */
+    private suspend fun deezerPace() = deezerLock.withLock {
+        val wait = lastDeezer + 200 - System.currentTimeMillis()
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+        lastDeezer = System.currentTimeMillis()
     }
 
     private suspend fun load() {
@@ -531,8 +562,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
 
         fun splitArtists(s: String?): List<String> {
             if (s.isNullOrBlank()) return emptyList()
-            return s.split(ARTIST_SPLIT)
-                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            // ", The Creator" belongs to the name ("Tyler, The Creator").
+            return s.replace(Regex(",\\s*(?=The\\s)", RegexOption.IGNORE_CASE), "\u0001").split(ARTIST_SPLIT)
+                .map { it.replace('\u0001', ',').replace(",", ", ").replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.distinct()
         }
 
         /** "ג'יימי מילר (זמר)" → "ג'יימי מילר". */

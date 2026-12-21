@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +95,10 @@ fun MainScreen(vm: PlayerViewModel) {
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
     var scheduleStation by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPlayer by remember { mutableStateOf(false) }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    // Back on another tab goes Home first (instead of closing the app).
+    androidx.activity.compose.BackHandler(enabled = tab != Tab.FAVORITES && !showPlayer) { tab = Tab.FAVORITES }
+    val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
 
@@ -103,8 +108,10 @@ fun MainScreen(vm: PlayerViewModel) {
             Column {
                 // A newer version (checked once a day): one tap downloads and installs it.
                 val upd by vm.updateState.collectAsStateWithLifecycle()
-                var updDismissed by remember { mutableStateOf(false) }
+                val uiPrefs = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
                 val avail = upd as? com.israeliradio.app.data.Updates.State.Available
+                // Dismissing the banner hides it for that version (not again on every start).
+                var updDismissed by remember(avail?.release?.versionName) { mutableStateOf(avail != null && uiPrefs.getString("upd_dismissed", null) == avail.release.versionName) }
                 val updScope = androidx.compose.runtime.rememberCoroutineScope()
                 AnimatedVisibility(visible = avail != null && !updDismissed) {
                     androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -116,12 +123,14 @@ fun MainScreen(vm: PlayerViewModel) {
                             androidx.compose.material3.TextButton(onClick = {
                                 avail?.let { a -> updScope.launch { vm.installUpdate(a.release) } }
                             }) { Text(stringResource(R.string.update_install)) }
-                            androidx.compose.material3.TextButton(onClick = { updDismissed = true }) { Text("✕") }
+                            androidx.compose.material3.IconButton(onClick = {
+                                updDismissed = true
+                                avail?.let { uiPrefs.edit().putString("upd_dismissed", it.release.versionName).apply() }
+                            }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
                         }
                     }
                 }
                 // Once, after the first time in the car: where the song's details are there.
-                val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
                 var carHint by remember { mutableStateOf(uiPrefs.getBoolean("car_seen", false) && !uiPrefs.getBoolean("car_hint_done", false)) }
                 AnimatedVisibility(visible = carHint && !(avail != null && !updDismissed)) {
                     androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
@@ -143,22 +152,23 @@ fun MainScreen(vm: PlayerViewModel) {
                             selected = tab == t,
                             onClick = { tab = t; if (t != Tab.FAVORITES) showSaved = false },
                             icon = { Icon(painterResource(t.icon), null) },
-                            label = { Text(stringResource(t.label), maxLines = 1) },
+                            label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
+        // The bars inside each screen already make room for the status bar: don't add it twice.
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+            tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSaved) SavedSongsScreen(vm, user.savedSongs, onBack = { showSaved = false })
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true })
                 Tab.PODCASTS -> PodcastsScreen(vm, player)
                 Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
                 Tab.SCHEDULE -> ScheduleScreen(vm, player, user.favorites, scheduleStation) { scheduleStation = it }
                 Tab.SETTINGS -> SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears)
-            }
+            } }
         }
     }
 
@@ -182,8 +192,12 @@ fun MainScreen(vm: PlayerViewModel) {
 
 @Composable
 private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.SongInfo?, onOpen: () -> Unit, onToggle: () -> Unit) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A floating card above the tabs.
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(MaterialTheme.shapes.large).clickable(onClick = onOpen),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SongArt(song, player.station, 48.dp, corner = 9.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -206,7 +220,8 @@ private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.Son
 
 @Composable
 fun PlayButton(player: PlayerUi, size: Int, onToggle: () -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
+    // Always the same size, so nothing moves while it connects.
+    Box(Modifier.size((size + 8).dp), contentAlignment = Alignment.Center) {
         FilledIconButton(
             onClick = onToggle,
             modifier = Modifier.size(size.dp),

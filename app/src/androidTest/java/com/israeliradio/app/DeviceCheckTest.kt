@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.media3.common.MediaItem
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.core.app.ActivityScenario
@@ -344,53 +346,7 @@ class DeviceCheckTest {
             ?: log("bass preset missing")
         ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         delay(3_000)
-        run {
-            val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
-            val dm = ctx.resources.displayMetrics
-            val w = dm.widthPixels; val h = dm.heightPixels
-            fun sh(cmd: String) = ua.executeShellCommand(cmd).close()
-            val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            fun tapText(text: String): Boolean {
-                val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 3_000)
-                    ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains(text)), 2_000)
-                    ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.descContains(text)), 1_000)
-                o?.click()
-                if (o == null) log("  (couldn't find \"$text\" on screen)")
-                return o != null
-            }
-            fun swipeUp() = sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.25).toInt()} 500")
-            // Close the full player if it opened.
-            if (dev.hasObject(androidx.test.uiautomator.By.text("Recently played")).not()) { sh("input keyevent KEYCODE_BACK"); delay(1_200) }
-            ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            delay(2_000)
-            tapText("Home"); delay(8_000)
-            screenshot("20_home_top")
-            suspend fun playingId() = withContext(Dispatchers.Main) { controller.currentMediaItem?.mediaId }
-            // Swiping to scroll must never start a station.
-            for ((i, name) in listOf("21_home_rows", "22_home_more", "22b_home_end", "22d_home_end2").withIndex()) {
-                val before = playingId()
-                swipeUp(); delay(if (i < 2) 6_000 else 4_000)
-                val after = playingId()
-                log("  swipe ${i + 1}: playing $before -> $after${if (before != after) "  <-- SWIPE STARTED A STATION" else ""}")
-                screenshot(name)
-                if (before != after) { sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-            }
-            if (tapText("Israeli Hits")) { delay(6_000); screenshot("22c_collection"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-            c.user.setOpenPlayer(false)
-            tapText("Stations"); delay(6_000)
-            screenshot("23_browse")
-            swipeUp(); delay(3_000); screenshot("24_browse_genres")
-            if (tapText("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-            swipeUp(); delay(3_000); screenshot("24b_browse_more")
-            tapText("Settings"); delay(2_500)
-            if (tapText("Equalizer")) { delay(2_500); screenshot("28_equalizer"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-            dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Home screen")), 1_000)
-            dev.findObject(androidx.test.uiautomator.By.scrollable(true))?.let { s ->
-                runCatching { androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Song info tab") }
-            }
-            delay(1_000); screenshot("29_settings_car")
-            c.user.setOpenPlayer(true)
-        }
+        screens(c, controller)
         c.user.setEq(com.israeliradio.app.data.EqSettings())
         parsed.forEach { e -> c.user.removeMyStream(com.israeliradio.app.data.PlaylistImport.station(e.name, e.url).id) }
 
@@ -554,6 +510,130 @@ class DeviceCheckTest {
     }
 
     // Kept in their own functions: one test method can't exceed the JVM's 64 KB limit.
+    /** The app's screens, Settings pages, music insights, Hebrew with large text (own function: keeps deviceCheck under the JVM method size limit). */
+    private suspend fun screens(c: AppContainer, controller: MediaController) {
+        val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val dm = ctx.resources.displayMetrics
+        val w = dm.widthPixels; val h = dm.heightPixels
+        fun sh(cmd: String) = ua.executeShellCommand(cmd).close()
+        val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun tapText(text: String): Boolean {
+            val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 3_000)
+                ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains(text)), 2_000)
+                ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.descContains(text)), 1_000)
+            o?.click()
+            if (o == null) log("  (couldn't find \"$text\" on screen)")
+            return o != null
+        }
+        fun swipeUp() = sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.25).toInt()} 500")
+        // Close the full player if it opened.
+        if (dev.hasObject(androidx.test.uiautomator.By.text("Recently played")).not()) { sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        delay(2_000)
+        tapText("Home"); delay(8_000)
+        screenshot("20_home_top")
+        suspend fun playingId() = withContext(Dispatchers.Main) { controller.currentMediaItem?.mediaId }
+        // Swiping to scroll must never start a station.
+        for ((i, name) in listOf("21_home_rows", "22_home_more", "22b_home_end", "22d_home_end2").withIndex()) {
+            val before = playingId()
+            swipeUp(); delay(if (i < 2) 6_000 else 4_000)
+            val after = playingId()
+            log("  swipe ${i + 1}: playing $before -> $after${if (before != after) "  <-- SWIPE STARTED A STATION" else ""}")
+            screenshot(name)
+            if (before != after) { sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        }
+        if (tapText("Israeli Hits")) { delay(6_000); screenshot("22c_collection"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        c.user.setOpenPlayer(false)
+        tapText("Stations"); delay(6_000)
+        screenshot("23_browse")
+        swipeUp(); delay(3_000); screenshot("24_browse_genres")
+        if (tapText("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        swipeUp(); delay(3_000); screenshot("24b_browse_more")
+        tapText("Settings"); delay(2_500)
+        screenshot("27_settings_top")
+        if (tapText("Equalizer")) { delay(2_500); screenshot("28_equalizer"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        swipeUp(); delay(1_500); screenshot("27b_settings_middle")
+        swipeUp(); delay(1_500); screenshot("27c_settings_end")
+        if (tapText("Android Auto")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (tapText("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        c.user.setOpenPlayer(true)
+
+        // Music insights in the full player (a music station, about a minute of listening).
+        /** Opens the full player by tapping the mini player (left of its play/pause button). */
+        fun openPlayer(): Boolean {
+            val btn = dev.wait(Until.findObject(By.descContains("Pause")), 3_000)
+                ?: dev.wait(Until.findObject(By.descContains("השהיה")), 1_000)
+                ?: dev.wait(Until.findObject(By.descContains("Play")), 1_000)
+            val r = btn?.visibleBounds ?: return false.also { log("  (mini player not found)") }
+            sh("input tap ${(r.left * 0.4).toInt()} ${r.centerY()}")
+            return true
+        }
+        fun front() = ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        /** Scrolls the full player down until the Music insights card is on screen. */
+        suspend fun toInsights() {
+            repeat(6) {
+                if (dev.hasObject(By.textContains("Music insights")) || dev.hasObject(By.textContains("תובנות מוזיקה"))) {
+                    sh("input swipe ${w / 2} ${(h * 0.6).toInt()} ${w / 2} ${(h * 0.35).toInt()} 400"); delay(1_000); return
+                }
+                sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.3).toInt()} 400"); delay(900)
+            }
+        }
+        tapText("Home"); delay(2_000)
+        c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL)
+        // A music-only station (Galgalatz sometimes airs talk shows).
+        withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("fm100").build()); controller.prepare(); controller.play() }
+        delay(3_000)
+        front(); delay(2_000)
+        openPlayer(); delay(20_000)
+        screenshot("32_music_wheel")
+        c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.BARS)
+        toInsights(); delay(1_000); screenshot("30a_insights_early")
+        delay(35_000); screenshot("30b_player_insights")
+        log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} listening=${m.listening} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()} live=${m.levels.filterValues { it > 0.12f }.keys}" }}")
+        if (tapText("Music insights")) {
+            delay(2_500); screenshot("31_music_details")
+            swipeUp(); delay(1_500); screenshot("31b_music_details_more")
+            swipeUp(); delay(1_500); screenshot("31c_music_details_end")
+            sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        }
+        // A talk station: the card should say it's talk, not invent music.
+        withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("kan_bet").build()); controller.prepare(); controller.play() }
+        delay(25_000)
+        toInsights(); delay(1_000); screenshot("33_insights_talk")
+        log("  talk station: kind=${c.music.state.value.kind} listening=${c.music.state.value.listening} summary=${c.music.state.value.summary?.styles?.take(2)?.map { it.label }}")
+        withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
+        sh("input keyevent KEYCODE_BACK"); delay(1_500)
+
+        // Hebrew (chosen the way a user does), large text, narrow screen: nothing cut off or reversed.
+        front(); delay(2_000)
+        tapText("Settings"); delay(1_500)
+        // Settings keeps its scroll position: go back to the top first.
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        repeat(3) { if (!dev.hasObject(By.text("Language"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
+        if (tapText("Language")) { delay(1_200); tapText("עברית"); delay(5_000) }
+        sh("settings put system font_scale 1.5"); sh("wm size 720x1560"); sh("wm density 320")
+        delay(4_000); front(); delay(2_000)
+        screenshot("40_he_large_settings")
+        swipeUp(); delay(1_200); screenshot("40b_he_large_settings_more")
+        tapText("בית"); delay(3_000)
+        screenshot("41_he_large_home")
+        openPlayer(); delay(4_000)
+        screenshot("42_he_large_player")
+        toInsights(); delay(1_000); screenshot("42b_he_large_insights")
+        if (tapText("תובנות מוזיקה")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        sh("input keyevent KEYCODE_BACK"); delay(1_000)
+        sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density reset")
+        delay(2_000); front(); delay(2_000)
+        tapText("הגדרות"); delay(1_500)
+        repeat(3) { if (!dev.hasObject(By.text("שפה"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
+        if (tapText("שפה")) { delay(1_200); tapText("English"); delay(5_000) }
+        c.user.setAppLanguage("")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList()) }
+        delay(3_000)
+    }
+
     private suspend fun build4(c: AppContainer) {
         log("== build 4: transliterated Hebrew, merged people")
         runCatching {
