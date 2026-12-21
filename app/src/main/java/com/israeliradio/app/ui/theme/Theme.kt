@@ -48,7 +48,7 @@ enum class Look { WALLPAPER, NIGHT, DAY, STUDIO, RETRO, NEON, SEA, BLOCKS;
         NIGHT, NEON -> true
         else -> false
     }
-    companion object { fun of(s: String?) = entries.firstOrNull { it.name == s } ?: WALLPAPER }
+    companion object { fun of(s: String?) = entries.firstOrNull { it.name == s } ?: NIGHT }
 }
 
 /** How station tiles are drawn in a look. */
@@ -250,7 +250,7 @@ private fun shapesFor(corner: Dp): Shapes = if (corner == 0.dp) {
  * Every screen reads Material colours, fonts and shapes; the redesigned ones also read [LocalOnAirStyle].
  */
 @Composable
-fun OnAirTheme(mode: String = "SYSTEM", look: String = "WALLPAPER", content: @Composable () -> Unit) {
+fun OnAirTheme(mode: String = "SYSTEM", look: String = "NIGHT", content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val l = Look.of(look)
     val wallpaperDark = when (mode) { "LIGHT" -> false; "DARK" -> true; else -> systemDark }

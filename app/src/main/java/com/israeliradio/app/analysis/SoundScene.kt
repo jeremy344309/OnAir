@@ -29,6 +29,8 @@ class YamnetLabels(private val labels: List<String>) {
         InstrumentGroup.FOLK to idx("Plucked string instrument", "Banjo", "Sitar", "Mandolin", "Zither", "Ukulele", "Accordion", "Harmonica", "Bagpipes", "Didgeridoo", "Shofar"),
     )
     val middleEastern = idx("Middle Eastern music")
+    /** The AudioSet name of class [i] ("Electric guitar"). */
+    fun name(i: Int): String = labels.getOrElse(i) { "" }
     /** YAMNet genre classes that can stand in for a style before the music model has enough audio. */
     val genres: Map<String, IntArray> = listOf(
         "Pop music", "Hip hop music", "Rock music", "Heavy metal", "Punk rock", "Rhythm and blues", "Soul music", "Reggae",

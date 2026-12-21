@@ -15,10 +15,13 @@ object MusicText {
     fun genreOf(label: String): String = label.substringBefore("---")
     fun genreName(genre: String, he: Boolean): String = if (he) GENRE_HE[genre] ?: genre else genre
 
+    /** Sounds Mediterranean / Middle Eastern (the sound model, or a Greek/North African style in the top two). */
+    fun isMediterranean(s: MusicSummary): Boolean = (s.middleEastern ?: 0f) > 0.25f || s.styles.take(2).any { styleName(it.label) in MEDITERRANEAN }
+
     /** The style line: up to two styles, with "Middle Eastern" when it sounds like it. */
     fun styles(s: MusicSummary, he: Boolean, max: Int = 2): List<String> {
         val out = ArrayList<String>()
-        val me = (s.middleEastern ?: 0f) > 0.25f || s.styles.take(2).any { styleName(it.label) in MEDITERRANEAN }
+        val me = isMediterranean(s)
         if (me) out += if (he) "ים תיכוני / מזרחי" else "Mediterranean / Middle Eastern"
         for (st in s.styles) {
             if (out.size >= max) break
@@ -84,20 +87,17 @@ object MusicText {
         s.themes.filter { it.label !in THEME_SKIP }.take(max).map { if (he) THEME_HE[it.label] ?: it.label else it.label.replaceFirstChar { c -> c.uppercase() } }
 
     /** A short mood word from the mood models. */
-    fun mood(s: MusicSummary, he: Boolean): String? {
-        val v = s.valence ?: return null
-        val e = s.energy ?: return null
-        return when {
-            e > 0.6f && v > 0.25f -> if (he) "שמח ואנרגטי" else "Upbeat"
-            e > 0.6f && v < -0.25f -> if (he) "סוער" else "Intense"
-            e > 0.6f -> if (he) "אנרגטי" else "Energetic"
-            e < 0.35f && v > 0.25f -> if (he) "רגוע ונעים" else "Easygoing"
-            e < 0.35f && v < -0.25f -> if (he) "עצוב" else "Melancholic"
-            e < 0.35f -> if (he) "רגוע" else "Calm"
-            v > 0.35f -> if (he) "שמח" else "Cheerful"
-            v < -0.35f -> if (he) "קודר" else "Moody"
-            else -> null
-        }
+    fun mood(s: MusicSummary, he: Boolean): String? = MusicGlossary.moodKey(s)?.let { moodWord(it, he) }
+
+    fun moodWord(key: String, he: Boolean): String = when (key) {
+        "upbeat" -> if (he) "שמח ואנרגטי" else "Upbeat"
+        "intense" -> if (he) "סוער" else "Intense"
+        "energetic" -> if (he) "אנרגטי" else "Energetic"
+        "easygoing" -> if (he) "רגוע ונעים" else "Easygoing"
+        "melancholic" -> if (he) "עצוב" else "Melancholic"
+        "calm" -> if (he) "רגוע" else "Calm"
+        "cheerful" -> if (he) "שמח" else "Cheerful"
+        else -> if (he) "קודר" else "Moody"
     }
 
     fun vocals(s: MusicSummary, he: Boolean): String? {
@@ -125,10 +125,14 @@ object MusicText {
     fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.45f && s.seconds >= 12 }?.pairName(he)
 
     /** One line for the car's Song info tab: "Indie Rock · Guitar, drums · 120 BPM · A minor". */
-    fun carLine(s: MusicSummary, he: Boolean): String? {
+    fun carLine(s: MusicSummary, he: Boolean, dbGenre: String? = null): String? {
         if (!s.ready) return null
         val inst = s.groupLevels.entries.sortedByDescending { it.value }.take(3).map { group(it.key, he) }
-        val parts = listOfNotNull(styles(s, he, 1).firstOrNull(), inst.takeIf { it.isNotEmpty() }?.joinToString(", "), tempo(s, he), key(s, he))
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        val style = styles(s, he, 1).firstOrNull()
+        // The song database's genre when it differs, only if the line still fits the car's screen.
+        val styleWithDb = MusicGlossary.differentGenre(dbGenre, s)?.let { g -> style?.let { "$it ($g)" } }
+        fun line(st: String?) = listOfNotNull(st, inst.takeIf { it.isNotEmpty() }?.joinToString(", "), tempo(s, he), key(s, he))
+            .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        return line(styleWithDb)?.takeIf { styleWithDb != null && it.length <= 64 } ?: line(style)
     }
 }

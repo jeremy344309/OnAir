@@ -20,7 +20,31 @@ data class MusicKey(val tonic: Int, val minor: Boolean, val confidence: Float) {
     val relative: MusicKey get() = if (minor) MusicKey((tonic + 3) % 12, false, confidence) else MusicKey((tonic + 9) % 12, true, confidence)
     /** "C major / A minor", the detected one first. */
     fun pairName(hebrew: Boolean = false): String = name(hebrew) + " / " + relative.name(hebrew)
+    /** The seven notes of the key, each spelled with its own letter (F♯ major: F♯ G♯ A♯ B C♯ D♯ E♯). */
+    fun scaleNotes(): List<Pair<Int, String>> {
+        val tonicName = (if (minor) MINOR_NAMES else MAJOR_NAMES)[tonic]
+        val letters = "CDEFGAB"
+        val natural = intArrayOf(0, 2, 4, 5, 7, 9, 11)
+        val start = letters.indexOf(tonicName[0])
+        val steps = if (minor) listOf(0, 2, 3, 5, 7, 8, 10) else listOf(0, 2, 4, 5, 7, 9, 11)
+        return steps.mapIndexed { i, st ->
+            val pc = (tonic + st) % 12
+            val li = (start + i) % 7
+            val diff = ((pc - natural[li]) % 12 + 12) % 12
+            val acc = when (diff) { 0 -> ""; 1 -> "♯"; 2 -> "𝄪"; 11 -> "♭"; 10 -> "𝄫"; else -> "?" }
+            pc to "${letters[li]}$acc"
+        }
+    }
+
+    /** How a note is best written in this key: its scale spelling, else sharps or flats as the key prefers. */
+    fun spell(pc: Int): String {
+        scaleNotes().firstOrNull { it.first == pc }?.let { return it.second }
+        val flats = scaleNotes().any { it.second.endsWith("♭") }
+        return (if (flats) MAJOR_NAMES else SHARP_NAMES)[pc]
+    }
+
     companion object {
+        val SHARP_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
         /** Pitch names for the wheel. */
         val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
         /** How keys are usually spelled (B major / G♯ minor, D♭ major / B♭ minor). */
@@ -99,6 +123,29 @@ object ToneAnalyzer {
         }
         return acc
     }
+
+    /** Chroma of each 0.5 s frame (hop 0.128 s), each scaled so its strongest note is 1; quiet frames are all zero. */
+    fun chromaFrames(x: FloatArray): List<FloatArray> {
+        if (x.size < KEY_FFT) return emptyList()
+        val fft = Fft(KEY_FFT)
+        val re = FloatArray(KEY_FFT); val im = FloatArray(KEY_FFT); val mag = FloatArray(KEY_FFT / 2 + 1)
+        val out = ArrayList<FloatArray>()
+        var off = 0
+        while (off + KEY_FFT <= x.size) {
+            for (i in 0 until KEY_FFT) re[i] = x[off + i] * keyWindow[i]
+            fft.magnitudes(re, im, mag)
+            val frame = FloatArray(12)
+            for (k in mag.indices) { val pc = binPc[k]; if (pc >= 0) frame[pc] += binW[k] * ln(1f + 100f * mag[k]) }
+            val m = frame.max()
+            if (m > 1e-3f) for (p in 0 until 12) frame[p] /= m else java.util.Arrays.fill(frame, 0f)
+            out += frame
+            off += KEY_HOP
+        }
+        return out
+    }
+
+    /** Seconds of audio between two chroma frames. */
+    val FRAME_HOP_S: Float = KEY_HOP.toFloat() / SR
 
     fun keyFromChroma(acc: FloatArray): MusicKey? {
         val total = acc.sum()

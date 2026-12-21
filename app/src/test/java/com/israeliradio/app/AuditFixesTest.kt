@@ -270,4 +270,63 @@ class AuditFixesTest {
         assertEquals(null, com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("והלהיטים הגדולים"))
         assertEquals("אחינעם בר", com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("אחינעם בר"))
     }
+
+    @Test
+    fun chordsFromChroma() {
+        fun chord(vararg pcs: Int) = FloatArray(12).also { c -> pcs.forEach { c[it] = 1f } }
+        val f = com.israeliradio.app.analysis.ChordFinder
+        assertEquals(9 + 12, f.match(chord(9, 0, 4)))      // A minor
+        assertEquals(5, f.match(chord(5, 9, 0)))           // F major
+        assertEquals(-1, f.match(FloatArray(12) { 1f }))   // noise: no chord
+        // A real mix: every note a little, the chord's notes more.
+        val mix = FloatArray(12) { 0.7f }.also { it[7] = 1f; it[11] = 0.95f; it[2] = 0.9f }
+        assertEquals(7, f.match(mix))                      // G major
+        // A 3-chord loop G C D, not shown as four chords.
+        val three = intArrayOf(7, 7, 0, 0, 2, 2)
+        assertEquals(listOf(7, 0, 2), f.progression(IntArray(30) { three[it % 6] }))
+        // Am F C G four times, two blocks each.
+        val loop = intArrayOf(21, 21, 5, 5, 0, 0, 7, 7)
+        val blocks = IntArray(32) { loop[it % 8] }
+        assertEquals(listOf(21, 5, 0, 7), f.main(blocks).map { it.first })
+        assertEquals(listOf(21, 5, 0, 7), f.progression(blocks))
+        assertEquals("Am", f.name(21)); assertEquals("B♭", f.name(10, flats = true))
+    }
+
+    @Test
+    fun databaseGenreOnlyWhenItDiffers() {
+        val s = com.israeliradio.app.analysis.MusicSummary(styles = listOf(com.israeliradio.app.analysis.Scored("Rock---Pop Rock", 0.4f)))
+        val g = com.israeliradio.app.analysis.MusicGlossary
+        assertEquals(null, g.differentGenre("Pop", s))
+        assertEquals(null, g.differentGenre("Israeli Pop", s))
+        assertEquals("Mizrahi", g.differentGenre("Mizrahi", s))
+        val hh = com.israeliradio.app.analysis.MusicSummary(styles = listOf(com.israeliradio.app.analysis.Scored("Hip Hop---Trap", 0.4f)))
+        assertEquals(null, g.differentGenre("Hip-Hop/Rap", hh))
+        assertEquals(null, g.differentGenre(null, s))
+    }
+
+    @Test
+    fun fileQualityLabels() {
+        val f = com.israeliradio.app.data.FileTags
+        assertEquals("FLAC · 44.1 kHz · 16-bit · 1,020 kbps · stereo", f.qualityLabel("audio/flac", 1020, 44100, 16, 2))
+        assertEquals("MP3 · 48 kHz · 320 kbps · stereo", f.qualityLabel("audio/mpeg", 320, 48000, 16, 2))
+        assertEquals(null, f.qualityLabel(null, null, null, null, null))
+    }
+
+    @Test
+    fun instrumentTimelineAndShare() {
+        val acc = com.israeliradio.app.analysis.ProfileAccumulator(emptyList(), emptyMap(), null)
+        val g = com.israeliradio.app.analysis.InstrumentGroup.GUITAR
+        repeat(10) { acc.addLevels(mapOf(g to 0.9f), 1f) }   // first 10 s: guitar
+        repeat(10) { acc.addLevels(mapOf(g to 0.0f), 1f) }   // next 10 s: none
+        val s = acc.summary()
+        assertEquals(0.5f, s.share[g.name]!!, 0.01f)
+        assertEquals("9900", s.timeline[g.name])
+    }
+
+    @Test
+    fun keysAreSpelledByLetter() {
+        assertEquals("F♯ G♯ A♯ B C♯ D♯ E♯", com.israeliradio.app.analysis.MusicKey(6, false, 1f).scaleNotes().joinToString(" ") { it.second })
+        assertEquals("D♯m", com.israeliradio.app.analysis.ChordFinder.name(3 + 12, com.israeliradio.app.analysis.MusicKey(11, false, 1f)))
+        assertEquals("G♭", com.israeliradio.app.analysis.ChordFinder.name(6, com.israeliradio.app.analysis.MusicKey(1, false, 1f)))
+    }
 }

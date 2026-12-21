@@ -77,6 +77,7 @@ class UserRepository(
     private val musicInsightsKey = booleanPreferencesKey("music_insights")
     private val themeKey = androidx.datastore.preferences.core.stringPreferencesKey("theme")
     private val lookKey = androidx.datastore.preferences.core.stringPreferencesKey("look")
+    private val lookResetKey = androidx.datastore.preferences.core.booleanPreferencesKey("look_reset_night")
     private val livingBgKey = booleanPreferencesKey("living_bg")
     private val moodBgKey = booleanPreferencesKey("mood_bg")
     private val appLangKey = androidx.datastore.preferences.core.stringPreferencesKey("app_lang")
@@ -185,10 +186,19 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "SYSTEM")
     suspend fun setTheme(t: String) { context.userStore.edit { it[themeKey] = t } }
 
-    /** The app's look (Settings → Appearance → Theme); "WALLPAPER" = Android's own colours. */
-    val look: StateFlow<String> = prefs.map { it[lookKey] ?: "WALLPAPER" }
-        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "WALLPAPER")
+    /** The app's look (Settings → Appearance → Theme); Night colour unless you chose another. */
+    // Until the one-time switch to Night colour has run, Night is shown (no flash of the old theme).
+    val look: StateFlow<String> = prefs.map { if (it[lookResetKey] != true) "NIGHT" else it[lookKey] ?: "NIGHT" }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "NIGHT")
     suspend fun setLook(l: String) { context.userStore.edit { it[lookKey] = l } }
+
+    /**
+     * Once (in version 2.0.8): everyone moves to Night colour, the new default. After that a theme
+     * you choose stays, through every later update. Restoring a backup keeps this phone's flag, so it never repeats.
+     */
+    suspend fun applyOneTimeLookReset() {
+        context.userStore.edit { p -> if (p[lookResetKey] != true) { p[lookKey] = "NIGHT"; p[lookResetKey] = true } }
+    }
 
     /** The player's moving background from the cover's colours. */
     val livingBackground: StateFlow<Boolean> = prefs.map { it[livingBgKey] ?: true }
@@ -392,7 +402,10 @@ class UserRepository(
         // app's own earlier data back, where anything unreadable is skipped rather than refused.)
         val plan = checkSettings(items, lenient)
         context.userStore.edit { p ->
+            // The one-time theme switch has happened on this phone: a restored backup (even an older one) never repeats it.
+            val resetDone = p[lookResetKey] == true
             p.clear()
+            if (resetDone) p[lookResetKey] = true
             for (e in plan) when (e.type) {
                 "s" -> p[stringPreferencesKey(e.key)] = e.value as String
                 "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(e.key)] = e.value as Int

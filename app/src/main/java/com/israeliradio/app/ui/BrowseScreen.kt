@@ -286,12 +286,6 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                                 go(BrowseRoute.MyStreams)
                             }
                         }
-                        NavRow(stringResource(R.string.recordings), iconRes = R.drawable.ic_record, subtitle = stringResource(R.string.recordings_sub)) {
-                            go(BrowseRoute.Recordings)
-                        }
-                        NavRow(stringResource(R.string.my_files), iconRes = R.drawable.sym_folder_open, subtitle = stringResource(R.string.my_files_sub)) {
-                            go(BrowseRoute.Files)
-                        }
                     }
                 }
             }

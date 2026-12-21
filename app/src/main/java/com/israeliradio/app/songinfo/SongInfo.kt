@@ -47,6 +47,8 @@ data class SongInfo(
     /** Songwriters when the source doesn't separate words from music. */
     val writers: List<Person> = emptyList(),
     val genre: String? = null,
+    /** Where [genre] came from: "iTunes", "Shazam" or "tags" (the file's own). */
+    val genreFrom: String? = null,
     /** Length of the recording, when known. */
     val durationMs: Long? = null,
     /** "shazam" when the song was recognised from the audio rather than named by the station. */

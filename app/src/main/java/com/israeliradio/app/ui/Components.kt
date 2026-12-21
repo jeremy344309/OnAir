@@ -59,7 +59,7 @@ import com.israeliradio.app.playback.flagEmoji
 
 /** The app's theme (kept for callers; see [com.israeliradio.app.ui.theme.OnAirTheme]). */
 @Composable
-fun RadioTheme(mode: String = "SYSTEM", look: String = "WALLPAPER", content: @Composable () -> Unit) =
+fun RadioTheme(mode: String = "SYSTEM", look: String = "NIGHT", content: @Composable () -> Unit) =
     com.israeliradio.app.ui.theme.OnAirTheme(mode, look, content)
 
 @Composable

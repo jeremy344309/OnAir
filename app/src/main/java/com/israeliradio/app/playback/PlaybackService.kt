@@ -756,7 +756,7 @@ class PlaybackService : MediaLibraryService() {
             }
             // What it sounds like (on-device estimate), when ready for this song.
             if (c.user.musicInsights.value) c.music.state.value.takeIf { it.songKey == song.key }?.summary
-                ?.let { com.israeliradio.app.analysis.MusicText.carLine(it, he) }
+                ?.let { com.israeliradio.app.analysis.MusicText.carLine(it, he, song.genre) }
                 ?.let { out += infoItem("sound", it, if (he) "צליל" else "Sound", art) }
             // Each person once, as a large tile with their photo: "Name (27)" over "Artist · Lyrics".
             val creditsTitle = if (he) "קרדיטים" else "Credits"
