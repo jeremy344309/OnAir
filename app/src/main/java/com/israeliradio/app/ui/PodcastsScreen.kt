@@ -98,7 +98,7 @@ private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(Forma
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
+fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true) {
     val pods by vm.podcastState.collectAsStateWithLifecycle()
     // Kept across tab switches and rotation (the open show is saved as text).
     var showJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -113,7 +113,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi) {
         return
     }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_podcasts)) })
+        if (topBar) TopAppBar(title = { Text(stringResource(R.string.tab_podcasts)) })
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

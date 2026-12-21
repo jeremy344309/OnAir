@@ -272,6 +272,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         var keySince = 0L
         var lastPatch = 0L
         var lastTone = 0L
+        var lastLevels = 0L
         var talkSince = 0L
         var lastSave = SystemClock.elapsedRealtime()
         var complete = false
@@ -295,7 +296,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 if (!afterTalk) scene.reset()
                 if (key != currentKey) keySince = now
                 currentKey = key; currentStation = c.stationId
-                segmentStart = now; lastPatch = 0; lastTone = 0; talkSince = 0; newStretch = false
+                segmentStart = now; lastPatch = 0; lastTone = 0; lastLevels = 0; talkSince = 0; newStretch = false
                 val cached = key?.let { synchronized(cache) { cache[it] } }
                 complete = cached != null && cached.seconds >= (PATCHES_PER_SONG - 3) * 2
                 val sk = key ?: "@${c.stationId}"
@@ -328,6 +329,10 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 val scores = guarded { runYamnet(x) }
                 scene.update(scores, now, rms)
                 if (scene.kind == SoundKind.MUSIC) acc.addYamnet(scores)
+                // Where each family plays (for the instrument pages): music only, time since the last step.
+                val sinceLevels = if (lastLevels == 0L) 0f else ((now - lastLevels) / 1000f).coerceAtMost(4f)
+                lastLevels = now
+                if (scene.kind == SoundKind.MUSIC || scene.kind == SoundKind.TALK_OVER_MUSIC) acc.addLevels(scene.levels(), sinceLevels)
                 if (scene.kind == SoundKind.TALK) { if (talkSince == 0L) talkSince = now }
                 else if (scene.kind == SoundKind.MUSIC) {
                     // Music again after more than 20 s of talk: with no song names, that's a new stretch.
@@ -346,6 +351,10 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                     tap.snapshotFloat16k(12.0)?.let { y ->
                         val raw = ToneAnalyzer.chroma(y)
                         acc.addTone(ToneAnalyzer.analyze(y, raw), raw)
+                        // Chords of the audio not looked at yet (the snapshots overlap).
+                        val fresh = if (lastTone == 0L) 12.0 else ((now - lastTone) / 1000.0).coerceIn(2.0, 12.0)
+                        val from = (y.size - (fresh * 16_000).toInt()).coerceAtLeast(0)
+                        acc.addChords(ChordFinder.blocks(ToneAnalyzer.chromaFrames(y.copyOfRange(from, y.size))))
                     }
                     lastTone = now
                 }

@@ -257,6 +257,7 @@ class NowPlayingTracker(
         return s.copy(
             artworkUrl = s.artworkUrl ?: t.cover?.let { "file://" + it.absolutePath },
             album = s.album ?: t.album, year = s.year ?: t.year, genre = s.genre ?: t.genre,
+            genreFrom = if (s.genre != null) s.genreFrom else t.genre?.let { "tags" },
         )
     }
 
@@ -484,7 +485,7 @@ class NowPlayingTracker(
             artist = m.artist, title = title,
             artistHe = m.artist.takeIf { hasHebrew(it) }, artistEn = m.artist.takeIf { !hasHebrew(it) },
             titleHe = titleHe, titleEn = titleEn,
-            album = m.album, year = m.year, artworkUrl = m.artworkUrl, genre = m.genre,
+            album = m.album, year = m.year, artworkUrl = m.artworkUrl, genre = m.genre, genreFrom = m.genre?.let { "Shazam" },
             isSingle = m.album?.endsWith(" - Single") == true,
             isrc = m.isrc, appleId = m.appleId,
             identifiedBy = "shazam",

@@ -61,6 +61,7 @@ import com.israeliradio.app.analysis.MusicKey
 import com.israeliradio.app.analysis.MusicState
 import com.israeliradio.app.analysis.MusicSummary
 import com.israeliradio.app.analysis.MusicText
+import com.israeliradio.app.analysis.MusicGlossary
 import com.israeliradio.app.analysis.SoundKind
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.songinfo.SongInfo
@@ -88,6 +89,7 @@ private fun currentSummary(music: MusicState, song: SongInfo?, station: Station?
 @Composable
 fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, station: Station?, hebrew: Boolean) {
     var open by remember { mutableStateOf(false) }
+    var topic by remember { mutableStateOf<MusicTopic?>(null) }
     val summary = currentSummary(music, song, station)?.takeIf { it.ready }
     val songLevels = summary?.groupLevels.orEmpty()
     val live = music.levels
@@ -122,33 +124,34 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
             if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.m))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    shown.forEach { g -> InstrumentBadge(g, live[g], songLevels[g], hebrew) }
+                    // Each family opens its own page (what kind, how it's played, how much of the song).
+                    shown.forEach { g -> InstrumentBadge(g, live[g], songLevels[g], hebrew, onClick = if (summary != null) ({ topic = MusicTopic.Instrument(g) }) else null) }
                 }
             }
             if (summary != null) {
-                val chips = listOfNotNull(
-                    *MusicText.styles(summary, hebrew).toTypedArray(),
-                    MusicText.mood(summary, hebrew), MusicText.vocals(summary, hebrew), MusicText.sound(summary, hebrew),
-                    MusicText.tempo(summary, hebrew), MusicText.key(summary, hebrew),
-                )
+                val chips = topicChips(summary, song, hebrew)
                 if (chips.isNotEmpty()) {
                     Spacer(Modifier.height(Spacing.m))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // All the same: they are facts, not buttons (the whole card opens the details).
-                        chips.forEach { c -> Tag(c) }
+                        // Each opens a page about that label: what it means and why it was shown.
+                        chips.forEach { (text, t) -> Tag(text, onClick = { topic = t }) }
                     }
                 }
             }
         }
     }
-    if (open && summary != null && song != null) MusicDetailsSheet(vm, summary, song, hebrew) { open = false }
-    else if (open && summary != null) MusicDetailsSheet(vm, summary, null, hebrew) { open = false }
+    if (open && summary != null) MusicDetailsSheet(vm, summary, song, hebrew, onTopic = { open = false; topic = it }) { open = false }
+    val t = topic
+    if (t != null && summary != null) MusicTopicSheet(vm, t, summary, song, hebrew) { topic = null }
 }
 
 @Composable
-private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, hebrew: Boolean) {
+private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, hebrew: Boolean, onClick: (() -> Unit)? = null) {
     val level by animateFloatAsState(maxOf(live ?: 0f, (inSong ?: 0f) * 0.45f), tween(400), label = "level")
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(60.dp).clip(RoundedCornerShape(12.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
         Box(
             Modifier.size(44.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f + 0.75f * level)),
@@ -165,10 +168,11 @@ private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, he
 }
 
 @Composable
-private fun Tag(text: String, strong: Boolean = false) {
+internal fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? = null) {
     Surface(
         shape = RoundedCornerShape(50),
         color = if (strong) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick) else Modifier,
     ) {
         Text(
             text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -182,7 +186,7 @@ private fun Tag(text: String, strong: Boolean = false) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongInfo?, hebrew: Boolean, onClose: () -> Unit) {
+private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongInfo?, hebrew: Boolean, onTopic: (MusicTopic) -> Unit, onClose: () -> Unit) {
     val facts by produceState<com.israeliradio.app.songinfo.MusicFacts?>(null, song?.key) { value = song?.let { vm.musicFacts(it) } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl)) {
@@ -192,7 +196,15 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
             // Style
             Section(stringResource(R.string.mi_style))
             s.styles.filterNot { it.label.startsWith("Non-Music") }.take(5).forEach { st ->
-                Bar(MusicText.styleName(st.label), MusicText.genreName(MusicText.genreOf(st.label), hebrew), (st.score / (s.styles.first().score.coerceAtLeast(0.01f))).coerceIn(0f, 1f))
+                Box(Modifier.clip(MaterialTheme.shapes.small).clickable { onTopic(MusicTopic.Style(st.label)) }) {
+                    Bar(MusicText.styleName(st.label) + " ›", MusicText.genreName(MusicText.genreOf(st.label), hebrew), (st.score / (s.styles.first().score.coerceAtLeast(0.01f))).coerceIn(0f, 1f))
+                }
+            }
+            MusicGlossary.differentGenre(song?.genre, s)?.let { g ->
+                Text(
+                    (if (hebrew) "במאגר השירים: " else "Song database: ") + "$g (${MusicGlossary.genreSource(song?.genreFrom, hebrew)})",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if ((s.middleEastern ?: 0f) > 0.25f) Bar(if (hebrew) "ים תיכוני / מזרחי" else "Mediterranean / Middle Eastern", null, (s.middleEastern ?: 0f).coerceIn(0f, 1f))
             val dbGenres = facts?.genres.orEmpty()
@@ -206,7 +218,12 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
             // Instruments
             if (s.instruments.isNotEmpty() || facts?.players?.isNotEmpty() == true) Section(stringResource(R.string.mi_instruments))
             val topInst = s.instruments.firstOrNull()?.score ?: 1f
-            s.instruments.take(6).forEach { Bar(MusicText.instrument(it.label, hebrew), null, (it.score / topInst.coerceAtLeast(0.01f)).coerceIn(0f, 1f)) }
+            s.instruments.take(6).forEach { inst ->
+                val g = com.israeliradio.app.analysis.ProfileAccumulator.groupOf(inst.label)
+                Box(Modifier.clip(MaterialTheme.shapes.small).then(if (g != null) Modifier.clickable { onTopic(MusicTopic.Instrument(g)) } else Modifier)) {
+                    Bar(MusicText.instrument(inst.label, hebrew) + if (g != null) " ›" else "", null, (inst.score / topInst.coerceAtLeast(0.01f)).coerceIn(0f, 1f))
+                }
+            }
             facts?.players?.takeIf { it.isNotEmpty() }?.let { players ->
                 Spacer(Modifier.height(Spacing.s))
                 Text(stringResource(R.string.mi_players), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,6 +261,15 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
                 Text(stringResource(R.string.mi_notes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 NotesBars(s.chroma, s.keyTonic.takeIf { (s.keyConfidence ?: 0f) >= 0.35f })
             }
+            chordLine(s, hebrew)?.let { line ->
+                Spacer(Modifier.height(Spacing.s))
+                Box(Modifier.clip(MaterialTheme.shapes.small).clickable { onTopic(MusicTopic.Chords) }.padding(vertical = 4.dp)) {
+                    Column {
+                        Line(if (hebrew) "אקורדים" else "Chords", "$line ›")
+                        Text(MusicGlossary.chordsApproximate(hebrew), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
 
             Spacer(Modifier.height(Spacing.xl))
             Text(stringResource(R.string.credits_models), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,14 +278,14 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
 }
 
 @Composable
-private fun Section(title: String) {
+internal fun Section(title: String) {
     Spacer(Modifier.height(Spacing.xl))
     Text(title, style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(Spacing.s))
 }
 
 @Composable
-private fun Line(label: String, value: String) {
+internal fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -267,7 +293,7 @@ private fun Line(label: String, value: String) {
 }
 
 @Composable
-private fun Bar(label: String, sub: String?, value: Float) {
+internal fun Bar(label: String, sub: String?, value: Float) {
     val v by animateFloatAsState(value.coerceIn(0f, 1f), tween(500), label = "bar")
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val fill = MaterialTheme.colorScheme.primary
@@ -288,7 +314,7 @@ private fun Bar(label: String, sub: String?, value: Float) {
 
 /** A scale between two opposites with a marker ([value] 0 = left word, 1 = right word). */
 @Composable
-private fun TwoSided(left: String, right: String, value: Float) {
+internal fun TwoSided(left: String, right: String, value: Float) {
     val v by animateFloatAsState(value.coerceIn(0f, 1f), tween(500), label = "two")
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val mark = MaterialTheme.colorScheme.primary
@@ -309,7 +335,7 @@ private fun TwoSided(left: String, right: String, value: Float) {
 
 /** Valence (sad → happy) across, energy (calm → intense) up, with the song as a dot. */
 @Composable
-private fun MoodMap(valence: Float, energy: Float) {
+internal fun MoodMap(valence: Float, energy: Float) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val dot = MaterialTheme.colorScheme.primary
     val label = MaterialTheme.colorScheme.onSurfaceVariant
@@ -335,7 +361,7 @@ private fun MoodMap(valence: Float, energy: Float) {
 
 /** How much each of the 12 notes sounded in the song (the key's note marked). */
 @Composable
-private fun NotesBars(chroma: List<Float>, tonic: Int?) {
+internal fun NotesBars(chroma: List<Float>, tonic: Int?) {
     val bar = MaterialTheme.colorScheme.primary
     val hi = MaterialTheme.colorScheme.tertiary
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {

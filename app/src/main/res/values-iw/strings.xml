@@ -243,7 +243,7 @@
     <string name="radio_map">מפת רדיו</string>
     <string name="radio_map_sub">תחנות מכל העולם</string>
     <string name="tabs_title">לשוניות</string>
-    <string name="tab_podcasts_desc">הצגת לשונית הפודקאסטים (כיבוי מסתיר פודקאסטים גם ברכב ובמסך הבית)</string>
+    <string name="tab_podcasts_desc">הצגת פודקאסטים בספרייה, ברכב ובמסך הבית</string>
     <string name="tab_schedule_desc">הצגת לשונית לוח השידורים וכפתור לוח השידורים בנגן</string>
     <string name="home_order_hint">החצים משנים את הסדר; המתג מסתיר שורה.</string>
     <string name="reset_home">החזרת מסך הבית לברירת המחדל</string>
@@ -400,7 +400,7 @@
     <string name="look_wallpaper">הטפט שלי</string>
     <string name="look_wallpaper_desc">הצבעים של אנדרואיד, בהיר או כהה</string>
     <string name="look_night">לילה צבעוני</string>
-    <string name="look_night_desc">סגול עמוק וזהב חם</string>
+    <string name="look_night_desc">סגול עמוק וזהב חם (ברירת מחדל)</string>
     <string name="look_day">אור יום</string>
     <string name="look_day_desc">בהיר, רך וצבעוני</string>
     <string name="look_studio">סטודיו</string>
@@ -429,4 +429,6 @@
     <string name="no_up_next">אין קבצים אחרי זה</string>
     <string name="state_on">פועל</string>
     <string name="state_off">כבוי</string>
+    <string name="refresh_song">בדיקה חוזרת של השיר</string>
+    <string name="tab_library">ספרייה</string>
 </resources>

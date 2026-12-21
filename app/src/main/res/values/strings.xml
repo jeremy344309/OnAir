@@ -245,7 +245,7 @@
     <string name="radio_map">Radio map</string>
     <string name="radio_map_sub">Stations around the world</string>
     <string name="tabs_title">Tabs</string>
-    <string name="tab_podcasts_desc">Show the Podcasts tab (also hides podcasts in the car and on Home)</string>
+    <string name="tab_podcasts_desc">Show podcasts in the Library, in the car and on Home</string>
     <string name="tab_schedule_desc">Show the Schedule tab and the Schedule button in the player</string>
     <string name="home_order_hint">Use the arrows to change the order; the switch hides a row.</string>
     <string name="reset_home">Restore default Home layout</string>
@@ -396,7 +396,7 @@
     <string name="look_wallpaper">My wallpaper</string>
     <string name="look_wallpaper_desc">Android\'s own colours, light or dark</string>
     <string name="look_night">Night colour</string>
-    <string name="look_night_desc">Deep violet and warm gold</string>
+    <string name="look_night_desc">Deep violet and warm gold (default)</string>
     <string name="look_day">Daylight</string>
     <string name="look_day_desc">Bright, soft and colourful</string>
     <string name="look_studio">Studio</string>
@@ -425,4 +425,6 @@
     <string name="no_up_next">Nothing after this one</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="refresh_song">Check the song again</string>
+    <string name="tab_library">Library</string>
 </resources>

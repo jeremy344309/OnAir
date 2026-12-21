@@ -100,6 +100,29 @@ object ToneAnalyzer {
         return acc
     }
 
+    /** Chroma of each 0.5 s frame (hop 0.128 s), each scaled so its strongest note is 1; quiet frames are all zero. */
+    fun chromaFrames(x: FloatArray): List<FloatArray> {
+        if (x.size < KEY_FFT) return emptyList()
+        val fft = Fft(KEY_FFT)
+        val re = FloatArray(KEY_FFT); val im = FloatArray(KEY_FFT); val mag = FloatArray(KEY_FFT / 2 + 1)
+        val out = ArrayList<FloatArray>()
+        var off = 0
+        while (off + KEY_FFT <= x.size) {
+            for (i in 0 until KEY_FFT) re[i] = x[off + i] * keyWindow[i]
+            fft.magnitudes(re, im, mag)
+            val frame = FloatArray(12)
+            for (k in mag.indices) { val pc = binPc[k]; if (pc >= 0) frame[pc] += binW[k] * ln(1f + 100f * mag[k]) }
+            val m = frame.max()
+            if (m > 1e-3f) for (p in 0 until 12) frame[p] /= m else java.util.Arrays.fill(frame, 0f)
+            out += frame
+            off += KEY_HOP
+        }
+        return out
+    }
+
+    /** Seconds of audio between two chroma frames. */
+    val FRAME_HOP_S: Float = KEY_HOP.toFloat() / SR
+
     fun keyFromChroma(acc: FloatArray): MusicKey? {
         val total = acc.sum()
         if (total <= 0f) return null

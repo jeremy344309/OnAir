@@ -185,10 +185,19 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "SYSTEM")
     suspend fun setTheme(t: String) { context.userStore.edit { it[themeKey] = t } }
 
-    /** The app's look (Settings → Appearance → Theme); "WALLPAPER" = Android's own colours. */
-    val look: StateFlow<String> = prefs.map { it[lookKey] ?: "WALLPAPER" }
-        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "WALLPAPER")
+    /** The app's look (Settings → Appearance → Theme); Night colour unless you chose another. */
+    val look: StateFlow<String> = prefs.map { it[lookKey] ?: "NIGHT" }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "NIGHT")
     suspend fun setLook(l: String) { context.userStore.edit { it[lookKey] = l } }
+    private val lookResetKey = androidx.datastore.preferences.core.booleanPreferencesKey("look_reset_night")
+
+    /**
+     * Once (in version 2.0.8): everyone moves to Night colour, the new default. After that a theme
+     * you choose stays, through every later update. Not part of backups, so restoring one never repeats it.
+     */
+    suspend fun applyOneTimeLookReset() {
+        context.userStore.edit { p -> if (p[lookResetKey] != true) { p[lookKey] = "NIGHT"; p[lookResetKey] = true } }
+    }
 
     /** The player's moving background from the cover's colours. */
     val livingBackground: StateFlow<Boolean> = prefs.map { it[livingBgKey] ?: true }

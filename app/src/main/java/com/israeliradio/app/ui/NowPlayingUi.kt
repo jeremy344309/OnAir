@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -93,7 +94,7 @@ fun SongArt(song: SongInfo?, station: Station?, size: Dp, corner: Dp = size * 0.
     }
 }
 
-private fun openUrl(ctx: android.content.Context, url: String) {
+internal fun openUrl(ctx: android.content.Context, url: String) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
@@ -214,6 +215,12 @@ fun FullPlayer(
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                // The file's sound quality (format, sample rate, bit depth, kbps), like a station's stream quality.
+                val fileUri = station?.streams?.firstOrNull()
+                val quality by androidx.compose.runtime.produceState<String?>(null, fileUri) {
+                    value = fileUri?.let { u -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.israeliradio.app.data.FileTags.quality(ctx, u) } }
+                }
+                quality?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             } else Row(
                 Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable { showInfo = true }.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -235,14 +242,15 @@ fun FullPlayer(
             // Tap the song (or show) to re-check it: the station's feed, the details, and Shazam.
             var refreshTick by remember { mutableStateOf(0) }
             var refreshMsg by remember { mutableStateOf<Int?>(null) }
-            val tapToRefresh = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+            // The small refresh button next to the title re-checks the song: the station's feed, the details, and Shazam.
+            val refresh: () -> Unit = {
                 when (vm.refreshSong()) {
                     com.israeliradio.app.playback.RefreshStart.STARTED -> { refreshMsg = R.string.refresh_checking; refreshTick++ }
                     // Still checking: keep showing that.
                     com.israeliradio.app.playback.RefreshStart.TOO_SOON -> if (refreshMsg != R.string.refresh_checking) refreshMsg = R.string.refresh_too_soon
                     com.israeliradio.app.playback.RefreshStart.NOTHING_PLAYING -> refreshMsg = R.string.refresh_not_playing
                 }
-            }.padding(horizontal = 8.dp, vertical = 4.dp)
+            }
             val nowSong by rememberUpdatedState(song)
             LaunchedEffect(refreshTick) {
                 if (refreshTick == 0) return@LaunchedEffect
@@ -266,9 +274,7 @@ fun FullPlayer(
                     value = vm.people(song, he, lookUp = false)
                     value = vm.people(song, he)
                 }
-                Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
-                    SongTitle(song, he)
-                }
+                TitleWithRefresh(refreshMsg == R.string.refresh_checking, refresh) { SongTitle(song, he) }
                 RefreshNote(refreshMsg)
                 // One labelled row each: Artist, Lyrics & music / Lyrics / Music / Written by, Album.
                 val rows = remember(song, people, he) { creditRows(song, people, he) }
@@ -308,7 +314,7 @@ fun FullPlayer(
                     }
                 }
             } else {
-                Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
+                TitleWithRefresh(refreshMsg == R.string.refresh_checking, refresh) {
                     Text(
                         np?.program ?: player.title ?: "",
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
@@ -390,6 +396,12 @@ fun FullPlayer(
                 }
                 }
             }
+            // Music insights: right under the play controls, above the actions (radio and your own files only;
+            // podcasts and recordings aren't analysed).
+            if (insightsOn && music.available != false && station != null && (!station.isOnDemand || station.kind == com.israeliradio.app.data.LocalFiles.KIND)) {
+                Spacer(Modifier.height(16.dp))
+                MusicInsightsCard(vm, music, song, station, he)
+            }
             Spacer(Modifier.height(16.dp))
             // Actions: one row of equal tiles (icon + label) so nothing gets cut off.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -417,11 +429,6 @@ fun FullPlayer(
                         android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (needAsk) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.toggleRecording(station)
                 }
-            }
-            // Radio and your own files only (podcasts and recordings aren't analysed).
-            if (insightsOn && music.available != false && station != null && (!station.isOnDemand || station.kind == com.israeliradio.app.data.LocalFiles.KIND)) {
-                Spacer(Modifier.height(16.dp))
-                MusicInsightsCard(vm, music, song, station, he)
             }
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
@@ -641,5 +648,29 @@ private fun UpNextRow(f: com.israeliradio.app.data.Station, onClick: () -> Unit)
         Icon(painterResource(R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(f.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+
+/** The song's (or show's) title with a small refresh button after it; the button spins while checking. */
+@Composable
+private fun TitleWithRefresh(checking: Boolean, onRefresh: () -> Unit, title: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        // Balances the button so the title stays centred.
+        Spacer(Modifier.width(36.dp))
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) { title() }
+        androidx.compose.material3.IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
+            // Spins only while checking (no animation running otherwise).
+            val rotate = if (checking) {
+                val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "spin")
+                val angle by spin.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "angle")
+                Modifier.graphicsLayer { rotationZ = angle }
+            } else Modifier
+            Icon(
+                painterResource(R.drawable.sym_refresh), contentDescription = stringResource(R.string.refresh_song),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp).then(rotate),
+            )
+        }
     }
 }

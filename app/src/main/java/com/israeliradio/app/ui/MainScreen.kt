@@ -53,7 +53,7 @@ import com.israeliradio.app.R
 enum class Tab(val label: Int, val icon: Int) {
     FAVORITES(R.string.tab_home, R.drawable.ic_home),
     BROWSE(R.string.tab_browse, R.drawable.ic_explore),
-    PODCASTS(R.string.tab_podcasts, R.drawable.ic_podcast),
+    LIBRARY(R.string.tab_library, R.drawable.sym_library_music),
     SCHEDULE(R.string.tab_schedule, R.drawable.ic_schedule),
     SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
 }
@@ -76,7 +76,8 @@ fun MainScreen(vm: PlayerViewModel) {
     val homeOrder by vm.homeOrder.collectAsStateWithLifecycle()
     val podcastsOn by vm.podcastsTab.collectAsStateWithLifecycle()
     val scheduleOn by vm.scheduleTab.collectAsStateWithLifecycle()
-    val visibleTabs = Tab.entries.filter { (it != Tab.PODCASTS || podcastsOn) && (it != Tab.SCHEDULE || scheduleOn) }
+    // Library (your files and recordings) is always there; podcasts inside it can be turned off.
+    val visibleTabs = Tab.entries.filter { it != Tab.SCHEDULE || scheduleOn }
     // Recorder: say where a finished recording went, or why it stopped.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rec by vm.recordingState.collectAsStateWithLifecycle()
@@ -168,7 +169,7 @@ fun MainScreen(vm: PlayerViewModel) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSaved) SavedSongsScreen(vm, user.savedSongs, onBack = { showSaved = false })
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true }, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it })
-                Tab.PODCASTS -> PodcastsScreen(vm, player)
+                Tab.LIBRARY -> LibraryScreen(vm, player, podcastsOn)
                 Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
                 Tab.SCHEDULE -> ScheduleScreen(vm, player, user.favorites, scheduleStation) { scheduleStation = it }
                 Tab.SETTINGS -> SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears)

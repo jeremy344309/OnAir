@@ -36,6 +36,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         container = AppContainer(this)
         // A backup restore the app was closed in the middle of: put the old data back.
         container.appScope.launch { runCatching { container.backup.recoverIfInterrupted() } }
+        // Once: everyone moves to the new default theme (Night colour); later choices stay.
+        container.appScope.launch { runCatching { container.user.applyOneTimeLookReset() } }
         // The app language for the player, the car and the widget (Android 8–12): the choice made in
         // an earlier version (kept by AppCompat) or brought back by a restored backup.
         runCatching {
@@ -132,6 +134,7 @@ class AppContainer(context: Context) {
     val logos = StationLogos(context.applicationContext)
     val songs = SongEnricher(context.applicationContext, http, "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
     val history = SongHistory(file = java.io.File(context.filesDir, "song_history.json"))
+    val definitions = com.israeliradio.app.songinfo.MusicDefinitions(http)
     val people = com.israeliradio.app.songinfo.PeopleLookup(context.applicationContext, http).also { p ->
         songs.hebrewName = { name -> p.hebrewName(name) }
         songs.hebrewNames = { name -> p.hebrewNames(name) }

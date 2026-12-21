@@ -378,6 +378,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             year = listOfNotNull(info.year, catalog.year).minOrNull(),
             artworkUrl = if (takeAlbum) catalog.artworkUrl ?: info.artworkUrl else info.artworkUrl ?: catalog.artworkUrl,
             genre = info.genre ?: catalog.genre,
+            genreFrom = if (info.genre != null) info.genreFrom else catalog.genre?.let { "iTunes" },
             durationMs = info.durationMs ?: catalog.durationMs,
             artistEn = (info.artistEn ?: catArtist?.takeIf { !hasHebrew(it) })?.let { betterSpelling(it, catArtist) },
             artistHe = info.artistHe ?: catArtist?.takeIf { hasHebrew(it) },
@@ -889,6 +890,7 @@ fun SongInfo.fillFrom(other: SongInfo?, preferOwn: Boolean = false): SongInfo {
         // A refreshed lookup's year replaces the old one (which may have come from a wrong match).
         year = if (preferOwn) year ?: other.year else listOfNotNull(year, other.year).minOrNull(),
         artworkUrl = artworkUrl ?: other.artworkUrl, genre = genre ?: other.genre,
+        genreFrom = if (genre != null) genreFrom else other.genreFrom,
         durationMs = durationMs ?: other.durationMs,
         lyricists = if (keepCredits) lyricists else other.lyricists,
         composers = if (keepCredits) composers else other.composers,
