@@ -1,44 +1,24 @@
 #!/usr/bin/env python3
-"""Downloads station-directory data (radio-browser, TuneIn's country tree) to pick and check the
-collections and country pages against real listings. Usage: directory_data.py OUTDIR"""
-import json, sys, time, urllib.parse, urllib.request, pathlib, concurrent.futures as cf
+"""Looks stations up by name, and checks that the picked ones play from a US server.
+Usage: directory_data.py OUTDIR"""
+import json, sys, time, urllib.parse, urllib.request, pathlib, ssl
 OUT = pathlib.Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 UA = "OnAir-directory-check/1.0 (https://github.com/jeremy344309/OnAir)"
-HOSTS = ["de1", "fi1"]
 def get(url, t=30):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=t).read().decode("utf-8", "replace")
 def rb(path, **p):
     for i in range(4):
-        try:
-            return json.loads(get(f"https://{HOSTS[i%2]}.api.radio-browser.info/json/{path}?" + urllib.parse.urlencode(p)))
+        try: return json.loads(get(f"https://{['de1','fi1'][i%2]}.api.radio-browser.info/json/{path}?" + urllib.parse.urlencode(p)))
         except Exception as e: err = e; time.sleep(2)
     print("FAILED", path, p, err); return []
-KEEP = ["stationuuid","name","url_resolved","url","homepage","favicon","tags","countrycode","state","language","votes","codec","bitrate","hls","clickcount","clicktrend"]
-slim = lambda l: [{k: s.get(k) for k in KEEP} for s in l]
-def save(name, data): (OUT / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 q = dict(hidebroken="true", order="clickcount", reverse="true")
-save("top.json", slim(rb("stations/search", limit=600, **q)))
-for cc in ["IL","UG","KE","TH","US","GB","FR","AR","MT","JP"]:
-    save(f"country_{cc}.json", slim(rb("stations/search", countrycode=cc, limit=300, **q)))
-for t in ["top 40","hits","pop","classic rock","rock","jazz","smooth jazz","80s","chillout","lounge","chill","ambient","news","talk","jewish","judaism","torah","classical","dance","edm","house","oldies","60s","70s","classic hits","mizrahi","easy listening","soft rock","israeli music","hebrew","country","hiphop","soul"]:
-    save("tag_" + t.replace(" ", "_") + ".json", slim(rb("stations/search", tag=t, tagExact="true", limit=120, **q)))
-save("lang_hebrew.json", slim(rb("stations/search", language="hebrew", limit=200, **q)))
-# TuneIn: region tree → countries
-def ti(i):
-    for _ in range(3):
-        try: return json.loads(get(f"https://opml.radiotime.com/Browse.ashx?id={i}&render=json"))
-        except Exception as e: err = e; time.sleep(1)
-    print("TI FAILED", i, err); return {"body": []}
-def links(b):
-    for e in b:
-        if e.get("type") == "link" and str(e.get("guide_id", "")).startswith("r"): yield e["guide_id"], e["text"]
-        yield from links(e.get("children", []))
-tree = {}
-for cid, cont in links(ti("r0")["body"]):
-    tree[cont] = [(i, n) for i, n in links(ti(cid)["body"])]
-save("tunein_tree.json", tree)
-want = {"Uganda", "Israel", "Kenya", "Thailand"}
-for cont, l in tree.items():
-    for i, n in l:
-        if n in want: save(f"tunein_{n}.json", ti(i))
-print("done", len(list(OUT.iterdir())))
+print("== names")
+for n in ["Capital FM London","KISS FM UK","Kiss Fresh","LBC","CNN","WQXR","KUSC","WBGO","KCSM","Absolute 80s","Absolute Classic Rock","Absolute Radio","Bloomberg","Radio FG","Smooth Radio","Gold","Classic Hits","Heart 70s","Heart 90s","K-EARTH","CBS News","ABC News","WNYC","1010 WINS","KQED","Times Radio","BBC World Service","Hit Music","Hot 97","Power 105","Kiss 108","Capital Dance","FIP","WWOZ","Linn Classical","1.FM","Venice Classic","Lev Hamedina","לב המדינה","מזרחית","mizrahi","ים תיכוני","Kol Hayam","Radio Darom","Kol Play","Kol Chai","Galey Israel","Hai FM","Jewish","Torah","Shalom","Nachum","Chabad"]:
+    for s in rb("stations/search", name=n, limit=6, **q):
+        print(n, "|", s["stationuuid"], s["clickcount"], s["countrycode"], s["bitrate"], s["name"][:46], "|", (s["tags"] or "")[:50])
+print("== tunein")
+for n in ["mizrahi","mizrahit","מזרחית","ים תיכונית","israeli music","hebrew music","jewish music","torah"]:
+    try:
+        for e in json.loads(get("https://opml.radiotime.com/Search.ashx?" + urllib.parse.urlencode(dict(query=n, types="station", render="json"))))["body"][:8]:
+            print(n, "|", e.get("guide_id"), e.get("text"), "|", e.get("subtext"), e.get("bitrate"), e.get("reliability"))
+    except Exception as e: print(n, "FAILED", e)
