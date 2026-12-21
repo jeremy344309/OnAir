@@ -70,7 +70,8 @@ def site_logo(home):
         final, _, data = get(home, 600_000, 12, "Mozilla/5.0")
         html = data.decode("utf-8", "replace")
         found = re.findall(r"<link[^>]+rel=[\"'][^\"']*apple-touch-icon[^\"']*[\"'][^>]*>", html, re.I) + re.findall(r"<link[^>]+rel=[\"']icon[\"'][^>]*>", html, re.I)
-        best = max(((logo_ok(u), u) for u in {urllib.parse.urljoin(final, m.group(1)) for t in found if (m := re.search(r"href=[\"']([^\"']+)", t))}), default=(0, None))
+        links = {urllib.parse.urljoin(final, m) for m in re.findall(r"href=[\"']([^\"']+)", " ".join(found))}
+        best = max([(logo_ok(u), u) for u in links], default=(0, None))
         return best[1] if best[0] >= 96 else None
     except Exception: return None
 
