@@ -86,7 +86,7 @@ class LocalFiles(private val context: Context) {
         load()
         runCatching {
             context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }.onFailure { Diag.log("local", "couldn't keep access to the folder: $it") }
+        }.onFailure { Diag.log("local", "couldn't keep access to the folder: ${it.javaClass.simpleName}") }
         lock.withLock { if (tree.toString() !in _folders.value) _folders.value = _folders.value + tree.toString() }
         rescan()
     }
@@ -107,7 +107,7 @@ class LocalFiles(private val context: Context) {
                 val out = ArrayList<LocalFile>()
                 for (t in _folders.value) {
                     if (out.size >= MAX_FILES) break
-                    runCatching { scanTree(Uri.parse(t), out) }.onFailure { Diag.log("local", "folder unreadable (access removed?): $it") }
+                    runCatching { scanTree(Uri.parse(t), out) }.onFailure { Diag.log("local", "folder unreadable (access removed?): ${it.javaClass.simpleName}") }
                 }
                 out
             }

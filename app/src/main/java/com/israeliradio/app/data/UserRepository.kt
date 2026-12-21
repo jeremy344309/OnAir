@@ -186,6 +186,8 @@ class UserRepository(
      * The in-app language ("" = the phone's), also kept here because on Android 8–12 the player,
      * the car and the widget can't see the language chosen inside the app.
      */
+    /** The app language stored in the settings (also restored from a backup), "" = the phone's. */
+    suspend fun appLanguageSaved(): String = prefs.first()[appLangKey].orEmpty()
     suspend fun setAppLanguage(tag: String) {
         context.userStore.edit { it[appLangKey] = tag }
         com.israeliradio.app.playback.AppLanguage.save(context, tag)

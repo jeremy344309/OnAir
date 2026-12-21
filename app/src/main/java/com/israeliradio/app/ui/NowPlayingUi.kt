@@ -134,7 +134,8 @@ fun FullPlayer(
     val vizSecondary = MaterialTheme.colorScheme.tertiary
     var showInfo by remember { mutableStateOf(false) }
     // The live instrument view runs only while this screen is open.
-    androidx.compose.runtime.DisposableEffect(Unit) { vm.setPlayerVisible(true); onDispose { vm.setPlayerVisible(false) } }
+    // "Visible" only while the screen is really on (locking the phone with the player open lets the analysis rest).
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { vm.setPlayerVisible(true); onStopOrDispose { vm.setPlayerVisible(false) } }
     val music by vm.music.collectAsStateWithLifecycle()
     val insightsOn by vm.musicInsights.collectAsStateWithLifecycle()
     var showAlbum by remember { mutableStateOf(false) }
@@ -346,7 +347,8 @@ fun FullPlayer(
                     if (needAsk) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.toggleRecording(station)
                 }
             }
-            if (insightsOn && music.available != false) {
+            // Radio and your own files only (podcasts and recordings aren't analysed).
+            if (insightsOn && music.available != false && station != null && (!station.isOnDemand || station.kind == com.israeliradio.app.data.LocalFiles.KIND)) {
                 Spacer(Modifier.height(16.dp))
                 MusicInsightsCard(vm, music, song, station, he)
             }

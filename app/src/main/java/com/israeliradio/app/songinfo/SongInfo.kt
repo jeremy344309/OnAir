@@ -161,7 +161,9 @@ private val junkWords = listOf("http", "www.", "powered by", "adswizz", "adw_ad"
 /** Whole words that mark ads, jingles and station text (English and Hebrew). */
 private val JUNK_WORD = Regex("(?i)(?<![\\p{L}])(advert|advertisement|commercial|jingle|promo|cdn|פרסומת|פרסומות|חסות|מבזק|חדשות|שידור חי|האזינו|להזמנות|לפרטים|חייגו|מוגש בחסות)(?![\\p{L}])")
 /** Text that is only a placeholder. */
-private val PLACEHOLDER = setOf("unknown", "untitled", "artist", "title", "various", "various artists", "n a", "na", "none", "null")
+private val PLACEHOLDER = setOf("unknown", "untitled", "various", "various artists", "n a", "na", "null")
+/** Real names too ("Title" is a hit song, "None" a band): only a placeholder when both sides are. */
+private val WEAK_PLACEHOLDER = setOf("artist", "title", "none")
 private val PHONE = Regex("(?:\\*\\d{3,5}\\b|\\b0\\d{1,2}-?\\d{7}\\b|\\b1-?[78]00-?\\d{3}-?\\d{3,4}\\b)")
 private val DOMAIN = Regex("(?i)\\b[a-z0-9-]+\\.(co\\.il|com|net|org|fm|io|tv|radio)\\b")
 
@@ -196,7 +198,9 @@ fun parseStreamTitle(raw: String?, stationKeys: List<String> = emptyList()): Raw
     if (lost(artist) || lost(title)) return null
     // Both numbers: a frequency or a code, not a song ("22" by Taylor Swift is fine).
     if (artist.all { it.isDigit() || it == '.' } && title.all { it.isDigit() || it == '.' }) return null
-    if (normalizeName(artist) in PLACEHOLDER || normalizeName(title) in PLACEHOLDER) return null
+    val na = normalizeName(artist); val nt = normalizeName(title)
+    if (na in PLACEHOLDER || nt in PLACEHOLDER) return null
+    if ((na in WEAK_PLACEHOLDER || na.isEmpty()) && (nt in WEAK_PLACEHOLDER || nt.isEmpty())) return null
     val norm = normalizeName(t)
     if (stationKeys.any { it.isNotEmpty() && (norm == it || normalizeName(artist) == it) }) return null
     return RawSong(artist, title)

@@ -81,18 +81,32 @@ class VisualizerEngine(private val tap: AudioTap) {
     /** Set by the screen that shows the music wheel (the chroma costs a little more). */
     var wantChroma = false
 
+    private var pcRate = 0
+    private var pcTable = IntArray(0)
+    /** FFT bin → pitch class (−1 = out of range or between notes), worked out once per sample rate. */
+    private fun pitchClasses(rate: Int): IntArray {
+        if (rate == pcRate) return pcTable
+        pcTable = IntArray(4097) { k ->
+            val f = k * rate / 8192.0
+            if (k == 0 || f < 80 || f > 4200) -1 else {
+                val midi = 69 + 12 * kotlin.math.log2(f / 440.0)
+                val near = kotlin.math.round(midi)
+                if (kotlin.math.abs(midi - near) > 0.4) -1 else ((near.toInt() % 12) + 12) % 12
+            }
+        }
+        pcRate = rate
+        return pcTable
+    }
+
     private fun updateChroma(rate: Int, dt: Float) {
         if (!tap.recent(cSamples, DELAY_SECONDS)) return
         for (i in 0 until 8192) { cRe[i] = cSamples[i] * cWindow[i] }
         chromaFft.magnitudes(cRe, cIm, cMag)
         val acc = FloatArray(12)
+        val pcs = pitchClasses(rate)
         for (k in 1 until 4097) {
-            val f = k * rate / 8192.0
-            if (f < 80 || f > 4200) continue
-            val midi = 69 + 12 * kotlin.math.log2(f / 440.0)
-            val near = kotlin.math.round(midi)
-            if (kotlin.math.abs(midi - near) > 0.4) continue
-            acc[((near.toInt() % 12) + 12) % 12] += kotlin.math.ln(1f + 50f * cMag[k])
+            val pc = pcs[k]
+            if (pc >= 0) acc[pc] += kotlin.math.ln(1f + 50f * cMag[k])
         }
         val m = acc.max()
         for (i in 0 until 12) {
@@ -361,14 +375,21 @@ fun MusicWheel(
 ) {
     androidx.compose.runtime.DisposableEffect(engine) { engine.wantChroma = true; onDispose { engine.wantChroma = false } }
     val frame = rememberFrames(engine, active)
-    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 16)
     val labelColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+    // The 12 note names are laid out once, not on every frame.
+    val labels = androidx.compose.runtime.remember(labelColor, textMeasurer) {
+        com.israeliradio.app.analysis.MusicKey.NOTE_NAMES.map { name ->
+            textMeasurer.measure(name, androidx.compose.ui.text.TextStyle(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), color = labelColor))
+        }
+    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             frame.value
             val c = Offset(this.size.width / 2, this.size.height / 2)
             val r0 = this.size.minDimension * 0.355f
-            val r1 = this.size.minDimension * 0.47f
+            // The box is clipped to a circle (radius 0.5): bars end at 0.41 so the names fit inside it.
+            val r1 = this.size.minDimension * 0.41f
             // Beat pulse.
             val b = engine.beat
             drawCircle(Brush.radialGradient(listOf(primary.copy(alpha = 0.10f + 0.30f * b), Color.Transparent), c, r0 * (1.15f + 0.2f * b)), radius = r0 * (1.15f + 0.2f * b), center = c)
@@ -393,11 +414,10 @@ fun MusicWheel(
                     drawArc(secondary, start, seg - 3f, false, topLeft = Offset(c.x - r1 - 6f, c.y - r1 - 6f), size = Size((r1 + 6f) * 2, (r1 + 6f) * 2),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f, cap = StrokeCap.Round))
                 }
-                // Note names just outside the ring.
+                // Note names just outside the bars, inside the circle.
                 val a = Math.toRadians((-90.0 + slot * seg)).toFloat()
-                val lr = r1 + this.size.minDimension * 0.035f
-                val name = com.israeliradio.app.analysis.MusicKey.NOTE_NAMES[pc]
-                val layout = textMeasurer.measure(name, androidx.compose.ui.text.TextStyle(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), color = labelColor))
+                val layout = labels[pc]
+                val lr = (r1 + 10f + layout.size.height / 2f).coerceAtMost(this.size.minDimension * 0.5f - layout.size.height * 0.6f)
                 drawText(layout, topLeft = Offset(c.x + cos(a) * lr - layout.size.width / 2, c.y + sin(a) * lr - layout.size.height / 2))
             }
         }

@@ -80,9 +80,18 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
 
     val patchCount: Int get() = patches
 
+    /**
+     * Music with no song name: keep only the recent past (≈ the last 30–50 s) for every estimate,
+     * so one song's key, tempo or instruments don't linger into the next.
+     */
+    var rolling = false
+    private val recentYam = ArrayDeque<FloatArray>()
+    private val recentChroma = ArrayDeque<FloatArray>()
+
     fun reset() {
         list.clear(); yamSum = null; yamCount = 0
         java.util.Arrays.fill(chromaSum, 0f); tone = null; bpms.clear()
+        recentYam.clear(); recentChroma.clear()
     }
 
     /**
@@ -121,13 +130,31 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         if (s.size != scores.size) return
         for (i in scores.indices) s[i] += scores[i]
         yamCount++
+        if (rolling) {
+            recentYam.addLast(scores.copyOf())
+            while (recentYam.size > ROLL_YAMNET) {
+                val old = recentYam.removeFirst()
+                for (i in old.indices) s[i] -= old[i]
+                yamCount--
+            }
+        }
     }
 
     fun addTone(t: ToneResult, rawChroma: FloatArray?) {
-        if (rawChroma != null) for (i in 0 until 12) chromaSum[i] += rawChroma[i]
+        if (rawChroma != null) {
+            for (i in 0 until 12) chromaSum[i] += rawChroma[i]
+            if (rolling) {
+                recentChroma.addLast(rawChroma.copyOf())
+                while (recentChroma.size > ROLL_TONES) { val old = recentChroma.removeFirst(); for (i in 0 until 12) chromaSum[i] -= old[i] }
+            }
+        }
         tone = t
-        if (t.bpm != null && t.bpmConfidence > 0.05f) bpms += t.bpm to t.bpmConfidence
+        if (t.bpm != null && t.bpmConfidence > 0.05f) {
+            bpms += t.bpm to t.bpmConfidence
+            if (rolling) while (bpms.size > ROLL_TONES) bpms.removeAt(0)
+        }
     }
+
 
     /** Song-level chroma so far (for a steadier key). */
     fun chromaSoFar(): FloatArray = chromaSum.copyOf()
@@ -194,6 +221,8 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     }
 
     companion object {
+        private const val ROLL_YAMNET = 24
+        private const val ROLL_TONES = 6
         /** MTG-Jamendo instrument tag → family. */
         fun groupOf(tag: String): InstrumentGroup? = when (tag) {
             "voice" -> InstrumentGroup.VOCALS

@@ -190,4 +190,26 @@ class AuditFixesTest {
         assertEquals("A minor / C major", com.israeliradio.app.analysis.MusicKey(9, true, 0.8f).pairName())
         assertEquals("F♯ minor / A major", com.israeliradio.app.analysis.MusicKey(6, true, 0.8f).pairName())
     }
+
+    @Test
+    fun realSongsNamedLikePlaceholders() {
+        val t = com.israeliradio.app.songinfo.parseStreamTitle("Meghan Trainor - Title")
+        assertEquals("Title", t?.title)
+        assertEquals(null, com.israeliradio.app.songinfo.parseStreamTitle("Artist - Title"))
+        assertEquals(null, com.israeliradio.app.songinfo.parseStreamTitle("Unknown - Unknown"))
+    }
+
+    @Test
+    fun rollingProfileForgetsOldTone() {
+        val acc = com.israeliradio.app.analysis.ProfileAccumulator(emptyList(), emptyMap(), null)
+        acc.rolling = true
+        val cMajor = FloatArray(12).also { it[0] = 1f; it[4] = 0.8f; it[7] = 0.9f }
+        val fsMajor = FloatArray(12).also { it[6] = 1f; it[10] = 0.8f; it[1] = 0.9f }
+        val dummy = com.israeliradio.app.analysis.ToneAnalyzer.analyze(FloatArray(16000 * 4) { (kotlin.math.sin(it * 0.1)).toFloat() * 0.2f }, null)
+        repeat(10) { acc.addTone(dummy, cMajor) }
+        repeat(6) { acc.addTone(dummy, fsMajor) }
+        val ch = acc.chromaSoFar()
+        // Only the last 6 (F♯) remain.
+        assertTrue(ch[0] < 0.01f && ch[6] > 5f)
+    }
 }

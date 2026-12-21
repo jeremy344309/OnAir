@@ -1,0 +1,16 @@
+Models used by Music insights
+
+effnet.tflite, heads.bin, heads.json, effnet_labels.json
+  Essentia models by the Music Technology Group, Universitat Pompeu Fabra
+  (https://essentia.upf.edu/models.html): Discogs-EffNet and its classifier heads
+  (MTG-Jamendo instrument, genre and mood/theme; mood, danceability, voice/instrumental,
+  gender and timbre classifiers).
+  License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+  (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+  Changes: converted from the original ONNX/TensorFlow files to TensorFlow Lite (float16),
+  classifier weights stored as float16; label texts unchanged. These adapted files are shared
+  under the same license.
+
+yamnet.tflite, yamnet_labels.json
+  YAMNet by Google (https://github.com/tensorflow/models/tree/master/research/audioset/yamnet).
+  License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

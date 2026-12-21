@@ -833,12 +833,22 @@ class PlaybackService : MediaLibraryService() {
                 lastOnDemand = null
             }
             lastItemId = mediaItem?.mediaId
-            com.israeliradio.app.Diag.log("play", "${mediaItem?.mediaId} ${com.israeliradio.app.Diag.safeUrl(mediaItem?.localConfiguration?.uri?.toString())}")
+            com.israeliradio.app.Diag.log("play", mediaItem?.mediaId?.let { id ->
+                // Your own files' names stay out of diagnostic reports.
+                if (id.startsWith("local:")) "a file of yours (#${id.hashCode().toUInt().toString(16)})"
+                else "$id ${com.israeliradio.app.Diag.safeUrl(mediaItem.localConfiguration?.uri?.toString())}"
+            } ?: "nothing")
             rebuffers.clear(); wasReady = false
             monitor.reset(); sessionDropouts = 0; sessionReconnects = 0; playingSince = null
             leveler.reset()
             c.nowPlaying.value = null
             val st = currentStation()
+            // The analyzer follows every item change itself (one file to the next in My files gives no
+            // song name, so nowPlaying alone wouldn't tell it), and only analyses radio and your files.
+            runCatching {
+                c.music.setSong(mediaItem?.mediaId, null)
+                c.music.setPlaying(player.isPlaying && (st?.kind == null || st.kind == "local"))
+            }
             // A favorite queued without its final link (a .pls/.m3u or TuneIn link): resolve it now.
             val newUri = mediaItem?.localConfiguration?.uri?.toString()
             if (st != null && !st.isOnDemand && newUri != null &&

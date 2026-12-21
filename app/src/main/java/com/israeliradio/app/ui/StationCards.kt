@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,15 +99,16 @@ fun StationCard(
     val moreLabel = stringResource(R.string.more_options)
     val favLabel = stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)
     val line0 = cardLine(station)
-    Column(Modifier.width(size).semantics(mergeDescendants = true) {
+    val tileSemantics = Modifier.semantics {
         contentDescription = listOfNotNull(station.displayName(hebrew), line0.takeIf { it.isNotBlank() }).joinToString(", ")
         customActions = listOf(CustomAccessibilityAction(favLabel) { onToggleFavorite(); true })
-    }) {
+    }
+    Column(Modifier.width(size)) {
         Box {
             val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
             Box(
                 Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).clip(RoundedCornerShape(16.dp))
-                    .combinedClickable(onClickLabel = playLabel, onLongClickLabel = moreLabel, onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }),
+                    .combinedClickable(onClickLabel = playLabel, onLongClickLabel = moreLabel, onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }).then(tileSemantics),
             ) {
                 StationLogo(station, size = size, modifier = Modifier.fillMaxWidth().height(size), corner = 16.dp)
                 if (playing) {
@@ -132,12 +134,12 @@ fun StationCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            station.displayName(hebrew), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            station.displayName(hebrew), modifier = Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
         )
         val line = cardLine(station)
         if (line.isNotBlank()) {
-            Text(line, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, modifier = Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

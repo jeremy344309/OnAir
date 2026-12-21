@@ -36,6 +36,24 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         container = AppContainer(this)
         // A backup restore the app was closed in the middle of: put the old data back.
         container.appScope.launch { runCatching { container.backup.recoverIfInterrupted() } }
+        // The app language for the player, the car and the widget (Android 8–12): the choice made in
+        // an earlier version (kept by AppCompat) or brought back by a restored backup.
+        runCatching {
+            val chosen = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+            val saved = com.israeliradio.app.playback.AppLanguage.saved(this)
+            if (saved.isEmpty() && chosen.isNotEmpty()) com.israeliradio.app.playback.AppLanguage.save(this, chosen.substringBefore(','))
+        }
+        container.appScope.launch {
+            runCatching {
+                val stored = container.user.appLanguageSaved()
+                if (stored.isNotEmpty() && androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty && com.israeliradio.app.playback.AppLanguage.saved(app0()).isEmpty()) {
+                    com.israeliradio.app.playback.AppLanguage.save(app0(), stored)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(stored))
+                    }
+                }
+            }
+        }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -43,6 +61,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
             runCatching { com.israeliradio.app.data.StationCatalog.refreshOnline(app, container.http) }
         }
     }
+
+    private fun app0(): android.content.Context = this
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)

@@ -359,7 +359,7 @@
     <string name="mi_intense">Intense</string>
     <string name="mi_now">Now</string>
     <string name="mi_in_song">In this song</string>
-    <string name="mi_not_enough">Not enough music yet</string>
+    <string name="mi_not_enough">Not enough music here yet to describe it.</string>
     <string name="mi_tempo_db_fmt">%1$s (music database)</string>
     <string name="album_tracks">Songs on the album</string>
     <string name="album_unavailable">The album\'s track list isn\'t available.</string>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,9 +110,12 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
                     summary != null -> Text(stringResource(R.string.mi_details) + " ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            if (talk && summary == null) {
+            if ((talk || music.notEnoughMusic) && summary == null) {
                 Spacer(Modifier.height(Spacing.s))
-                Text(stringResource(R.string.mi_talk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(if (talk) R.string.mi_talk else R.string.mi_not_enough),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             // Families heard now (live) or found in the song; the live level sets the glow.
             val shown = InstrumentGroup.entries.filter { (live[it] ?: 0f) > 0.12f || (songLevels[it] ?: 0f) > 0.2f }
@@ -149,7 +153,7 @@ private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, he
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f + 0.75f * level)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(groupGlyph(g), fontSize = 20.sp, modifier = Modifier.alpha(0.45f + 0.55f * level))
+            Text(groupGlyph(g), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toSp() }, modifier = Modifier.alpha(0.45f + 0.55f * level))
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -377,7 +381,7 @@ fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: St
                 else -> {
                     val multiDisc = album.tracks.map { it.disc }.distinct().size > 1
                     LazyColumn(Modifier.fillMaxWidth().height((album.tracks.size * 52).coerceAtMost(460).dp)) {
-                        items(album.tracks, key = { "${it.disc}-${it.number}-${it.title}" }) { t ->
+                        itemsIndexed(album.tracks, key = { i, it -> "$i-${it.disc}-${it.number}" }) { _, t ->
                             val current = titlesMatch(t.title, song.title) || (song.titleEn != null && titlesMatch(t.title, song.titleEn)) || (song.titleHe != null && titlesMatch(t.title, song.titleHe))
                             Row(
                                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)

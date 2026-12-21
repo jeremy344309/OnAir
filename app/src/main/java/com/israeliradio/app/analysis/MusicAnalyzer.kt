@@ -10,11 +10,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -40,6 +42,8 @@ data class MusicState(
     val summary: MusicSummary? = null,
     /** Still collecting audio for [summary]. */
     val listening: Boolean = false,
+    /** Played for a while without enough music to describe (talk, ads, a quiz…). */
+    val notEnoughMusic: Boolean = false,
     /** The song the summary belongs to: its song key, or "@station" for music without a song name. */
     val songKey: String? = null,
 )
@@ -68,19 +72,30 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     private val cond = MutableStateFlow(Conditions())
 
     fun setEnabled(on: Boolean) {
-        cond.value = cond.value.copy(enabled = on)
-        if (!on) _state.value = MusicState(available = _state.value.available, unavailableReason = _state.value.unavailableReason)
+        cond.update { it.copy(enabled = on) }
+        // Off: results go at once; the song key stays, so switching back on shows results for this song.
+        if (!on) _state.update { MusicState(available = it.available, unavailableReason = it.unavailableReason, songKey = it.songKey) }
+        else _state.update { if (it.summary == null && cond.value.playing) it.copy(listening = true) else it }
     }
-    fun setPlaying(on: Boolean) { cond.value = cond.value.copy(playing = on) }
+    fun setPlaying(on: Boolean) {
+        cond.update { it.copy(playing = on) }
+        // Nothing is analysed while paused, or for podcasts and recordings: no endless "Listening…".
+        if (!on) _state.update { it.copy(listening = false, levels = emptyMap(), kind = SoundKind.UNKNOWN) }
+    }
     fun setUiVisible(on: Boolean) { cond.value = cond.value.copy(uiVisible = on) }
     fun setCarInfo(on: Boolean) { cond.value = cond.value.copy(carInfo = on) }
     fun setSong(stationId: String?, songKey: String?) {
         val c = cond.value
         if (c.songKey == songKey && c.stationId == stationId) return
-        cond.value = c.copy(songKey = songKey, stationId = stationId)
+        cond.update { it.copy(songKey = songKey, stationId = stationId) }
         // The previous song's results go at once (not when the next step runs).
         val cached = songKey?.let { k -> synchronized(cache) { cache[k] } }
-        _state.value = _state.value.copy(summary = cached, listening = cached == null, songKey = songKey ?: "@$stationId", levels = emptyMap())
+        _state.update {
+            it.copy(
+                summary = cached, listening = cached == null && c.playing && c.enabled == true, notEnoughMusic = false,
+                songKey = songKey ?: "@$stationId", levels = emptyMap(),
+            )
+        }
     }
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "music-analysis").apply { priority = Thread.MIN_PRIORITY + 1; isDaemon = true } }
@@ -120,15 +135,18 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     /** Forget an automatic switch-off (Settings: try again). */
     fun resetSafety() {
         prefs.edit().putInt("crashes", 0).apply()
-        disabled = false
-        _state.value = MusicState()
+        disabled = false; failures = 0; effnetOk = true
+        _state.update { MusicState(songKey = it.songKey) }
+        // The loop ended when the feature switched itself off: start it again.
+        if (job?.isActive != true) { job = null; start(checkFirst = false) }
     }
 
-    fun start() {
-        if (job != null) return
-        checkCrashLoop()
+    fun start(checkFirst: Boolean = true) {
+        if (job?.isActive == true) return
         job = scope.launch(worker + SupervisorJob()) {
-            try { loop() } catch (e: Throwable) {
+            // Disk checks on the worker, not while the player service starts.
+            if (checkFirst) checkCrashLoop()
+            try { if (!disabled) loop() } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 disable("analysis stopped: $e")
             }
@@ -162,6 +180,11 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     }
 
     private var guardedRuns = 0
+    private var goodSteps = 0
+    /** After enough clean steps in a run, an earlier unexplained close (a reboot, a kill) is forgiven. */
+    private fun stepWentWell() {
+        if (++goodSteps == 10) runCatching { if (prefs.getInt("crashes", 0) > 0) prefs.edit().putInt("crashes", 0).apply() }
+    }
     /**
      * Marks the start and end of a model step on disk, so a crash inside the model runtime is noticed
      * at the next start. Only the first steps of each run of the app are marked (that's where a
@@ -178,7 +201,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         Diag.log("music", why)
         disabled = true
         closeModels()
-        _state.value = MusicState(available = false, unavailableReason = reason)
+        _state.update { MusicState(available = false, unavailableReason = reason, songKey = it.songKey) }
     }
 
     private fun closeModels() {
@@ -232,7 +255,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 Diag.log("music", "music model unavailable (live sounds still work): $e")
             }
             Diag.log("music", "models ready in ${SystemClock.elapsedRealtime() - t0} ms (${heads.size} classifiers, music model ${if (effnet != null) "on" else "off"})")
-            _state.value = _state.value.copy(available = true)
+            _state.update { it.copy(available = true) }
             true
         } catch (e: Throwable) {
             disable("models unavailable: $e")
@@ -253,9 +276,11 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         var lastSave = SystemClock.elapsedRealtime()
         var complete = false
         var lastFrames = -1L
-        var idleSince = 0L
+        var newStretch = false
         while (kotlin.coroutines.coroutineContext.isActive) {
-            val c = cond.first { it.enabled == true && it.playing }
+            // Off or paused for a while: free the models (they load again in a second when needed).
+            val c = withTimeoutOrNull(if (yamnet != null) 5 * 60_000L else Long.MAX_VALUE) { cond.first { it.enabled == true && it.playing } }
+            if (c == null) { closeModels(); Diag.log("music", "models freed (off or paused)"); continue }
             if (!ensureModels()) return
             val labels = yamLabels!!
             if (acc == null) acc = ProfileAccumulator(styleLabels, heads, labels)
@@ -263,26 +288,33 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
             val now = SystemClock.elapsedRealtime()
             val key = c.songKey
             // A new song, a new station, or (music without a song name) a new stretch after a talk break.
-            val afterTalk = key == null && talkSince > 0 && now - talkSince > 20_000 && scene.kind == SoundKind.MUSIC
+            val afterTalk = key == null && newStretch
             if (key != currentKey || c.stationId != currentStation || afterTalk) {
                 if (currentKey != null && acc.patchCount > 0 && now - keySince < STUCK_NAME_MS) remember(currentKey, acc.summary())
-                acc.reset(); scene.reset()
+                acc.reset(); acc.rolling = key == null
+                if (!afterTalk) scene.reset()
                 if (key != currentKey) keySince = now
                 currentKey = key; currentStation = c.stationId
-                segmentStart = now; lastPatch = 0; lastTone = 0; talkSince = 0
+                segmentStart = now; lastPatch = 0; lastTone = 0; talkSince = 0; newStretch = false
                 val cached = key?.let { synchronized(cache) { cache[it] } }
                 complete = cached != null && cached.seconds >= (PATCHES_PER_SONG - 3) * 2
-                _state.value = _state.value.copy(available = true, summary = cached, listening = !complete, songKey = key ?: "@${c.stationId}", levels = emptyMap())
+                val sk = key ?: "@${c.stationId}"
+                _state.update { s ->
+                    if (cond.value.songKey != key || cond.value.stationId != c.stationId) s
+                    else s.copy(available = true, summary = cached, listening = !complete, notEnoughMusic = false, songKey = sk, levels = emptyMap())
+                }
             }
             // Nothing left to work out and nobody looking: rest (and free the models after a while).
             val watching = c.uiVisible || c.carInfo
             if (complete && key != null && !watching) {
-                if (idleSince == 0L) idleSince = now
-                if (now - idleSince > 60_000 && yamnet != null) { closeModels(); Diag.log("music", "resting until needed") }
-                cond.first { it.songKey != key || it.uiVisible || it.carInfo || it.enabled != true || !it.playing }
+                _state.update { if (cond.value.songKey == key) it.copy(listening = false, levels = emptyMap()) else it }
+                val woke = withTimeoutOrNull(60_000) { cond.first { it.songKey != key || it.stationId != c.stationId || it.uiVisible || it.carInfo || it.enabled != true || !it.playing } }
+                if (woke == null && yamnet != null) {
+                    closeModels(); Diag.log("music", "resting until needed")
+                    cond.first { it.songKey != key || it.stationId != c.stationId || it.uiVisible || it.carInfo || it.enabled != true || !it.playing }
+                }
                 continue
             }
-            idleSince = 0L
             val step = if (c.uiVisible) 1000L else 2000L
             // Only new audio is analysed (a paused stream or a reconnect gives none).
             val frames = tap.framesWritten
@@ -296,7 +328,12 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 val scores = guarded { runYamnet(x) }
                 scene.update(scores, now, rms)
                 if (scene.kind == SoundKind.MUSIC) acc.addYamnet(scores)
-                if (scene.kind == SoundKind.TALK) { if (talkSince == 0L) talkSince = now } else if (scene.kind == SoundKind.MUSIC) talkSince = 0L
+                if (scene.kind == SoundKind.TALK) { if (talkSince == 0L) talkSince = now }
+                else if (scene.kind == SoundKind.MUSIC) {
+                    // Music again after more than 20 s of talk: with no song names, that's a new stretch.
+                    if (talkSince > 0 && now - talkSince > 20_000) newStretch = true
+                    talkSince = 0L
+                }
                 val settled = now - segmentStart > SETTLE_MS
                 if (effnet != null && !complete && settled && scene.kind == SoundKind.MUSIC && now - lastPatch >= 2000) {
                     val (styles, emb) = guarded { runEffnet(x) }
@@ -313,6 +350,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                     lastTone = now
                 }
                 failures = 0
+                stepWentWell()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Diag.log("music", "analysis step failed: $e")
@@ -321,16 +359,27 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
             // A newer song or setting may have arrived while this step ran: don't show stale results.
             val live = cond.value
             if (live.songKey != key || live.stationId != c.stationId || live.enabled != true) continue
-            val summary = if (acc.patchCount > 0) acc.summary().let { s ->
-                val cached = _state.value.summary
-                if (cached != null && key != null && cached.seconds > s.seconds) cached else s
-            } else _state.value.summary
-            _state.value = _state.value.copy(
-                kind = scene.kind,
-                levels = if (live.uiVisible) scene.levels() else emptyMap(),
-                summary = summary,
-                listening = !complete && (summary?.ready != true),
-            )
+            val fresh = if (acc.patchCount > 0) acc.summary() else null
+            val sk = key ?: "@${c.stationId}"
+            // Played long enough with almost no music (talk, ads, music under speech): say so instead of "Listening…".
+            val long = now - segmentStart > 90_000
+            val thin = effnet != null && !complete && acc.patchCount < 3 && long
+            _state.update { st ->
+                val now2 = cond.value
+                if (now2.songKey != key || now2.stationId != c.stationId || now2.enabled != true) st
+                else {
+                    val summary = fresh?.let { s -> val cached = st.summary; if (cached != null && key != null && st.songKey == sk && cached.seconds > s.seconds) cached else s }
+                        ?: st.summary.takeIf { st.songKey == sk }
+                    st.copy(
+                        kind = scene.kind,
+                        levels = if (now2.uiVisible) scene.levels() else emptyMap(),
+                        summary = summary,
+                        songKey = sk,
+                        listening = !complete && !thin && (summary?.ready != true) && (effnet != null || !long),
+                        notEnoughMusic = thin && summary?.ready != true,
+                    )
+                }
+            }
             if (now - lastSave > 120_000) { saveCache(); lastSave = now }
             delay(step)
         }

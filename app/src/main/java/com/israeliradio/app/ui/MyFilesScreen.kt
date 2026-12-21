@@ -56,7 +56,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
     val lib = vm.localFiles
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { lib.load() }
     val files by lib.files.collectAsStateWithLifecycle()
     val folders by lib.folders.collectAsStateWithLifecycle()
@@ -65,7 +64,8 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<String?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) scope.launch { lib.addFolder(uri) }
+        // App-wide scope: leaving this screen mid-scan must not lose the folder.
+        if (uri != null) vm.inApp { lib.addFolder(uri) }
     }
     androidx.activity.compose.BackHandler(enabled = folder != null) { folder = null }
     Column(Modifier.fillMaxSize()) {
@@ -88,7 +88,7 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                 shape = MaterialTheme.shapes.extraLarge,
             )
             IconButton(onClick = { pick.launch(null) }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.my_files_add)) }
-            IconButton(onClick = { scope.launch { lib.rescan() } }, enabled = !scanning) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) }
+            IconButton(onClick = { vm.inApp { lib.rescan() } }, enabled = !scanning) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) }
         }
         val q = query.trim()
         val shownFolders = files.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
@@ -104,16 +104,6 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                     val n = files.count { it.folder == f }
                     NavRow(f.ifEmpty { stringResource(R.string.my_files) }.substringAfterLast('/'), iconRes = R.drawable.sym_folder,
                         subtitle = stringResource(R.string.my_files_count_fmt, n)) { folder = f }
-                }
-                item(key = "chosen") {
-                    Text(stringResource(R.string.my_files_folders), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s))
-                }
-                items(folders, key = { "t:$it" }) { t ->
-                    Row(Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                        Text(lib.folderName(t), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { removing = t }) { Text(stringResource(R.string.remove)) }
-                    }
                 }
             }
             items(list, key = { it.uri }) { f ->
@@ -137,13 +127,28 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                 }
             }
             if (files.isEmpty() && !scanning) item { MessageBox(stringResource(R.string.my_files_none_found)) }
+            // The folders you chose, always removable (also one with no sub-folders or no playable files).
+            if (q.isEmpty() && folder == null) {
+                item(key = "chosen") {
+                    Text(stringResource(R.string.my_files_folders), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s))
+                }
+                items(folders, key = { "t:$it" }) { t ->
+                    Row(Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.sym_folder), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(Spacing.m))
+                        Text(lib.folderName(t), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { removing = t }) { Text(stringResource(R.string.remove)) }
+                    }
+                }
+            }
         }
     }
     removing?.let { t ->
         AlertDialog(
             onDismissRequest = { removing = null },
             text = { Text(stringResource(R.string.my_files_remove_confirm_fmt, lib.folderName(t))) },
-            confirmButton = { TextButton(onClick = { removing = null; scope.launch { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove)) } },
+            confirmButton = { TextButton(onClick = { removing = null; vm.inApp { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }

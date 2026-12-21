@@ -790,7 +790,12 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     suspend fun musicFacts(song: SongInfo): MusicFacts {
         factsCache[song.key]?.let { return it }
         var bpm: Float? = null
-        var deezerGenre: String? = null
+        // A part that fails for a passing reason (offline, the sheet closed) is not cached as "nothing known".
+        var failed = false
+        fun <T> Result<T>.noted(): Result<T> = onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            failed = true
+        }
         runCatching {
             val q = "${song.artistEn ?: song.artist} ${normalizeTitle(song.titleEn ?: song.title)}"
             val text = get(api("https://api.deezer.com/search", "q" to q, "limit" to "10"))
@@ -805,7 +810,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
                 val t = json.parseToJsonElement(get("https://api.deezer.com/track/$id")) as? JsonObject
                 bpm = (t?.get("bpm") as? JsonPrimitive)?.content?.toFloatOrNull()?.takeIf { it in 40f..250f }
             }
-        }
+        }.noted()
         val players = runCatching {
             val rec = song.mbRecording ?: song.isrc?.uppercase()?.takeIf { ISRC.matches(it) }?.let { code ->
                 try {
@@ -813,7 +818,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
                 } catch (e: HttpStatus) { null }
             }
             rec?.let { MusicBrainzParser.players(get("https://musicbrainz.org/ws/2/recording/$it?inc=artist-rels&fmt=json")) }.orEmpty()
-        }.getOrElse { emptyList() }
+        }.noted().getOrElse { emptyList() }
         val wikiGenres = runCatching {
             val q = song.wikidataId ?: return@runCatching emptyList<String>()
             val claims = ((json.parseToJsonElement(wikidata("action" to "wbgetentities", "ids" to q, "props" to "claims")) as JsonObject)["entities"] as? JsonObject)
@@ -823,9 +828,10 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             }.take(4)
             if (ids.isEmpty()) emptyList() else WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels", "languages" to "he|en"))
                 .values.mapNotNull { if (song.isHebrewSong) it.labelHe ?: it.labelEn else it.labelEn ?: it.labelHe }
-        }.getOrElse { emptyList() }
+        }.noted().getOrElse { emptyList() }
         val facts = MusicFacts(bpm = bpm, genres = (listOfNotNull(song.genre) + wikiGenres).distinctBy { normalizeName(it) }, players = players)
-        factsCache[song.key] = facts
+        if (!failed) factsCache[song.key] = facts
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         return facts
     }
 

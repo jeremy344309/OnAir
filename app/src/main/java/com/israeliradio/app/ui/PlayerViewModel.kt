@@ -339,6 +339,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
     val theme: StateFlow<String> = c.user.theme
     val localFiles get() = c.localFiles
+    /** Work that must finish even if the screen that started it closes (saved in the app's scope). */
+    fun inApp(block: suspend () -> Unit) { c.appScope.launch { runCatching { block() }.onFailure { com.israeliradio.app.Diag.log("app", "background task failed: $it") } } }
     fun setTheme(t: String) = viewModelScope.launch { c.user.setTheme(t) }
     val musicInsights: StateFlow<Boolean> = c.user.musicInsights
     fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }

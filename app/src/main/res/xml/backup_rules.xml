@@ -18,5 +18,6 @@
         <exclude domain="sharedpref" path="widget_state.xml" />
         <exclude domain="file" path="restore_journal.json" />
         <exclude domain="file" path="music_cache.json" />
+        <exclude domain="sharedpref" path="music.xml" />
         <exclude domain="file" path="local_files.json" />
 </full-backup-content>

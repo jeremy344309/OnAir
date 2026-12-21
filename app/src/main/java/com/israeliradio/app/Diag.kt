@@ -88,6 +88,8 @@ object Diag {
 
     /** A stream link for the log: without its query string or login (they can hold private keys). */
     fun safeUrl(url: String?): String = url?.let {
+        // Your own files (content:// and file:// paths carry folder and file names): never in a report.
+        if (it.startsWith("content:") || it.startsWith("file:")) return "a file of yours"
         runCatching { java.net.URI(it).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":" + u.port else ""}${u.rawPath ?: ""}" } }.getOrNull()
             ?: it.substringBefore('?')
     } ?: "-"

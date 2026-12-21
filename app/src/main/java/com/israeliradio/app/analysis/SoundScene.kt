@@ -101,7 +101,7 @@ class SoundScene(private val labels: YamnetLabels) {
         singing += (labels.max(scores, labels.groups[InstrumentGroup.VOCALS] ?: IntArray(0)) - singing) * a
         // Changes only when the same answer comes twice in a row (no flicker between music and talk).
         val k = classify(musicScore, speechScore, rms, singing)
-        if (k == kind) { pendingCount = 0 } else if (kind == SoundKind.UNKNOWN || k == pending && ++pendingCount >= 1) { kind = k; pendingCount = 0 } else { pending = k; pendingCount = 0 }
+        if (k == kind) { pending = kind; pendingCount = 0 } else if (kind == SoundKind.UNKNOWN || k == pending && ++pendingCount >= 1) { kind = k; pendingCount = 0 } else { pending = k; pendingCount = 0 }
     }
 
     fun levels(): Map<InstrumentGroup, Float> = InstrumentGroup.entries.associateWith { if (kind == SoundKind.TALK || kind == SoundKind.QUIET) 0f else (level[it] ?: 0f) }

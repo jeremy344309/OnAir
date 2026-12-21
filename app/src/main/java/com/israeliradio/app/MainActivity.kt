@@ -11,6 +11,9 @@ import com.israeliradio.app.ui.RadioTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+private val LIGHT_SCRIM = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+
 class MainActivity : AppCompatActivity() {
     private val vm: PlayerViewModel by viewModels()
 
@@ -19,6 +22,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()
+            // The bars' icons follow the app's own Light/Dark choice, not just the phone's mode.
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = when (theme) { "LIGHT" -> false; "DARK" -> true; else -> systemDark }
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                    navigationBarStyle = androidx.activity.SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+            }
             RadioTheme(theme) { MainScreen(vm) }
         }
     }

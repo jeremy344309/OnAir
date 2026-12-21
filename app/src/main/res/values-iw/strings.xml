@@ -357,7 +357,7 @@
     <string name="mi_intense">סוער</string>
     <string name="mi_now">עכשיו</string>
     <string name="mi_in_song">בשיר</string>
-    <string name="mi_not_enough">עוד אין מספיק מוזיקה</string>
+    <string name="mi_not_enough">אין כאן עדיין מספיק מוזיקה כדי לתאר אותה.</string>
     <string name="mi_tempo_db_fmt">%1$s (מאגר מוזיקה)</string>
     <string name="album_tracks">שירים באלבום</string>
     <string name="album_unavailable">רשימת השירים באלבום לא זמינה.</string>
