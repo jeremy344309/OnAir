@@ -14,18 +14,23 @@ stations. No ads, no accounts.
   languages, and a world map of stations.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
-  station data are recognised from the audio (Shazam). Tap the song to re-check.
+  station data are recognised from the audio (Shazam). The refresh button next to the title re-checks it.
 - **Music insights** (Settings → Now playing; on by default): while music plays, the app
   listens on the phone itself and shows the instruments it hears, the style, mood, tempo and
   key, plus a "Music wheel" visualizer. Details from Deezer and MusicBrainz (genres, BPM,
   who played what) are added when known. It switches itself off on phones with too little
-  memory, and if it ever fails the rest of the app carries on as before.
+  memory, and if it ever fails the rest of the app carries on as before. Tap any label or instrument for
+  its own page: what it means and why it was shown (style definitions from Wikipedia), what kind of
+  instrument and how much of the song it plays in (with a timeline), and the song's approximate chords.
+  When a song database (iTunes, Shazam, the file's tags) names a different genre, it's shown next to the style.
 - **Albums:** tap an album name to see its songs.
+- **Library tab:** podcasts, your own files and your recordings in one place.
 - **My files:** play music and video files from folders on your phone (also in the car), with
   the full player: song details from the file's tags (or recognised from the audio when it has
-  none), visualizers, music insights, seek bar, shuffle, repeat and what's up next in the folder.
-- **Themes** (Settings → Theme): eight looks — My wallpaper (Android's own colours, the default),
-  Night colour, Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
+  none), the file's sound quality (format, sample rate, bit depth, kbps), visualizers, music insights,
+  seek bar, shuffle, repeat and what's up next in the folder.
+- **Themes** (Settings → Theme): eight looks — Night colour (the default), My wallpaper (Android's
+  own colours), Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
   living background that takes its colours from the cover and follows the music's mood (calm or
   dim during talk).
 - **Podcasts, recording, equalizer, schedules** for Kan and
