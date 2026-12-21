@@ -144,6 +144,29 @@ fun FullPlayer(
         StationInfoSheet(station, streamInfo, now, player.playing) { showInfo = false }
     }
 
+    // The living background: colours from the cover (or the station's logo), moving with the music.
+    val livingOn by vm.livingBackground.collectAsStateWithLifecycle()
+    val moodOn by vm.moodBackground.collectAsStateWithLifecycle()
+    val themeStyle = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val coverColors = rememberArtColors(song?.artworkUrl, song?.artworkUrl)
+    val stationColors = rememberStationColors(station)
+    val songKeyNow = song?.key ?: "@${station?.id}"
+    val ambience = remember(coverColors, stationColors, music.summary, music.kind, moodOn, insightsOn, songKeyNow) {
+        ambienceFor(
+            coverColors, stationColors,
+            music.summary?.takeIf { insightsOn && music.songKey == songKeyNow },
+            talk = insightsOn && music.kind == com.israeliradio.app.analysis.SoundKind.TALK,
+            followMood = moodOn && insightsOn,
+        )
+    }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+    if (livingOn && ambience != null) {
+        LivingBackground(
+            ambience, player.playing, strength = if (themeStyle.dark) 0.6f else 0.38f,
+            beat = { vm.visualizerEngine.beat },
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -394,6 +417,7 @@ fun FullPlayer(
                 onSave = { vm.toggleSavedSong(e.song, station?.displayName(hebrew)) },
                 onLyrics = { openUrl(ctx, lyricsUrl(e.song)) })
         }
+    }
     }
 }
 
