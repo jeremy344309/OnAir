@@ -63,20 +63,25 @@ fun LivingBackground(ambience: Ambience, playing: Boolean, strength: Float, beat
     val speed by animateFloatAsState(if (playing) ambience.speed else 0f, tween(1500), label = "speed")
     var t by remember { mutableFloatStateOf(0f) }
     var swell by remember { mutableFloatStateOf(0f) }
+    val current by androidx.compose.runtime.rememberUpdatedState(ambience)
+    val speedNow by androidx.compose.runtime.rememberUpdatedState(speed)
     LaunchedEffect(playing, noMotion) {
         if (noMotion) return@LaunchedEffect
         var last = 0L
+        var acc = 0f
         while (true) {
             withFrameNanos { now ->
-                if (last != 0L) {
-                    val dt = ((now - last) / 1e9f).coerceAtMost(0.1f)
-                    t += dt * speed
-                    val b = if (ambience.pulse) beat() else 0f
+                if (last != 0L) acc += ((now - last) / 1e9f).coerceAtMost(0.1f)
+                last = now
+                // About 30 updates a second is plenty for slow clouds (and easier on the battery).
+                if (acc >= 1f / 31f) {
+                    val dt = acc; acc = 0f
+                    t += dt * speedNow
+                    val b = if (current.pulse) beat() else 0f
                     swell += (b - swell) * (dt * 8f).coerceAtMost(1f)
                 }
-                last = now
             }
-            if (!playing && speed < 0.01f) break
+            if (!playing && speedNow < 0.01f) break
         }
     }
     val a = strength * ambience.brightness

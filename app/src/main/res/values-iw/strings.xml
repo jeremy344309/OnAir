@@ -427,4 +427,6 @@
     <string name="repeat_one">חזרה על השיר</string>
     <string name="file_from_tags">מהתגיות של הקובץ</string>
     <string name="no_up_next">אין קבצים אחרי זה</string>
+    <string name="state_on">פועל</string>
+    <string name="state_off">כבוי</string>
 </resources>

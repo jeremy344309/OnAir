@@ -38,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -149,8 +152,8 @@ fun FullPlayer(
     val livingOn by vm.livingBackground.collectAsStateWithLifecycle()
     val moodOn by vm.moodBackground.collectAsStateWithLifecycle()
     val themeStyle = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
-    val coverColors = rememberArtColors(song?.artworkUrl, song?.artworkUrl)
-    val stationColors = rememberStationColors(station)
+    val coverColors = rememberArtColors(song?.artworkUrl, livingOn) { song?.artworkUrl }
+    val stationColors = rememberStationColors(station, livingOn)
     val songKeyNow = song?.key ?: "@${station?.id}"
     val ambience = remember(coverColors, stationColors, music.summary, music.kind, moodOn, insightsOn, songKeyNow) {
         ambienceFor(
@@ -398,7 +401,7 @@ fun FullPlayer(
                     ) { vm.toggleSavedSong(song, station?.displayName(hebrew)) }
                     ActionTile(R.drawable.ic_lyrics, stringResource(R.string.lyrics), false) { openUrl(ctx, lyricsUrl(song)) }
                 }
-                ActionTile(
+                if (!isFile) ActionTile(
                     if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
                     stringResource(if (isFavorite) R.string.act_in_favorites else R.string.act_add_favorite), isFavorite,
                     onFavorite,
@@ -581,16 +584,20 @@ private fun SkipButton(icon: Int, label: String, enabled: Boolean, target: Stati
 /** Seek bar for a file of yours, with the time played and left. */
 @Composable
 private fun FileSeekBar(vm: PlayerViewModel, station: com.israeliradio.app.data.Station) {
-    var pos by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var pos by remember(station.id) { androidx.compose.runtime.mutableLongStateOf(0L) }
     var dur by remember(station.id) { androidx.compose.runtime.mutableLongStateOf((station.durationSec ?: 0) * 1000L) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(station.id) {
-        while (true) {
-            val (p, d) = vm.position()
-            if (!dragging) pos = p
-            if (d > 0) dur = d
-            kotlinx.coroutines.delay(500)
+        // Only while the screen is in front.
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                val (p, d) = vm.position()
+                if (!dragging) pos = p
+                if (d > 0) dur = d
+                kotlinx.coroutines.delay(500)
+            }
         }
     }
     androidx.compose.foundation.layout.Column(Modifier.width(320.dp).padding(bottom = 8.dp)) {
@@ -611,7 +618,11 @@ private fun FileSeekBar(vm: PlayerViewModel, station: com.israeliradio.app.data.
 /** Shuffle / repeat: lit when on. */
 @Composable
 private fun ModeButton(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.padding(top = 14.dp).size(48.dp)) {
+    val state = stringResource(if (on) R.string.state_on else R.string.state_off)
+    androidx.compose.material3.IconButton(
+        onClick = onClick,
+        modifier = Modifier.padding(top = 14.dp).size(48.dp).semantics { stateDescription = state },
+    ) {
         Icon(
             painterResource(icon), contentDescription = label,
             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),

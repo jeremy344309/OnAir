@@ -20,8 +20,15 @@ data class FileTags(val artist: String?, val title: String?, val album: String?,
                 fun get(k: Int) = r.extractMetadata(k)?.trim()?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) && it != "<unknown>" }
                 val artist = get(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: get(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
                 val cover = r.embeddedPicture?.takeIf { it.size in 1..4_000_000 }?.let { bytes ->
-                    val dir = File(ctx.cacheDir, "artwork").apply { mkdirs() }
-                    File(dir, "tag_" + sha1(bytes) + ".img").also { if (!it.exists()) it.writeBytes(bytes) }
+                    // Their own folder: the web-picture cache trims itself, these are rewritten whenever missing.
+                    val dir = File(ctx.cacheDir, "filecovers").apply { mkdirs() }
+                    File(dir, "tag_" + sha1(bytes) + ".img").also { f ->
+                        if (!f.exists() || f.length() != bytes.size.toLong()) {
+                            val tmp = File(dir, f.name + "." + Thread.currentThread().id + ".tmp")
+                            tmp.writeBytes(bytes)
+                            if (!tmp.renameTo(f)) tmp.delete()
+                        }
+                    }.takeIf { it.exists() }
                 }
                 FileTags(
                     artist = artist,

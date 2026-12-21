@@ -38,10 +38,11 @@ class ArtworkProvider : ContentProvider() {
         val segments = uri.pathSegments
         val file = if (segments.firstOrNull() == "station" && segments.size >= 2) {
             stationFile(ctx, segments[1])
-        } else if (segments.firstOrNull() == "tag" && segments.size >= 2) {
-            // A cover picture taken from one of your files' tags.
-            val name = segments[1].takeIf { Regex("tag_[0-9a-f]{40}\\.img").matches(it) } ?: throw FileNotFoundException()
-            File(File(ctx.cacheDir, "artwork"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
+        } else if (segments.firstOrNull() == "tag" && segments.size >= 3) {
+            // A cover picture taken from one of your files' tags (only links this app made).
+            val name = segments[2].takeIf { Regex("tag_[0-9a-f]{40}\\.img").matches(it) } ?: throw FileNotFoundException()
+            if (segments[1] != sign(ctx, name)) throw FileNotFoundException()
+            File(File(ctx.cacheDir, "filecovers"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
         } else if (segments.firstOrNull() == "comp" && segments.size >= 2) {
             val name = segments[1].takeIf { Regex("comp_[0-9a-f]{40}\\.png").matches(it) } ?: throw FileNotFoundException()
             File(File(ctx.cacheDir, "artwork"), name).takeIf { it.exists() } ?: throw FileNotFoundException()
@@ -200,7 +201,7 @@ class ArtworkProvider : ContentProvider() {
         fun tagUri(context: Context, url: String): Uri? {
             if (!url.startsWith("file:")) return null
             val name = url.substringAfterLast('/').takeIf { Regex("tag_[0-9a-f]{40}\\.img").matches(it) } ?: return null
-            return Uri.Builder().scheme("content").authority(authority(context)).appendPath("tag").appendPath(name).build()
+            return Uri.Builder().scheme("content").authority(authority(context)).appendPath("tag").appendPath(sign(context, name)).appendPath(name).build()
         }
 
         fun remoteUri(context: Context, url: String): Uri =

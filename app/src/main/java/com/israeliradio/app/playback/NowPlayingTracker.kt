@@ -165,6 +165,7 @@ class NowPlayingTracker(
             newsCheck = false; newsSince = Instant.EPOCH; manualAt = Instant.EPOCH
             heCheckKey = null; heCheckedKey = null
             fileTags = null; fileChecked = false; hiddenKey = null
+            fileStart = Instant.now()
         }
         job?.cancel()
         station = st
@@ -181,11 +182,20 @@ class NowPlayingTracker(
                 updateStationSong(st, raw)
                 if (raw == null) publish(st)
             }
+            // Untagged and Shazam didn't know it (twice): the file name, if it reads "Artist - Title".
+            val ident = identifier
+            while (ident != null && stationRaw == null && ident.current?.stationId != st.id) {
+                if (ident.missesSince(fileStart) >= 2 || idMode() == SongIdMode.OFF) {
+                    com.israeliradio.app.data.FileTags.fromName(st.name)?.let { (a, t) -> sourceHasSongs = true; updateStationSong(st, RawSong(a, t)) }
+                    break
+                }
+                kotlinx.coroutines.delay(5_000)
+            }
             kotlinx.coroutines.awaitCancellation()
         }
         val ident = identifier
         if (ident != null && idJob?.isActive != true) {
-            idJob = scope.launch { ident.run(st.id, { fileChecked && stationRaw == null && ident.current?.stationId != st.id }, playing, { idMode() != SongIdMode.OFF }) { applySong(st) } }
+            idJob = scope.launch { ident.run(st.id, { fileChecked && stationRaw == null && ident.current?.stationId != st.id && ident.missesSince(fileStart) < 2 }, playing, { idMode() != SongIdMode.OFF }) { applySong(st) } }
         }
     }
 
@@ -195,14 +205,20 @@ class NowPlayingTracker(
      */
     private var hiddenKey: String? = null
     private var hiddenAt: Instant = Instant.EPOCH
+    /** Music came back after the song was hidden: Shazam may check what's playing (twice at most). */
+    private var hiddenMusic = false
 
-    /** Music insights heard only talk for a while: the station's (old) song is no longer shown. */
-    fun hideDuringTalk() {
+    /**
+     * Music insights heard only talk since [talkSince] (20 s or more): the station's old song is no
+     * longer shown. A song the station named after the talk began stays (its feed may run ahead).
+     */
+    fun hideDuringTalk(talkSince: Instant) {
         val st = station ?: return
         if (st.kind == com.israeliradio.app.data.LocalFiles.KIND || job?.isActive != true) return
         val raw = songRaw ?: return
         if (song?.identifiedBy == "shazam" || raw.key != stationRaw?.key) return
-        hiddenKey = raw.key; hiddenAt = Instant.now()
+        if (stationSince.isAfter(talkSince)) return
+        hiddenKey = raw.key; hiddenAt = Instant.now(); hiddenMusic = false
         com.israeliradio.app.Diag.log("song", "${st.id}: only talk for 20 s, hiding ${raw.artist} – ${raw.title} (the station's feed hasn't moved on)")
         setSong(st, null)
     }
@@ -215,7 +231,11 @@ class NowPlayingTracker(
         val st = station ?: return
         val key = hiddenKey ?: return
         if (stationRaw?.key != key) return
-        if (idMode() != SongIdMode.OFF && identifier?.available == true) return
+        if (idMode() != SongIdMode.OFF && identifier?.available == true) {
+            // Let Shazam tell whether the hidden song is playing after all, or another one.
+            if (!hiddenMusic) { hiddenMusic = true; identifier.poke() }
+            return
+        }
         if (java.time.Duration.between(stationSince, hiddenAt).seconds > 90) return
         hiddenKey = null
         applySong(st)
@@ -224,12 +244,20 @@ class NowPlayingTracker(
     /** The tags of the file playing (null when it's a station, or not read yet). */
     private var fileTags: com.israeliradio.app.data.FileTags? = null
     private var fileChecked = false
+    private var fileStart: Instant = Instant.EPOCH
 
-    /** What a file's tags say beyond artist and title (album, year, genre, cover). */
-    private fun fileBase(raw: RawSong?): SongInfo? {
-        val t = fileTags?.takeIf { it.named } ?: return null
-        if (raw == null || raw.artist != t.artist || raw.title != t.title) return null
-        return basic(raw).copy(album = t.album, year = t.year, genre = t.genre, artworkUrl = t.cover?.let { "file://" + it.absolutePath })
+    /**
+     * What a file's tags add to its song (cover, album, year, genre where nothing better was found).
+     * Shown only: never saved with the song, so the shared song details and backups stay clean.
+     */
+    private fun withFileTags(s: SongInfo?): SongInfo? {
+        val t = fileTags?.takeIf { it.named } ?: return s
+        val r = songRaw ?: return s
+        if (s == null || r.artist != t.artist || r.title != t.title) return s
+        return s.copy(
+            artworkUrl = s.artworkUrl ?: t.cover?.let { "file://" + it.absolutePath },
+            album = s.album ?: t.album, year = s.year ?: t.year, genre = s.genre ?: t.genre,
+        )
     }
 
     fun stop() {
@@ -245,7 +273,9 @@ class NowPlayingTracker(
         SongIdMode.OFF -> false
         // Stations with their own song feed often have short gaps between songs (or their feed
         // runs a little ahead of the audio); only step in when the gap lasts.
-        SongIdMode.AUTO -> (stationRaw == null || stationRaw?.key == hiddenKey) &&
+        // A song hidden during talk: checked only once music is back, and twice at most.
+        SongIdMode.AUTO -> if (hiddenKey != null && stationRaw?.key == hiddenKey) hiddenMusic && (identifier?.missesSince(hiddenAt) ?: 0) < 2
+            else stationRaw == null &&
             (!sourceHasSongs || java.time.Duration.between(stationSince, Instant.now()).seconds > 60)
         SongIdMode.ALWAYS -> true
     }
@@ -412,7 +442,7 @@ class NowPlayingTracker(
                 setSong(st, raw, base, id.match.title)
             }
         } else {
-            setSong(st, stationRaw, fileBase(stationRaw))
+            setSong(st, stationRaw)
         }
     }
 
@@ -524,7 +554,7 @@ class NowPlayingTracker(
             identifier != null && idMode() != SongIdMode.OFF -> "listening"
             else -> null
         }
-        val np = NowPlaying(st.id, program, host, programImage, nextProgram, song, source)
+        val np = NowPlaying(st.id, program, host, programImage, nextProgram, withFileTags(song), source)
         if (np != last) {
             last = np
             onChange(np)

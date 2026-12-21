@@ -256,4 +256,18 @@ class AuditFixesTest {
         assertTrue(t.speed < b.speed && !t.pulse)
         assertEquals(null, com.israeliradio.app.ui.ambienceFor(null, null, party, talk = false, followMood = true))
     }
+
+    @Test
+    fun filesNeverReachReports() {
+        val m = Diag.scrub("play local:content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FMy%20Song.mp3 now")
+        assertTrue(m.startsWith("play a file of yours (#") && m.endsWith(" now") && !m.contains("Song"))
+        assertEquals("fm100: [station] A – B", Diag.scrub("fm100: [station] A – B"))
+    }
+
+    @Test
+    fun showTitlesWithPrefixesAreNotHosts() {
+        assertEquals(null, com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("הבוקר של כולם"))
+        assertEquals(null, com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("והלהיטים הגדולים"))
+        assertEquals("אחינעם בר", com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("אחינעם בר"))
+    }
 }

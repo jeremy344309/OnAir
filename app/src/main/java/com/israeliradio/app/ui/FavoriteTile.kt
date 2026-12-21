@@ -96,7 +96,7 @@ internal fun FavoriteTile(
         )
     }
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
-    val stColor = rememberStationColors(station)?.main
+    val stColor = rememberStationColors(station, enabled = style.glow)?.main
     // Each look draws its tiles its own way: rounded squares, circles (Retro), glowing outlines (Neon).
     val tileShape: androidx.compose.ui.graphics.Shape = when (style.tiles) {
         com.israeliradio.app.ui.theme.TileStyle.ROUND -> androidx.compose.foundation.shape.CircleShape

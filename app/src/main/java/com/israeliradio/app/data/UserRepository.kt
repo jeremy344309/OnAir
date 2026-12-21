@@ -290,13 +290,16 @@ class UserRepository(
 
     suspend fun toggleSavedSong(song: SongInfo, stationName: String?) = update { s ->
         if (s.savedSongs.any { it.song.key == song.key }) s.copy(savedSongs = s.savedSongs.filterNot { it.song.key == song.key })
-        else s.copy(savedSongs = listOf(SavedSong(song, stationName)) + s.savedSongs.take(499))
+        else s.copy(savedSongs = listOf(SavedSong(song.keepable(), stationName)) + s.savedSongs.take(499))
     }
+
+    /** A cover taken from one of your files lives only on this phone: saved songs (and backups) leave it out. */
+    private fun SongInfo.keepable(): SongInfo = if (artworkUrl?.startsWith("file:") == true) copy(artworkUrl = null) else this
 
     /** Keeps a saved song's details up to date when a fuller lookup arrives. */
     suspend fun refreshSavedSong(song: SongInfo) {
         if (!isSaved(song)) return
-        update { s -> s.copy(savedSongs = s.savedSongs.map { if (it.song.key == song.key) it.copy(song = song) else it }) }
+        update { s -> s.copy(savedSongs = s.savedSongs.map { if (it.song.key == song.key) it.copy(song = song.keepable()) else it }) }
     }
 
     suspend fun removeSavedSong(key: String) = update { s -> s.copy(savedSongs = s.savedSongs.filterNot { it.song.key == key }) }

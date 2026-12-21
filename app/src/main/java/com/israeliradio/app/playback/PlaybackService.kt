@@ -216,8 +216,9 @@ class PlaybackService : MediaLibraryService() {
             scope.launch {
                 c.music.state.map { it.kind }.distinctUntilChanged().collectLatest { k ->
                     if (k == com.israeliradio.app.analysis.SoundKind.TALK) {
+                        val since = java.time.Instant.now()
                         kotlinx.coroutines.delay(20_000)
-                        if (player.isPlaying) tracker.hideDuringTalk()
+                        if (player.isPlaying) tracker.hideDuringTalk(since)
                     } else if (k == com.israeliradio.app.analysis.SoundKind.MUSIC) {
                         kotlinx.coroutines.delay(15_000)
                         if (player.isPlaying) tracker.musicAgain()
@@ -779,7 +780,7 @@ class PlaybackService : MediaLibraryService() {
             out += infoItem(
                 "program",
                 program ?: getString(R.string.car_info_no_song),
-                np?.host ?: st.displayName(ui),
+                np?.host?.takeIf { program == null || com.israeliradio.app.songinfo.normalizeName(it) != com.israeliradio.app.songinfo.normalizeName(program) } ?: st.displayName(ui),
                 np?.programImage?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st),
             )
         }

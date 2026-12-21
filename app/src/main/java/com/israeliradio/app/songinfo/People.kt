@@ -563,7 +563,15 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             }
             val words = t.split(' ')
             if (words.size !in 2..3) return null
-            if (words.any { w -> w.lowercase().trim('!', '?', '.', ',') in SHOW_WORDS }) return null
+            // Also with Hebrew's one-letter prefixes: "הבוקר", "בלילה", "והלהיטים".
+            fun showWord(w: String): Boolean {
+                val x = w.lowercase().trim('!', '?', '.', ',')
+                if (x in SHOW_WORDS) return true
+                val p1 = x.drop(1).takeIf { x.length > 3 && x[0] in "והבלמשכ" } ?: return false
+                if (p1 in SHOW_WORDS) return true
+                return p1.length > 3 && p1[0] in "הבלמ" && p1.drop(1) in SHOW_WORDS
+            }
+            if (words.any(::showWord)) return null
             // Hebrew letters only (with ' " - for names like ג'ורג', בר-און).
             if (!t.all { it == ' ' || it == '\'' || it == '"' || it == '-' || it == '׳' || it == '״' || it in '\u05D0'..'\u05EA' }) return null
             return t

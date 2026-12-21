@@ -423,4 +423,6 @@
     <string name="repeat_one">Repeat this song</string>
     <string name="file_from_tags">From the file\'s tags</string>
     <string name="no_up_next">Nothing after this one</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>

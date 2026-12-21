@@ -71,8 +71,14 @@ fun HomeScreen(
     onBrowse: () -> Unit,
     onSaved: () -> Unit,
     onOpenPlayer: () -> Unit = {},
+    onHeroVisible: (Boolean) -> Unit = {},
 ) {
     var page by remember { mutableStateOf<StationListPage?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The small player bar is hidden only while the large "now playing" card is on screen.
+    val heroShown by remember { androidx.compose.runtime.derivedStateOf { page == null && listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } } }
+    LaunchedEffect(heroShown) { onHeroVisible(heroShown) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onHeroVisible(false) } }
     BackHandler(enabled = page != null) { page = null }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
     val hebrew = isHebrew()
@@ -121,7 +127,7 @@ fun HomeScreen(
                 IconButton(onClick = onSaved) { Icon(painterResource(R.drawable.ic_heart_border), stringResource(R.string.saved_songs)) }
             },
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             // What's playing, large (the small bar is hidden on Home).
             if (player.station != null) item(key = "hero") {
                 val np = now?.takeIf { it.stationId == player.station.id }

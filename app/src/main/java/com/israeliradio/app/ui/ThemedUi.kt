@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import coil3.request.allowHardware
 import coil3.toBitmap
@@ -67,19 +68,21 @@ data class ArtColors(val main: Color, val second: Color, val third: Color, val d
 private val artCache = android.util.LruCache<String, ArtColors>(120)
 
 /**
- * The colours of a picture ([model]: a URL, a file or a drawable id), worked out once on a background
- * thread and kept in memory. Null while loading or when the picture can't be read.
+ * The colours of a picture ([model]: a URL, a file or a drawable id, worked out on a background
+ * thread), kept in memory. Null while loading, when the picture can't be read, or when not [enabled].
  */
 @Composable
-fun rememberArtColors(key: String?, model: Any?): ArtColors? {
+fun rememberArtColors(key: String?, enabled: Boolean = true, model: () -> Any?): ArtColors? {
     val ctx = LocalContext.current
-    val k = key ?: return null
-    val cached = artCache.get(k)
-    val state by produceState(cached, k) {
-        if (value != null || model == null) return@produceState
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val k = key?.takeIf { enabled }
+    // A new key starts from its own cached colours (never the previous picture's).
+    val state = remember(k) { androidx.compose.runtime.mutableStateOf(k?.let { artCache.get(it) }) }
+    LaunchedEffect(k) {
+        if (k == null || state.value != null) return@LaunchedEffect
+        state.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                val req = coil3.request.ImageRequest.Builder(ctx).data(model).size(96).allowHardware(false).build()
+                val data = model() ?: return@runCatching null
+                val req = coil3.request.ImageRequest.Builder(ctx).data(data).size(96).allowHardware(false).build()
                 val img = (coil3.SingletonImageLoader.get(ctx).execute(req) as? coil3.request.SuccessResult)?.image ?: return@runCatching null
                 val bmp = img.toBitmap()
                 val p = androidx.palette.graphics.Palette.from(bmp).maximumColorCount(16).generate()
@@ -92,17 +95,19 @@ fun rememberArtColors(key: String?, model: Any?): ArtColors? {
             }.getOrNull()
         }
     }
-    return state
+    return state.value
 }
 
 /** A station's colours, from its logo. */
 @Composable
-fun rememberStationColors(station: Station?): ArtColors? {
+fun rememberStationColors(station: Station?, enabled: Boolean = true): ArtColors? {
     val ctx = LocalContext.current
-    station ?: return null
-    val file: java.io.File? = remember(station.id) { ctx.container.logos.cachedFile(station) }
-    val res = remember(station.logoRes) { station.logoRes?.let { ctx.resources.getIdentifier(it, "drawable", ctx.packageName) }?.takeIf { it != 0 } }
-    return rememberArtColors("st:" + station.id, file ?: res ?: station.logo)
+    return rememberArtColors(station?.let { "st:" + it.id }, enabled && station != null) {
+        val st = station ?: return@rememberArtColors null
+        ctx.container.logos.cachedFile(st)
+            ?: st.logoRes?.let { ctx.resources.getIdentifier(it, "drawable", ctx.packageName) }?.takeIf { it != 0 }
+            ?: st.logo
+    }
 }
 
 
@@ -151,8 +156,9 @@ fun NowPlayingHero(
 ) {
     val style = LocalOnAirStyle.current
     val station = player.station ?: return
-    val art = rememberArtColors(song?.artworkUrl, song?.artworkUrl)
-    val stColors = rememberStationColors(station)
+    val wantsColors = style.look == Look.NIGHT || style.look == Look.DAY
+    val art = rememberArtColors(song?.artworkUrl, wantsColors) { song?.artworkUrl }
+    val stColors = rememberStationColors(station, wantsColors)
     val cs = MaterialTheme.colorScheme
     val shape: Shape = if (style.corner == 0.dp) RoundedCornerShape(2.dp) else RoundedCornerShape(style.corner)
     // The card's colour: the song's cover, else the station's logo (Night, Day); the look's own otherwise.
