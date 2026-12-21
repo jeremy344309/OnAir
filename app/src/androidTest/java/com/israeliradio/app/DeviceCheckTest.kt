@@ -606,7 +606,13 @@ class DeviceCheckTest {
         toInsights(); delay(1_000); screenshot("30a_insights_early")
         delay(35_000); screenshot("30b_player_insights")
         log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} listening=${m.listening} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()} live=${m.levels.filterValues { it > 0.12f }.keys}" }}")
-        // Each label and instrument opens its own page.
+        // Each label and instrument opens its own page (needs music: if this station is in a talk show, Galgalatz).
+        if (c.music.state.value.summary?.ready != true) {
+            withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
+            val until = System.currentTimeMillis() + 90_000
+            while (System.currentTimeMillis() < until && c.music.state.value.summary?.ready != true) delay(2_000)
+            toInsights(); delay(1_500); screenshot("30c_insights_galgalatz")
+        }
         for ((chip, name) in listOf("BPM" to "37a_topic_tempo", "♪" to "37b_topic_chords", "Guitar" to "37c_topic_guitar", "Drums" to "37d_topic_drums", "Vocals" to "37e_topic_vocals")) {
             val o = dev.wait(Until.findObject(By.textContains(chip)), 2_000)
             if (o != null) {
