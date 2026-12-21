@@ -1,6 +1,7 @@
 package com.israeliradio.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +93,7 @@ fun MainScreen(vm: PlayerViewModel) {
         lastRec = cur
     }
     var showSaved by rememberSaveable { mutableStateOf(false) }
+    var heroOnScreen by remember { mutableStateOf(false) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
     var scheduleStation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -143,7 +145,8 @@ fun MainScreen(vm: PlayerViewModel) {
                         }
                     }
                 }
-                AnimatedVisibility(visible = player.station != null) {
+                // On Home the large card shows what's playing; the small bar is for the other tabs.
+                AnimatedVisibility(visible = player.station != null && !(tab == Tab.FAVORITES && !showSaved && heroOnScreen)) {
                     MiniPlayer(player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay)
                 }
                 NavigationBar {
@@ -160,10 +163,11 @@ fun MainScreen(vm: PlayerViewModel) {
         },
     ) { padding ->
         // The bars inside each screen already make room for the status bar: don't add it twice.
-        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+        val backdrop = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.backdrop
+        Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding)) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSaved) SavedSongsScreen(vm, user.savedSongs, onBack = { showSaved = false })
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true })
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true }, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it })
                 Tab.PODCASTS -> PodcastsScreen(vm, player)
                 Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
                 Tab.SCHEDULE -> ScheduleScreen(vm, player, user.favorites, scheduleStation) { scheduleStation = it }

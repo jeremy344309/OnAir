@@ -1,5 +1,6 @@
 package com.israeliradio.app.playback
 
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import android.app.PendingIntent
@@ -209,6 +210,20 @@ class PlaybackService : MediaLibraryService() {
             scope.launch { c.user.musicInsightsSaved.collect { c.music.setEnabled(it) } }
             scope.launch {
                 c.nowPlaying.collect { np -> c.music.setSong(np?.stationId ?: currentStation()?.id, np?.song?.key) }
+            }
+            // A station's song feed can lag: after 20 s of nothing but talk its old song is hidden,
+            // and shown again if music comes back soon (when Shazam can't tell).
+            scope.launch {
+                c.music.state.map { it.kind }.distinctUntilChanged().collectLatest { k ->
+                    if (k == com.israeliradio.app.analysis.SoundKind.TALK) {
+                        val since = java.time.Instant.now()
+                        kotlinx.coroutines.delay(20_000)
+                        if (player.isPlaying) tracker.hideDuringTalk(since)
+                    } else if (k == com.israeliradio.app.analysis.SoundKind.MUSIC) {
+                        kotlinx.coroutines.delay(15_000)
+                        if (player.isPlaying) tracker.musicAgain()
+                    }
+                }
             }
             // The car's Song info tab shows the sound line once it is ready.
             scope.launch {
@@ -561,6 +576,16 @@ class PlaybackService : MediaLibraryService() {
     private fun songHebrew(song: com.israeliradio.app.songinfo.SongInfo? = null): Boolean =
         com.israeliradio.app.songinfo.songInHebrew(c.user.songLanguage.value, song, isHebrewUi(this))
 
+    /** Radio stations and your own files have songs to follow; podcasts and recordings don't. */
+    private fun followSongs(st: Station) = !st.isOnDemand || st.kind == com.israeliradio.app.data.LocalFiles.KIND
+
+    private fun trackSongs(st: Station) {
+        if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) {
+            val uri = st.streams.firstOrNull() ?: return
+            tracker.startFile(st) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.israeliradio.app.data.FileTags.read(this@PlaybackService, uri) } }
+        } else tracker.start(st)
+    }
+
     private fun applyNowPlaying(np: NowPlaying) {
         val item = player.currentMediaItem ?: return
         if (item.mediaId != np.stationId) return
@@ -588,7 +613,7 @@ class PlaybackService : MediaLibraryService() {
             np.program != null -> name
             else -> null
         }
-        var art = song?.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
+        var art = song?.artworkUrl?.let { ArtworkProvider.tagUri(this, it) ?: ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
         var subtitle = if (song != null) listOfNotNull(song.displayArtist(he), name).joinToString(" · ") else artist
         var shownArtist = artist
         var shownTitle = title
@@ -712,7 +737,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun nowInfoItems(): List<MediaItem> {
         val ui = isHebrewUi(this)
         val st = currentStation() ?: return listOf(infoItem("none", getString(R.string.car_info_nothing), null, null))
-        if (st.isOnDemand) return listOf(infoItem("episode", st.name, st.show, ArtworkProvider.artworkUri(this, st)))
+        if (st.isOnDemand && (st.kind != com.israeliradio.app.data.LocalFiles.KIND || c.nowPlaying.value?.takeIf { it.stationId == st.id }?.song == null)) return listOf(infoItem("episode", st.name, st.show, ArtworkProvider.artworkUri(this, st)))
         val np = c.nowPlaying.value?.takeIf { it.stationId == st.id }
         val he = songHebrew(np?.song)
         val out = mutableListOf<MediaItem>()
@@ -722,7 +747,7 @@ class PlaybackService : MediaLibraryService() {
                 ?: c.people.forSong(song, he, lookUp = false)
             val rows = com.israeliradio.app.ui.creditRows(song, people, he)
             val years = c.user.peopleYears.value
-            val art = song.artworkUrl?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
+            val art = song.artworkUrl?.let { ArtworkProvider.tagUri(this, it) ?: ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
             // The song with its first year, then the album row, as list lines.
             val title = carTitle(song.displayTitle(he), song.year)
             out += infoItem("song", title, song.displayArtist(he), art)
@@ -755,7 +780,7 @@ class PlaybackService : MediaLibraryService() {
             out += infoItem(
                 "program",
                 program ?: getString(R.string.car_info_no_song),
-                np?.host ?: st.displayName(ui),
+                np?.host?.takeIf { program == null || com.israeliradio.app.songinfo.normalizeName(it) != com.israeliradio.app.songinfo.normalizeName(program) } ?: st.displayName(ui),
                 np?.programImage?.let { ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st),
             )
         }
@@ -854,10 +879,15 @@ class PlaybackService : MediaLibraryService() {
             if (st != null && !st.isOnDemand && newUri != null &&
                 (resolver.needsResolving(newUri) || com.israeliradio.app.data.TuneInClient.isTuneIn(newUri))
             ) scope.launch { switchStream(st, streamState(st).index, failover = false) }
+            // Shuffle and repeat are for your files; radio favorites always go in order.
+            if (st != null && st.kind != com.israeliradio.app.data.LocalFiles.KIND) {
+                if (player.shuffleModeEnabled) player.shuffleModeEnabled = false
+                if (player.repeatMode != Player.REPEAT_MODE_OFF) player.repeatMode = Player.REPEAT_MODE_OFF
+            }
             // Podcasts play at your chosen speed; radio always at normal speed.
             player.setPlaybackSpeed(if (st?.kind == "episode") c.podcasts.state.value.speed else 1f)
             if (st?.kind == "episode") c.appScope.launch { c.podcasts.findEpisode(st.id)?.let { c.podcasts.started(it) } }
-            if (st != null && !st.isOnDemand && player.playWhenReady) tracker.start(st) else tracker.stop()
+            if (st != null && player.playWhenReady && followSongs(st)) trackSongs(st) else tracker.stop()
             lastCarKbps = null
             notifyInfo()
             updateCustomLayout()
@@ -884,7 +914,7 @@ class PlaybackService : MediaLibraryService() {
                 // Coming back from a long pause: jump to the live broadcast instead of old buffered audio.
                 if (st?.isOnDemand != true && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L) player.seekToDefaultPosition()
                 pausedAt = 0
-                if (st != null && !st.isOnDemand) tracker.start(st)
+                if (st != null && followSongs(st)) trackSongs(st)
                 if (player.playerError != null) retryNow()
                 idleJob?.cancel()
                 com.israeliradio.app.Diag.event(this@PlaybackService, "playing ${st?.id ?: ""}")

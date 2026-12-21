@@ -62,7 +62,21 @@ fun RowHeader(title: String, subtitle: String? = null, action: String? = null, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val st = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+            val look = st.look
+            if (st.capsHeaders) {
+                // Studio and Neon: small capitals with spacing.
+                Text(
+                    title.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = if (look == com.israeliradio.app.ui.theme.Look.NEON) androidx.compose.ui.graphics.Color(0xFFFF2BD6) else MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = st.display), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (look == com.israeliradio.app.ui.theme.Look.RETRO || look == com.israeliradio.app.ui.theme.Look.BLOCKS) FontWeight.Normal else FontWeight.Bold,
+                )
+            }
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
@@ -103,14 +117,20 @@ fun StationCard(
         contentDescription = listOfNotNull(station.displayName(hebrew), line0.takeIf { it.isNotBlank() }).joinToString(", ")
         customActions = listOf(CustomAccessibilityAction(favLabel) { onToggleFavorite(); true })
     }
+    // Each look's tile shape and frame (circles in Retro, outlines and cut-out shadows in Studio/Retro/Blocks).
+    val look = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val tileShape: androidx.compose.ui.graphics.Shape = when {
+        look.tiles == com.israeliradio.app.ui.theme.TileStyle.ROUND -> androidx.compose.foundation.shape.CircleShape
+        else -> RoundedCornerShape(look.corner.coerceAtMost(16.dp))
+    }
     Column(Modifier.width(size)) {
         Box {
-            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
+            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, if (look.tiles == com.israeliradio.app.ui.theme.TileStyle.ROUND) tileShape else RoundedCornerShape(look.corner.coerceAtMost(16.dp) + 4.dp)) else Modifier
             Box(
-                Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).clip(RoundedCornerShape(16.dp))
+                Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).themedFrame(look, tileShape).clip(tileShape)
                     .combinedClickable(onClickLabel = playLabel, onLongClickLabel = moreLabel, onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }).then(tileSemantics),
             ) {
-                StationLogo(station, size = size, modifier = Modifier.fillMaxWidth().height(size), corner = 16.dp)
+                StationLogo(station, size = size, modifier = Modifier.fillMaxWidth().height(size), corner = 0.dp)
                 if (playing) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(10.dp))
@@ -197,7 +217,7 @@ fun GradientTile(
     // Grows with large text instead of cutting it off; the emoji keeps its size whatever the text size.
     val emojiSize = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toSp() }
     Box(
-        modifier.heightIn(min = height).clip(MaterialTheme.shapes.large)
+        modifier.heightIn(min = height).themedFrame(com.israeliradio.app.ui.theme.LocalOnAirStyle.current, MaterialTheme.shapes.large).clip(MaterialTheme.shapes.large)
             .background(Brush.linearGradient(listOf(Color(from), Color(to))))
             .clickable(onClick = onClick),
     ) {

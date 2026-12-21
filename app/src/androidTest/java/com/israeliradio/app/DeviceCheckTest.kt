@@ -134,8 +134,11 @@ class DeviceCheckTest {
             if (id == "galgalatz") {
                 screenshot("02_playing_galgalatz")
                 // Open the full player by tapping the mini player (just above the bottom navigation).
+                // Home shows a large card instead of the small bar: go to Stations first.
                 val dm = ctx.resources.displayMetrics
                 val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+                runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.text("Stations")), 3_000)?.click() }
+                delay(2_000)
                 ua.executeShellCommand("input tap ${dm.widthPixels / 3} ${(dm.heightPixels * 0.875).toInt()}").close()
                 delay(4_000)
                 screenshot("04_full_player")
@@ -236,7 +239,9 @@ class DeviceCheckTest {
             val dm = ctx.resources.displayMetrics
             // Starting a station from the app should open the full player by itself.
             delay(2_000)
-            ua.executeShellCommand("input tap ${(dm.widthPixels * 0.50).toInt()} ${(dm.heightPixels * 0.23).toInt()}").close()
+            // Tap a favorite (Home's top now holds the "now playing" card).
+            val tile = runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.textContains("Kan Bet")), 3_000) }.getOrNull()
+            if (tile != null) runCatching { tile.click() } else ua.executeShellCommand("input tap ${(dm.widthPixels * 0.50).toInt()} ${(dm.heightPixels * 0.5).toInt()}").close()
             delay(6_000)
             screenshot("12_auto_open_full_player")
             ua.executeShellCommand("input swipe ${dm.widthPixels / 2} ${(dm.heightPixels * 0.8).toInt()} ${dm.widthPixels / 2} ${(dm.heightPixels * 0.3).toInt()} 400").close()
@@ -558,15 +563,20 @@ class DeviceCheckTest {
         if (tapText("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        repeat(5) { if (!dev.hasObject(By.text("Theme"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.45).toInt()} 400"); delay(700) } }
+        if (tapText("Theme")) { delay(2_000); screenshot("29e_theme_page"); swipeUp(); delay(1_200); screenshot("29f_theme_page_more"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         c.user.setOpenPlayer(true)
 
         // Music insights in the full player (a music station, about a minute of listening).
         /** Opens the full player by tapping the mini player (left of its play/pause button). */
         fun openPlayer(): Boolean {
+            // On Home the large "now playing" card takes the place of the small bar: use another tab.
+            dev.wait(Until.findObject(By.text("Stations")), 2_000)?.let { o -> runCatching { o.click() }; Thread.sleep(1_500) }
             val btn = dev.wait(Until.findObject(By.descContains("Pause")), 3_000)
                 ?: dev.wait(Until.findObject(By.descContains("השהיה")), 1_000)
                 ?: dev.wait(Until.findObject(By.descContains("Play")), 1_000)
-            val r = btn?.visibleBounds ?: return false.also { log("  (mini player not found)") }
+            val r = runCatching { btn?.visibleBounds }.getOrNull() ?: return false.also { log("  (mini player not found)") }
             sh("input tap ${(r.left * 0.4).toInt()} ${r.centerY()}")
             return true
         }
@@ -598,6 +608,22 @@ class DeviceCheckTest {
             swipeUp(); delay(1_500); screenshot("31c_music_details_end")
             sh("input keyevent KEYCODE_BACK"); delay(1_500)
         }
+        // Every look: the player (with its living background), then Home.
+        // (Re)open the player at its top; a downward swipe would close it.
+        if (!dev.hasObject(By.textContains("Music insights"))) { openPlayer(); delay(3_000) }
+        for (look in com.israeliradio.app.ui.theme.Look.entries) {
+            c.user.setLook(look.name); delay(3_000); screenshot("50_player_${look.name.lowercase()}")
+        }
+        sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        tapText("Home"); delay(1_000)
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 250"); delay(300) }
+        for (look in com.israeliradio.app.ui.theme.Look.entries) {
+            c.user.setLook(look.name); delay(3_000); screenshot("51_home_${look.name.lowercase()}")
+        }
+        swipeUp(); delay(1_500)
+        for (look in listOf("RETRO", "BLOCKS", "NEON", "STUDIO")) { c.user.setLook(look); delay(2_500); screenshot("52_home_rows_${look.lowercase()}") }
+        c.user.setLook("WALLPAPER"); delay(1_000)
+        openPlayer(); delay(2_000)
         // A talk station: the card should say it's talk, not invent music.
         withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("kan_bet").build()); controller.prepare(); controller.play() }
         delay(25_000)

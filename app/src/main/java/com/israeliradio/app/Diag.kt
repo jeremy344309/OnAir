@@ -94,7 +94,14 @@ object Diag {
             ?: it.substringBefore('?')
     } ?: "-"
 
-    fun log(tag: String, message: String) {
+    private val fileLinks = Regex("(local:)?(content|file)://\\S+")
+
+    /** Your own files (their links carry folder and file names) never reach a report: each becomes "a file of yours (#…)". */
+    fun scrub(message: String): String = if (!message.contains("://")) message
+        else fileLinks.replace(message) { "a file of yours (#${it.value.hashCode().toUInt().toString(16)})" }
+
+    fun log(tag: String, message0: String) {
+        val message = scrub(message0)
         echo?.invoke("[$tag] $message")
         if (!enabled || !::file.isInitialized) return
         pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(600)}")
@@ -194,8 +201,9 @@ object Diag {
      * The player's last few states (playing, paused, stopped, service started/ended, car connected),
      * kept on the phone so the report can show what was going on when Android ended the app.
      */
-    fun event(context: Context, what: String) {
+    fun event(context: Context, what0: String) {
         if (!enabled) return
+        val what = scrub(what0)
         runCatching {
             val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
             val list = (prefs.getString("events", "") ?: "").split('\n').filter { it.isNotBlank() }.takeLast(19) +

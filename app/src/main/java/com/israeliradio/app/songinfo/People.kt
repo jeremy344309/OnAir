@@ -543,6 +543,40 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             return listOfNotNull(b.name, b.info?.nameHe, b.info?.nameEn).any { normalizeName(it) in na }
         }
 
+        /** Words that make a show title a show, not a person ("מוזיקה ישראלית ברצף", "בוקר טוב ישראל"). */
+        private val SHOW_WORDS = setOf(
+            "מוזיקה", "מוסיקה", "חדשות", "מהדורה", "בוקר", "ערב", "לילה", "צהריים", "שבת", "שישי", "ברצף", "להיטים",
+            "שירים", "ספורט", "יומן", "הסכת", "הסכתים", "רצועת", "תוכנית", "שידורים", "חוזרים", "עשורים", "פלייליסט",
+            "ישראלי", "ישראלית", "טוב", "הכי", "בעולם", "מגזין", "דקות", "שעה", "מבזק", "סיכום", "השבוע", "היום",
+            "live", "mix", "music", "news", "show", "radio", "non", "stop", "vip", "weekend", "vibe",
+        )
+
+        /**
+         * The host named in a show's title, when the station gives no host line:
+         * "עשורים עם ערן אליקים" → "ערן אליקים"; "אחינעם בר" (Galgalatz names shows after their host) → itself.
+         * Null when the title is just a show's name.
+         */
+        fun hostFromTitle(title: String?): String? {
+            val t = title?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 } ?: return null
+            Regex("(?:^|\\s|\\|)(?:עם|בהגשת)\\s+(.+)$").find(t)?.let { m ->
+                return m.groupValues[1].trim().takeIf { hostNames(it).isNotEmpty() }
+            }
+            val words = t.split(' ')
+            if (words.size !in 2..3) return null
+            // Also with Hebrew's one-letter prefixes: "הבוקר", "בלילה", "והלהיטים".
+            fun showWord(w: String): Boolean {
+                val x = w.lowercase().trim('!', '?', '.', ',')
+                if (x in SHOW_WORDS) return true
+                val p1 = x.drop(1).takeIf { x.length > 3 && x[0] in "והבלמשכ" } ?: return false
+                if (p1 in SHOW_WORDS) return true
+                return p1.length > 3 && p1[0] in "הבלמ" && p1.drop(1) in SHOW_WORDS
+            }
+            if (words.any(::showWord)) return null
+            // Hebrew letters only (with ' " - for names like ג'ורג', בר-און).
+            if (!t.all { it == ' ' || it == '\'' || it == '"' || it == '-' || it == '׳' || it == '״' || it in '\u05D0'..'\u05EA' }) return null
+            return t
+        }
+
         /** Names in a show's host line: "עם אסף ליברמן וקובי מידן" → [אסף ליברמן, קובי מידן]. */
         fun hostNames(text: String?): List<String> {
             var t = text?.replace(Regex("\\s+"), " ")?.trim() ?: return emptyList()

@@ -145,13 +145,20 @@ object GlzLiveParser {
         val segs = root["segments"]?.jsonArray?.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val title = cleanText(o.s("title")) ?: return@mapNotNull null
-            val img = o.s("image")?.let { if (it.startsWith("http")) it else "https://glz.co.il" + it }
+            val img = o.s("image")?.let { glzImage(if (it.startsWith("http")) it else "https://glz.co.il" + it) }
             LiveSegment(title, cleanText(o.s("desc")), inst(o.s("startsUtc")), inst(o.s("endsUtc")), img)
         } ?: emptyList()
         val next = (root["nextProgramme"] as? JsonObject)?.let { cleanText(it.s("title")) }
         val refill = (root["refillWindow"] as? JsonObject)?.let { inst(it.s("startUtc")) }
         return LiveInfo(segs, next, refill)
     }
+
+    /**
+     * The site's image service can send formats Android can't open ("unimplemented" on the phone):
+     * ask it for a plain JPEG.
+     */
+    fun glzImage(url: String): String =
+        if ("glz.co.il/media/" in url && "format=" !in url) url + (if ('?' in url) "&" else "?") + "format=jpg&quality=85" else url
 
     /** Galgalatz puts "Artist - Song" in desc. */
     fun looksLikeSong(desc: String?): Boolean = desc != null && desc.contains(" - ") && desc.length < 140

@@ -70,8 +70,15 @@ fun HomeScreen(
     podcastsOn: Boolean,
     onBrowse: () -> Unit,
     onSaved: () -> Unit,
+    onOpenPlayer: () -> Unit = {},
+    onHeroVisible: (Boolean) -> Unit = {},
 ) {
     var page by remember { mutableStateOf<StationListPage?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The small player bar is hidden only while the large "now playing" card is on screen.
+    val heroShown by remember { androidx.compose.runtime.derivedStateOf { page == null && listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } } }
+    LaunchedEffect(heroShown) { onHeroVisible(heroShown) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onHeroVisible(false) } }
     BackHandler(enabled = page != null) { page = null }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
     val hebrew = isHebrew()
@@ -98,14 +105,34 @@ fun HomeScreen(
     val pods by vm.podcastState.collectAsStateWithLifecycle()
     val recentTitle = stringResource(R.string.recent_stations)
 
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val now by vm.nowPlaying.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) },
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            title = {
+                Text(
+                    stringResource(R.string.app_name).let { if (style.capsHeaders) it.uppercase() else it },
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = style.display),
+                    fontWeight = if (style.look == com.israeliradio.app.ui.theme.Look.RETRO || style.look == com.israeliradio.app.ui.theme.Look.BLOCKS) FontWeight.Normal else FontWeight.Bold,
+                    letterSpacing = if (style.capsHeaders) androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp) else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    color = when (style.look) {
+                        com.israeliradio.app.ui.theme.Look.RETRO -> androidx.compose.ui.graphics.Color(0xFFC7522A)
+                        com.israeliradio.app.ui.theme.Look.NEON -> androidx.compose.ui.graphics.Color(0xFFFF2BD6)
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            },
             actions = {
                 IconButton(onClick = onSaved) { Icon(painterResource(R.drawable.ic_heart_border), stringResource(R.string.saved_songs)) }
             },
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+            // What's playing, large (the small bar is hidden on Home).
+            if (player.station != null) item(key = "hero") {
+                val np = now?.takeIf { it.stationId == player.station.id }
+                NowPlayingHero(vm, player, np?.song, np?.host, np?.programImage, onOpenPlayer)
+            }
             for (section in order) {
                 if (section != HomeSection.FAVORITES && !show(section)) continue
                 when (section) {
@@ -122,6 +149,18 @@ fun HomeScreen(
                                     Text(stringResource(R.string.favorites_empty), textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(12.dp))
                                     Button(onClick = onBrowse) { Text(stringResource(R.string.tab_browse)) }
+                                }
+                            }
+                        } else if (style.tiles == com.israeliradio.app.ui.theme.TileStyle.LIST) {
+                            // Studio and Mediterranean: favorites as a list.
+                            user.favorites.forEachIndexed { i, st ->
+                                item(key = "favlist:" + st.id) {
+                                    FavoriteRow(
+                                        st, i + 1, if (show(HomeSection.NOW_ON_FAVORITES)) favNow[st.id] else null,
+                                        isCurrent = player.station?.id == st.id, playing = player.station?.id == st.id && player.wantsToPlay,
+                                        canMoveEarlier = i > 0, canMoveLater = i < user.favorites.lastIndex,
+                                        onPlay = { vm.play(st) }, onMove = { d -> vm.moveFavorite(st.id, d) }, onRemove = { vm.removeFavorite(st.id) },
+                                    )
                                 }
                             }
                         } else {

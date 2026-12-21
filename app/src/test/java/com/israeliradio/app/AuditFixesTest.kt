@@ -214,4 +214,60 @@ class AuditFixesTest {
         // Only the last 6 (F♯) remain.
         assertTrue(ch[0] < 0.01f && ch[6] > 5f)
     }
+
+    @Test
+    fun hostsFromShowTitles() {
+        val h = { s: String? -> com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle(s) }
+        assertEquals("אחינעם בר", h("אחינעם בר"))
+        assertEquals("מאיה אלקולומברה", h("מאיה אלקולומברה"))
+        assertEquals("ערן אליקים", h("עשורים עם ערן אליקים"))
+        assertEquals("ליהיא אם", h("הג'אם של קוטנר | עם ליהיא אם"))
+        assertEquals("נוי בן חיים", h("אגן הים התיכון - המהדורה היומית בהגשת נוי בן חיים"))
+        assertEquals(null, h("מוזיקה ישראלית ברצף"))
+        assertEquals(null, h("בוקר טוב ישראל"))
+        assertEquals(null, h("NON STOP MUSIC"))
+        assertEquals(null, h("הקשב!"))
+        assertEquals(null, h("רצועת הסכתים"))
+    }
+
+    @Test
+    fun galgalatzImagesAskForJpeg() {
+        val u = com.israeliradio.app.schedule.GlzLiveParser.glzImage("https://glz.co.il/media/mtym33s5/a.png?anchor=center&mode=crop&width=300&height=200")
+        assertTrue(u.endsWith("&format=jpg&quality=85"))
+        assertEquals("https://example.com/a.png", com.israeliradio.app.schedule.GlzLiveParser.glzImage("https://example.com/a.png"))
+    }
+
+    @Test
+    fun fileNamesGiveArtistAndTitle() {
+        assertEquals("Idan Raichel" to "Mima'amakim", com.israeliradio.app.data.FileTags.fromName("Idan Raichel - Mima'amakim"))
+        assertEquals("עומר אדם" to "תל אביב", com.israeliradio.app.data.FileTags.fromName("עומר אדם – תל אביב"))
+        assertEquals(null, com.israeliradio.app.data.FileTags.fromName("Track 01"))
+    }
+
+    @Test
+    fun backgroundFollowsTheMood() {
+        val c = com.israeliradio.app.ui.ArtColors(androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Green, false)
+        val party = com.israeliradio.app.analysis.MusicSummary(happy = .9f, sad = .05f, relaxed = .1f, aggressive = .6f, party = .9f, danceable = .9f)
+        val sad = com.israeliradio.app.analysis.MusicSummary(happy = .05f, sad = .9f, relaxed = .8f, aggressive = .05f, party = .05f, danceable = .1f)
+        val a = com.israeliradio.app.ui.ambienceFor(c, null, party, talk = false, followMood = true)!!
+        val b = com.israeliradio.app.ui.ambienceFor(c, null, sad, talk = false, followMood = true)!!
+        val t = com.israeliradio.app.ui.ambienceFor(c, c, party, talk = true, followMood = true)!!
+        assertTrue(a.speed > b.speed && a.brightness > b.brightness && a.pulse && !b.pulse)
+        assertTrue(t.speed < b.speed && !t.pulse)
+        assertEquals(null, com.israeliradio.app.ui.ambienceFor(null, null, party, talk = false, followMood = true))
+    }
+
+    @Test
+    fun filesNeverReachReports() {
+        val m = Diag.scrub("play local:content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FMy%20Song.mp3 now")
+        assertTrue(m.startsWith("play a file of yours (#") && m.endsWith(" now") && !m.contains("Song"))
+        assertEquals("fm100: [station] A – B", Diag.scrub("fm100: [station] A – B"))
+    }
+
+    @Test
+    fun showTitlesWithPrefixesAreNotHosts() {
+        assertEquals(null, com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("הבוקר של כולם"))
+        assertEquals(null, com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("והלהיטים הגדולים"))
+        assertEquals("אחינעם בר", com.israeliradio.app.songinfo.PeopleLookup.hostFromTitle("אחינעם בר"))
+    }
 }

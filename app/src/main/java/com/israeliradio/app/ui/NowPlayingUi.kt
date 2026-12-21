@@ -38,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -107,7 +110,8 @@ fun FullPlayer(
     val ctx = LocalContext.current
     val hebrew = isHebrew()
     val station = player.station
-    if (station?.isOnDemand == true) {
+    val isFile = station?.kind == com.israeliradio.app.data.LocalFiles.KIND
+    if (station?.isOnDemand == true && !isFile) {
         // Podcast episode or recording: its own player (seek bar, skip, speed).
         androidx.compose.foundation.layout.Box(Modifier.verticalScroll(rememberScrollState())) { EpisodePlayer(vm, player, station) }
         return
@@ -144,6 +148,29 @@ fun FullPlayer(
         StationInfoSheet(station, streamInfo, now, player.playing) { showInfo = false }
     }
 
+    // The living background: colours from the cover (or the station's logo), moving with the music.
+    val livingOn by vm.livingBackground.collectAsStateWithLifecycle()
+    val moodOn by vm.moodBackground.collectAsStateWithLifecycle()
+    val themeStyle = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val coverColors = rememberArtColors(song?.artworkUrl, livingOn) { song?.artworkUrl }
+    val stationColors = rememberStationColors(station, livingOn)
+    val songKeyNow = song?.key ?: "@${station?.id}"
+    val ambience = remember(coverColors, stationColors, music.summary, music.kind, moodOn, insightsOn, songKeyNow) {
+        ambienceFor(
+            coverColors, stationColors,
+            music.summary?.takeIf { insightsOn && music.songKey == songKeyNow },
+            talk = insightsOn && music.kind == com.israeliradio.app.analysis.SoundKind.TALK,
+            followMood = moodOn && insightsOn,
+        )
+    }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+    if (livingOn && ambience != null) {
+        LivingBackground(
+            ambience, player.playing, strength = if (themeStyle.dark) 0.6f else 0.38f,
+            beat = { vm.visualizerEngine.beat },
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -180,8 +207,14 @@ fun FullPlayer(
                 Text(station?.displayName(hebrew) ?: "", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 if (player.playing) { Spacer(Modifier.width(8.dp)); Equalizer(MaterialTheme.colorScheme.primary) }
             }
-            // Stream quality; tap for the station info sheet.
-            Row(
+            // Stream quality; tap for the station info sheet. (A file of yours: its folder.)
+            if (isFile) {
+                Text(
+                    station?.show ?: stringResource(R.string.my_files),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            } else Row(
                 Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable { showInfo = true }.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -248,9 +281,31 @@ fun FullPlayer(
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.identified_by_shazam), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                np?.program?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.on_air_fmt, it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val onAir = np
+                onAir?.program?.let { program ->
+                    Spacer(Modifier.height(8.dp))
+                    // The show and its host under the song: photo and age when known (or the show's picture).
+                    val hostText = onAir.host
+                    val hosts by androidx.compose.runtime.produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), hostText, refreshTick, showPhotos, showYears) {
+                        value = if (hostText != null && (showPhotos || showYears)) vm.hosts(hostText) else emptyList()
+                    }
+                    val found = hosts.filter { it.info != null }
+                    if (hostText != null || (showPhotos && onAir.programImage != null)) {
+                        var hostViewer by remember { mutableStateOf<String?>(null) }
+                        val label = if (hostText != null && com.israeliradio.app.songinfo.normalizeName(hostText) != com.israeliradio.app.songinfo.normalizeName(program))
+                            stringResource(R.string.on_air_fmt, program) else stringResource(R.string.on_air_label)
+                        ArtistLine(
+                            hostText ?: program, found, showPhotos, showYears && hosts.size == 1,
+                            fallbackImage = onAir.programImage, onOpen = { hostViewer = it }, compactLabel = label,
+                        )
+                        hostViewer?.let { at ->
+                            val imgs = found.mapNotNull { p -> p.info?.imageUrl?.let { ViewerImage(it, p.name) } }
+                                .ifEmpty { listOfNotNull(onAir.programImage?.let { ViewerImage(it, program) }) }
+                            ImageViewer(imgs, imgs.indexOfFirst { it.url == at }.coerceAtLeast(0)) { hostViewer = null }
+                        }
+                    } else {
+                        Text(stringResource(R.string.on_air_fmt, program), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             } else {
                 Column(tapToRefresh, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -315,11 +370,24 @@ fun FullPlayer(
             Spacer(Modifier.height(20.dp))
             // Media controls keep their direction in Hebrew too (previous on the left, next on the right).
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isFile && station != null) FileSeekBar(vm, station)
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (isFile) 8.dp else 20.dp)) {
+                    if (isFile) ModeButton(R.drawable.sym_shuffle, stringResource(R.string.shuffle), player.shuffle, vm::toggleShuffle)
                     // Previous/next: the station each button would switch to, under the button.
                     SkipButton(R.drawable.ic_skip_previous, stringResource(R.string.previous), player.hasPrevious, player.previousStation, vm::previous)
                     PlayButton(player, size = 76, onToggle = vm::togglePlay)
                     SkipButton(R.drawable.ic_skip_next, stringResource(R.string.next), player.hasNext, player.nextStation, vm::next)
+                    if (isFile) ModeButton(
+                        if (player.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+                        stringResource(when (player.repeat) {
+                            androidx.media3.common.Player.REPEAT_MODE_ALL -> R.string.repeat_all
+                            androidx.media3.common.Player.REPEAT_MODE_ONE -> R.string.repeat_one
+                            else -> R.string.repeat_off
+                        }),
+                        player.repeat != androidx.media3.common.Player.REPEAT_MODE_OFF, vm::cycleRepeat,
+                    )
+                }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -333,13 +401,13 @@ fun FullPlayer(
                     ) { vm.toggleSavedSong(song, station?.displayName(hebrew)) }
                     ActionTile(R.drawable.ic_lyrics, stringResource(R.string.lyrics), false) { openUrl(ctx, lyricsUrl(song)) }
                 }
-                ActionTile(
+                if (!isFile) ActionTile(
                     if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
                     stringResource(if (isFavorite) R.string.act_in_favorites else R.string.act_add_favorite), isFavorite,
                     onFavorite,
                 )
                 if (onSchedule != null) ActionTile(R.drawable.ic_schedule, stringResource(R.string.schedule_button), false, onSchedule)
-                if (station != null) ActionTile(
+                if (station != null && !isFile) ActionTile(
                     if (recordingThis) R.drawable.ic_stop else R.drawable.ic_record,
                     if (recordingThis) formatClock(clock - (rec?.startedAt ?: clock)) else stringResource(R.string.record),
                     recordingThis,
@@ -357,21 +425,33 @@ fun FullPlayer(
             }
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
-            Text(
+            if (isFile) {
+                Text(
+                    stringResource(R.string.up_next_folder),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                )
+                if (player.upNext.isEmpty()) Text(stringResource(R.string.no_up_next), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+            } else Text(
                 stringResource(R.string.recently_played),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
             )
-            if (history.isEmpty()) {
+            if (!isFile && history.isEmpty()) {
                 Text(stringResource(R.string.no_song_history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
             }
         }
-        items(history, key = { it.song.key + it.at.epochSecond }) { e ->
+        if (isFile) items(player.upNext, key = { "q" + it.id }) { f ->
+            UpNextRow(f) { vm.playQueued(f.id) }
+        }
+        if (!isFile) items(history, key = { it.song.key + it.at.epochSecond }) { e ->
             HistoryRow(e, station, vm.songHebrew(e.song), e.song.key in savedKeys,
                 onSave = { vm.toggleSavedSong(e.song, station?.displayName(hebrew)) },
                 onLyrics = { openUrl(ctx, lyricsUrl(e.song)) })
         }
+    }
     }
 }
 
@@ -497,5 +577,69 @@ private fun SkipButton(icon: Int, label: String, enabled: Boolean, target: Stati
                 )
             }
         }
+    }
+}
+
+
+/** Seek bar for a file of yours, with the time played and left. */
+@Composable
+private fun FileSeekBar(vm: PlayerViewModel, station: com.israeliradio.app.data.Station) {
+    var pos by remember(station.id) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var dur by remember(station.id) { androidx.compose.runtime.mutableLongStateOf((station.durationSec ?: 0) * 1000L) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(station.id) {
+        // Only while the screen is in front.
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                val (p, d) = vm.position()
+                if (!dragging) pos = p
+                if (d > 0) dur = d
+                kotlinx.coroutines.delay(500)
+            }
+        }
+    }
+    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).padding(bottom = 8.dp)) {
+        androidx.compose.material3.Slider(
+            value = if (dragging) dragValue else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+            onValueChange = { dragging = true; dragValue = it },
+            onValueChangeFinished = { vm.seekTo((dragValue * dur).toLong()); pos = (dragValue * dur).toLong(); dragging = false },
+            enabled = dur > 0,
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatClock(if (dragging) (dragValue * dur).toLong() else pos), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Text(if (dur > 0) "-" + formatClock((dur - pos).coerceAtLeast(0)) else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Shuffle / repeat: lit when on. */
+@Composable
+private fun ModeButton(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
+    val state = stringResource(if (on) R.string.state_on else R.string.state_off)
+    androidx.compose.material3.IconButton(
+        onClick = onClick,
+        modifier = Modifier.padding(top = 14.dp).size(48.dp).semantics { stateDescription = state },
+    ) {
+        Icon(
+            painterResource(icon), contentDescription = label,
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** A file in "Up next": tap to play it. */
+@Composable
+private fun UpNextRow(f: com.israeliradio.app.data.Station, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(f.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }

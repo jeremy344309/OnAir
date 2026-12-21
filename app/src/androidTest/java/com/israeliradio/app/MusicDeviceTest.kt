@@ -121,6 +121,10 @@ class MusicDeviceTest {
             // A music station (Galgalatz first).
             val id = favs.firstOrNull { it.mediaId == "galgalatz" }?.mediaId ?: favs.first().mediaId
             onMain { b.setMediaItem(MediaItem.Builder().setMediaId(id).build()); b.prepare(); b.play() }
+            // Playing first (a result left from an earlier test must not end the wait at once).
+            val playEnd = System.currentTimeMillis() + 40_000
+            while (System.currentTimeMillis() < playEnd && !onMain { b.isPlaying }) Thread.sleep(500)
+            Thread.sleep(3_000)
             val end = System.currentTimeMillis() + 60_000
             while (System.currentTimeMillis() < end && c.music.state.value.summary?.ready != true) Thread.sleep(1_000)
             val st = c.music.state.value

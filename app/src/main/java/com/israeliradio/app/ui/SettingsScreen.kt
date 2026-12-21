@@ -68,6 +68,7 @@ fun SettingsScreen(
     BackHandler(enabled = page.isNotEmpty()) { page = "" }
     when (page) {
         "home" -> SubPage(stringResource(R.string.customize_home), { page = "" }) { HomeLayoutPage(vm) }
+        "theme" -> SubPage(stringResource(R.string.look_title), { page = "" }) { ThemePage(vm) }
         "car" -> SubPage(stringResource(R.string.android_auto), { page = "" }) { CarPage(vm) }
         "data" -> SubPage(stringResource(R.string.backup_row), { page = "" }) { DataPage(vm) }
         "diag" -> SubPage(stringResource(R.string.diagnostics), { page = "" }) { DiagnosticsPage(vm) }
@@ -104,6 +105,7 @@ private fun SettingsRoot(
     val insights by vm.musicInsights.collectAsStateWithLifecycle()
     val music by vm.music.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
+    val look by vm.look.collectAsStateWithLifecycle()
     val currentLang = remember(ask) { AppCompatDelegate.getApplicationLocales().toLanguageTags() }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -159,7 +161,7 @@ private fun SettingsRoot(
             }
             SettingsGroup(stringResource(R.string.set_appearance)) {
                 SettingsRow(stringResource(R.string.language_title), langOptions.first { it.value == langNow }.label, R.drawable.sym_translate) { ask = Ask.LANG }
-                SettingsRow(stringResource(R.string.theme_title), themeOptions.firstOrNull { it.value == theme }?.label, R.drawable.sym_dark_mode) { ask = Ask.THEME }
+                SettingsRow(stringResource(R.string.look_title), lookName(look), R.drawable.sym_palette, chevron = true) { open("theme") }
                 SettingsRow(stringResource(R.string.customize_home), null, R.drawable.ic_home, chevron = true) { open("home") }
             }
             SettingsGroup(null) {
