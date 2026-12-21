@@ -265,13 +265,13 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         }.toMap() else emptyMap()
         val heard = bucketTime.sum()
         // Live levels differ a lot between families and recordings, so each family is measured against
-        // its own loudest stretch: "playing" = at least 40% of that (and not near silence).
+        // its own loudest stretch: "playing" = at least a quarter of that (and not near silence).
         val peaks = bucketSums.mapValues { (_, sums) -> sums.indices.maxOfOrNull { i -> val t0 = bucketTime.getOrElse(i) { 0f }; if (t0 > 0f) sums[i] / t0 else 0f } ?: 0f }
         val share = if (heard >= 6f) bucketSums.mapNotNull { (g, sums) ->
             val peak = peaks[g] ?: 0f
             if (peak < MIN_PEAK) return@mapNotNull null
             var on = 0f
-            for (i in sums.indices) { val t0 = bucketTime.getOrElse(i) { 0f }; if (t0 > 0f && sums[i] / t0 >= maxOf(MIN_PEAK * 0.75f, peak * 0.4f)) on += t0 }
+            for (i in sums.indices) { val t0 = bucketTime.getOrElse(i) { 0f }; if (t0 > 0f && sums[i] / t0 >= maxOf(MIN_PEAK * 0.75f, peak * 0.25f)) on += t0 }
             round3((on / heard).coerceIn(0f, 1f)).takeIf { it >= 0.02f }?.let { g.name to it }
         }.toMap() else emptyMap()
         // At most 48 bars: long stretches merge neighbouring buckets (each bar then covers more seconds).
@@ -323,7 +323,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         private const val ROLL_CHORDS = 120
         private const val MAX_CHORDS = 1200
         /** Below this live level at its loudest, a family isn't really in the song. */
-        const val MIN_PEAK = 0.08f
+        const val MIN_PEAK = 0.05f
         /** MTG-Jamendo instrument tag → family. */
         fun groupOf(tag: String): InstrumentGroup? = when (tag) {
             "voice" -> InstrumentGroup.VOCALS

@@ -199,7 +199,7 @@ private fun StylePage(vm: PlayerViewModel, label: String, s: MusicSummary, song:
         )
         Spacer(Modifier.height(Spacing.s))
         val top = styles.first().score.coerceAtLeast(0.01f)
-        styles.forEach { st -> Bar(MusicText.styleName(st.label) + if (st.label == label) "  ◀" else "", MusicText.genreName(MusicText.genreOf(st.label), he), (st.score / top).coerceIn(0f, 1f)) }
+        styles.forEach { st -> Bar(MusicText.styleName(st.label) + if (st.label == label) (if (he) "  ▶" else "  ◀") else "", MusicText.genreName(MusicText.genreOf(st.label), he), (st.score / top).coerceIn(0f, 1f)) }
     }
     song?.genre?.let { g ->
         val differs = MusicGlossary.differentGenre(g, s) != null
@@ -380,6 +380,13 @@ private fun InstrumentPage(g: InstrumentGroup, s: MusicSummary, song: SongInfo?,
             style = MaterialTheme.typography.bodyMedium,
         )
         MusicGlossary.roleNote(share, he)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    } else if ((s.groupLevels[g] ?: 0f) >= 0.4f) {
+        // The music model hears it in the song, but the moment-to-moment sound is too faint to chart.
+        Text(
+            if (he) "מודל המוזיקה שומע את הכלי בשיר, אבל הצליל שלו בתוך המיקס חלש מכדי למדוד רגע-רגע כמה ממנו הוא מנגן."
+            else "The music model hears it in the song, but within the mix it's too faint to measure moment by moment how much of it it plays.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
     } else Text(if (he) "עוד אין מספיק מידע על החלק של הכלי בשיר." else "Not enough heard yet to say how much of the song it plays in.", style = MaterialTheme.typography.bodyMedium)
     s.timeline[g.name]?.takeIf { it.length >= 3 }?.let { tl -> Timeline(tl, s.timelineStep, recent = song == null, he = he) }
 
