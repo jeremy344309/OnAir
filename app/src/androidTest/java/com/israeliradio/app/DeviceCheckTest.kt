@@ -609,15 +609,19 @@ class DeviceCheckTest {
             sh("input keyevent KEYCODE_BACK"); delay(1_500)
         }
         // Every look: the player (with its living background), then Home.
-        sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 300"); delay(400)
-        repeat(5) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 250"); delay(300) }
+        // (Re)open the player at its top; a downward swipe would close it.
+        if (!dev.hasObject(By.textContains("Music insights"))) { openPlayer(); delay(3_000) }
         for (look in com.israeliradio.app.ui.theme.Look.entries) {
             c.user.setLook(look.name); delay(3_000); screenshot("50_player_${look.name.lowercase()}")
         }
         sh("input keyevent KEYCODE_BACK"); delay(1_500)
+        tapText("Home"); delay(1_000)
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.85).toInt()} 250"); delay(300) }
         for (look in com.israeliradio.app.ui.theme.Look.entries) {
             c.user.setLook(look.name); delay(3_000); screenshot("51_home_${look.name.lowercase()}")
         }
+        swipeUp(); delay(1_500)
+        for (look in listOf("RETRO", "BLOCKS", "NEON", "STUDIO")) { c.user.setLook(look); delay(2_500); screenshot("52_home_rows_${look.lowercase()}") }
         c.user.setLook("WALLPAPER"); delay(1_000)
         openPlayer(); delay(2_000)
         // A talk station: the card should say it's talk, not invent music.
