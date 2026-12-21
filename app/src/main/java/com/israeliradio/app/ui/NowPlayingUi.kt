@@ -313,11 +313,14 @@ fun FullPlayer(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                // Previous/next: the station each button would switch to, under the button.
-                SkipButton(R.drawable.ic_skip_previous, stringResource(R.string.previous), player.hasPrevious, player.previousStation, vm::previous)
-                PlayButton(player, size = 76, onToggle = vm::togglePlay)
-                SkipButton(R.drawable.ic_skip_next, stringResource(R.string.next), player.hasNext, player.nextStation, vm::next)
+            // Media controls keep their direction in Hebrew too (previous on the left, next on the right).
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    // Previous/next: the station each button would switch to, under the button.
+                    SkipButton(R.drawable.ic_skip_previous, stringResource(R.string.previous), player.hasPrevious, player.previousStation, vm::previous)
+                    PlayButton(player, size = 76, onToggle = vm::togglePlay)
+                    SkipButton(R.drawable.ic_skip_next, stringResource(R.string.next), player.hasNext, player.nextStation, vm::next)
+                }
             }
             Spacer(Modifier.height(16.dp))
             // Actions: one row of equal tiles (icon + label) so nothing gets cut off.

@@ -582,7 +582,8 @@ class DeviceCheckTest {
         }
         tapText("Home"); delay(2_000)
         c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL)
-        withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
+        // A music-only station (Galgalatz sometimes airs talk shows).
+        withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId("fm100").build()); controller.prepare(); controller.play() }
         delay(3_000)
         front(); delay(2_000)
         openPlayer(); delay(20_000)
