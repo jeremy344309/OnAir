@@ -118,7 +118,7 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
                 )
             }
             // Families heard now (live) or found in the song; the live level sets the glow.
-            val shown = InstrumentGroup.entries.filter { (live[it] ?: 0f) > 0.12f || (songLevels[it] ?: 0f) > 0.2f }
+            val shown = InstrumentGroup.entries.filter { (live[it] ?: 0f) > 0.35f || (songLevels[it] ?: 0f) > 0.2f }
             if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.m))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {

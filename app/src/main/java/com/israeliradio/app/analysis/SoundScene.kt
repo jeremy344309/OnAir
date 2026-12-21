@@ -59,16 +59,17 @@ class SoundScene(private val labels: YamnetLabels) {
 
     companion object {
         // Fitted to the music check (186 clips): YAMNet gives instrument labels small scores next to
-        // "Music" (tagged clips: median ≈ 0.002–0.006, upper quarter ≈ 0.01–0.03), so levels use a
-        // log scale between these.
+        // "Music". Each floor sits near the score of songs *without* that instrument (their top 10%),
+        // so a family lights up only when it stands out; levels use a log scale up to the ceiling.
         val FLOOR = mapOf(
-            InstrumentGroup.VOCALS to 0.003f, InstrumentGroup.DRUMS to 0.002f,
-            InstrumentGroup.BRASS to 0.0006f, InstrumentGroup.WOODWINDS to 0.0006f,
-        ).withDefault { 0.0015f }
+            InstrumentGroup.VOCALS to 0.010f, InstrumentGroup.GUITAR to 0.004f, InstrumentGroup.BASS to 0.014f,
+            InstrumentGroup.DRUMS to 0.006f, InstrumentGroup.KEYS to 0.014f, InstrumentGroup.SYNTH to 0.007f,
+            InstrumentGroup.STRINGS to 0.004f, InstrumentGroup.BRASS to 0.0025f, InstrumentGroup.WOODWINDS to 0.0025f,
+        ).withDefault { 0.005f }
         val CEIL = mapOf(
-            InstrumentGroup.VOCALS to 0.08f, InstrumentGroup.DRUMS to 0.05f,
-            InstrumentGroup.BRASS to 0.02f, InstrumentGroup.WOODWINDS to 0.02f,
-        ).withDefault { 0.04f }
+            InstrumentGroup.VOCALS to 0.10f, InstrumentGroup.BASS to 0.10f, InstrumentGroup.KEYS to 0.10f,
+            InstrumentGroup.BRASS to 0.04f, InstrumentGroup.WOODWINDS to 0.04f,
+        ).withDefault { 0.06f }
 
         /** 0..1 on a log scale between the family's floor and ceiling. */
         fun scale(raw: Float, floor: Float, ceil: Float): Float {

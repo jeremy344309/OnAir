@@ -591,7 +591,7 @@ class DeviceCheckTest {
         toInsights(); delay(1_000); screenshot("30a_insights_early")
         delay(35_000); screenshot("30b_player_insights")
         log("  music state: ${c.music.state.value.let { m -> "available=${m.available} kind=${m.kind} listening=${m.listening} ready=${m.summary?.ready} secs=${m.summary?.seconds} styles=${m.summary?.styles?.take(3)?.map { it.label }} inst=${m.summary?.instruments?.take(4)?.map { it.label }} bpm=${m.summary?.bpm} key=${m.summary?.key?.name()} live=${m.levels.filterValues { it > 0.12f }.keys}" }}")
-        if (tapText("Details")) {
+        if (tapText("Music insights")) {
             delay(2_500); screenshot("31_music_details")
             swipeUp(); delay(1_500); screenshot("31b_music_details_more")
             swipeUp(); delay(1_500); screenshot("31c_music_details_end")
@@ -608,6 +608,9 @@ class DeviceCheckTest {
         // Hebrew (chosen the way a user does), large text, narrow screen: nothing cut off or reversed.
         front(); delay(2_000)
         tapText("Settings"); delay(1_500)
+        // Settings keeps its scroll position: go back to the top first.
+        repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        repeat(3) { if (!dev.hasObject(By.text("Language"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
         if (tapText("Language")) { delay(1_200); tapText("עברית"); delay(5_000) }
         sh("settings put system font_scale 1.5"); sh("wm size 720x1560"); sh("wm density 320")
         delay(4_000); front(); delay(2_000)
@@ -618,11 +621,12 @@ class DeviceCheckTest {
         openPlayer(); delay(4_000)
         screenshot("42_he_large_player")
         toInsights(); delay(1_000); screenshot("42b_he_large_insights")
-        if (tapText("פרטים")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (tapText("תובנות מוזיקה")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         sh("input keyevent KEYCODE_BACK"); delay(1_000)
         sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density reset")
         delay(2_000); front(); delay(2_000)
         tapText("הגדרות"); delay(1_500)
+        repeat(3) { if (!dev.hasObject(By.text("שפה"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
         if (tapText("שפה")) { delay(1_200); tapText("English"); delay(5_000) }
         c.user.setAppLanguage("")
         InstrumentationRegistry.getInstrumentation().runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList()) }

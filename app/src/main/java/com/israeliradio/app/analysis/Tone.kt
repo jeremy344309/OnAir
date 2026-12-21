@@ -13,14 +13,20 @@ import kotlin.math.sqrt
 /** A musical key such as "A minor". [tonic] 0 = C … 11 = B. */
 data class MusicKey(val tonic: Int, val minor: Boolean, val confidence: Float) {
     fun name(hebrew: Boolean = false): String {
-        val n = NOTE_NAMES[tonic]
+        val n = (if (minor) MINOR_NAMES else MAJOR_NAMES)[tonic]
         return if (hebrew) "$n ${if (minor) "מינור" else "מז׳ור"}" else "$n ${if (minor) "minor" else "major"}"
     }
     /** The key with the same notes (C major ↔ A minor), which sound analysis often can't tell apart. */
     val relative: MusicKey get() = if (minor) MusicKey((tonic + 3) % 12, false, confidence) else MusicKey((tonic + 9) % 12, true, confidence)
     /** "C major / A minor", the detected one first. */
     fun pairName(hebrew: Boolean = false): String = name(hebrew) + " / " + relative.name(hebrew)
-    companion object { val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B") }
+    companion object {
+        /** Pitch names for the wheel. */
+        val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+        /** How keys are usually spelled (B major / G♯ minor, D♭ major / B♭ minor). */
+        val MAJOR_NAMES = listOf("C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+        val MINOR_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "G♯", "A", "B♭", "B")
+    }
 }
 
 data class ToneResult(

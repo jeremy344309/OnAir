@@ -189,6 +189,8 @@ class AuditFixesTest {
         assertEquals("C major / A minor", c.pairName())
         assertEquals("A minor / C major", com.israeliradio.app.analysis.MusicKey(9, true, 0.8f).pairName())
         assertEquals("F♯ minor / A major", com.israeliradio.app.analysis.MusicKey(6, true, 0.8f).pairName())
+        assertEquals("B major / G♯ minor", com.israeliradio.app.analysis.MusicKey(11, false, 0.8f).pairName())
+        assertEquals("B♭ minor / D♭ major", com.israeliradio.app.analysis.MusicKey(10, true, 0.8f).pairName())
     }
 
     @Test
