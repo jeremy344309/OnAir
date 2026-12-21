@@ -134,7 +134,8 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
                 if (chips.isNotEmpty()) {
                     Spacer(Modifier.height(Spacing.m))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        chips.forEachIndexed { i, c -> Tag(c, strong = i == 0) }
+                        // All the same: they are facts, not buttons (the whole card opens the details).
+                        chips.forEach { c -> Tag(c) }
                     }
                 }
             }
