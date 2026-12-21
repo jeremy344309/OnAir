@@ -34,7 +34,7 @@ fun ambienceFor(cover: ArtColors?, station: ArtColors?, summary: MusicSummary?, 
     val base = (if (talk) station ?: cover else cover ?: station) ?: return null
     var colors = listOf(base.main, base.second, base.third)
     if (!followMood) return Ambience(colors, 0.5f, 1f, false)
-    if (talk) return Ambience(colors.map { lerp(it, Color(0xFF1C1430), .35f) }, 0.15f, 0.7f, false)
+    if (talk) return Ambience(colors.map { lerp(it, Color(0xFF1C1430), .35f) }, 0.1f, 0.7f, false)
     val s = summary ?: return Ambience(colors, 0.5f, 1f, true)
     val happy = s.happy ?: .5f; val sad = s.sad ?: .3f; val relaxed = s.relaxed ?: .5f
     val energy = listOfNotNull(s.aggressive, s.party, s.danceable).let { if (it.isEmpty()) .5f else it.average().toFloat() }
