@@ -125,7 +125,7 @@ fun StationCard(
     }
     Column(Modifier.width(size)) {
         Box {
-            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, if (tileShape is RoundedCornerShape) RoundedCornerShape(look.corner.coerceAtMost(16.dp) + 4.dp) else tileShape) else Modifier
+            val ring = if (isCurrent) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, if (look.tiles == com.israeliradio.app.ui.theme.TileStyle.ROUND) tileShape else RoundedCornerShape(look.corner.coerceAtMost(16.dp) + 4.dp)) else Modifier
             Box(
                 Modifier.size(size).then(ring).padding(if (isCurrent) 4.dp else 0.dp).themedFrame(look, tileShape).clip(tileShape)
                     .combinedClickable(onClickLabel = playLabel, onLongClickLabel = moreLabel, onClick = onPlay, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }).then(tileSemantics),
