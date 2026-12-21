@@ -16,6 +16,10 @@ data class MusicKey(val tonic: Int, val minor: Boolean, val confidence: Float) {
         val n = NOTE_NAMES[tonic]
         return if (hebrew) "$n ${if (minor) "מינור" else "מז׳ור"}" else "$n ${if (minor) "minor" else "major"}"
     }
+    /** The key with the same notes (C major ↔ A minor), which sound analysis often can't tell apart. */
+    val relative: MusicKey get() = if (minor) MusicKey((tonic + 3) % 12, false, confidence) else MusicKey((tonic + 9) % 12, true, confidence)
+    /** "C major / A minor", the detected one first. */
+    fun pairName(hebrew: Boolean = false): String = name(hebrew) + " / " + relative.name(hebrew)
     companion object { val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B") }
 }
 

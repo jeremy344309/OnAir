@@ -171,4 +171,23 @@ class AuditFixesTest {
         // A broken head is skipped, not fatal.
         assertTrue(HeadsLoader.load("""{"embedding":2,"heads":[{"name":"t","offset":99,"layers":1}]}""", bin.array()).isEmpty())
     }
+
+    @Test
+    fun liveLevelsUseTheRealScoreRange() {
+        val sc = com.israeliradio.app.analysis.SoundScene.Companion
+        assertEquals(0f, sc.scale(0.001f, 0.0015f, 0.04f), 0f)
+        assertEquals(1f, sc.scale(0.2f, 0.0015f, 0.04f), 0f)
+        // A typical guitar score in a guitar song (≈0.006–0.02) gives a visible, not full, level.
+        val mid = sc.scale(0.008f, 0.0015f, 0.04f)
+        assertTrue("got $mid", mid in 0.35f..0.7f)
+        assertEquals(0f, sc.scale(Float.NaN, 0.0015f, 0.04f), 0f)
+    }
+
+    @Test
+    fun keyIsShownWithItsRelative() {
+        val c = com.israeliradio.app.analysis.MusicKey(0, false, 0.8f)
+        assertEquals("C major / A minor", c.pairName())
+        assertEquals("A minor / C major", com.israeliradio.app.analysis.MusicKey(9, true, 0.8f).pairName())
+        assertEquals("F♯ minor / A major", com.israeliradio.app.analysis.MusicKey(6, true, 0.8f).pairName())
+    }
 }

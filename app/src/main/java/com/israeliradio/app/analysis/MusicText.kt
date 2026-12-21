@@ -122,7 +122,7 @@ object MusicText {
     fun tempo(s: MusicSummary, he: Boolean): String? =
         s.bpm?.takeIf { (s.bpmConfidence ?: 0f) >= 0.15f }?.let { "${it.toInt()} BPM" }
 
-    fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.35f && s.seconds >= 12 }?.name(he)
+    fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.45f && s.seconds >= 12 }?.pairName(he)
 
     /** One line for the car's Song info tab: "Indie Rock · Guitar, drums · 120 BPM · A minor". */
     fun carLine(s: MusicSummary, he: Boolean): String? {

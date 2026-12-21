@@ -58,8 +58,23 @@ class SoundScene(private val labels: YamnetLabels) {
     private var pendingCount = 0
 
     companion object {
-        val FLOOR = mapOf(InstrumentGroup.VOCALS to 0.04f, InstrumentGroup.DRUMS to 0.04f).withDefault { 0.02f }
-        val CEIL = mapOf(InstrumentGroup.VOCALS to 0.45f, InstrumentGroup.DRUMS to 0.35f).withDefault { 0.25f }
+        // Fitted to the music check (186 clips): YAMNet gives instrument labels small scores next to
+        // "Music" (tagged clips: median ≈ 0.002–0.006, upper quarter ≈ 0.01–0.03), so levels use a
+        // log scale between these.
+        val FLOOR = mapOf(
+            InstrumentGroup.VOCALS to 0.003f, InstrumentGroup.DRUMS to 0.002f,
+            InstrumentGroup.BRASS to 0.0006f, InstrumentGroup.WOODWINDS to 0.0006f,
+        ).withDefault { 0.0015f }
+        val CEIL = mapOf(
+            InstrumentGroup.VOCALS to 0.08f, InstrumentGroup.DRUMS to 0.05f,
+            InstrumentGroup.BRASS to 0.02f, InstrumentGroup.WOODWINDS to 0.02f,
+        ).withDefault { 0.04f }
+
+        /** 0..1 on a log scale between the family's floor and ceiling. */
+        fun scale(raw: Float, floor: Float, ceil: Float): Float {
+            if (!(raw > floor)) return 0f
+            return (kotlin.math.ln(raw / floor) / kotlin.math.ln(ceil / floor)).coerceIn(0f, 1f)
+        }
         /** Seconds for the icons to settle. */
         const val EASE_S = 3.0
     }
@@ -78,7 +93,7 @@ class SoundScene(private val labels: YamnetLabels) {
         middleEastern += (labels.max(scores, labels.middleEastern) - middleEastern) * a
         for ((g, ids) in labels.groups) {
             val raw = labels.max(scores, ids)
-            val v = ((raw - FLOOR.getValue(g)) / (CEIL.getValue(g) - FLOOR.getValue(g))).coerceIn(0f, 1f)
+            val v = scale(raw, FLOOR.getValue(g), CEIL.getValue(g))
             val cur = level[g] ?: 0f
             // Rise faster than fall.
             level[g] = cur + (v - cur) * (if (v > cur) max(a, 0.5f) else a)
