@@ -1,0 +1,25 @@
+id	source	name	tags
+r0_galgalatz	radio	Galgalatz / 	music,hits,traffic
+r0_kan_bet	radio	Kan Bet (Reshet Bet) / 	news,talk,current affairs
+r0_kan_gimel	radio	Kan Gimel (Reshet Gimel) / 	israeli music,music
+r0_galatz	radio	Galei Tzahal (Army Radio) / 	news,talk,music
+r0_fm103	radio	103FM / 	news,talk
+r0_fm102	radio	Radio Tel Aviv 102FM / 	pop,talk
+r0_eco99	radio	Eco 99FM / 	pop,music
+r0_fm100	radio	Radius 100FM / CDN - Powered By Multix Technologies	pop,hits
+r0_kan_88	radio	Kan 88 / 	music,rock,jazz
+r0_kan_tarbut	radio	Kan Tarbut / 	culture,talk
+r0_kan_moreshet	radio	Kan Moreshet / 	religious,jewish
+r0_kan_reka	radio	Kan REKA / 	multilingual,immigrants
+r1_galgalatz	radio	Galgalatz / 	music,hits,traffic
+r1_kan_bet	radio	Kan Bet (Reshet Bet) / 	news,talk,current affairs
+r1_kan_gimel	radio	Kan Gimel (Reshet Gimel) / 	israeli music,music
+r1_galatz	radio	Galei Tzahal (Army Radio) / 	news,talk,music
+r1_fm103	radio	103FM / 	news,talk
+r1_fm102	radio	Radio Tel Aviv 102FM / 	pop,talk
+r1_eco99	radio	Eco 99FM / 	pop,music
+r1_fm100	radio	Radius 100FM / CDN - Powered By Multix Technologies	pop,hits
+r1_kan_88	radio	Kan 88 / 	music,rock,jazz
+r1_kan_tarbut	radio	Kan Tarbut / 	culture,talk
+r1_kan_moreshet	radio	Kan Moreshet / 	religious,jewish
+r1_kan_reka	radio	Kan REKA / 	multilingual,immigrants
