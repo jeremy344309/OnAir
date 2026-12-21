@@ -1,6 +1,6 @@
 name: Directory data
-# Downloads station-directory listings (no app build) to the "directory-check-results" branch,
-# to pick and check the collections and country pages against real data.
+# Checks the hand-picked station lists (tools/picks.txt): every stream is played and every logo is
+# opened. The result (assets/picks.json) goes to the "directory-check-results" branch. No app build.
 on:
   push:
     branches: [directory-check]
@@ -16,7 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 tools/directory_data.py /tmp/data 2>&1 | tee /tmp/run.log
+          pip install -q pillow; mkdir -p /tmp/data
+          python3 tools/picks.py tools/picks.txt app/src/main/assets/stations.json /tmp/data 2>&1 | tee /tmp/run.log
           cp /tmp/run.log /tmp/data/
       - name: Save
         run: |
