@@ -24,13 +24,16 @@ import com.israeliradio.app.R
 fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
     val sections = buildList { if (podcastsOn) add("podcasts"); add("files"); add("recordings") }
     var current by rememberSaveable { mutableStateOf(sections.first()) }
+    val shown = current.takeIf { it in sections } ?: sections.first()
     LaunchedEffect(podcastsOn) { if (current !in sections) current = sections.first() }
+    // Each section keeps its place (open folder, search, open show) when you switch between them.
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.tab_library)) })
-        PrimaryTabRow(selectedTabIndex = sections.indexOf(current).coerceAtLeast(0)) {
+        PrimaryTabRow(selectedTabIndex = sections.indexOf(shown).coerceAtLeast(0)) {
             sections.forEach { s ->
                 Tab(
-                    selected = s == current, onClick = { current = s },
+                    selected = s == shown, onClick = { current = s },
                     text = {
                         Text(
                             stringResource(when (s) { "podcasts" -> R.string.tab_podcasts; "files" -> R.string.my_files; else -> R.string.recordings }),
@@ -40,10 +43,12 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
                 )
             }
         }
-        when (current) {
-            "podcasts" -> PodcastsScreen(vm, player, topBar = false)
-            "files" -> MyFilesScreen(vm, player)
-            else -> RecordingsList(vm, player)
+        holder.SaveableStateProvider(shown) {
+            when (shown) {
+                "podcasts" -> PodcastsScreen(vm, player, topBar = false)
+                "files" -> MyFilesScreen(vm, player)
+                else -> RecordingsList(vm, player)
+            }
         }
     }
 }

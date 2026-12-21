@@ -15,10 +15,13 @@ object MusicText {
     fun genreOf(label: String): String = label.substringBefore("---")
     fun genreName(genre: String, he: Boolean): String = if (he) GENRE_HE[genre] ?: genre else genre
 
+    /** Sounds Mediterranean / Middle Eastern (the sound model, or a Greek/North African style in the top two). */
+    fun isMediterranean(s: MusicSummary): Boolean = (s.middleEastern ?: 0f) > 0.25f || s.styles.take(2).any { styleName(it.label) in MEDITERRANEAN }
+
     /** The style line: up to two styles, with "Middle Eastern" when it sounds like it. */
     fun styles(s: MusicSummary, he: Boolean, max: Int = 2): List<String> {
         val out = ArrayList<String>()
-        val me = (s.middleEastern ?: 0f) > 0.25f || s.styles.take(2).any { styleName(it.label) in MEDITERRANEAN }
+        val me = isMediterranean(s)
         if (me) out += if (he) "ים תיכוני / מזרחי" else "Mediterranean / Middle Eastern"
         for (st in s.styles) {
             if (out.size >= max) break

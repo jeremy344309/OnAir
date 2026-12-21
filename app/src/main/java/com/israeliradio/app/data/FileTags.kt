@@ -67,7 +67,8 @@ data class FileTags(val artist: String?, val title: String?, val album: String?,
                     if (f != null) {
                         if (rate == null && f.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) rate = f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
                         if (f.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) channels = f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
-                        f.getString(android.media.MediaFormat.KEY_MIME)?.let { m -> if (mime == null || mime!!.startsWith("video/") || mime == "application/ogg") mime = m }
+                        // The codec beats the container ("audio/mp4" can hold AAC or ALAC).
+                        f.getString(android.media.MediaFormat.KEY_MIME)?.let { m -> mime = m }
                     }
                 } finally { ex.release() }
             }

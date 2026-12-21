@@ -90,6 +90,8 @@ private fun currentSummary(music: MusicState, song: SongInfo?, station: Station?
 fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, station: Station?, hebrew: Boolean) {
     var open by remember { mutableStateOf(false) }
     var topic by remember { mutableStateOf<MusicTopic?>(null) }
+    // A new song closes what was open (it would reopen by itself once the new song's results are ready).
+    androidx.compose.runtime.LaunchedEffect(song?.key ?: station?.id) { topic = null; open = false }
     val summary = currentSummary(music, song, station)?.takeIf { it.ready }
     val songLevels = summary?.groupLevels.orEmpty()
     val live = music.levels
@@ -197,7 +199,7 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
             Section(stringResource(R.string.mi_style))
             s.styles.filterNot { it.label.startsWith("Non-Music") }.take(5).forEach { st ->
                 Box(Modifier.clip(MaterialTheme.shapes.small).clickable { onTopic(MusicTopic.Style(st.label)) }) {
-                    Bar(MusicText.styleName(st.label) + " ›", MusicText.genreName(MusicText.genreOf(st.label), hebrew), (st.score / (s.styles.first().score.coerceAtLeast(0.01f))).coerceIn(0f, 1f))
+                    Bar(MusicText.styleName(st.label) + (if (hebrew) " ‹" else " ›"), MusicText.genreName(MusicText.genreOf(st.label), hebrew), (st.score / (s.styles.first().score.coerceAtLeast(0.01f))).coerceIn(0f, 1f))
                 }
             }
             MusicGlossary.differentGenre(song?.genre, s)?.let { g ->
@@ -221,7 +223,7 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
             s.instruments.take(6).forEach { inst ->
                 val g = com.israeliradio.app.analysis.ProfileAccumulator.groupOf(inst.label)
                 Box(Modifier.clip(MaterialTheme.shapes.small).then(if (g != null) Modifier.clickable { onTopic(MusicTopic.Instrument(g)) } else Modifier)) {
-                    Bar(MusicText.instrument(inst.label, hebrew) + if (g != null) " ›" else "", null, (inst.score / topInst.coerceAtLeast(0.01f)).coerceIn(0f, 1f))
+                    Bar(MusicText.instrument(inst.label, hebrew) + if (g != null) (if (hebrew) " ‹" else " ›") else "", null, (inst.score / topInst.coerceAtLeast(0.01f)).coerceIn(0f, 1f))
                 }
             }
             facts?.players?.takeIf { it.isNotEmpty() }?.let { players ->
@@ -265,7 +267,7 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
                 Spacer(Modifier.height(Spacing.s))
                 Box(Modifier.clip(MaterialTheme.shapes.small).clickable { onTopic(MusicTopic.Chords) }.padding(vertical = 4.dp)) {
                     Column {
-                        Line(if (hebrew) "אקורדים" else "Chords", "$line ›")
+                        Line(if (hebrew) "אקורדים" else "Chords", if (hebrew) "‹ $line" else "$line ›")
                         Text(MusicGlossary.chordsApproximate(hebrew), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

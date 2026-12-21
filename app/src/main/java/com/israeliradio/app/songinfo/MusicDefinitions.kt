@@ -25,16 +25,18 @@ class MusicDefinitions(baseClient: OkHttpClient) {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Definition>()
     private val misses = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
-    suspend fun style(name: String, hebrew: Boolean): Definition? {
+    /** The definition, or null when Wikipedia has no fitting page. Throws when it couldn't be reached (try again later). */
+    suspend fun style(name: String, parent: String?, hebrew: Boolean): Definition? {
         val key = "$name|$hebrew"
         cache[key]?.let { return it }
         if (key in misses) return null
-        val found = runCatching { lookup(name, hebrew) }.getOrNull()
+        // Only a real "no page" is remembered; a network problem or a busy Wikipedia is not.
+        val found = lookup(name, parent, hebrew)
         if (found != null) cache[key] = found else misses += key
         return found
     }
 
-    private suspend fun lookup(name: String, hebrew: Boolean): Definition? {
+    private suspend fun lookup(name: String, parent: String?, hebrew: Boolean): Definition? {
         // English first (that's where every style has a page), then its Hebrew twin if wanted.
         val candidates = listOf("$name (music)", "$name music", "$name (genre)", name)
         val pages = query("en", "action" to "query", "titles" to candidates.joinToString("|"), "prop" to "extracts|langlinks|pageprops",
@@ -46,10 +48,15 @@ class MusicDefinitions(baseClient: OkHttpClient) {
             val o = r as? JsonObject ?: return@mapNotNull null
             s(o, "from")?.let { f -> f to s(o, "to") }
         }?.toMap().orEmpty()
-        val best = candidates.firstNotNullOfOrNull { c ->
+        // "(music)"/"music"/"(genre)" titles only need to be about music; the bare name must read as a
+        // genre or style (so "Leftfield" isn't the band), preferring one that mentions the parent genre.
+        fun fits(c: String, text: String) = if (c == name) styleLike(text) else musical(text)
+        val matches = candidates.mapNotNull { c ->
             val t = redirects[c] ?: c
-            list.firstOrNull { s(it, "title").equals(t, true) }?.takeIf { musical(s(it, "extract").orEmpty()) }
-        } ?: list.firstOrNull { musical(s(it, "extract").orEmpty()) } ?: return null
+            list.firstOrNull { s(it, "title").equals(t, true) }?.takeIf { fits(c, s(it, "extract").orEmpty()) }
+        }
+        val best = matches.firstOrNull { p -> parent != null && s(p, "extract").orEmpty().contains(parent, ignoreCase = true) }
+            ?: matches.firstOrNull() ?: return null
         val enTitle = s(best, "title") ?: return null
         val enText = s(best, "extract")?.trim().orEmpty()
         if (hebrew) {
@@ -64,6 +71,11 @@ class MusicDefinitions(baseClient: OkHttpClient) {
         }
         if (enText.isBlank()) return null
         return Definition(enTitle, trim(enText), wikiUrl("en", enTitle), false)
+    }
+
+    private fun styleLike(text: String): Boolean {
+        val t = text.lowercase().take(400)
+        return listOf("genre", "style of", "subgenre", "music style", "form of music", "type of music", "ז'אנר", "סגנון מוזיקלי").any { it in t }
     }
 
     private fun musical(text: String): Boolean {

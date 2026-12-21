@@ -187,10 +187,10 @@ object MusicGlossary {
 
     fun soundAbout(electronic: Boolean, he: Boolean): String = if (he) (
         if (electronic) "אלקטרוני: הצליל נוצר בעיקר במכשירים – סינתיסייזרים, מכונות תופים, דגימות."
-        else "אקוסטי: הצליל מגיע בעיקר מכלים שמנגנים באוויר – גיטרות, פסנתר, תופים אמיתיים, כלי מיתר."
+        else "אקוסטי: הצליל מגיע בעיקר מכלים שמפיקים צליל באופן פיזי (מיתרים, עורות תופים, אוויר) ולא אלקטרוני – גיטרות, פסנתר, תופים, כלי מיתר."
         ) else (
         if (electronic) "Electronic: the sound is made mostly by machines: synthesizers, drum machines, samples."
-        else "Acoustic: the sound comes mostly from instruments played in the air: guitars, piano, real drums, strings."
+        else "Acoustic: the sound comes mostly from instruments that make it physically (strings, drum skins, air) rather than electronically: guitars, piano, drums, strings."
         )
 
     fun mediterraneanAbout(he: Boolean): String = if (he)
@@ -199,13 +199,19 @@ object MusicGlossary {
 
     // ------------------------------------------------------------ the song databases' genre
 
-    private val GENERIC = setOf("music", "musik", "israeli", "israel", "hebrew", "world", "worldwide", "international", "other", "pop/rock")
+    private val GENERIC = setOf("music", "musik", "israeli", "israel", "hebrew", "world", "worldwide", "international", "other", "pop/rock",
+        "מוזיקה", "מוסיקה", "ישראלי", "ישראלית", "עברי", "עברית", "שירים")
     private val SYNONYMS = mapOf(
         "hiphop" to "hiphop", "rap" to "hiphop", "rnb" to "rnb", "r&b" to "rnb", "soul" to "rnb", "electronica" to "electronic",
         "dance" to "electronic", "edm" to "electronic", "house" to "electronic", "techno" to "electronic", "mizrahi" to "mizrahi",
         "mizrahit" to "mizrahi", "mediterranean" to "mizrahi", "middle eastern" to "mizrahi", "laiko" to "mizrahi", "singer/songwriter" to "folk",
         "singersongwriter" to "folk", "country" to "country", "alternative" to "rock", "indie" to "rock", "metal" to "rock", "punk" to "rock",
         "christian" to "gospel", "soundtrack" to "stage", "musicals" to "stage", "reggaeton" to "latin",
+        // Hebrew genre names (file tags, Wikidata).
+        "מזרחית" to "mizrahi", "מזרחי" to "mizrahi", "תיכונית" to "mizrahi", "תיכוני" to "mizrahi", "פופ" to "pop", "רוק" to "rock",
+        "היפ" to "hiphop", "הופ" to "hiphop", "ראפ" to "hiphop", "אלקטרונית" to "electronic", "אלקטרוני" to "electronic", "ג׳אז" to "jazz",
+        "ג'אז" to "jazz", "פולק" to "folk", "קלאסית" to "classical", "קלאסי" to "classical", "רגאיי" to "reggae", "בלוז" to "blues",
+        "דאנס" to "electronic", "טראנס" to "electronic", "לטיני" to "latin", "פאנק" to "funk", "סול" to "rnb", "ילדים" to "children",
     )
     private fun words(text: String): Set<String> {
         val t = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
@@ -222,7 +228,7 @@ object MusicGlossary {
         val g = db?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val dbWords = words(g)
         if (dbWords.isEmpty()) return null
-        val me = (s.middleEastern ?: 0f) > 0.25f
+        val me = MusicText.isMediterranean(s)
         val modelWords = s.styles.filterNot { it.label.startsWith("Non-Music") }.take(2)
             .flatMap { words(MusicText.styleName(it.label)) + words(MusicText.genreOf(it.label)) }.toSet() + (if (me) setOf("mizrahi") else emptySet())
         if (modelWords.isEmpty()) return null

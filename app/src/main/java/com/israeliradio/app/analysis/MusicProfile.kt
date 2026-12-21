@@ -257,16 +257,28 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
         val kinds = if (yam != null && yamAvg != null) InstrumentGroup.entries.mapNotNull { g ->
             val ids = yam.groups[g] ?: return@mapNotNull null
             val floor = SoundScene.FLOOR.getValue(g)
-            val list = ids.filter { it < yamAvg.size && yamAvg[it] >= floor * 0.6f }.sortedByDescending { yamAvg[it] }.take(5)
-                .map { Scored(yam.name(it), yamAvg[it]) }
+            // Only what clearly stood out: above the family's floor, and near its strongest class
+            // (playing techniques need more, since naming one is a stronger claim).
+            val top = ids.filter { it < yamAvg.size }.maxOfOrNull { yamAvg[it] } ?: 0f
+            val list = ids.filter { it < yamAvg.size }.filter { i ->
+                val v = yamAvg[i]
+                val tech = MusicGlossary.isTechnique(yam.name(i))
+                v >= floor * (if (tech) 3f else 1.5f) && v >= top * (if (tech) 0.5f else 0.3f)
+            }.sortedByDescending { yamAvg[it] }.take(4)
+                .map { Scored(yam.name(it), round3(yamAvg[it])) }
             if (list.isEmpty()) null else g.name to list
         }.toMap() else emptyMap()
         val heard = bucketTime.sum()
-        val share = if (heard >= 6f) bucketClear.mapNotNull { (g, c) -> (c.sum() / heard).coerceIn(0f, 1f).takeIf { it >= 0.02f }?.let { g.name to it } }.toMap() else emptyMap()
+        val share = if (heard >= 6f) bucketClear.mapNotNull { (g, c) -> round3((c.sum() / heard).coerceIn(0f, 1f)).takeIf { it >= 0.02f }?.let { g.name to it } }.toMap() else emptyMap()
+        // At most 48 bars: long stretches merge neighbouring buckets (each bar then covers more seconds).
+        var merge = 1
+        while (bucketTime.size / merge > 48) merge *= 2
         val timeline = bucketSums.mapNotNull { (g, sums) ->
-            val digits = sums.indices.joinToString("") { i ->
-                val t0 = bucketTime.getOrElse(i) { 0f }
-                if (t0 <= 0f) "0" else ((sums[i] / t0) * 9f).toInt().coerceIn(0, 9).toString()
+            val n = (bucketTime.size + merge - 1) / merge
+            val digits = (0 until n).joinToString("") { j ->
+                var sum = 0f; var t0 = 0f
+                for (i in j * merge until minOf((j + 1) * merge, bucketTime.size)) { sum += sums.getOrElse(i) { 0f }; t0 += bucketTime[i] }
+                if (t0 <= 0f) "0" else ((sum / t0) * 9f).toInt().coerceIn(0, 9).toString()
             }
             if (digits.any { it >= '3' }) g.name to digits else null
         }.toMap()
@@ -289,11 +301,13 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             bpm = bpm, bpmConfidence = bpmConf,
             loudnessDb = t?.loudnessDb, punch = t?.punch,
             chroma = chromaSum.let { c -> val m = c.max(); if (m > 0) c.map { it / m } else emptyList() },
-            kinds = kinds, share = share, timeline = timeline, timelineStep = BUCKET_S.toInt(),
+            kinds = kinds, share = share, timeline = timeline, timelineStep = (BUCKET_S * merge).toInt(),
             chords = mainChords.map { it.first }, chordShares = mainChords.map { it.second },
             progression = ChordFinder.progression(blocks),
         )
     }
+
+    private fun round3(v: Float) = kotlin.math.round(v * 1000f) / 1000f
 
     companion object {
         private const val ROLL_YAMNET = 24

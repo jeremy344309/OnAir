@@ -17,6 +17,13 @@ object ChordFinder {
         return names[root] + if (code >= 12) "m" else ""
     }
 
+    /** The chord's name spelled for [key] (D♯m in B major, G♭ in D♭ major), or the plain name without a key. */
+    fun name(code: Int, key: MusicKey?): String {
+        if (code < 0) return "–"
+        if (key == null) return name(code)
+        return key.spell(code % 12) + if (code >= 12) "m" else ""
+    }
+
     private val templates: Array<FloatArray> = Array(24) { code ->
         val root = code % 12
         val third = if (code >= 12) 3 else 4
@@ -71,8 +78,9 @@ object ChordFinder {
     }
 
     /**
-     * The most repeated run of 4 chords (changes only, so "Am Am F F C" counts as Am → F → C),
-     * when it comes back at least twice. Rotations count as the same loop.
+     * The most repeated loop of 3 or 4 different chords (changes only, so "Am Am F F C" counts as
+     * Am → F → C), when it comes back at least twice without overlapping. Rotations count as the
+     * same loop; it's shown starting where it most often starts.
      */
     fun progression(blocks: IntArray): List<Int> {
         val changes = ArrayList<Int>()
@@ -84,18 +92,22 @@ object ChordFinder {
             i = j
         }
         if (changes.size < 6) return emptyList()
-        val counts = HashMap<List<Int>, Int>()
-        for (k in 0..changes.size - 4) {
-            val run = changes.subList(k, k + 4)
-            if (run.distinct().size < 3) continue
-            // The same loop started at another chord counts as one.
-            val canon = (0 until 4).map { r -> run.drop(r) + run.take(r) }.minByOrNull { it.joinToString(",") }!!
-            counts[canon] = (counts[canon] ?: 0) + 1
+        fun canon(run: List<Int>) = run.indices.map { r -> run.drop(r) + run.take(r) }.minByOrNull { it.joinToString(",") }!!
+        var best: List<Int>? = null; var bestCover = 0; var bestCount = 0
+        for (n in listOf(4, 3)) {
+            val loops = (0..changes.size - n).map { changes.subList(it, it + n) }.filter { it.distinct().size == n }.map { canon(it) }.toSet()
+            for (loop in loops) {
+                // Non-overlapping occurrences (any rotation).
+                var k = 0; var count = 0
+                while (k <= changes.size - n) {
+                    if (changes.subList(k, k + n).let { it.distinct().size == n && canon(it) == loop }) { count++; k += n } else k++
+                }
+                if (count >= 2 && count * n > bestCover) { best = loop; bestCover = count * n; bestCount = count }
+            }
         }
-        val best = counts.maxByOrNull { it.value } ?: return emptyList()
-        if (best.value < 2) return emptyList()
-        // Show it starting where it most often starts in the song.
-        val starts = (0 until 4).map { r -> best.key.drop(r) + best.key.take(r) }
-        return starts.maxByOrNull { s -> (0..changes.size - 4).count { changes.subList(it, it + 4) == s } } ?: best.key
+        val loop = best ?: return emptyList()
+        val n = loop.size
+        val starts = (0 until n).map { r -> loop.drop(r) + loop.take(r) }
+        return starts.maxByOrNull { s -> (0..changes.size - n).count { changes.subList(it, it + n) == s } } ?: loop
     }
 }

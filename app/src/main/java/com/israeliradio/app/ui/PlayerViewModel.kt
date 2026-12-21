@@ -390,7 +390,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun albumTracks(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.albumTracks(song) }.getOrNull()
     suspend fun musicFacts(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.musicFacts(song) }.getOrNull()
     /** What a music style is (Wikipedia), in the app's language when possible. */
-    suspend fun styleDefinition(name: String) = c.definitions.style(name, isHebrew())
+    suspend fun styleDefinition(name: String, parent: String?) = c.definitions.style(name, parent, isHebrew())
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
     fun play(station: Station) {
