@@ -98,7 +98,7 @@ private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(Forma
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true) {
+fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true, onShowOpen: (Boolean) -> Unit = {}) {
     val pods by vm.podcastState.collectAsStateWithLifecycle()
     // Kept across tab switches and rotation (the open show is saved as text).
     var showJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,6 +106,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true
     val open: (Podcast?) -> Unit = { v -> showJson = v?.let { kotlinx.serialization.json.Json.encodeToString(Podcast.serializer(), it) } }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    LaunchedEffect(show != null) { onShowOpen(show != null) }
     BackHandler(enabled = show != null || query.isNotEmpty()) { if (show != null) open(null) else query = "" }
 
     show?.let { p ->
@@ -113,7 +114,7 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true
         return
     }
     Column(Modifier.fillMaxSize()) {
-        if (topBar) TopAppBar(title = { Text(stringResource(R.string.tab_podcasts)) })
+        if (topBar) OnAirTopBar(stringResource(R.string.tab_podcasts))
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -171,7 +172,7 @@ private fun PodcastCard(p: Podcast, onClick: () -> Unit) {
     Column(Modifier.width(120.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)) {
         Artwork(p.artwork, 120.dp)
         Spacer(Modifier.height(6.dp))
-        Text(p.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(p.title, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         p.author?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
@@ -182,7 +183,7 @@ private fun PodcastRow(p: Podcast, onClick: () -> Unit) {
         Artwork(p.artwork, 56.dp, 10.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(p.title, style = androidx.compose.material3.LocalTextStyle.current.byContent(), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(p.author, p.genre).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
@@ -206,7 +207,7 @@ fun EpisodeCardRow(vm: PlayerViewModel, episodes: List<Episode>, progress: Map<S
                     LinearProgressIndicator(progress = { pr.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(e.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(e.title, style = MaterialTheme.typography.labelLarge.byContent(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(e.podcastTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -227,11 +228,7 @@ private fun ShowPage(
     val (state, retry) = rememberLoad("feed", p.id, reload) { vm.podcastFeed(p, force = reload > 0) }
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-            actions = { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) } },
-        )
+        OnAirTopBar(p.title, onBack) { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "head") {
                 val show = (state as? Load.Ready)?.value?.podcast ?: p
@@ -239,7 +236,7 @@ private fun ShowPage(
                     Artwork(show.artwork ?: p.artwork, 112.dp, 18.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(show.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(show.title, style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         show.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
                         Spacer(Modifier.height(8.dp))
                         if (subscribed) FilledTonalButton(onClick = { vm.toggleSubscription(p) }) { Text(stringResource(R.string.subscribed)) }
@@ -279,7 +276,7 @@ private fun EpisodeRow(e: Episode, pr: EpisodeProgress?, current: Boolean, onPla
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(e.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.title, style = androidx.compose.material3.LocalTextStyle.current.byContent(), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val date = e.published?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFmt) }
             val status = when {
                 pr?.finished == true -> stringResource(R.string.played)
@@ -324,7 +321,7 @@ private fun EpisodePlayerLtr(vm: PlayerViewModel, player: PlayerUi, station: Sta
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Artwork(station.logo, 240.dp, 24.dp)
         Spacer(Modifier.height(16.dp))
-        Text(station.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(station.name, style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         station.show?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(12.dp))
         Slider(

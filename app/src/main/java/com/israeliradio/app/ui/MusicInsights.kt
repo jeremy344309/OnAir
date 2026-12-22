@@ -54,6 +54,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.israeliradio.app.R
 import com.israeliradio.app.analysis.InstrumentGroup
@@ -85,22 +90,30 @@ private fun currentSummary(music: MusicState, song: SongInfo?, station: Station?
  * The full player's "Music insights" card: instrument families lighting up as they're heard, and
  * a few words about the song's style, mood, voice, tempo and key. Tap for the details.
  */
+@Composable
+fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, station: Station?, hebrew: Boolean) =
+    PageLanguage(hebrew) { InsightsCard(vm, music, song, station, hebrew) }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, station: Station?, hebrew: Boolean) {
+private fun InsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, station: Station?, hebrew: Boolean) {
     var open by remember { mutableStateOf(false) }
     var topic by remember { mutableStateOf<MusicTopic?>(null) }
+    // Short by default: one row of instruments and two of labels; "More" shows the rest.
+    var all by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // A new song closes what was open (it would reopen by itself once the new song's results are ready).
     androidx.compose.runtime.LaunchedEffect(song?.key ?: station?.id) { topic = null; open = false }
     val summary = currentSummary(music, song, station)?.takeIf { it.ready }
     val songLevels = summary?.groupLevels.orEmpty()
     val live = music.levels
     val talk = music.kind == SoundKind.TALK
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
     Surface(
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(enabled = summary != null) { open = true },
+        modifier = Modifier.fillMaxWidth().themedFrame(style, MaterialTheme.shapes.large, if (style.glow) style.borderColor else null)
+            .clip(MaterialTheme.shapes.large).clickable(enabled = summary != null, onClickLabel = stringResource(R.string.mi_details)) { open = true },
     ) {
-        Column(Modifier.padding(Spacing.l).animateContentSize()) {
+        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.sym_auto_awesome), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(Spacing.s))
@@ -111,7 +124,7 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.mi_listening), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    summary != null -> Text(stringResource(R.string.mi_details) + " ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    summary != null -> Text(stringResource(R.string.mi_details) + if (hebrew) " ‹" else " ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
             if ((talk || music.notEnoughMusic) && summary == null) {
@@ -121,25 +134,37 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // Families heard now (live) or found in the song; the live level sets the glow.
+            // Families heard now (live) or found in the song; the live level sets the glow. The clearest ones first in line.
             val shown = InstrumentGroup.entries.filter { (live[it] ?: 0f) > 0.35f || (songLevels[it] ?: 0f) > 0.2f }
+            val chips = if (summary != null) topicChips(summary, song, hebrew) else emptyList()
             if (shown.isNotEmpty()) {
-                Spacer(Modifier.height(Spacing.m))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Spacer(Modifier.height(Spacing.s))
+                val badge: @Composable (InstrumentGroup) -> Unit = { g ->
                     // Each family opens its own page (what kind, how it's played, how much of the song).
-                    shown.forEach { g -> InstrumentBadge(g, live[g], songLevels[g], hebrew, onClick = if (summary != null) ({ topic = MusicTopic.Instrument(g) }) else null) }
+                    InstrumentBadge(g, live[g], songLevels[g], hebrew, onClick = if (summary != null) ({ topic = MusicTopic.Instrument(g) }) else null)
+                }
+                if (all) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) { shown.forEach { badge(it) } }
+                else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fit = (maxWidth / 68.dp).toInt().coerceAtLeast(3)
+                    val best = if (shown.size <= fit) shown else shown.sortedByDescending { maxOf(songLevels[it] ?: 0f, (live[it] ?: 0f) * .6f) }.take(fit).sortedBy { it.ordinal }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { best.forEach { badge(it) } }
                 }
             }
-            if (summary != null) {
-                val chips = topicChips(summary, song, hebrew)
-                if (chips.isNotEmpty()) {
-                    Spacer(Modifier.height(Spacing.m))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Each opens a page about that label: what it means and why it was shown.
-                        chips.forEach { (text, t) -> Tag(text, onClick = { topic = t }) }
-                    }
+            if (chips.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.s))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    maxLines = if (all) Int.MAX_VALUE else 2,
+                ) {
+                    // Each opens a page about that label: what it means and why it was shown.
+                    chips.forEach { (text, t) -> Tag(text, onClick = { topic = t }, about = topicAbout(t, hebrew)) }
                 }
             }
+            // Something is left out in the short view only when there is a lot.
+            if (shown.size > 4 || chips.size > 4) androidx.compose.material3.TextButton(
+                onClick = { all = !all }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            ) { Text(stringResource(if (all) R.string.show_less else R.string.mi_more), style = MaterialTheme.typography.labelLarge) }
         }
     }
     if (open && summary != null) MusicDetailsSheet(vm, summary, song, hebrew, onTopic = { open = false; topic = it }) { open = false }
@@ -147,12 +172,27 @@ fun MusicInsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?, s
     if (t != null && summary != null) MusicTopicSheet(vm, t, summary, song, hebrew) { topic = null }
 }
 
+/** What a label is, for screen readers ("Tempo: 95 BPM" rather than a bare "95 BPM"). */
+private fun topicAbout(t: MusicTopic, he: Boolean): String? = when (t) {
+    is MusicTopic.Style, MusicTopic.Mediterranean -> if (he) "סגנון" else "Style"
+    is MusicTopic.Mood -> if (he) "מצב רוח" else "Mood"
+    MusicTopic.Tempo -> if (he) "קצב" else "Tempo"
+    MusicTopic.Key -> if (he) "סולם" else "Key"
+    MusicTopic.Chords -> if (he) "אקורדים" else "Chords"
+    is MusicTopic.Sound -> if (he) "צליל" else "Sound"
+    MusicTopic.Vocals, is MusicTopic.Instrument -> null
+}
+
 @Composable
 private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, hebrew: Boolean, onClick: (() -> Unit)? = null) {
     val level by animateFloatAsState(maxOf(live ?: 0f, (inSong ?: 0f) * 0.45f), tween(400), label = "level")
+    val name = MusicText.group(g, hebrew)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(60.dp).clip(RoundedCornerShape(12.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        // One stop for screen readers, with the instrument's name (the little picture has none).
+        modifier = Modifier.width(60.dp).clip(RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button) else Modifier)
+            .clearAndSetSemantics { contentDescription = name; if (onClick != null) { role = androidx.compose.ui.semantics.Role.Button; onClick { onClick(); true } } },
     ) {
         Box(
             Modifier.size(44.dp).clip(CircleShape)
@@ -163,18 +203,19 @@ private fun InstrumentBadge(g: InstrumentGroup, live: Float?, inSong: Float?, he
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            MusicText.group(g, hebrew), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (level > 0.5f) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-internal fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? = null) {
+internal fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? = null, about: String? = null) {
     Surface(
         shape = RoundedCornerShape(50),
         color = if (strong) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick) else Modifier,
+        modifier = (if (onClick != null) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button) else Modifier)
+            .then(if (about != null) Modifier.semantics { contentDescription = "$about: $text" } else Modifier),
     ) {
         Text(
             text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -191,9 +232,9 @@ internal fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? =
 private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongInfo?, hebrew: Boolean, onTopic: (MusicTopic) -> Unit, onClose: () -> Unit) {
     val facts by produceState<com.israeliradio.app.songinfo.MusicFacts?>(null, song?.key) { value = song?.let { vm.musicFacts(it) } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl)) {
+        PageLanguage(hebrew) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl)) {
             Text(stringResource(R.string.mi_sheet_title), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.mi_estimated_fmt, s.seconds), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (s.whole) stringResource(R.string.mi_estimated_whole) else stringResource(R.string.mi_estimated_fmt, maxOf(s.seconds, s.heard)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             // Style
             Section(stringResource(R.string.mi_style))
@@ -202,19 +243,15 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
                     Bar(MusicText.styleName(st.label) + (if (hebrew) " ‹" else " ›"), MusicText.genreName(MusicText.genreOf(st.label), hebrew), (st.score / (s.styles.first().score.coerceAtLeast(0.01f))).coerceIn(0f, 1f))
                 }
             }
-            MusicGlossary.differentGenre(song?.genre, s)?.let { g ->
-                Text(
-                    (if (hebrew) "במאגר השירים: " else "Song database: ") + "$g (${MusicGlossary.genreSource(song?.genreFrom, hebrew)})",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if ((s.middleEastern ?: 0f) > 0.25f) Bar(if (hebrew) "ים תיכוני / מזרחי" else "Mediterranean / Middle Eastern", null, (s.middleEastern ?: 0f).coerceIn(0f, 1f))
-            val dbGenres = facts?.genres.orEmpty()
-            if (dbGenres.isNotEmpty()) {
+            // What song databases say, once: the main genre and the others, without repeats.
+            val db = databaseGenres(song?.genre, facts?.genres.orEmpty())
+            if (db.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.s))
-                Text(stringResource(R.string.mi_genres_db), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val from = song?.genreFrom?.takeIf { facts?.genres.isNullOrEmpty() }?.let { " (${MusicGlossary.genreSource(it, hebrew)})" }.orEmpty()
+                Text(stringResource(R.string.mi_genres_db) + from, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { dbGenres.forEach { Tag(it) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { db.forEach { Tag(it) } }
             }
 
             // Instruments
@@ -253,7 +290,7 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
             s.punch?.let { Bar(stringResource(R.string.mi_punch), null, it) }
 
             // Tempo and key
-            val tempo = facts?.bpm?.let { stringResource(R.string.mi_tempo_db_fmt, "${it.toInt()} BPM") } ?: MusicText.tempo(s, hebrew)
+            val tempo = facts?.bpm?.let { stringResource(R.string.mi_tempo_db_fmt, ltr("${it.toInt()} BPM")) } ?: MusicText.tempo(s, hebrew)
             val key = MusicText.key(s, hebrew)
             if (tempo != null || key != null || s.chroma.size == 12) Section(stringResource(R.string.mi_tempo_key))
             tempo?.let { Line(stringResource(R.string.mi_tempo), it) }
@@ -275,8 +312,14 @@ private fun MusicDetailsSheet(vm: PlayerViewModel, s: MusicSummary, song: SongIn
 
             Spacer(Modifier.height(Spacing.xl))
             Text(stringResource(R.string.credits_models), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        } }
     }
+}
+
+/** The song's genre and the databases' other genres, each once ("Pop", "pop" and "Pop Music" are one). */
+internal fun databaseGenres(main: String?, more: List<String>): List<String> {
+    fun key(g: String) = g.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").removeSuffix(" music").trim()
+    return (listOfNotNull(main?.takeIf { it.isNotBlank() }) + more).map { it.replaceFirstChar { c -> c.uppercase() } }.distinctBy { key(it) }.take(6)
 }
 
 @Composable
@@ -341,7 +384,8 @@ internal fun MoodMap(valence: Float, energy: Float) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val dot = MaterialTheme.colorScheme.primary
     val label = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+    // Left to right in both languages: sad on the left, happy on the right, like the dot is drawn.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.8f)) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
             drawLine(grid, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 2f, pathEffect = dash)
@@ -351,14 +395,11 @@ internal fun MoodMap(valence: Float, energy: Float) {
             drawCircle(dot.copy(alpha = 0.18f), radius = 34f, center = Offset(x, y))
             drawCircle(dot, radius = 14f, center = Offset(x, y))
         }
-        // Corner words (the map is drawn left-to-right in both languages: sad on the left, happy on the right).
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
             Text(stringResource(R.string.mi_sad), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.CenterStart).padding(6.dp))
             Text(stringResource(R.string.mi_happy), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.CenterEnd).padding(6.dp))
             Text(stringResource(R.string.mi_intense), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.TopCenter).padding(6.dp))
             Text(stringResource(R.string.mi_calm), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp))
-        }
-    }
+    } }
 }
 
 /** How much each of the 12 notes sounded in the song (the key's note marked). */
@@ -393,7 +434,7 @@ fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: St
     val result by produceState<Pair<Boolean, com.israeliradio.app.songinfo.AlbumTracks?>>(false to null, song.key) { value = true to vm.albumTracks(song) }
     ModalBottomSheet(onDismissRequest = onClose) {
         val (done, album) = result
-        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
+        PageLanguage(hebrew) { Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SongArt(song.copy(artworkUrl = album?.artworkUrl ?: song.artworkUrl), station, 72.dp, corner = 12.dp)
                 Spacer(Modifier.width(Spacing.l))
@@ -421,7 +462,7 @@ fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: St
                                 Text(if (multiDisc) "${t.disc}.${t.number}" else "${t.number}", style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(36.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(t.title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.title, style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     t.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
                                 }
                                 t.durationMs?.let { Text(formatClock(it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -430,6 +471,6 @@ fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: St
                     }
                 }
             }
-        }
+        } }
     }
 }

@@ -54,6 +54,17 @@ enum class Look { WALLPAPER, NIGHT, DAY, STUDIO, RETRO, NEON, SEA, BLOCKS;
 /** How station tiles are drawn in a look. */
 enum class TileStyle { SQUARE, ROUND, LIST, OUTLINE }
 
+/** The tab bar and the small player in a look's colours. */
+@Immutable
+data class BarColors(
+    val container: Color, val on: Color,
+    /** Behind the chosen tab's icon, and the icon on it. */
+    val selected: Color, val onSelected: Color,
+    val selectedText: Color = on,
+    /** Line along the bar's top edge. */
+    val line: Color? = null, val lineWidth: Dp = 0.dp,
+)
+
 /** What a look adds beyond Material colours, fonts and shapes. */
 @Immutable
 data class OnAirStyle(
@@ -80,6 +91,8 @@ data class OnAirStyle(
     val display: FontFamily,
     /** Numbers in a mono font (Studio). */
     val mono: FontFamily?,
+    /** null = Material's own bar. */
+    val bar: BarColors? = null,
 )
 
 val LocalOnAirStyle = staticCompositionLocalOf { styleFor(Look.WALLPAPER, false) }
@@ -197,20 +210,29 @@ fun styleFor(look: Look, dark: Boolean): OnAirStyle {
         Look.WALLPAPER -> OnAirStyle(look, dark, null, Color.Unspecified, null, 28.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.SQUARE, false, false, FontFamily.Default, null)
         Look.NIGHT -> OnAirStyle(look, true, lin(0xFF5A2A86, 0xFF3A1C5E, 0xFF24163F), Color.White,
             Brush.radialGradient(listOf(c(0x996A35B8), Color.Transparent), radius = 1400f, center = androidx.compose.ui.geometry.Offset(150f, 0f)),
-            28.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.SQUARE, true, false, Rubik, null)
-        Look.DAY -> OnAirStyle(look, false, lin(0xFFE8641E, 0xFFC23A4A, 0xFF5A2A86), Color.White, null,
-            28.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.SQUARE, true, false, Rubik, null)
+            28.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.SQUARE, true, false, Rubik, null,
+            BarColors(c(0xFF1E1A3D), c(0xFFF3F0FF), c(0xFFFFD45C), c(0xFF2A1640), c(0xFFFFD45C), c(0x33FFD45C), 1.dp))
+        Look.DAY -> OnAirStyle(look, false, lin(0xFFE8641E, 0xFFC23A4A, 0xFF5A2A86), Color.White,
+            Brush.radialGradient(listOf(c(0x33E8641E), c(0x1F5A2A86), Color.Transparent), radius = 1300f, center = androidx.compose.ui.geometry.Offset(150f, 0f)),
+            28.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.SQUARE, true, false, Rubik, null,
+            BarColors(Color.White, c(0xFF1C1730), c(0xFFE8641E), Color.White, c(0xFFB04410), c(0x33C23A4A), 1.dp))
         Look.STUDIO -> OnAirStyle(look, false, null, c(0xFF111111), null,
-            0.dp, 1.5.dp, c(0xFF111111), 0.dp, false, TileStyle.LIST, false, true, PlexHebrew, PlexMono)
+            0.dp, 1.5.dp, c(0xFF111111), 0.dp, false, TileStyle.LIST, false, true, PlexHebrew, PlexMono,
+            BarColors(c(0xFFFAFAF7), c(0xFF111111), c(0xFF111111), c(0xFFFAFAF7), c(0xFFC4240F), c(0xFF111111), 1.5.dp))
         Look.RETRO -> OnAirStyle(look, false, Brush.linearGradient(listOf(c(0xFF5A3A24), c(0xFF4A2E1C))), c(0xFFF7EAD0), null,
-            22.dp, 3.dp, c(0xFF3B2618), 4.dp, false, TileStyle.ROUND, true, false, SecularOne, null)
+            22.dp, 3.dp, c(0xFF3B2618), 4.dp, false, TileStyle.ROUND, true, false, SecularOne, null,
+            BarColors(c(0xFF4A2E1C), c(0xFFF7EAD0), c(0xFFE3A72F), c(0xFF3B2618), c(0xFFE3A72F), c(0xFF3B2618), 3.dp))
         Look.NEON -> OnAirStyle(look, true, Brush.linearGradient(listOf(c(0xFF120A22), c(0xFF07070F))), c(0xFFEDEBFF),
             Brush.verticalGradient(listOf(c(0x2200F0FF), Color.Transparent, c(0x18FF2BD6))),
-            24.dp, 1.dp, c(0xFF00F0FF), 0.dp, true, TileStyle.OUTLINE, true, true, Rubik, null)
-        Look.SEA -> OnAirStyle(look, false, Brush.linearGradient(listOf(c(0xFF0E5A8A), c(0xFF0A4A73))), Color.White, null,
-            24.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.LIST, true, false, Assistant, null)
+            24.dp, 1.dp, c(0xFF00F0FF), 0.dp, true, TileStyle.OUTLINE, true, true, Rubik, null,
+            BarColors(c(0xFF07070F), c(0xFFEDEBFF), c(0x3300F0FF), c(0xFF00F0FF), c(0xFF00F0FF), c(0xFF00F0FF), 1.dp))
+        Look.SEA -> OnAirStyle(look, false, Brush.linearGradient(listOf(c(0xFF0E5A8A), c(0xFF0A4A73))), Color.White,
+            Brush.verticalGradient(0f to c(0xFFD9EEF7), .35f to Color.Transparent),
+            24.dp, 0.dp, Color.Transparent, 0.dp, false, TileStyle.LIST, true, false, Assistant, null,
+            BarColors(c(0xFF0E5A8A), Color.White, Color.White, c(0xFF0E5A8A), Color.White))
         Look.BLOCKS -> OnAirStyle(look, false, Brush.linearGradient(listOf(c(0xFF1F5BFF), c(0xFF1F5BFF))), Color.White, null,
-            20.dp, 3.dp, c(0xFF111111), 4.dp, false, TileStyle.SQUARE, true, false, VarelaRound, null)
+            20.dp, 3.dp, c(0xFF111111), 4.dp, false, TileStyle.SQUARE, true, false, VarelaRound, null,
+            BarColors(c(0xFFFFD400), c(0xFF111111), c(0xFFFF3B30), Color.White, c(0xFF111111), c(0xFF111111), 3.dp))
     }
 }
 

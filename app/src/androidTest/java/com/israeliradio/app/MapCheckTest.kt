@@ -57,14 +57,22 @@ class MapCheckTest {
             val o = dev.wait(Until.findObject(By.text(text)), 5_000) ?: dev.wait(Until.findObject(By.desc(text)), 2_000)
             o?.click(); if (o == null) log("(couldn't find \"$text\")"); return o != null
         }
-        dev.pressBack(); delay(1_000)
-        if ((tap("Stations") || (dev.pressBack().let { delay(1_500) }.let { tap("Stations") })) && tap("Radio map")) {
-            for (s in listOf(10, 20, 30, 45, 60)) {
-                delay(if (s <= 30) 10_000 else 15_000)
-                screenshot("map_${s}s")
-                log("at ${s}s ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}")
+        for (look in listOf("DAY", "NIGHT")) {
+            app.container.user.setLook(look); MapStatus.events.clear(); delay(2_000)
+            if (tap("Stations") && tap("Radio map")) {
+                for (s in listOf(15, 25)) { delay(if (s == 15) 15_000 else 10_000); screenshot("map_${look}_$s") }
+                // Closer: double taps over Europe.
+                repeat(5) { i ->
+                    val x = dev.displayWidth / 2; val y = (dev.displayHeight * .42).toInt()
+                    dev.executeShellCommand("input motionevent DOWN $x $y"); dev.executeShellCommand("input motionevent UP $x $y")
+                    dev.executeShellCommand("input motionevent DOWN $x $y"); dev.executeShellCommand("input motionevent UP $x $y")
+                    delay(6_000); if (i % 2 == 0) screenshot("map_${look}_zoom$i")
+                }
+                val blank = MapStatus.events.any { "stayed blank" in it }; val again = MapStatus.events.count { "loading the map again" in it }
+                org.junit.Assert.assertTrue("the $look map wasn't drawn", MapStatus.ready && !blank)
+                log("again=$again $look: ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
+                dev.pressBack(); delay(1_500)
             }
-            log("page events:\n  " + MapStatus.events.joinToString("\n  "))
         }
         com.israeliradio.app.Diag.flush()
         scenario.close()

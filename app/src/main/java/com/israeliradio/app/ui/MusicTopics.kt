@@ -95,7 +95,7 @@ fun MusicTopicSheet(vm: PlayerViewModel, topic: MusicTopic, s: MusicSummary, son
         value = if (song != null && (topic is MusicTopic.Tempo || topic is MusicTopic.Instrument || topic is MusicTopic.Style)) vm.musicFacts(song) else null
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl)) {
+        PageLanguage(he) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl)) {
             when (topic) {
                 is MusicTopic.Style -> StylePage(vm, topic.label, s, song, he)
                 MusicTopic.Mediterranean -> MediterraneanPage(s, he)
@@ -109,7 +109,7 @@ fun MusicTopicSheet(vm: PlayerViewModel, topic: MusicTopic, s: MusicSummary, son
             }
             Spacer(Modifier.height(Spacing.xl))
             Small(if (he) "הערכות מהצליל, על הטלפון עצמו. הן יכולות לטעות." else "Estimates from the sound, made on the phone itself. They can be wrong.")
-        }
+        } }
     }
 }
 
@@ -147,7 +147,7 @@ private fun clues(s: MusicSummary, he: Boolean): List<String> = buildList {
         else (if (he) "בסולם מז׳ורי (${k.name(true)}) – נוטה להישמע בהיר יותר" else "In a major key (${k.name()}), which tends to sound brighter"))
     }
     s.bpm?.takeIf { (s.bpmConfidence ?: 0f) >= 0.15f }?.let { b ->
-        add((if (he) "קצב: " else "Tempo: ") + "${b.toInt()} BPM – " + MusicGlossary.tempoClass(b, he))
+        add((if (he) "קצב: " else "Tempo: ") + ltr("${b.toInt()} BPM") + " – " + MusicGlossary.tempoClass(b, he))
     }
     s.bright?.let { b -> if (b > 0.65f) add(if (he) "צליל בהיר וחד" else "A bright, crisp sound") else if (b < 0.35f) add(if (he) "צליל כהה ורך" else "A dark, soft sound") }
     s.punch?.let { p -> if (p > 0.6f) add(if (he) "ביט חזק ובולט" else "A strong, punchy beat") else if (p < 0.25f) add(if (he) "מעט ביט – צליל רך וזורם" else "Little beat: a soft, flowing sound") }
@@ -163,7 +163,7 @@ private fun StylePage(vm: PlayerViewModel, label: String, s: MusicSummary, song:
     Title(name, (if (he) "חלק מ: " else "Part of: ") + MusicText.genreName(genre, he))
     // Loading, found, none (no fitting page) or failed (offline / Wikipedia busy).
     val def by produceState<Result<com.israeliradio.app.songinfo.Definition?>?>(null, name) {
-        value = try { Result.success(vm.styleDefinition(name, genre)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+        value = try { Result.success(vm.styleDefinition(name, genre, he)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     Section(if (he) "מה זה" else "What it is")
     val res = def
@@ -181,7 +181,7 @@ private fun StylePage(vm: PlayerViewModel, label: String, s: MusicSummary, song:
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else {
-        Text(d.text, style = MaterialTheme.typography.bodyMedium)
+        Text(d.text, style = MaterialTheme.typography.bodyMedium.byContent())
         val ctx = LocalContext.current
         Text(
             (if (he) "מתוך ויקיפדיה ‹" else "From Wikipedia ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
@@ -269,7 +269,7 @@ private fun VocalsPage(s: MusicSummary, he: Boolean) {
 
 @Composable
 private fun SoundPage(electronic: Boolean, s: MusicSummary, he: Boolean) {
-    Title(MusicText.sound(s, he) ?: if (electronic) "Electronic" else "Acoustic")
+    Title(MusicText.sound(s, he) ?: if (electronic) (if (he) "אלקטרוני" else "Electronic") else (if (he) "אקוסטי" else "Acoustic"))
     Section(if (he) "מה זה" else "What it is")
     Text(MusicGlossary.soundAbout(electronic, he), style = MaterialTheme.typography.bodyMedium)
     Section(if (he) "למה הוצג" else "Why it was shown")
@@ -288,7 +288,7 @@ private fun SoundPage(electronic: Boolean, s: MusicSummary, he: Boolean) {
 @Composable
 private fun TempoPage(s: MusicSummary, deezerBpm: Float?, he: Boolean) {
     val bpm = s.bpm
-    Title(bpm?.let { "${it.toInt()} BPM" } ?: (if (he) "קצב" else "Tempo"), bpm?.let { MusicGlossary.tempoClass(it, he) })
+    Title(bpm?.let { ltr("${it.toInt()} BPM") } ?: (if (he) "קצב" else "Tempo"), bpm?.let { MusicGlossary.tempoClass(it, he) })
     Section(if (he) "מה זה" else "What it is")
     Text(MusicGlossary.tempoAbout(he), style = MaterialTheme.typography.bodyMedium)
     Section(if (he) "איך נמדד" else "How it was measured")
@@ -297,13 +297,13 @@ private fun TempoPage(s: MusicSummary, deezerBpm: Float?, he: Boolean) {
     if (bpm != null) {
         val alt = listOf(bpm / 2, bpm * 2).filter { it in 50f..220f }
         if (alt.isNotEmpty()) Para(
-            (if (he) "אפשר לספור את אותו קצב גם כ-" else "The same beat could also be counted as ") + alt.joinToString(if (he) " או " else " or ") { "${it.toInt()}" } +
+            (if (he) "אפשר לספור את אותו קצב גם כ-" else "The same beat could also be counted as ") + alt.joinToString(if (he) " או " else " or ") { ltr("${it.toInt()}") } +
                 (if (he) " – תלוי אם סופרים כל פעמה או כל שנייה." else " BPM, depending on whether you count every beat or every other one."),
         )
     }
     deezerBpm?.let { d ->
         val same = bpm != null && listOf(1f, 0.5f, 2f).any { k -> kotlin.math.abs(d * k - bpm) / bpm < 0.04f }
-        Para("Deezer: ${d.toInt()} BPM" + if (same) (if (he) " – מתאים." else " – agrees.") else (if (he) " – שונה מהמדידה." else " – differs from the measurement."))
+        Para("Deezer: " + ltr("${d.toInt()} BPM") + if (same) (if (he) " – מתאים." else " – agrees.") else (if (he) " – שונה מהמדידה." else " – differs from the measurement."))
     }
 }
 
@@ -340,14 +340,14 @@ private fun ChordsPage(s: MusicSummary, he: Boolean) {
     Text(MusicGlossary.chordsAbout(he), style = MaterialTheme.typography.bodyMedium)
     if (s.progression.size >= 3) {
         Section(if (he) "המהלך שחוזר הכי הרבה" else "The loop heard most")
-        Text(s.progression.joinToString(" → ") { ChordFinder.name(it, key) }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+        Text(ltr(s.progression.joinToString(" → ") { ChordFinder.name(it, key) }), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
     }
     if (s.chords.isNotEmpty()) {
         Section(if (he) "האקורדים העיקריים" else "Main chords")
         val top = s.chordShares.maxOrNull()?.coerceAtLeast(0.01f) ?: 1f
         s.chords.forEachIndexed { i, c ->
             val share = s.chordShares.getOrElse(i) { 0f }
-            Bar(ChordFinder.name(c, key), (if (he) "${pct(share)} מהזמן" else "${pct(share)} of the time"), (share / top).coerceIn(0f, 1f))
+            Bar(ltr(ChordFinder.name(c, key)), (if (he) "${pct(share)} מהזמן" else "${pct(share)} of the time"), (share / top).coerceIn(0f, 1f))
         }
         key?.let { k ->
             val scale = k.scaleNotes().map { it.first }.toSet()
@@ -359,7 +359,7 @@ private fun ChordsPage(s: MusicSummary, he: Boolean) {
                 !inKey && !(k.minor && c == dominant)
             }
             if (outside.isNotEmpty()) Para(
-                (if (he) "אקורדים מחוץ לסולם (${k.name(true)}): " else "Chords outside the key (${k.name()}): ") + outside.joinToString(", ") { ChordFinder.name(it, key) } +
+                (if (he) "אקורדים מחוץ לסולם (${k.name(true)}): " else "Chords outside the key (${k.name()}): ") + outside.joinToString(", ") { ltr(ChordFinder.name(it, key)) } +
                     (if (he) " – צבע מיוחד, או טעות בזיהוי." else ": a special colour, or a mistake in the detection."),
             )
         }
@@ -376,7 +376,10 @@ private fun InstrumentPage(g: InstrumentGroup, s: MusicSummary, song: SongInfo?,
     Section(if (he) "כמה מהשיר" else "How much of the song")
     if (share != null) {
         Text(
-            (if (he) "מנגן בבירור בכ-${pct(share)} מהמוזיקה ששמעה האפליקציה." else "Clearly playing in about ${pct(share)} of the music the app heard."),
+            when {
+                s.whole -> if (he) "מנגן בבירור בכ-${pct(share)} מהשיר." else "Clearly playing in about ${pct(share)} of the song."
+                else -> if (he) "מנגן בבירור בכ-${pct(share)} מהמוזיקה ששמעה האפליקציה." else "Clearly playing in about ${pct(share)} of the music the app heard."
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
         MusicGlossary.roleNote(share, he)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -388,7 +391,7 @@ private fun InstrumentPage(g: InstrumentGroup, s: MusicSummary, song: SongInfo?,
             style = MaterialTheme.typography.bodyMedium,
         )
     } else Text(if (he) "עוד אין מספיק מידע על החלק של הכלי בשיר." else "Not enough heard yet to say how much of the song it plays in.", style = MaterialTheme.typography.bodyMedium)
-    s.timeline[g.name]?.takeIf { it.length >= 3 }?.let { tl -> Timeline(tl, s.timelineStep, recent = song == null, he = he) }
+    s.timeline[g.name]?.takeIf { it.length >= 3 }?.let { tl -> Timeline(tl, s, recent = song == null && !s.whole, he = he) }
 
     // What kind (the music model's instrument tags and the sound model's finer classes), and how it's played.
     val tags = s.instruments.filter { ProfileAccumulator.groupOf(it.label) == g }.map { MusicText.instrument(it.label, he) to it.score / 0.5f }
@@ -427,7 +430,7 @@ private fun InstrumentPage(g: InstrumentGroup, s: MusicSummary, song: SongInfo?,
 
 /** Where the family plays: one bar per few seconds of the music heard. */
 @Composable
-private fun Timeline(digits: String, step: Int, recent: Boolean, he: Boolean) {
+private fun Timeline(digits: String, s: MusicSummary, recent: Boolean, he: Boolean) {
     val bar = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Spacer(Modifier.height(Spacing.m))
@@ -447,7 +450,7 @@ private fun Timeline(digits: String, step: Int, recent: Boolean, he: Boolean) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val total = digits.length * step
+                val total = if (s.heard > 0) minOf(s.heard, digits.length * s.timelineStep) else digits.length * s.timelineStep
                 val clock = "%d:%02d".format(total / 60, total % 60)
                 // Music without a song name keeps only the recent past: the strip then ends "now".
                 Text(if (recent) "−$clock" else "0:00", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -455,7 +458,9 @@ private fun Timeline(digits: String, step: Int, recent: Boolean, he: Boolean) {
             }
         }
     }
-    Text(if (he) "לאורך המוזיקה שנשמעה (בלי דיבור והפסקות)" else "Across the music heard (talk and pauses left out)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        if (s.whole) (if (he) "לאורך כל הקובץ" else "Across the whole file")
+        else (if (he) "לאורך המוזיקה שהאפליקציה שמעה עד עכשיו (בלי דיבור והפסקות)" else "Across the music heard so far (talk and pauses left out)"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** A MusicBrainz instrument credit ("electric guitar", "drums (drum set)") → family. */

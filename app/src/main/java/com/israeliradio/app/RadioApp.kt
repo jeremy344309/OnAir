@@ -1,11 +1,13 @@
 package com.israeliradio.app
 
+import kotlinx.coroutines.flow.first
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.israeliradio.app.data.RadioBrowserClient
 import com.israeliradio.app.data.StationCatalog
@@ -56,6 +58,13 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
                 }
             }
         }
+        // New files in your folders are listened to while the phone charges ("Sounds like this").
+        container.appScope.launch {
+            kotlinx.coroutines.delay(20_000)
+            runCatching { container.localFiles.load() }
+            kotlinx.coroutines.flow.combine(container.localFiles.files, container.user.musicInsightsSaved) { _, on -> on }.collect { on -> if (!on) container.fileScanner.stop(); runCatching { container.fileScanner.schedule() } }
+        }
+        com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -72,6 +81,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
                 add(OkHttpNetworkFetcherFactory(callFactory = { container.http }))
                 add(SvgDecoder.Factory())
             }
+            // Pictures fade in instead of popping up.
+            .crossfade(220)
             .build()
 }
 
@@ -145,7 +156,13 @@ class AppContainer(context: Context) {
             com.israeliradio.app.data.CountryShapes.parse(context.assets.open("geo/countries.json").bufferedReader().use { it.readText() })
         }.onFailure { Diag.log("map", "country outlines unreadable: $it") }.getOrNull()
     }
-    val discover = com.israeliradio.app.data.Discover(catalog, radioBrowser, directory, registry) { countryShapes }
+    private val picks = com.israeliradio.app.data.Picks.parse(
+        runCatching { context.assets.open("picks.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"), catalog,
+    )
+    val discover = com.israeliradio.app.data.Discover(
+        catalog, radioBrowser, directory, registry, { countryShapes }, picks,
+        com.israeliradio.app.data.ListStore(java.io.File(context.filesDir, "lists")), appScope, tuneIn,
+    )
     val updates = com.israeliradio.app.data.Updates(context.applicationContext, http)
     val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, podcasts) }
     val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, userAgent)
@@ -156,11 +173,22 @@ class AppContainer(context: Context) {
     /** Your own music files (folders you chose). */
     val localFiles = com.israeliradio.app.data.LocalFiles(context.applicationContext)
 
+    /** Loudness and lyrics tags of the file playing (published by the player service). */
+    val fileExtras = MutableStateFlow<com.israeliradio.app.data.FileExtras?>(null)
+    val lyrics = com.israeliradio.app.lyrics.LyricsRepository(http, java.io.File(context.filesDir, "lyrics"), "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
+    val listening = com.israeliradio.app.data.ListeningLog(java.io.File(context.filesDir, "listening.jsonl"))
+    /** What your files sound like ("Sounds like this"). */
+    val soundPrints = com.israeliradio.app.data.SoundPrints(java.io.File(context.filesDir, "sound_prints.bin"))
+    val fileScanner: com.israeliradio.app.data.FileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints, { user.musicInsightsSaved.first() }) { music } }
+
+    /** Which speaker, headphones or car the sound goes to. */
+    val outputs by lazy { com.israeliradio.app.playback.OutputWatcher(context.applicationContext) }
+
     /** Station id the player gave up on after 10 minutes of failures (null otherwise). */
     val playbackGaveUp = MutableStateFlow<String?>(null)
 
     /** On-device music analysis (style, instruments, mood, key, tempo) of the audio being played. */
-    val music by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope) }
+    val music: com.israeliradio.app.analysis.MusicAnalyzer by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope).also { m -> m.onPrint = { f, s, v -> fileScanner.fromPlayer(f, s, v) } } }
 
     /** What's on air for the playing station (published by the player service). */
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)

@@ -50,6 +50,7 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
         )
         rec?.let { r ->
             ListItem(
+                colors = clearList(),
                 leadingContent = { Icon(painterResource(R.drawable.ic_record), null, tint = MaterialTheme.colorScheme.error) },
                 headlineContent = { Text(stringResource(R.string.recording_now_fmt, r.stationName)) },
                 supportingContent = { Text("%.1f MB".format(r.bytes / 1_000_000.0)) },
@@ -63,7 +64,7 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
                 items(state.value, key = { it.uri.toString() }) { r ->
                     val st = StreamRecorder.toStation(r)
                     ListItem(
-                        modifier = Modifier.clickable { vm.play(st) },
+                        modifier = Modifier.clickable { vm.play(st) }, colors = clearList(),
                         leadingContent = { Icon(painterResource(if (player.station?.id == st.id && player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), null) },
                         headlineContent = { Text(st.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {

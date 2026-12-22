@@ -1,0 +1,70 @@
+# Hand-picked stations. "name: ids". Ids: a built-in station's id, the first 8+ characters of a
+# radio-browser.info id, or a TuneIn id (s12345). Checked and turned into assets/picks.json by tools/picks.py.
+israeli_hits: galgalatz eco99 kan_gimel fm100 s209107 fm102 b83ca2b1 4a3e0c55 91929581 c0c35a84 s316302 s343537 60f56ca4 b42c9d1b s358038
+mizrahi: 60f56ca4 abfcd777 91929581 b42c9d1b 241af301 kan_gimel s343537 s337491
+jewish: kan_moreshet 22cb6f71 7390f369 92abc8dc 91387713 4b95137f a4926e73 97d2facc c8028314 s298926 s240979 s131039 25d7d098 4ccbc462 s193500 s135963
+top40: 961d5c4e 2e6fabb2 35d36481 96200095 f30d2b8b b445d099 7b033584 858a91a9 ecfd9b84 961dbb40 963c8518 daaa91cd
+classic_rock: 962a752e 9615dc04 9619f126 08d2765a dec031e0 83bb028f 9645d9ca b25710a3 1ea694eb 20c223c9 34ca644e
+jazz: 3487079b e77e4a6c d28420a4 5b9ceedf 766a0b33 961f9f7f 960a4ad1 9766d47a 96237848 0eb3dbcf 518d02e0 42dde628 9625c394 029c330c
+eighties: 961b7325 c4077677 1b762b21 c6c204d3 9614b5e5 9614204b 1fdc8bd2 e24a4c7d 49ad5236 bc910109
+chill: 960cf833 478fd7f4 4260f1f5 396ed271 9610c454 960eb2e9 961aeb3b 961173b5 282facce a39688fa 96074f59 961fa288 00755a03
+news_en: 598c4d0e 7ba4c184 9614bbb6 56032d64 19621204 ac233e42 bed6056a 20a4b05b d74c4cd0 510aeeac 0b2c57db 8f6646dc 1653b791
+classical: bd1c441c f4b99261 960ac54b 7ded7fe1 c624a501 03e68f6d 8e026737 81440088 8890f793 29010f42 686a0847 ffd351fe 55be4f3c
+dance: fa76f16f bee4aa5e 960d063e 960e4940 962e7e22 962a748b dad680e2 af6f51b1 777d14b2 8c78482a 18c00307 ba71845c
+morning: kan_bet galatz fm103 598c4d0e 7ba4c184 9614bbb6 56032d64 19621204 bed6056a ac233e42 d793e2f9 20a4b05b d74c4cd0
+afternoon: galgalatz eco99 fm100 961d5c4e 96200095 s209107 2e6fabb2 35d36481 963c8518 b83ca2b1 961dbb40 942218e4 fm102
+evening: kan_gimel d60c0b3d 961e6ff1 0a1e0bb0 172d8c95 186c4d9b f7986bb3 961e37ee f4318e61 87906f1e 6cddaca1 c4077677 f9533da3 kan_88
+night: 960cf833 478fd7f4 396ed271 d28420a4 4260f1f5 0eb3dbcf 961173b5 960eb2e9 9610c454 282facce 960ac54b
+
+# These refuse connections from data centres (so the check can't play them); the directory's own daily check passes.
+trust: 960eb2e9 960cf833 961173b5 9614b5e5 961e37ee
+name 858a91a9: HITZ FM
+name dec031e0: Planet Rock
+name 961d5c4e: .977 Hitz
+name 961b7325: .977 80s
+name 961e6ff1: .977 Oldies
+name 961dbb40: .977 The Mix
+name 60f56ca4: Noshmim Mizrahit
+name 7390f369: Kol Chai Music
+name 22cb6f71: Kol Chai
+name 92abc8dc: Kol Barama
+name 25d7d098: Breslev For You
+name 91929581: Radio Darom 97FM
+name b42c9d1b: Radio Hatachana 101.5FM
+name b83ca2b1: Kol Rega 96FM
+name 4a3e0c55: Radio Haifa 107.5FM
+name d60c0b3d: Radius Nostalgia 96.3FM
+name d793e2f9: Galey Israel 94FM
+name 7ded7fe1: Kan Kol HaMusica
+name 396ed271: Glglz Chill
+name s209107: 100% Israeli (Radius)
+name 87906f1e: Oldie Antenne
+name d28420a4: 101 Smooth Jazz
+name fa76f16f: Heart Dance
+name bd1c441c: Classic FM
+name 55be4f3c: Venice Classic Radio
+name 7ba4c184: NPR
+name 7b033584: KISS 108 Boston
+name 2e6fabb2: KIIS 102.7 Los Angeles
+name 35d36481: Z100 New York
+name 9766d47a: Jazz Sakura
+name 9615dc04: Antenne Bayern Classic Rock
+name af6f51b1: Intense Radio
+he 60f56ca4: נושמים מזרחית
+he 7390f369: קול חי מיוזיק
+he 22cb6f71: קול חי
+he 92abc8dc: קול ברמה
+he 25d7d098: ברסלב פוריו
+he 91929581: רדיו דרום 97FM
+he b42c9d1b: רדיו התחנה 101.5FM
+he b83ca2b1: קול רגע 96FM
+he 4a3e0c55: רדיו חיפה 107.5FM
+he d60c0b3d: רדיוס נוסטלגי 96.3FM
+he d793e2f9: גלי ישראל 94FM
+he 7ded7fe1: כאן קול המוזיקה
+he 396ed271: גלגלצ רגוע
+he s209107: 100% ישראלי (רדיוס)
+he 241af301: רדיו לב המדינה 91FM
+he s316302: רדיו היום
+he s337491: רדיו כחול לבן
+he 91387713: רדיו ברסלב

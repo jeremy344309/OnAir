@@ -54,6 +54,8 @@ data class Station(
     val durationSec: Int? = null,
     /** A song-name feed of the station's own ("radius:<name>" = Radius group's XML feed). */
     val songFeed: String? = null,
+    /** The directory says this link is HLS (some have no ".m3u8" in the address). */
+    val hls: Boolean = false,
 ) {
     /** The Radius group feed name for this station: its own setting, or Radius Nostalgia 96.3 by name. */
     fun radiusFeed(): String? {

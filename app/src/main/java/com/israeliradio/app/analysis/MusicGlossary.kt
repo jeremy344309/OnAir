@@ -221,7 +221,7 @@ object MusicGlossary {
     }
 
     /**
-     * The song database's genre when it says something the model's style labels don't
+     * The song database's genre when it says something none of the five styles shown does
      * ("Mizrahi" next to "Pop Rock"), else null (same idea in other words, like "Pop" and "Israeli Pop").
      */
     fun differentGenre(db: String?, s: MusicSummary): String? {
@@ -229,7 +229,7 @@ object MusicGlossary {
         val dbWords = words(g)
         if (dbWords.isEmpty()) return null
         val me = MusicText.isMediterranean(s)
-        val modelWords = s.styles.filterNot { it.label.startsWith("Non-Music") }.take(2)
+        val modelWords = s.styles.filterNot { it.label.startsWith("Non-Music") }.take(5)
             .flatMap { words(MusicText.styleName(it.label)) + words(MusicText.genreOf(it.label)) }.toSet() + (if (me) setOf("mizrahi") else emptySet())
         if (modelWords.isEmpty()) return null
         return if (dbWords.any { it in modelWords }) null else g

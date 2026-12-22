@@ -5,7 +5,7 @@ on:
     branches: [unit-tests]
 
 permissions:
-  contents: read
+  contents: write # saves the short result log to the "unit-tests-results" branch
 
 concurrency:
   group: unit-tests
@@ -26,8 +26,23 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee test.log
-      - name: Show failures
-        if: failure()
+          ./gradlew --no-daemon --continue testDebugUnitTest assembleDebug assembleDebugAndroidTest 2>&1 | tee test.log
+      - name: Save the result
+        if: always()
         run: |
-          grep -E "^e: |FAILED|AssertionError|expected" -A3 test.log | head -80
+          mkdir -p /tmp/res
+          { grep -E "^e: |^w: .*(deprecat|never used)|FAILED|AssertionError|Exception|expected|What went wrong|BUILD|> " -A2 test.log | cut -c1-400 | head -300; } > /tmp/res/summary.txt || true
+          tail -60 test.log > /tmp/res/tail.txt
+          python3 - <<'PY' > /tmp/res/tests.txt || true
+          import glob, xml.etree.ElementTree as E
+          n = f = 0
+          for p in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              r = E.parse(p).getroot(); n += int(r.get('tests')); f += int(r.get('failures')) + int(r.get('errors'))
+              for c in r.iter('testcase'):
+                  for x in list(c.findall('failure')) + list(c.findall('error')): print('FAILED', c.get('classname'), c.get('name'), (x.text or '')[:900])
+          print('tests', n, 'failed', f)
+          PY
+          echo "$GITHUB_SHA" > /tmp/res/SOURCE.txt
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* .
+          git add SOURCE.txt summary.txt tail.txt tests.txt && git commit -qm "Unit tests for ${GITHUB_SHA::7}" && git push -qf origin results:unit-tests-results

@@ -14,7 +14,8 @@ import kotlin.math.sqrt
 data class MusicKey(val tonic: Int, val minor: Boolean, val confidence: Float) {
     fun name(hebrew: Boolean = false): String {
         val n = (if (minor) MINOR_NAMES else MAJOR_NAMES)[tonic]
-        return if (hebrew) "$n ${if (minor) "מינור" else "מז׳ור"}" else "$n ${if (minor) "minor" else "major"}"
+        // (The marks keep "B♭" in order inside Hebrew.)
+        return if (hebrew) "\u2066$n\u2069 ${if (minor) "מינור" else "מז׳ור"}" else "$n ${if (minor) "minor" else "major"}"
     }
     /** The key with the same notes (C major ↔ A minor), which sound analysis often can't tell apart. */
     val relative: MusicKey get() = if (minor) MusicKey((tonic + 3) % 12, false, confidence) else MusicKey((tonic + 9) % 12, true, confidence)

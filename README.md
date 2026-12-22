@@ -10,8 +10,10 @@ stations. No ads, no accounts.
 - **Any other station:** about 50,000 stations worldwide from
   [radio-browser.info](https://www.radio-browser.info), plus TuneIn's public
   directory, or your own stream link or playlist file.
-- **Discover:** trending, picks for you, collections, genres, countries and
-  languages, and a world map of stations.
+- **Discover:** trending, picks for you, collections and time-of-day rows (hand-picked stations that
+  are checked before each release), genres, languages and a world map of stations. Every country has
+  its own page: its most popular stations, then news, hits, music, sports and religion. Type a
+  country's name in the search box to open it.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
   station data are recognised from the audio (Shazam). The refresh button next to the title re-checks it.
@@ -23,18 +25,28 @@ stations. No ads, no accounts.
   its own page: what it means and why it was shown (style definitions from Wikipedia), what kind of
   instrument and how much of the song it plays in (with a timeline), and the song's approximate chords.
   When a song database (iTunes, Shazam, the file's tags) names a different genre, it's shown next to the style.
+- **Lyrics that move with the song:** for stations and for your own files, from LRCLIB or from the
+  file itself (its lyrics tag, or an `.lrc` file beside it). On a station the place in the song comes
+  from Shazam, only while the lyrics are open. Times are used only when they fit the recording's
+  length; otherwise the words stand still.
+- **My listening:** your top songs, artists, styles and moods by week or month, counted on the phone only.
+- **Artists you follow:** Home shows when one is playing on a favorite station, while the app is open.
 - **Albums:** tap an album name to see its songs.
 - **Library tab:** podcasts, your own files and your recordings in one place.
 - **My files:** play music and video files from folders on your phone (also in the car), with
   the full player: song details from the file's tags (or recognised from the audio when it has
   none), the file's sound quality (format, sample rate, bit depth, kbps), visualizers, music insights,
-  seek bar, shuffle, repeat and what's up next in the folder.
+  seek bar, shuffle, repeat and what's up next in the folder. Files play one after another without a
+  gap, loudness tags (ReplayGain) are respected, and "Similar" finds files that sound like the one
+  playing (listened to on the phone while it charges). They can also be picked by mood, tempo and key.
 - **Themes** (Settings → Theme): eight looks — Night colour (the default), My wallpaper (Android's
   own colours), Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
   living background that takes its colours from the cover and follows the music's mood (calm or
   dim during talk).
-- **Podcasts, recording, equalizer, schedules** for Kan and
-  Galgalatz/Galei Tzahal.
+- **Podcasts, recording, schedules** for Kan and Galgalatz/Galei Tzahal.
+- **Equalizer** with its own settings for the speaker, wired headphones, each Bluetooth device and the car.
+- **Shortcuts:** a long press on the app's icon lists your first favorites, and a Quick Settings tile
+  starts and stops the radio.
 - **Android Auto:** favorites, recent stations, browse, search, song info.
 - **Updates:** Settings → App updates checks this repository's releases.
 - **Closing after a pause:** after 30 minutes paused (changeable in Settings, or never) the
@@ -58,11 +70,13 @@ No account, no ads, no tracking. The app talks to these services, only for what 
   say what's playing, a short audio *fingerprint* (not the audio itself) is sent to Shazam. On
   Israeli stations it is also sent once for an Israeli artist's song that the station named in
   English letters, to find its Hebrew title.
+- **Lyrics:** LRCLIB receives the song's title, artist and length, only when you open the lyrics.
 - **Map:** map tiles from OpenFreeMap.
 - **Music insights** send nothing: the sound is analysed on the phone. Album song lists and
   music facts come from iTunes, Deezer and MusicBrainz (the song's names only).
 - **This repository on GitHub:** a daily check for a new version and for updated station links.
 
+"My listening" and the descriptions of your files never leave the phone.
 Diagnostic reports stay on the phone unless you share one yourself.
 
 ## Install
@@ -85,7 +99,7 @@ as a release. Signing uses four repository secrets: `KEYSTORE_BASE64`,
 
 Station lists: radio-browser.info and TuneIn. Song details: iTunes Search,
 Deezer, MusicBrainz, Cover Art Archive, Wikipedia, Wikidata and Zemereshet (older Hebrew songs,
-for private use). Song recognition:
+for private use). Lyrics: [LRCLIB](https://lrclib.net). Song recognition:
 [songprint](https://github.com/hitenpatel/songprint) (MIT) and Shazam. Map:
 [MapLibre GL JS](https://maplibre.org) (BSD-3) with
 [OpenFreeMap](https://openfreemap.org) tiles, © OpenMapTiles, data ©

@@ -120,7 +120,7 @@ object MusicText {
     }
 
     fun tempo(s: MusicSummary, he: Boolean): String? =
-        s.bpm?.takeIf { (s.bpmConfidence ?: 0f) >= 0.15f }?.let { "${it.toInt()} BPM" }
+        s.bpm?.takeIf { (s.bpmConfidence ?: 0f) >= 0.15f }?.let { if (he) "\u2066${it.toInt()} BPM\u2069" else "${it.toInt()} BPM" }
 
     fun key(s: MusicSummary, he: Boolean): String? = s.key?.takeIf { it.confidence >= 0.45f && s.seconds >= 12 }?.pairName(he)
 

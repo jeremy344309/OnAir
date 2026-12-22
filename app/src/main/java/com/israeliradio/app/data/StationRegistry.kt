@@ -21,6 +21,8 @@ class StationRegistry(builtIns: List<Station>) {
         val existing = map[station.id]
         // Never let a directory copy overwrite a curated built-in entry.
         if (existing?.builtIn == true && !station.builtIn) return
+        // Lists saved on the phone skip the directory's answer, so the player is told here which links are HLS.
+        if (station.hls) station.streams.firstOrNull()?.let { com.israeliradio.app.playback.StreamResolver.markHls(it) }
         map[station.id] = station
     }
 

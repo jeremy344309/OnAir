@@ -34,6 +34,21 @@ class MainActivity : AppCompatActivity() {
             }
             RadioTheme(theme, look) { MainScreen(vm) }
         }
+        if (savedInstanceState == null) playFrom(intent)
+    }
+
+    /** A favorite chosen from a long press on the app's icon. */
+    private fun playFrom(i: android.content.Intent?) {
+        if (i?.action != com.israeliradio.app.playback.AppShortcuts.ACTION_PLAY) return
+        val id = i.getStringExtra(com.israeliradio.app.playback.AppShortcuts.EXTRA_STATION) ?: return
+        i.action = null // not again after turning the phone
+        vm.playById(id)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        playFrom(intent)
     }
 
     override fun onStart() {

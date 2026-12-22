@@ -83,4 +83,46 @@ class StreamWarmer(
             }
         }
     }
+
+    /**
+     * Which of [stations] don't answer. A station counts as failing only if its server clearly says
+     * no (an error page, no such server) while others in the same list do answer: with a bad
+     * connection everything fails, and then nothing is judged.
+     */
+    private val checked = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+
+    suspend fun failing(stations: List<Station>): Set<String> {
+        val gate = Semaphore(6)
+        val results = coroutineScope {
+            stations.map { st -> async(Dispatchers.IO) { gate.withPermit { 
+                val known = checked[st.id]?.takeIf { android.os.SystemClock.elapsedRealtime() - it.first < 6 * 3600_000L }
+                st.id to (if (known != null) known.second else {
+                    // The first link that answers is enough.
+                    var r: Boolean? = false
+                    for (l in st.streams.take(2)) { val a = answers(l); if (a == true) { r = true; break }; if (a == null) r = null }
+                    if (r != null) checked[st.id] = android.os.SystemClock.elapsedRealtime() to r
+                    r
+                })
+            } } }.awaitAll()
+        }
+        if (results.count { it.second == true } * 3 < stations.size) return emptySet()
+        return results.filter { it.second == false }.map { it.first }.toSet()
+    }
+
+    /** true: audio or a playlist; false: refused, gone, or a web page; null: can't tell. */
+    private suspend fun answers(link: String): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val url = resolver.resolve(link)
+            if (com.israeliradio.app.data.TuneInClient.isTuneIn(url)) return@withContext false
+            http.newCall(Request.Builder().url(url).header("Icy-MetaData", "0").build()).execute().use { r ->
+                val type = r.header("Content-Type").orEmpty()
+                when {
+                    r.code in setOf(401, 403, 404, 410, 451, 502, 503) -> false
+                    !r.isSuccessful -> null
+                    type.startsWith("text/html") -> false
+                    else -> r.body?.source()?.request(1) == true
+                }
+            }
+        } catch (_: java.net.UnknownHostException) { false } catch (_: java.net.ConnectException) { false } catch (_: Exception) { null }
+    }
 }

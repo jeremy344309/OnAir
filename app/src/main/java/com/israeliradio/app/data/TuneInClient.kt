@@ -50,6 +50,12 @@ class TuneInClient(baseClient: OkHttpClient, private val userAgent: String) {
         return parseSearch(body).take(limit)
     }
 
+    /** Every station TuneIn lists for a country, with its genre (empty for countries it only lists by city). */
+    suspend fun country(code: String): List<TuneInEntry> {
+        val region = CountryPages.TUNEIN_REGIONS[code.uppercase()] ?: return emptyList()
+        return parseCountry(get("Browse.ashx", mapOf("id" to region))["body"] as? JsonArray ?: return emptyList())
+    }
+
     /** Real stream links for a TuneIn station, best first (cached for 10 minutes). */
     suspend fun streams(stationId: String): List<String> {
         tuned[stationId]?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }?.let { return it.urls }
@@ -114,6 +120,22 @@ class TuneInClient(baseClient: OkHttpClient, private val userAgent: String) {
                 else -> null
             }
             station(id, name, null, o.s("bitrate")?.toIntOrNull() ?: 0, codec)
+        }
+
+        private val GENRE = Regex("\\s*\\|?\\s*\\(([^()]*)\\)\\s*$")
+
+        /** Stations of a country list, at any depth: "Akaboozi FM 87.9 (News)" → name and genre. */
+        fun parseCountry(body: JsonArray): List<TuneInEntry> = body.flatMap { e ->
+            val o = e as? JsonObject ?: return@flatMap emptyList()
+            (o["children"] as? JsonArray)?.let { return@flatMap parseCountry(it) }
+            if (o.s("item") != "station") return@flatMap emptyList()
+            val id = o.s("guide_id")?.takeIf { it.startsWith("s") } ?: return@flatMap emptyList()
+            if (o.s("key") == "unavailable") return@flatMap emptyList()
+            val text = o.s("text")?.replace(Regex("\\s+"), " ") ?: return@flatMap emptyList()
+            val genre = GENRE.find(text)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+            val name = text.replace(GENRE, "").trim(' ', '|')
+            if (name.isEmpty()) emptyList()
+            else listOf(TuneInEntry(id, name, genre, o.s("reliability")?.toIntOrNull() ?: 0, o.s("bitrate")?.toIntOrNull() ?: 0, o.s("formats")?.substringBefore(',')?.uppercase()))
         }
 
         fun parseTune(body: JsonArray): List<String> = body.mapNotNull { e ->

@@ -77,7 +77,7 @@ fun ScheduleScreen(vm: PlayerViewModel, player: PlayerUi, favorites: List<Statio
     val now by produceState(Instant.now()) { while (true) { delay(30_000); value = Instant.now() } }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_schedule)) })
+        OnAirTopBar(stringResource(R.string.tab_schedule))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(stations, key = { it.id }) { st ->
                 FilterChip(

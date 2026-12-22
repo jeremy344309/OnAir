@@ -80,6 +80,9 @@ object Gates {
     val apple = PoliteGate("Apple", 3_200, maxWaitMs = 8_000)
     val zemereshet = PoliteGate("Zemereshet", 2_000)
 
+    /** LRCLIB asks for one request at a time with short pauses. */
+    val lrclib = PoliteGate("LRCLIB", 400, maxWaitMs = 8_000)
+
     fun forHost(host: String): PoliteGate? = when {
         host.endsWith("musicbrainz.org") -> musicBrainz
         host.endsWith("wikipedia.org") || host.endsWith("wikidata.org") || host.endsWith("wikimedia.org") -> wikimedia

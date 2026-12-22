@@ -1,0 +1,27 @@
+name: Directory data
+# Checks the hand-picked station lists (tools/picks.txt): every stream is played and every logo is
+# opened. The result (assets/picks.json) goes to the "directory-check-results" branch. No app build.
+on:
+  push:
+    branches: [directory-check]
+permissions:
+  contents: write
+concurrency:
+  group: directory-check
+  cancel-in-progress: true
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pillow; mkdir -p /tmp/data
+          python3 tools/picks.py tools/picks.txt app/src/main/assets/stations.json /tmp/data 2>&1 | tee /tmp/run.log
+          cp /tmp/run.log /tmp/data/
+      - name: Save
+        run: |
+          git config user.name "data-bot"; git config user.email "data-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/data/* .
+          echo "$GITHUB_SHA" > SOURCE.txt
+          git add -A && git commit -qm "Directory data for ${GITHUB_SHA::7}" && git push -qf origin results:directory-check-results

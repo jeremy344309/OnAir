@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,8 +70,7 @@ sealed interface BrowseRoute {
     data class LanguageRoute(val name: String, val label: String) : BrowseRoute
     data object MyStreams : BrowseRoute
     data object Map : BrowseRoute
-    data object Recordings : BrowseRoute
-    data object Files : BrowseRoute
+    data class CountryRow(val code: String, val kind: com.israeliradio.app.data.CountryPage.Kind?) : BrowseRoute
 }
 
 @Composable
@@ -90,6 +88,11 @@ fun <T> rememberLoad(vararg keys: Any?, loader: suspend () -> T): Pair<Load<T>, 
     }
     return state to { attempt++ }
 }
+
+/** Countries whose name (in the app's language or English) starts with, or is, what was typed. */
+fun countriesNamed(q: String, locale: Locale): List<String> = Locale.getISOCountries().filter { cc ->
+    listOf(Locale("", cc).getDisplayCountry(locale), Locale("", cc).getDisplayCountry(Locale.ENGLISH)).any { n -> n.startsWith(q, true) && (q.length >= 3 || n.length <= 5) }
+}.sortedBy { Locale("", it).getDisplayCountry(locale).length }.take(3)
 
 fun countryName(code: String, locale: Locale): String =
     Locale("", code).getDisplayCountry(locale).takeIf { it.isNotBlank() && it != code } ?: code
@@ -141,39 +144,22 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         is BrowseRoute.LanguageRoute -> r.label
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
         BrowseRoute.Map -> stringResource(R.string.radio_map)
-        BrowseRoute.Recordings -> stringResource(R.string.recordings)
-        BrowseRoute.Files -> stringResource(R.string.my_files)
+        is BrowseRoute.CountryRow -> "${flagEmoji(r.code)} " + kindLabel(r.kind)
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title) },
-            navigationIcon = {
-                if (route != BrowseRoute.Home && query.isEmpty()) {
-                    IconButton(onClick = { back() }) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
-                }
-            },
-            actions = {
-                if (route == BrowseRoute.Home) IconButton(onClick = { go(BrowseRoute.Map) }) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.radio_map)) }
-            },
-        )
+        OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
+            if (route == BrowseRoute.Home) IconButton(onClick = { go(BrowseRoute.Map) }) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.radio_map)) }
+        }
         if (route == BrowseRoute.Map) {
             RadioMapScreen(vm, player, favoriteIds)
-            return@Column
-        }
-        if (route == BrowseRoute.Recordings) {
-            RecordingsList(vm, player)
-            return@Column
-        }
-        if (route == BrowseRoute.Files) {
-            MyFilesScreen(vm, player)
             return@Column
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text(stringResource(R.string.search_hint)) },
+            placeholder = { Text(stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) }
@@ -195,8 +181,16 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             )
         }
 
-        if (query.trim().length >= 2) {
+        // On the list of countries the box looks for a country.
+        if (query.trim().length >= 2 && route != BrowseRoute.Countries) {
             val q = query.trim()
+            // "Uganda" most likely means the country, not a station with that word in its name.
+            val countries = remember(q, locale) { countriesNamed(q, locale) }
+            countries.forEach { code ->
+                NavRow(countryName(code, locale), emoji = flagEmoji(code), subtitle = stringResource(R.string.search_country_page)) {
+                    query = ""; focus.clearFocus(); go(if (code == "IL") BrowseRoute.Israel else BrowseRoute.Country(code))
+                }
+            }
             val (state, retry) = rememberLoad(q) { delay(400); c.directory.search(q) }
             StationListState(state, retry, rowFor)
             return@Column
@@ -289,12 +283,13 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                     }
                 }
             }
-            BrowseRoute.Israel -> {
-                val (state, retry) = rememberLoad("il") { c.directory.israel() }
-                StationListState(state, retry, rowFor)
-            }
-            is BrowseRoute.Country -> {
-                val (state, retry) = rememberLoad("c", r.code) { c.directory.country(r.code) }
+            BrowseRoute.Israel -> CountryPageScreen(vm, player, favoriteIds, "IL", rowFor) { go(BrowseRoute.CountryRow("IL", it)) }
+            is BrowseRoute.Country -> CountryPageScreen(vm, player, favoriteIds, r.code, rowFor) { go(BrowseRoute.CountryRow(r.code, it)) }
+            is BrowseRoute.CountryRow -> {
+                val (state, retry) = rememberLoad("row", r.code, r.kind) {
+                    val p = vm.discover.countryPage(r.code)
+                    if (r.kind == null) p.all.take(50) else p.sections.firstOrNull { it.kind == r.kind }?.stations.orEmpty()
+                }
                 StationListState(state, retry, rowFor)
             }
             is BrowseRoute.GenreRoute -> {
@@ -340,7 +335,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 if (myStreams.isEmpty()) MessageBox(stringResource(R.string.no_results)) else LazyColumn(Modifier.fillMaxSize()) {
                     items(myStreams, key = { it.id }) { st ->
                         androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { vm.play(st) },
+                            modifier = Modifier.clickable { vm.play(st) }, colors = clearList(),
                             leadingContent = { StationLogo(st, 48.dp) },
                             headlineContent = { Text(st.displayName(hebrew), maxLines = 1) },
                             supportingContent = { Text(st.streams.firstOrNull().orEmpty().substringAfter("://").substringBefore('/'), maxLines = 1) },
@@ -358,7 +353,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 }
             }
             BrowseRoute.Countries -> {
-                var filter by remember { mutableStateOf("") }
+                val filter = query.trim()
                 val (state, retry) = rememberLoad("countries") { c.directory.countries() }
                 when (state) {
                     Load.Loading -> LoadingBox()
@@ -368,14 +363,10 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             .map { it to countryName(it.code, locale) }
                             .filter { (cn, name) -> filter.isBlank() || name.contains(filter, true) || cn.name.contains(filter, true) }
                         Column {
-                            OutlinedTextField(
-                                value = filter, onValueChange = { filter = it }, singleLine = true,
-                                placeholder = { Text(stringResource(R.string.countries)) },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(list, key = { it.first.code }) { (cn, name) ->
                                     NavRow(name, emoji = flagEmoji(cn.code), subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, cn.stationCount, cn.stationCount)) {
+                                        query = ""; focus.clearFocus()
                                         go(if (cn.code == "IL") BrowseRoute.Israel else BrowseRoute.Country(cn.code))
                                     }
                                 }
@@ -402,7 +393,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 val (state, retry) = rememberLoad("t", r.tag) { c.directory.category(r.tag, null) }
                 StationListState(state, retry, rowFor)
             }
-            BrowseRoute.Map, BrowseRoute.Recordings, BrowseRoute.Files -> Unit
+            BrowseRoute.Map -> Unit
         }
     }
 
@@ -430,7 +421,7 @@ private fun FlagBubble(code: String?, label: String, onClick: () -> Unit) {
             else Icon(painterResource(R.drawable.ic_public), null, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

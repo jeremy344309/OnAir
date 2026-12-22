@@ -99,7 +99,7 @@ fun ArtistLine(
             if (compactLabel != null) {
                 Text(compactLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(
+            if (text.isNotEmpty()) Text(
                 text, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = if (withPhoto.isEmpty()) TextAlign.Center else TextAlign.Start,

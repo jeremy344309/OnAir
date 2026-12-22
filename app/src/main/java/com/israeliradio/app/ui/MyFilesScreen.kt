@@ -67,7 +67,18 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
         // App-wide scope: leaving this screen mid-scan must not lose the folder.
         if (uri != null) vm.inApp { lib.addFolder(uri) }
     }
-    androidx.activity.compose.BackHandler(enabled = folder != null) { folder = null }
+    var bySound by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = folder != null || bySound) { if (bySound) bySound = false else folder = null }
+    if (bySound && files.isNotEmpty()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { bySound = false }) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
+                Text(stringResource(R.string.files_by_sound), style = MaterialTheme.typography.titleMedium)
+            }
+            FilesBySound(vm, player)
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (folders.isEmpty()) {
@@ -99,6 +110,9 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
             else -> emptyList()
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+            if (q.isEmpty() && folder == null && files.isNotEmpty()) item(key = "bysound") {
+                NavRow(stringResource(R.string.files_by_sound), iconRes = R.drawable.sym_mood, subtitle = stringResource(R.string.files_by_sound_desc)) { bySound = true }
+            }
             if (q.isEmpty() && folder == null && shownFolders.size > 1) {
                 items(shownFolders, key = { "f:$it" }) { f ->
                     val n = files.count { it.folder == f }
@@ -114,13 +128,12 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                         .padding(horizontal = Spacing.l, vertical = Spacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(if (f.isVideo) R.drawable.sym_album else R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
+                    val facts = rememberFileFacts(f.uri)
+                    FileCover(facts, 48.dp, 10.dp, f.isVideo)
                     Spacer(Modifier.width(Spacing.l))
                     Column(Modifier.weight(1f)) {
-                        Text(f.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(f.folder.ifEmpty { null }, f.name.substringAfterLast('.', "").uppercase().ifEmpty { null },
+                        Text(facts?.title ?: f.title, style = androidx.compose.material3.LocalTextStyle.current.byContent(), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(facts?.artist?.let(::own) ?: f.folder.ifEmpty { null }, f.name.substringAfterLast('.', "").uppercase().ifEmpty { null },
                             if (f.isVideo) stringResource(R.string.my_files_sound_only) else null).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

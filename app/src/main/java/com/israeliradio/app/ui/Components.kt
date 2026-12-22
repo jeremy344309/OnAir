@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -86,8 +84,10 @@ fun StationLogo(station: Station?, size: Dp, modifier: Modifier = Modifier, corn
             if (value == null) kotlinx.coroutines.delay(100_000)
         }
     }
+    var remoteShown by remember(station?.logo) { mutableStateOf(false) }
+    val bare = official == null && resId == 0 && !remoteShown
     Box(
-        modifier = modifier.size(size).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.secondaryContainer),
+        modifier = modifier.size(size).clip(RoundedCornerShape(corner)).then(if (bare && station != null) Modifier.background(letterTile(station.id)) else Modifier.background(MaterialTheme.colorScheme.secondaryContainer)),
         contentAlignment = Alignment.Center,
     ) {
         val file = official
@@ -95,13 +95,12 @@ fun StationLogo(station: Station?, size: Dp, modifier: Modifier = Modifier, corn
             file != null -> AsyncImage(model = file, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             resId != 0 -> Image(painterResource(resId), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else -> {
-                var loaded by remember(station?.logo) { mutableStateOf(false) }
-                if (!loaded) {
+                if (!remoteShown) {
                     Text(
                         initials(station),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = if (station != null) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
                         fontWeight = FontWeight.Bold,
-                        fontSize = (size.value * 0.34f).sp,
+                        fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.34f).toSp() },
                         maxLines = 1,
                     )
                 }
@@ -111,12 +110,18 @@ fun StationLogo(station: Station?, size: Dp, modifier: Modifier = Modifier, corn
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize().padding(size * 0.08f),
                         contentScale = ContentScale.Fit,
-                        onState = { loaded = it is AsyncImagePainter.State.Success },
+                        onState = { remoteShown = it is AsyncImagePainter.State.Success },
                     )
                 }
             }
         }
     }
+}
+
+/** A colour of its own for a station without a picture. */
+private fun letterTile(id: String): androidx.compose.ui.graphics.Brush {
+    val hue = Math.floorMod(id.hashCode(), 360).toFloat()
+    return androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.hsv(hue, .55f, .62f), Color.hsv((hue + 28f) % 360f, .65f, .42f)))
 }
 
 private fun initials(st: Station?): String {
@@ -148,7 +153,7 @@ fun StationRow(
     val hebrew = isHebrew()
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
-        colors = if (isCurrent) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
+        colors = clearList(isCurrent),
         leadingContent = { StationLogo(station, 48.dp) },
         headlineContent = { Text(station.displayName(hebrew), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium) },
         supportingContent = {
@@ -170,7 +175,7 @@ fun StationRow(
 @Composable
 fun NavRow(title: String, iconRes: Int? = null, emoji: String? = null, subtitle: String? = null, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick), colors = clearList(),
         leadingContent = {
             Box(
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
