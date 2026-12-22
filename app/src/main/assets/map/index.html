@@ -146,20 +146,6 @@ function recolorLight() {
   }
 }
 
-// The first WebGL picture after the app starts can stay blank (the graphics process is still
-// starting): draw one pixel and read it back before the map is made. See also the check below.
-(function warmUp() {
-  try {
-    const c = document.createElement('canvas'); c.width = c.height = 1;
-    const g = c.getContext('webgl2') || c.getContext('webgl');
-    if (!g) { log('step: no webgl'); return; }
-    const px = new Uint8Array(4);
-    g.clearColor(1, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-    log('step: graphics ready ' + px.join(','));
-    const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
-  } catch (e) { log('step: warm-up failed: ' + e); }
-})();
-
 let map;
 try {
   if (!window.maplibregl) throw new Error('map library missing');
@@ -286,8 +272,8 @@ map.on('load', () => {
 });
 
 // Is anything really on the screen? The world view always has sea, land and station bubbles, so a
-// picture of one single colour means nothing was drawn. The page is then loaded once more (the
-// second time works), and if the light map is still blank, the dark one is used.
+// picture of one single colour means nothing was drawn: that happens to the first map after the app
+// starts, on some phones. The page is then loaded once more (the second time works), and if the light map is still blank, the dark one is used.
 map.once('idle', () => {
   map.once('render', () => {
     try {
