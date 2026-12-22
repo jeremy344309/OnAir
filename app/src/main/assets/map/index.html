@@ -141,7 +141,7 @@ try {
   if (!window.maplibregl) throw new Error('map library missing');
   map = new maplibregl.Map({
     container: 'map',
-    style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'positron'),
+    style: 'https://tiles.openfreemap.org/styles/' + (dark || q.get('v') === 'darkbase' ? 'dark' : 'positron'),
     center: [20, 32], zoom: 1.3, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
     // Sharp enough on a phone, and far less work than full resolution (2.6× on a high-density phone).
     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
@@ -224,7 +224,7 @@ map.on('styleimagemissing', (e) => {
 
 map.on('load', () => {
   clearTimeout(loadTimer);
-  if (dark) recolorDark(); else recolorLight();
+  if (dark) recolorDark(); else if (q.get('v') !== 'raw') recolorLight();
   map.addSource('stations', { type: 'geojson', data: pending || { type: 'FeatureCollection', features: [] },
     cluster: true, clusterMaxZoom: 11, clusterRadius: 44 });
   map.addLayer({ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'],
@@ -273,7 +273,7 @@ map.once('idle', () => {
         seen.add(px.join(','));
       }
       log('step: colours on screen ' + seen.size);
-      if (seen.size <= 1 && !dark) {
+      if (seen.size <= 1 && !dark && q.get('diag') !== '1') {
         log('light map stayed blank: using the dark map');
         q.set('dark', '1'); location.replace(location.pathname + '?' + q);
       }

@@ -38,10 +38,8 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
                 Tab(
                     selected = s == shown, onClick = { current = s },
                     text = {
-                        Text(
-                            stringResource(when (s) { "podcasts" -> R.string.tab_podcasts; "files" -> R.string.my_files; else -> R.string.recordings }),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        // (Gets smaller instead of losing its end in large text.)
+                        TabLabel(stringResource(when (s) { "podcasts" -> R.string.tab_podcasts; "files" -> R.string.my_files; else -> R.string.recordings }), androidx.compose.material3.MaterialTheme.typography.titleSmall)
                     },
                 )
             }

@@ -109,7 +109,7 @@ fun OnAirNavigationBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit) {
 
 /** A tab's name: one line that gets smaller instead of losing its end when the phone's text is large. */
 @Composable
-private fun TabLabel(text: String) {
+fun TabLabel(text: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Beyond 1.3× the five names can't fit side by side; the icons and TalkBack carry them from there.
     androidx.compose.runtime.CompositionLocalProvider(
@@ -117,8 +117,8 @@ private fun TabLabel(text: String) {
     ) {
         androidx.compose.foundation.text.BasicText(
             text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium.copy(color = androidx.compose.material3.LocalContentColor.current),
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp(), maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp()),
+            style = style.copy(color = androidx.compose.material3.LocalContentColor.current),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp(), maxFontSize = style.fontSize, stepSize = 0.5.sp()),
         )
     }
 }

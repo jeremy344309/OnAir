@@ -57,14 +57,14 @@ class MapCheckTest {
             val o = dev.wait(Until.findObject(By.text(text)), 5_000) ?: dev.wait(Until.findObject(By.desc(text)), 2_000)
             o?.click(); if (o == null) log("(couldn't find \"$text\")"); return o != null
         }
-        dev.pressBack(); delay(1_000)
-        if ((tap("Stations") || (dev.pressBack().let { delay(1_500) }.let { tap("Stations") })) && tap("Radio map")) {
-            for (s in listOf(10, 20, 30, 45, 60)) {
-                delay(if (s <= 30) 10_000 else 15_000)
-                screenshot("map_${s}s")
-                log("at ${s}s ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}")
+        // The light map drawn in each way, then the dark one.
+        for ((look, v) in listOf("DAY" to "", "DAY" to "raw", "DAY" to "darkbase", "NIGHT" to "")) {
+            app.container.user.setLook(look); MapStatus.variant = v; MapStatus.events.clear(); delay(2_000)
+            if (tap("Stations") && tap("Radio map")) {
+                for (s in listOf(15, 30)) { delay(15_000); screenshot("map_${look}_${v}_$s") }
+                log("$look '$v': ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
+                dev.pressBack(); delay(1_500)
             }
-            log("page events:\n  " + MapStatus.events.joinToString("\n  "))
         }
         com.israeliradio.app.Diag.flush()
         scenario.close()
