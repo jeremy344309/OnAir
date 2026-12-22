@@ -109,7 +109,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
             }
             item { RowHeader(stringResource(R.string.top_artists)) }
             val most = s.artists.firstOrNull()?.times ?: 1
-            itemsIndexed(s.artists.take(12), key = { _, c -> "a" + c.item.key + c.times }) { _, c ->
+            itemsIndexed(s.artists.take(12), key = { i, c -> "a$i" + c.item.key }) { _, c ->
                 Column(Modifier.padding(horizontal = 16.dp)) { Bar(c.item.artist(vm.songHebrew(c.item.toSong())), pluralStringResource(R.plurals.times_fmt, c.times, c.times), c.times.toFloat() / most) }
             }
             if (s.styles.isNotEmpty()) item {
