@@ -135,7 +135,7 @@ class Build209DeviceTest {
             c.user.setAppLanguage("")
             withContext(Dispatchers.Main) { controller.stop(); controller.release() }
             sh("rm -rf /sdcard/Music/OnAirTest")
-            runCatching { scenario.close() }
+            val t = System.currentTimeMillis(); runCatching { scenario.close() }.onFailure { log("closing: $it") }; log("closed in ${System.currentTimeMillis() - t} ms")
         }
         log("== done, ${problems.size} problems")
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
@@ -294,13 +294,14 @@ class Build209DeviceTest {
     }
 
     private suspend fun artists() {
-        play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); delay(2_500)
+        play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); player { repeatMode = Player.REPEAT_MODE_ONE }; delay(2_500)
         openPlayer(); val f = find("Follow: ", 2_000) ?: run { reach("Follow: ", 3); find("Follow: ", 1_000) }
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
         back(); tabs(); tap("Home"); delay(800); tap("Saved songs"); delay(1_000); tap("Artists"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
     }
 
     private suspend fun listening() {
+        player { repeatMode = Player.REPEAT_MODE_OFF }
         until(20_000) { ctx.container.listening.summary(ListeningPeriod.ALL).songs.isNotEmpty() }
         val s = ctx.container.listening.summary(ListeningPeriod.ALL)
         must(s.songs.any { it.item.title == "First Test Song" }, "My listening counted: ${s.songs.map { it.item.title + "×" + it.times }} ${s.seconds} s, styles=${s.styles.map { it.item }}, moods=${s.moods.map { it.item }}")

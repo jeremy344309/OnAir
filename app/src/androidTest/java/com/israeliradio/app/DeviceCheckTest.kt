@@ -29,14 +29,18 @@ import java.io.File
 
 /**
  * Runs on an emulator in GitHub Actions: exercises logos, song lookups, album
- * art and real playback, takes screenshots, and writes a report. It never fails
- * on purpose: the report is what we read.
+ * art and real playback, takes screenshots, and writes a report. What depends on
+ * the internet is only reported; a button or page that can't be found fails the test.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceCheckTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
     private val out = File(ctx.getExternalFilesDir(null), "check").apply { deleteRecursively(); mkdirs() }
     private val report = StringBuilder()
+    /** Steps that couldn't be done because something wasn't on screen: any of them fails the test at the end. */
+    private val missing = ArrayList<String>()
+    /** (Android 14 keeps old copies of the screen for tests.) */
+    private fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache() } }
 
     private fun log(s: String) { report.append(s).append('\n'); File(out, "report.txt").writeText(report.toString()) }
 
@@ -417,10 +421,11 @@ class DeviceCheckTest {
         run {
             val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             fun tap(text: String): Boolean {
+                fresh()
                 val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 3_000)
                     ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains(text)), 2_000)
                     ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.desc(text)), 1_000)
-                o?.click(); if (o == null) log("  (couldn't find \"$text\")"); return o != null
+                o?.click(); if (o == null) { log("  (couldn't find \"$text\")"); missing += text }; return o != null
             }
             c.user.setOpenPlayer(false)
             ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -487,9 +492,10 @@ class DeviceCheckTest {
             delay(2_000)
             val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             fun tap(text: String): Boolean {
+                fresh()
                 val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4_000)
                     ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.desc(text)), 2_000)
-                o?.click(); if (o == null) log("  (couldn't find \"$text\")"); return o != null
+                o?.click(); if (o == null) { log("  (couldn't find \"$text\")"); missing += text }; return o != null
             }
             c.user.setOpenPlayer(false)
             ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -514,8 +520,11 @@ class DeviceCheckTest {
         log("history galgalatz: ${c.history.list("galgalatz").size}/${c.history.list("galgalatz").map { it.song.artist + " - " + it.song.title }.take(5)}")
         screenshot("03_after_playback")
         withContext(Dispatchers.Main) { controller.stop(); controller.release() }
-        scenario.close()
-        log("== done")
+        val closing = System.currentTimeMillis()
+        runCatching { scenario.close() }.onFailure { log("closing the screen: $it") }
+        log("closed in ${System.currentTimeMillis() - closing} ms")
+        log("== done, missing: $missing")
+        org.junit.Assert.assertTrue("not on screen: $missing", missing.isEmpty())
     }
 
     // Kept in their own functions: one test method can't exceed the JVM's 64 KB limit.
@@ -527,12 +536,23 @@ class DeviceCheckTest {
         fun sh(cmd: String) = ua.executeShellCommand(cmd).close()
         val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         fun tapText(text: String): Boolean {
+            fresh()
             val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 3_000)
                 ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains(text)), 2_000)
                 ?: dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.descContains(text)), 1_000)
             o?.click()
-            if (o == null) log("  (couldn't find \"$text\" on screen)")
+            if (o == null) { log("  (couldn't find \"$text\" on screen)"); missing += text }
             return o != null
+        }
+        /** Scrolls down to it first. */
+        suspend fun reach(text: String): Boolean {
+            repeat(9) {
+                fresh()
+                val o = dev.wait(Until.findObject(By.textContains(text)), 700)
+                if (o != null && runCatching { o.visibleBounds.centerY() < h * .72 && o.visibleBounds.height() > 0 }.getOrDefault(false)) return tapText(text)
+                sh("input swipe ${w / 2} ${(h * 0.6).toInt()} ${w / 2} ${(h * 0.35).toInt()} 400"); delay(900)
+            }
+            return tapText(text)
         }
         fun swipeUp() = sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.25).toInt()} 500")
         // Close the full player if it opened.
@@ -551,22 +571,23 @@ class DeviceCheckTest {
             screenshot(name)
             if (before != after) { sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         }
-        if (tapText("Israeli Hits")) { delay(6_000); screenshot("22c_collection"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        if (reach("Israeli Hits")) { delay(6_000); screenshot("22c_collection"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         c.user.setOpenPlayer(false)
         tapText("Stations"); delay(6_000)
         screenshot("23_browse")
         swipeUp(); delay(3_000); screenshot("24_browse_genres")
-        if (tapText("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        if (reach("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         swipeUp(); delay(3_000); screenshot("24b_browse_more")
         tapText("Settings"); delay(2_500)
         screenshot("27_settings_top")
         if (tapText("Equalizer")) { delay(2_500); screenshot("28_equalizer"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         swipeUp(); delay(1_500); screenshot("27b_settings_middle")
         swipeUp(); delay(1_500); screenshot("27c_settings_end")
-        if (tapText("Android Auto")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
-        if (tapText("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
-        if (tapText("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
-        if (tapText("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (reach("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (reach("Android Auto")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (reach("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        repeat(6) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
+        if (reach("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
         repeat(5) { if (!dev.hasObject(By.text("Theme"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.45).toInt()} 400"); delay(700) } }
         if (tapText("Theme")) { delay(2_000); screenshot("29e_theme_page"); swipeUp(); delay(1_200); screenshot("29f_theme_page_more"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
@@ -613,19 +634,7 @@ class DeviceCheckTest {
             while (System.currentTimeMillis() < until && c.music.state.value.summary?.ready != true) delay(2_000)
             toInsights(); delay(1_500); screenshot("30c_insights_galgalatz")
         }
-        for ((chip, name) in listOf("BPM" to "37a_topic_tempo", "♪" to "37b_topic_chords", "Guitar" to "37c_topic_guitar", "Drums" to "37d_topic_drums", "Vocals" to "37e_topic_vocals")) {
-            val o = dev.wait(Until.findObject(By.textContains(chip)), 2_000)
-            if (o != null) {
-                runCatching { o.click() }; delay(4_000); screenshot(name)
-                swipeUp(); delay(1_200); screenshot(name + "_more")
-                sh("input keyevent KEYCODE_BACK"); delay(1_500)
-            } else log("  (no \"$chip\" chip to open)")
-        }
-        // A style: its Wikipedia definition and why it was shown.
-        c.music.state.value.summary?.styles?.firstOrNull()?.label?.substringAfter("---")?.let { st ->
-            val o = dev.wait(Until.findObject(By.textStartsWith(st)), 2_000)
-            if (o != null) { runCatching { o.click() }; delay(8_000); screenshot("37f_topic_style"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
-        }
+        // (Every label's own page is opened by Build209DeviceTest, with a file whose results are known.)
         log("  topics: chords=${c.music.state.value.summary?.chords} loop=${c.music.state.value.summary?.progression} share=${c.music.state.value.summary?.share} kinds=${c.music.state.value.summary?.kinds?.mapValues { e -> e.value.take(3).map { it.label } }}")
         if (tapText("Music insights")) {
             delay(2_500); screenshot("31_music_details")
