@@ -178,7 +178,7 @@ class AppContainer(context: Context) {
     val listening = com.israeliradio.app.data.ListeningLog(java.io.File(context.filesDir, "listening.jsonl"))
     /** What your files sound like ("Sounds like this"). */
     val soundPrints = com.israeliradio.app.data.SoundPrints(java.io.File(context.filesDir, "sound_prints.bin"))
-    val fileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints) { music } }
+    val fileScanner: com.israeliradio.app.data.FileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints) { music } }
 
     /** Which speaker, headphones or car the sound goes to. */
     val outputs by lazy { com.israeliradio.app.playback.OutputWatcher(context.applicationContext) }
@@ -187,7 +187,7 @@ class AppContainer(context: Context) {
     val playbackGaveUp = MutableStateFlow<String?>(null)
 
     /** On-device music analysis (style, instruments, mood, key, tempo) of the audio being played. */
-    val music by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope).also { m -> m.onPrint = { f, s, v -> fileScanner.fromPlayer(f, s, v) } } }
+    val music: com.israeliradio.app.analysis.MusicAnalyzer by lazy { com.israeliradio.app.analysis.MusicAnalyzer(context.applicationContext, audioTap, appScope).also { m -> m.onPrint = { f, s, v -> fileScanner.fromPlayer(f, s, v) } } }
 
     /** What's on air for the playing station (published by the player service). */
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)

@@ -78,6 +78,7 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
 
 /** Album art if available, otherwise the station logo. */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun SongArt(song: SongInfo?, station: Station?, size: Dp, corner: Dp = size * 0.12f, onClick: (() -> Unit)? = null) {
     var failed by remember(song?.artworkUrl) { mutableStateOf(false) }

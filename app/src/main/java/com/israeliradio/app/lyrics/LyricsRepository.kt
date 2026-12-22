@@ -98,14 +98,14 @@ class LyricsRepository(baseClient: OkHttpClient, private val dir: File, private 
         const val SAME_LENGTH_S = 2.5
 
         private fun JsonObject.p(k: String) = this[k] as? JsonPrimitive
-        fun record(o: JsonObject): Record? = Record(
+        fun record(o: JsonObject): Record? { return Record(
             title = o.p("trackName")?.contentOrNull ?: o.p("name")?.contentOrNull ?: return null,
             artist = o.p("artistName")?.contentOrNull ?: return null,
             duration = o.p("duration")?.doubleOrNull ?: 0.0,
             synced = o.p("syncedLyrics")?.contentOrNull?.takeIf { it.isNotBlank() },
             plain = o.p("plainLyrics")?.contentOrNull?.takeIf { it.isNotBlank() },
             instrumental = o.p("instrumental")?.booleanOrNull == true,
-        )
+        ) }
 
         private fun clean(t: String) = t.replace(Regex("\\s*[(\\[](feat|ft|with)\\.?\\s[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), "").trim()
         private fun firstArtist(a: String) = a.split(Regex("\\s*,\\s*|\\s+(feat|ft)\\.?\\s+", RegexOption.IGNORE_CASE)).first()
