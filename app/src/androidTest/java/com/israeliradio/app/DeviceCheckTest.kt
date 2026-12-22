@@ -675,7 +675,7 @@ class DeviceCheckTest {
         toInsights(); delay(1_000); screenshot("42b_he_large_insights")
         if (tapText("תובנות מוזיקה")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         sh("input keyevent KEYCODE_BACK"); delay(1_000)
-        sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density reset")
+        sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density 420")
         delay(2_000); front(); delay(2_000)
         tapText("הגדרות"); delay(1_500)
         repeat(3) { if (!dev.hasObject(By.text("שפה"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
