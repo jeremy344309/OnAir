@@ -31,7 +31,10 @@ jobs:
       - name: Build app and test APKs
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+          set -o pipefail; mkdir -p /tmp/check
+          G="./gradlew --no-daemon assembleDebug assembleDebugAndroidTest"
+          # A second try: a library server that doesn't answer once shouldn't cost a whole run.
+          $G 2>&1 | tail -80 > /tmp/check/build.txt || { sleep 20; $G 2>&1 | tail -80 > /tmp/check/build.txt; }
 
       - name: Enable KVM
         run: |
