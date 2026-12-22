@@ -146,8 +146,8 @@ class Build209DeviceTest {
     private suspend fun home() {
         shot("01_home_first")
         val d = ctx.container.discover
-        for (id in listOf("israeli_hits", "mizrahi", "jewish", "top40", "classic_rock", "jazz", "eighties", "chill", "news_en", "classical", "dance")) {
-            val t = System.nanoTime(); val l = runCatching { d.collection(id) }.getOrNull().orEmpty(); val ms = (System.nanoTime() - t) / 1_000_000
+        for (col in com.israeliradio.app.data.COLLECTIONS) {
+            val id = col.id; val t = System.nanoTime(); val l = runCatching { d.collection(col) }.getOrNull().orEmpty(); val ms = (System.nanoTime() - t) / 1_000_000
             must(l.size >= 8 && ms < 1_500, "collection $id: ${l.size} stations in $ms ms: ${l.take(4).joinToString { it.name }}")
         }
         val tr = runCatching { d.trending() }.getOrNull().orEmpty(); must(tr.size >= 6, "trending: ${tr.size}: ${tr.take(8).joinToString { it.name }}")
