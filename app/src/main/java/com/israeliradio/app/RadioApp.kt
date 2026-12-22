@@ -1,5 +1,6 @@
 package com.israeliradio.app
 
+import kotlinx.coroutines.flow.first
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
