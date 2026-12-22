@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,11 +46,16 @@ fun SettingsGroup(title: String?, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         if (title != null) {
             Text(
-                title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                themedHeader(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s),
             )
         }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+        val shape = MaterialTheme.shapes.large
+        Surface(
+            shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth().padding(end = style.hardShadow, bottom = style.hardShadow).themedFrame(style, shape, if (style.glow) style.borderColor else null),
+        ) {
             Column(Modifier.padding(vertical = Spacing.xs), content = content)
         }
     }
@@ -152,6 +156,3 @@ fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T,
 fun SettingsButtons(content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { content() }
 }
-
-@Suppress("unused")
-private val Transparent = Color.Transparent

@@ -48,7 +48,7 @@ class StreamResolver(baseClient: OkHttpClient, private val tuneIn: com.israelira
     companion object {
         private val hlsLinks = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
         /** Links known to be HLS even without ".m3u8" in them (from the playlist or the directory). */
-        fun markHls(url: String) { if (hlsLinks.size < 500) hlsLinks += url }
+        fun markHls(url: String) { if (hlsLinks.size < 5000) hlsLinks += url }
         fun isKnownHls(url: String): Boolean = url in hlsLinks
 
         fun parsePlaylist(text: String): String? {

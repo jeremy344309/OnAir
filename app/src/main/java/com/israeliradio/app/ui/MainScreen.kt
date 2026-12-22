@@ -1,6 +1,9 @@
 package com.israeliradio.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,14 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +93,7 @@ fun MainScreen(vm: PlayerViewModel) {
         lastRec = cur
     }
     var showSaved by rememberSaveable { mutableStateOf(false) }
+    var showListening by rememberSaveable { mutableStateOf(false) }
     var heroOnScreen by remember { mutableStateOf(false) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
@@ -106,7 +106,14 @@ fun MainScreen(vm: PlayerViewModel) {
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
 
     LaunchedEffect(visibleTabs) { if (tab !in visibleTabs) tab = Tab.FAVORITES }
+    // Where the player grows from: the small bar, or the large card on Home.
+    var miniRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var heroRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val playerOpen = showPlayer && player.station != null
+    Box(Modifier.fillMaxSize()) {
+    // While the player covers the app, screen readers stay in the player.
     Scaffold(
+        modifier = if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier,
         bottomBar = {
             Column {
                 // A newer version (checked once a day): one tap downloads and installs it.
@@ -117,49 +124,31 @@ fun MainScreen(vm: PlayerViewModel) {
                 var updDismissed by remember(avail?.release?.versionName) { mutableStateOf(avail != null && uiPrefs.getString("upd_dismissed", null) == avail.release.versionName) }
                 val updScope = androidx.compose.runtime.rememberCoroutineScope()
                 AnimatedVisibility(visible = avail != null && !updDismissed) {
-                    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(R.string.update_banner_fmt, avail?.release?.versionName ?: ""),
-                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                            )
-                            androidx.compose.material3.TextButton(onClick = {
-                                avail?.let { a -> updScope.launch { vm.installUpdate(a.release) } }
-                            }) { Text(stringResource(R.string.update_install)) }
-                            androidx.compose.material3.IconButton(onClick = {
-                                updDismissed = true
-                                avail?.let { uiPrefs.edit().putString("upd_dismissed", it.release.versionName).apply() }
-                            }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
-                        }
-                    }
+                    Banner(
+                        stringResource(R.string.update_banner_fmt, avail?.release?.versionName ?: ""), MaterialTheme.colorScheme.secondaryContainer,
+                        stringResource(R.string.update_install), { avail?.let { a -> updScope.launch { vm.installUpdate(a.release) } } },
+                        onClose = {
+                            updDismissed = true
+                            avail?.let { uiPrefs.edit().putString("upd_dismissed", it.release.versionName).apply() }
+                        },
+                    )
                 }
                 // Once, after the first time in the car: where the song's details are there.
                 var carHint by remember { mutableStateOf(uiPrefs.getBoolean("car_seen", false) && !uiPrefs.getBoolean("car_hint_done", false)) }
                 AnimatedVisibility(visible = carHint && !(avail != null && !updDismissed)) {
-                    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.car_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                            androidx.compose.material3.TextButton(onClick = {
-                                carHint = false
-                                uiPrefs.edit().putBoolean("car_hint_done", true).apply()
-                            }) { Text(stringResource(R.string.got_it)) }
-                        }
-                    }
+                    Banner(stringResource(R.string.car_hint), MaterialTheme.colorScheme.tertiaryContainer, stringResource(R.string.got_it), {
+                        carHint = false
+                        uiPrefs.edit().putBoolean("car_hint_done", true).apply()
+                    })
                 }
                 // On Home the large card shows what's playing; the small bar is for the other tabs.
-                AnimatedVisibility(visible = player.station != null && !(tab == Tab.FAVORITES && !showSaved && heroOnScreen)) {
-                    MiniPlayer(player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay)
+                AnimatedVisibility(visible = player.station != null && !(tab == Tab.FAVORITES && !showSaved && !showListening && heroOnScreen)) {
+                    MiniPlayer(
+                        player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
+                        modifier = Modifier.onGloballyPositioned { miniRect = it.boundsInRoot() },
+                    )
                 }
-                NavigationBar {
-                    visibleTabs.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t; if (t != Tab.FAVORITES) showSaved = false },
-                            icon = { Icon(painterResource(t.icon), null) },
-                            label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
+                OnAirNavigationBar(visibleTabs, tab) { t -> tab = t; if (t != Tab.FAVORITES) { showSaved = false; showListening = false } }
             }
         },
     ) { padding ->
@@ -167,8 +156,9 @@ fun MainScreen(vm: PlayerViewModel) {
         val backdrop = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.backdrop
         Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding)) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
-                Tab.FAVORITES -> if (showSaved) SavedSongsScreen(vm, user.savedSongs, onBack = { showSaved = false })
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true }, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it })
+                Tab.FAVORITES -> if (showSaved) SavedSongsScreen(vm, user.savedSongs, user.artists, onBack = { showSaved = false })
+                    else if (showListening) ListeningScreen(vm, onBack = { showListening = false })
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, onBrowse = { tab = Tab.BROWSE }, onSaved = { showSaved = true }, onListening = { showListening = true }, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it }, onHeroBounds = { heroRect = it })
                 Tab.LIBRARY -> LibraryScreen(vm, player, podcastsOn)
                 Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
                 Tab.SCHEDULE -> ScheduleScreen(vm, player, user.favorites, scheduleStation) { scheduleStation = it }
@@ -177,33 +167,59 @@ fun MainScreen(vm: PlayerViewModel) {
         }
     }
 
-    if (showPlayer && player.station != null) {
-        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { showPlayer = false }, sheetState = sheet) {
-            FullPlayer(
-                vm = vm,
-                player = player,
-                now = now,
-                savedKeys = savedKeys,
-                isFavorite = player.station?.id in favoriteIds,
-                onFavorite = { player.station?.let { vm.toggleFavorite(it) } },
-                onSchedule = player.station?.takeIf { it.schedule != null && scheduleOn }?.let { st ->
-                    { scheduleStation = st.id; tab = Tab.SCHEDULE; showPlayer = false }
-                },
-            )
+    PlayerSheet(
+        open = playerOpen,
+        from = { if (tab == Tab.FAVORITES && !showSaved && !showListening && heroOnScreen) heroRect else miniRect },
+        onClose = { showPlayer = false },
+    ) {
+        FullPlayer(
+            vm = vm,
+            player = player,
+            now = now,
+            savedKeys = savedKeys,
+            isFavorite = player.station?.id in favoriteIds,
+            onFavorite = { player.station?.let { vm.toggleFavorite(it) } },
+            onSchedule = player.station?.takeIf { it.schedule != null && scheduleOn }?.let { st ->
+                { scheduleStation = st.id; tab = Tab.SCHEDULE; showPlayer = false }
+            },
+        )
+    }
+    }
+}
+
+/** A message above the tabs. With large text its buttons go under the words instead of squeezing them. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Banner(text: String, color: androidx.compose.ui.graphics.Color, action: String, onAction: () -> Unit, onClose: (() -> Unit)? = null) {
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    Surface(color = color) {
+        val buttons: @Composable () -> Unit = {
+            androidx.compose.material3.TextButton(onClick = onAction) { Text(action, maxLines = 1) }
+            if (onClose != null) androidx.compose.material3.IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
+        }
+        if (big) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
+        } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            buttons()
         }
     }
 }
 
 @Composable
-private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.SongInfo?, onOpen: () -> Unit, onToggle: () -> Unit) {
-    // A floating card above the tabs.
+private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.SongInfo?, onOpen: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    // A floating card above the tabs, with the look's own frame.
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val shape = if (style.corner == 0.dp) MaterialTheme.shapes.large else androidx.compose.foundation.shape.RoundedCornerShape(style.corner.coerceAtMost(20.dp))
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(MaterialTheme.shapes.large).clickable(onClick = onOpen),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = shape,
+        modifier = modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp + style.hardShadow, top = 6.dp, bottom = 6.dp + style.hardShadow)
+            .themedFrame(style, shape, if (style.glow) style.borderColor else null)
+            .clip(shape).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen),
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SongArt(song, player.station, 48.dp, corner = 9.dp)
+            SongArt(song, player.station, 48.dp, corner = if (style.corner == 0.dp) 0.dp else 9.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(player.title ?: "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

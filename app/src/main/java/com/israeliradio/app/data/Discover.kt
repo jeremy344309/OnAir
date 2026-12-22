@@ -5,6 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.log10
 
@@ -101,7 +106,116 @@ class Discover(
     private val registry: StationRegistry,
     /** Country outlines for checking map positions (null if they couldn't be read). */
     private val countryShapes: () -> CountryShapes? = { null },
+    private val picks: Picks = Picks(PicksFile(), catalog),
+    private val store: ListStore? = null,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val tuneIn: TuneInClient? = null,
 ) {
+    // ---------------------------------------------------- lists that open at once
+
+    private val saved = ConcurrentHashMap<String, ListStore.Saved>()
+    private val loading = ConcurrentHashMap<String, Deferred<List<Station>>>()
+
+    private fun refresh(key: String, load: suspend () -> List<Station>): Deferred<List<Station>> = loading.computeIfAbsent(key) {
+        scope.async {
+            try {
+                val list = load()
+                if (list.isNotEmpty()) {
+                    saved[key] = ListStore.Saved(System.currentTimeMillis(), list)
+                    store?.write(key, list)
+                }
+                list
+            } finally { loading.remove(key) }
+        }
+    }
+
+    /**
+     * A list as fast as possible: a recent copy from the phone straight away (a newer one is then
+     * fetched for next time); an old copy only when the directory hasn't answered within 2.5 seconds.
+     */
+    private suspend fun quick(key: String, freshMs: Long, load: suspend () -> List<Station>): List<Station> {
+        val old = saved[key] ?: store?.read(key)?.also { saved[key] = it; registry.rememberAll(it.stations) }
+        val age = old?.let { System.currentTimeMillis() - it.at } ?: Long.MAX_VALUE
+        if (old != null && age < freshMs) return old.stations
+        val job = refresh(key, load)
+        if (old == null) return job.await()
+        if (age < STALE_MS) return old.stations
+        return withTimeoutOrNull(2_500) { runCatching { job.await() }.getOrNull() }?.takeIf { it.isNotEmpty() } ?: old.stations
+    }
+
+    /** Once per start: newer links and play counts for the hand-picked stations. */
+    private val picksRefreshed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Loads the Home rows before they are scrolled to. */
+    suspend fun preload(hour: Int, favorites: List<Station>, recents: List<Station>): List<List<Station>> = coroutineScope {
+        registry.rememberAll(picks.stations)
+        if (picksRefreshed.compareAndSet(false, true)) scope.launch {
+            runCatching { picks.update(browser.byUuids(picks.stations.map { it.id }.filter { it.startsWith(RadioBrowserClient.PREFIX) }.map { it.removePrefix(RadioBrowserClient.PREFIX) })) }
+                .onFailure { picksRefreshed.set(false) }
+        }
+        listOf(
+            async { runCatching { timeOfDay(hour).stations }.getOrElse { emptyList() } },
+            async { runCatching { trending() }.getOrElse { emptyList() } },
+            async { runCatching { forYou(favorites, recents) }.getOrElse { emptyList() } },
+        ).awaitAll()
+    }
+
+    // ------------------------------------------------------------ country pages
+
+    private val pages = ConcurrentHashMap<String, Cached>()
+
+    /** A country's stations in rows: most played, news, hits, more music, religion, from abroad. */
+    suspend fun countryPage(code: String): CountryPage {
+        val cc = code.uppercase()
+        pages[cc]?.let { if (System.currentTimeMillis() - it.at < 30 * 60_000L) return it.value as CountryPage }
+        val played = coroutineScope {
+            val rb = async { quick("country:$cc", 6 * 3600_000L) { browser.byCountry(cc, 300) } }
+            val ti = async { tuneInCountry(cc) }
+            rb.await() to ti.await()
+        }
+        return withContext(Dispatchers.Default) {
+            val local = if (cc == "IL") catalog.stations else emptyList()
+            val list = if (local.isEmpty()) played.first else played.first.filterNot { builtInIndex.matches(it) }
+            val page = CountryPages.build(cc, list, played.second, failing.toSet())
+            val out = if (local.isEmpty()) page else israelPage(local, page)
+            keep(out.all); out.sections.forEach { keep(it.stations) }
+            pages[cc] = Cached(System.currentTimeMillis(), out)
+            out
+        }
+    }
+
+    /** Israel: the built-in stations first in every row, and the station's own collections as rows. */
+    private fun israelPage(local: List<Station>, page: CountryPage): CountryPage {
+        val byKind = local.groupBy { CountryPages.kindOf(it) ?: CountryPage.Kind.MUSIC }
+        val hits = picks.list("israeli_hits")
+        val sections = page.sections.map { s ->
+            val first = if (s.kind == CountryPage.Kind.HITS) hits else byKind[s.kind].orEmpty()
+            s.copy(stations = directory.mergeLists(first, s.stations))
+        }
+        return CountryPage(local, sections, directory.mergeLists(local, page.all))
+    }
+
+    private val tuneInLists = ConcurrentHashMap<String, List<TuneInEntry>>()
+
+    private suspend fun tuneInCountry(cc: String): List<TuneInEntry> {
+        tuneInLists[cc]?.let { return it }
+        // Only adds genres and a few stations, so the page never waits long for it.
+        return (withTimeoutOrNull(5_000) { runCatching { tuneIn?.country(cc) }.getOrNull() }.orEmpty()).also { if (it.isNotEmpty()) tuneInLists[cc] = it }
+    }
+
+    /** Stations whose stream didn't answer when a country page was opened (until the app restarts). */
+    private val failing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Leaves stations that don't answer out of [page]. */
+    fun withoutFailing(code: String, page: CountryPage, failed: Set<String>): CountryPage {
+        if (failed.isEmpty()) return page
+        failing += failed
+        fun ok(l: List<Station>) = l.filter { it.id !in failed }
+        val all = ok(page.all)
+        return CountryPage(ok(page.top) + all.filter { a -> page.top.none { it.id == a.id } }.take(page.top.count { it.id in failed }), page.sections.map { it.copy(stations = ok(it.stations)) }.filter { it.stations.isNotEmpty() }, all)
+            .also { pages[code.uppercase()] = Cached(System.currentTimeMillis(), it) }
+    }
+
     private data class Cached(val at: Long, val value: Any)
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -142,10 +256,19 @@ class Discover(
     suspend fun genre(g: Genre): List<Station> = coroutineScope {
         if (g.id == "israeli") return@coroutineScope directory.israel()
         val lists = g.tags.take(4).map { t -> async { byTag(t, limit = 100) } }.awaitAll()
-        val remote = lists.flatten().distinctBy { it.id }.sortedByDescending { it.clicks }
-        val local = catalog.stations.filter { st -> st.tags.any { it in g.tags } || (g.id == "jewish" && "religious" in st.tags) }
-        val israeli = if (g.id == "mizrahi") israeliMatching(Regex("(?i)mizra|מזרח|oriental|mediterr|ים תיכונ")) else emptyList()
-        keep(directory.mergeLists(directory.mergeLists(local, israeli), remote).filter { good(it) })
+        val remote = lists.flatten().distinctBy { it.id }.filter { fits(g.id, it) }.sortedByDescending { it.clicks }
+        val local = GENRE_PICKS[g.id]?.let { picks.list(it) } ?: catalog.stations.filter { st -> st.tags.any { it in g.tags } || (g.id == "jewish" && "religious" in st.tags) }
+        val israeli = if (g.id == "mizrahi") israeliMatching(MIZRAHI) else emptyList()
+        keep(directory.mergeLists(directory.mergeLists(local, israeli), dedupeNames(remote)).filter { it.id !in failing && (it.id in pickIds || good(it)) })
+    }
+
+    private val pickIds by lazy { picks.stations.map { it.id }.toSet() }
+
+    /** Tags that mean something else elsewhere: "oriental" is also used for Arabic pop, "torah" by missionary stations. */
+    private fun fits(genre: String, st: Station): Boolean = when (genre) {
+        "mizrahi" -> st.countryCode == "IL" || st.tags.any { it.contains("mizra", true) || it.contains("מזרח") }
+        "jewish" -> !MISSIONARY.containsMatchIn(st.name + " " + st.tags.joinToString(" "))
+        else -> true
     }
 
     private suspend fun israeliMatching(re: Regex): List<Station> =
@@ -171,15 +294,32 @@ class Discover(
     // ------------------------------------------------------------- home rows
 
     /** What many people are playing right now, in languages you're likely to understand first. */
-    suspend fun trending(langs: Set<String> = setOf("english", "hebrew")): List<Station> = cached("trending:${langs.sorted()}", 20 * 60_000L) {
-        val top = runCatching { browser.topClick(200) }.getOrElse { emptyList() }.filter { good(it) && it.votes >= 100 }
+    suspend fun trending(langs: Set<String> = setOf("english", "hebrew")): List<Station> = quick("trending:${langs.sorted()}", 30 * 60_000L) {
+        val top = browser.topClick(300).filter { good(it) && it.votes >= 100 && !crowded(it) }
         val (mine, other) = top.partition { speaks(it, langs) }
         val ranked = mine.sortedByDescending { it.clicks } + other.sortedByDescending { it.clicks }.take(6)
-        keep(dedupeNames(directory.mergeLists(emptyList(), ranked)).filterNot { builtInIndex.matches(it) }.take(20))
+        // At most two stations of one network, so one busy network doesn't fill the row.
+        val perSite = HashMap<String, Int>()
+        keep(
+            dedupeNames(directory.mergeLists(emptyList(), ranked)).filterNot { builtInIndex.matches(it) || it.id in failing }
+                .filter { st -> val h = site(st); h == null || (perSite.merge(h, 1, Int::plus) ?: 0) <= 2 }.take(24),
+        )
     }
 
+    private fun site(st: Station): String? = st.homepage?.substringAfter("://")?.substringBefore('/')?.removePrefix("www.")?.lowercase()?.takeIf { it.contains('.') }
+
+    /** Stations that list every genre there is to turn up everywhere. */
+    private fun crowded(st: Station) = st.tags.size >= 12
+
     /** Stations similar to your favorites (shared genres and languages), excluding ones you already have. */
-    suspend fun forYou(favorites: List<Station>, recents: List<Station>): List<Station> = coroutineScope {
+    suspend fun forYou(favorites: List<Station>, recents: List<Station>): List<Station> {
+        val have = StationIndex(favorites + recents)
+        val ids = (favorites + recents).map { it.id }.toSet()
+        return quick("foryou:" + favorites.map { it.id }.sorted().joinToString(","), 6 * 3600_000L) { similarTo(favorites, recents) }
+            .filter { it.id !in ids && !have.matches(it) }
+    }
+
+    private suspend fun similarTo(favorites: List<Station>, recents: List<Station>): List<Station> = coroutineScope {
         val have = (favorites + recents)
         val haveIds = have.map { it.id }.toSet()
         val generic = setOf("music", "talk", "variety", "radio", "fm", "public radio", "traffic", "multilingual", "immigrants", "culture")
@@ -197,7 +337,7 @@ class Discover(
         // Only stations you'd understand: in your languages, or from your favorites' countries.
         val haveIndex = StationIndex(have)
         val pool = jobs.awaitAll().flatten().distinctBy { it.id }
-            .filter { it.id !in haveIds && good(it) && !haveIndex.matches(it) && (speaks(it, langs) || it.countryCode in favCountries) }
+            .filter { it.id !in haveIds && good(it) && !crowded(it) && !haveIndex.matches(it) && (speaks(it, langs) || it.countryCode in favCountries) }
         fun score(st: Station): Double {
             val overlap = st.tags.count { it.lowercase() in tagWeight }
             val place = when (st.countryCode) { in favCountries -> 2.0; "US", "GB", "CA", "AU", "IE" -> 1.0; else -> 0.0 }
@@ -210,46 +350,50 @@ class Discover(
         keep(ranked.filter { st -> val k = st.countryCode ?: "?"; (perCountry.merge(k, 1, Int::plus) ?: 0) <= 8 }.take(20))
     }
 
-    /** Morning news, afternoon hits, evening classics, late-night chill. */
-    suspend fun timeOfDay(hour: Int, langs: Set<String> = setOf("english", "hebrew")): TimePick {
-        val (en, he, emoji, tags) = when (hour) {
-            in 5..10 -> Quad("Good morning: news & talk", "בוקר טוב: חדשות ושיחות", "☀️", listOf("news", "talk"))
-            in 11..15 -> Quad("Afternoon hits", "להיטים של צהריים", "🌤️", listOf("top 40", "hits"))
-            in 16..20 -> Quad("Evening classics", "קלאסיקות לערב", "🌆", listOf("classic rock", "oldies", "80s"))
-            else -> Quad("Late-night chill", "צ׳יל של לילה", "🌙", listOf("chillout", "smooth jazz", "lounge"))
+    /**
+     * Morning news, afternoon hits, evening classics, late-night chill: hand-picked stations, so the
+     * row is there at once. The first three stay; the others take turns from day to day.
+     */
+    fun timeOfDay(hour: Int, day: Int = java.time.LocalDate.now().dayOfYear): TimePick {
+        val (en, he, emoji, list) = when (hour) {
+            in 5..10 -> Slot("Good morning: news & talk", "בוקר טוב: חדשות ושיחות", "☀️", "morning")
+            in 11..15 -> Slot("Afternoon hits", "להיטים של צהריים", "🌤️", "afternoon")
+            in 16..20 -> Slot("Evening classics", "קלאסיקות לערב", "🌆", "evening")
+            else -> Slot("Late-night chill", "צ׳יל של לילה", "🌙", "night")
         }
-        val list = cached("tod:$en:${langs.sorted()}", keep = { l -> l.any { !it.builtIn } }) {
-            coroutineScope {
-                val remote = tags.map { t -> async { byTag(t, order = "votes", limit = 40) } }.awaitAll().flatten()
-                    .distinctBy { it.id }.filter { good(it) }
-                val local = if (tags.first() == "news") catalog.stations.filter { "news" in it.tags } else emptyList()
-                val (mine, other) = remote.partition { speaks(it, langs) }
-                keep(dedupeNames(directory.mergeLists(local, mine.sortedByDescending { it.votes } + other.sortedByDescending { it.votes }.take(4))).take(20))
-            }
-        }
-        return TimePick(en, he, emoji, list)
+        val all = picks.list(list).filter { it.id !in failing }
+        val rest = all.drop(3)
+        val turned = if (rest.isEmpty()) rest else rest.drop(day % rest.size) + rest.take(day % rest.size)
+        return TimePick(en, he, emoji, keep(all.take(3) + turned))
     }
 
-    suspend fun collection(c: StationCollection): List<Station> = cached("col:${c.id}", keep = { l -> l.any { !it.builtIn } }) {
-        coroutineScope {
-            val list = when (c.id) {
-                "israeli_hits" -> {
-                    val il = runCatching { directory.israel() }.getOrElse { emptyList() }
-                    il.filter { st -> st.builtIn && st.tags.any { it in setOf("pop", "hits") } || st.tags.any { it.lowercase() in setOf("pop", "hits", "top 40", "israeli pop") } }
+    /** The hand-picked stations of a collection, then the most played others that fit it. */
+    suspend fun collection(c: StationCollection): List<Station> {
+        val chosen = picks.list(c.id).filter { it.id !in failing }
+        val more = refreshOrSaved(c)
+        // The picks are enough to show; the others are added when they arrive quickly (always, from the second time).
+        val others = if (chosen.size < 4) more() else withTimeoutOrNull(1_500) { runCatching { more() }.getOrNull() }.orEmpty()
+        return keep(dedupeNames(directory.mergeLists(chosen, others.filter { it.id !in failing })).take(50))
+    }
+
+    private fun refreshOrSaved(c: StationCollection): suspend () -> List<Station> = {
+        quick("more:${c.id}", 12 * 3600_000L) {
+            coroutineScope {
+                val list = when (c.id) {
+                    "israeli_hits" -> {
+                        val il = runCatching { directory.israel() }.getOrElse { emptyList() }
+                        il.filter { st -> !st.builtIn && !FOREIGN_CHANNEL.containsMatchIn(st.name) && st.tags.any { it.lowercase() in setOf("pop", "hits", "israeli pop", "israeli music") } }
+                    }
+                    "mizrahi" -> israeliMatching(MIZRAHI)
+                    else -> {
+                        val lang = c.languages.firstOrNull()
+                        c.tags.map { t -> async { byTag(t, limit = 60, language = lang) } }.awaitAll().flatten()
+                            .distinctBy { it.id }.filter { fits(c.id, it) && !crowded(it) && it.votes >= 50 }.sortedByDescending { it.clicks }
+                    }
                 }
-                "mizrahi" -> directory.mergeLists(israeliMatching(Regex("(?i)mizra|מזרח|oriental|mediterr|ים תיכונ")), byTag("mizrahi"))
-                "jewish" -> directory.mergeLists(catalog.stations.filter { "jewish" in it.tags }, c.tags.map { t -> async { byTag(t, order = "votes", limit = 40) } }.awaitAll().flatten().distinctBy { it.id })
-                else -> {
-                    val lang = c.languages.firstOrNull()
-                    c.tags.map { t -> async { byTag(t, order = "votes", limit = 50, language = lang) } }.awaitAll().flatten()
-                        .distinctBy { it.id }.sortedByDescending { it.votes }
-                }
+                val langs = setOf("english", "hebrew")
+                list.filter { good(it) && !builtInIndex.matches(it) }.filter { c.id == "jewish" || speaks(it, langs) || it.countryCode == "IL" }.take(30)
             }
-            val langs = setOf("english", "hebrew")
-            val builtIns = builtInIndex
-            val (mine, other) = list.filter { good(it) && (it.builtIn || !builtIns.matches(it)) }
-                .partition { speaks(it, langs) || it.builtIn || it.countryCode == "IL" }
-            keep(dedupeNames(directory.mergeLists(emptyList(), mine + other)).take(40))
         }
     }
 
@@ -284,11 +428,11 @@ class Discover(
     private class StationIndex(list: List<Station>) {
         private val ids = list.map { it.id }.toSet()
         private val keys = list.flatMap { o -> o.searchKeys().map { it.replace(" ", "") } }.toHashSet()
-        private val urls = list.flatMap { o -> o.streams.map { it.substringBefore('?').lowercase() } }.toHashSet()
+        private val urls = list.flatMap { o -> o.streams.map { StationNames.linkKey(it) } }.toHashSet()
         fun matches(st: Station): Boolean {
             if (st.id in ids) return false
             if (st.searchKeys().any { it.replace(" ", "") in keys }) return true
-            val url = st.streams.firstOrNull()?.substringBefore('?')?.lowercase() ?: return false
+            val url = st.streams.firstOrNull()?.let { StationNames.linkKey(it) } ?: return false
             return url in urls
         }
     }
@@ -297,7 +441,7 @@ class Discover(
 
     // ---------------------------------------------------------------- helpers
 
-    private data class Quad(val a: String, val b: String, val c: String, val d: List<String>)
+    private data class Slot(val en: String, val he: String, val emoji: String, val list: String)
 
     private fun favoriteLanguages(favorites: List<Station>): Set<String> = buildSet {
         add("english")
@@ -329,6 +473,14 @@ class Discover(
             "kan_tarbut" to (31.7740 to 35.1990), "kan_moreshet" to (31.7860 to 35.2120), "kan_reka" to (31.7710 to 35.2030),
             "fm103" to (32.0800 to 34.7800), "fm102" to (32.0700 to 34.7900), "eco99" to (32.0900 to 34.8000), "fm100" to (32.1000 to 34.8200),
         )
+        /** Older than this, a saved list is shown only if the directory doesn't answer quickly. */
+        private const val STALE_MS = 24 * 3600_000L
+        /** Genre tiles that start with a hand-picked list. */
+        private val GENRE_PICKS = mapOf("jazz" to "jazz", "classical" to "classical", "chill" to "chill", "80s" to "eighties", "dance" to "dance", "jewish" to "jewish", "mizrahi" to "mizrahi", "hits" to "top40")
+        private val MIZRAHI = Regex("(?i)mizra|מזרח|oriental|mediterr|ים תיכונ")
+        private val MISSIONARY = Regex("(?i)messian|mesian|yeshua|yahweh|christi|gospel|evangel|jesus")
+        /** Israeli networks' channels of foreign music ("100FM - 100% K-pop"). */
+        private val FOREIGN_CHANNEL = Regex("(?i)100%|joint ?radio|k-?pop|greek")
         private val BITRATE_WORD = Regex("^\\d+k?$")
         private val NOISE = setOf("hd", "opus", "aac", "mp3", "ogg", "flac", "hq", "lq", "low", "high", "stream", "mobile", "kbps")
         private val SEASONAL = Regex("(?i)christmas|xmas|x-mas|navidad|natal|weihnacht|noël|noel|advent|carol|holiday|halloween|valentine")
@@ -336,7 +488,8 @@ class Discover(
         /** Drops holiday-only stations, very low bitrates and placeholder names. */
         fun good(st: Station): Boolean {
             if (SEASONAL.containsMatchIn(st.name) || st.tags.any { SEASONAL.containsMatchIn(it) }) return false
-            if (st.bitrate in 1..47) return false
+            // 32 kbps is fine in the newer AAC+ format (many talk stations use it), poor in MP3.
+            if (st.bitrate in 1..23 || st.bitrate in 24..47 && st.codec?.contains("AAC", true) != true) return false
             val n = st.name.trim()
             return n.length >= 2 && !n.startsWith("#") && !n.equals("test", true)
         }

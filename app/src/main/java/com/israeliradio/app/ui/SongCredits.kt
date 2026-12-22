@@ -140,9 +140,10 @@ fun photoFailed(url: String?, e: Throwable?) {
 /** A bigger version of a picture link, where the site offers one (Apple, Wikipedia, Deezer). */
 fun hiResUrl(url: String): String = when {
     "mzstatic.com" in url -> url.replace(Regex("/\\d+x\\d+bb\\."), "/1500x1500bb.")
-    "upload.wikimedia.org" in url && "/thumb/" in url -> {
-        val m = Regex("^(https?://upload\\.wikimedia\\.org/wikipedia/[^/]+)/thumb/(.+?)/[^/]+$").find(url)
-        val original = m?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
+    "wikimedia.org" in url && "/thumb/" in url -> {
+        // Small versions come from upload.wikimedia.org or (since late 2026) thumb.wikimedia.org; originals are on "upload".
+        val m = Regex("^https?://(?:upload|thumb)\\.wikimedia\\.org/wikipedia/([^/]+)/thumb/([^?]+?)/[^/?]+(?:\\?.*)?$").find(url)
+        val original = m?.let { "https://upload.wikimedia.org/wikipedia/${it.groupValues[1]}/${it.groupValues[2]}" }
         // Drawings (SVG) can't be shown as photos: keep the ready-made picture for those.
         if (original == null || original.endsWith(".svg", ignoreCase = true)) url else original
     }
@@ -174,7 +175,7 @@ fun songImages(song: SongInfo, rows: List<CreditRow>, hebrew: Boolean): List<Vie
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit, onAlbum: (() -> Unit)? = null) {
+fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit, onAlbum: (() -> Unit)? = null, follow: @Composable () -> Unit = {}) {
     CompositionLocalProvider(LocalLayoutDirection provides if (hebrew) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             rows.forEach { row ->
@@ -213,6 +214,8 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
                             }
                         }
                     }
+                    // The first row is the artist.
+                    if (row === rows.first()) follow()
                 }
             }
         }
@@ -255,7 +258,7 @@ fun SongTitle(song: SongInfo, hebrew: Boolean) {
             append(song.displayTitle(hebrew))
             song.year?.let { y -> withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" ($y)") } }
         },
-        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }

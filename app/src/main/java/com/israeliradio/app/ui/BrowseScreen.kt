@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,8 +70,7 @@ sealed interface BrowseRoute {
     data class LanguageRoute(val name: String, val label: String) : BrowseRoute
     data object MyStreams : BrowseRoute
     data object Map : BrowseRoute
-    data object Recordings : BrowseRoute
-    data object Files : BrowseRoute
+    data class CountryRow(val code: String, val kind: com.israeliradio.app.data.CountryPage.Kind?) : BrowseRoute
 }
 
 @Composable
@@ -141,32 +139,15 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         is BrowseRoute.LanguageRoute -> r.label
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
         BrowseRoute.Map -> stringResource(R.string.radio_map)
-        BrowseRoute.Recordings -> stringResource(R.string.recordings)
-        BrowseRoute.Files -> stringResource(R.string.my_files)
+        is BrowseRoute.CountryRow -> "${flagEmoji(r.code)} " + kindLabel(r.kind)
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title) },
-            navigationIcon = {
-                if (route != BrowseRoute.Home && query.isEmpty()) {
-                    IconButton(onClick = { back() }) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
-                }
-            },
-            actions = {
-                if (route == BrowseRoute.Home) IconButton(onClick = { go(BrowseRoute.Map) }) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.radio_map)) }
-            },
-        )
+        OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
+            if (route == BrowseRoute.Home) IconButton(onClick = { go(BrowseRoute.Map) }) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.radio_map)) }
+        }
         if (route == BrowseRoute.Map) {
             RadioMapScreen(vm, player, favoriteIds)
-            return@Column
-        }
-        if (route == BrowseRoute.Recordings) {
-            RecordingsList(vm, player)
-            return@Column
-        }
-        if (route == BrowseRoute.Files) {
-            MyFilesScreen(vm, player)
             return@Column
         }
         OutlinedTextField(
@@ -289,12 +270,13 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                     }
                 }
             }
-            BrowseRoute.Israel -> {
-                val (state, retry) = rememberLoad("il") { c.directory.israel() }
-                StationListState(state, retry, rowFor)
-            }
-            is BrowseRoute.Country -> {
-                val (state, retry) = rememberLoad("c", r.code) { c.directory.country(r.code) }
+            BrowseRoute.Israel -> CountryPageScreen(vm, player, favoriteIds, "IL", rowFor) { go(BrowseRoute.CountryRow("IL", it)) }
+            is BrowseRoute.Country -> CountryPageScreen(vm, player, favoriteIds, r.code, rowFor) { go(BrowseRoute.CountryRow(r.code, it)) }
+            is BrowseRoute.CountryRow -> {
+                val (state, retry) = rememberLoad("row", r.code, r.kind) {
+                    val p = vm.discover.countryPage(r.code)
+                    if (r.kind == null) p.all.take(50) else p.sections.firstOrNull { it.kind == r.kind }?.stations.orEmpty()
+                }
                 StationListState(state, retry, rowFor)
             }
             is BrowseRoute.GenreRoute -> {
@@ -340,7 +322,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 if (myStreams.isEmpty()) MessageBox(stringResource(R.string.no_results)) else LazyColumn(Modifier.fillMaxSize()) {
                     items(myStreams, key = { it.id }) { st ->
                         androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { vm.play(st) },
+                            modifier = Modifier.clickable { vm.play(st) }, colors = clearList(),
                             leadingContent = { StationLogo(st, 48.dp) },
                             headlineContent = { Text(st.displayName(hebrew), maxLines = 1) },
                             supportingContent = { Text(st.streams.firstOrNull().orEmpty().substringAfter("://").substringBefore('/'), maxLines = 1) },
@@ -402,7 +384,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 val (state, retry) = rememberLoad("t", r.tag) { c.directory.category(r.tag, null) }
                 StationListState(state, retry, rowFor)
             }
-            BrowseRoute.Map, BrowseRoute.Recordings, BrowseRoute.Files -> Unit
+            BrowseRoute.Map -> Unit
         }
     }
 

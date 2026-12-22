@@ -102,6 +102,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastCarKbps: Int? = null
     private var progressTick = 0
     /** The episode/recording playing (id, position, length), so its spot is kept when you switch away. */
+    private val meter = ListeningMeter { h -> c.appScope.launch { runCatching { c.listening.add(h) } } }
     private var lastOnDemand: Triple<String, Long, Long>? = null
     private var lastLoggedSong: String? = null
     /** Keeps the phone awake while waiting to reconnect (the player drops its own lock on an error). */
@@ -162,8 +163,12 @@ class PlaybackService : MediaLibraryService() {
         })
         // Station info sheet: refresh the live stream details every 2 seconds.
         scope.launch {
+            var lastTick = android.os.SystemClock.elapsedRealtime()
             while (true) {
                 runCatching {
+                    val t = android.os.SystemClock.elapsedRealtime()
+                    meter.tick(c.nowPlaying.value, player.isPlaying, c.music.state.value, (t - lastTick) / 1000f)
+                    lastTick = t
                     val cur = currentStation()
                     val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
                     c.playingUri.value = if (cur != null && curUri != null && !cur.isOnDemand) cur.id to curUri else null
@@ -185,8 +190,15 @@ class PlaybackService : MediaLibraryService() {
         registerNetworkCallback()
         scope.launch { c.user.quality.collect { applyQuality(it) } }
         scope.launch { c.user.state.collect { updateCustomLayout() } }
-        scope.launch { c.user.leveler.collect { leveler.enabled = it } }
-        scope.launch { c.user.eq.collect { eqEngine.set(it.enabled, it.gains) } }
+        scope.launch { c.user.leveler.collect { applyFileGain() } }
+        // The equalizer of the output in use (phone speaker, headphones, each Bluetooth device, the car).
+        scope.launch {
+            kotlinx.coroutines.flow.combine(c.outputs.output, c.user.eq, c.user.eqOutputs) { out, base, own -> out.kind to (own[out.key] ?: base) }
+                .distinctUntilChanged().collect { (kind, eq) ->
+                    eqEngine.set(eq.enabled, eq.gains)
+                    com.israeliradio.app.Diag.log("play", "sound goes to $kind, equalizer ${if (eq.enabled) eq.preset else "off"}")
+                }
+        }
         scope.launch {
             kotlinx.coroutines.flow.combine(c.user.carQuality, c.user.carPhotos) { a, b -> a to b }.collect { tracker.current?.let { applyNowPlaying(it) } }
         }
@@ -209,7 +221,7 @@ class PlaybackService : MediaLibraryService() {
             c.music.start()
             scope.launch { c.user.musicInsightsSaved.collect { c.music.setEnabled(it) } }
             scope.launch {
-                c.nowPlaying.collect { np -> c.music.setSong(np?.stationId ?: currentStation()?.id, np?.song?.key) }
+                c.nowPlaying.collect { np -> c.music.setSong(np?.stationId ?: currentStation()?.id, np?.song?.key, fileLink(currentStation())) }
             }
             // A station's song feed can lag: after 20 s of nothing but talk its old song is hidden,
             // and shown again if music comes back soon (when Shazam can't tell).
@@ -258,6 +270,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { meter.finish() }
         alive = false
         com.israeliradio.app.Diag.event(this, "player closed")
         idleJob?.cancel()
@@ -267,7 +280,8 @@ class PlaybackService : MediaLibraryService() {
         runCatching { c.music.setPlaying(false); c.music.stop() }
         tracker.stop()
         scope.cancel()
-        c.nowPlaying.value = null
+        c.nowPlaying.value = null; c.fileExtras.value = null
+        c.outputs.setCar(false)
         WidgetBridge.publish(this, null, null, null, false)
         session.release()
         player.release()
@@ -288,6 +302,63 @@ class PlaybackService : MediaLibraryService() {
     private var sessionDropouts = 0
     private var sessionReconnects = 0
     private var playingSince: Long? = null
+
+    // ------------------------------------------------------------ volume: fades and files' own loudness
+
+    /** 0..1, moves during a station change. */
+    private var fadeLevel = 1f
+    /** 0..1, turns down files whose tags say they are louder than usual (ReplayGain). */
+    private var fileGain = 1f
+    private var fadeJob: Job? = null
+    /** A station change waiting for the fade-out to finish. */
+    private var pendingSwitch: (() -> Unit)? = null
+
+    private fun setVolume() { player.volume = (fadeLevel * fileGain).coerceIn(0f, 1f) }
+
+    private fun fadeTo(target: Float, ms: Long, then: (() -> Unit)? = null) {
+        fadeJob?.cancel()
+        fadeJob = scope.launch {
+            val from = fadeLevel
+            val steps = (ms / 16).toInt().coerceAtLeast(1)
+            for (i in 1..steps) { delay(16); fadeLevel = from + (target - from) * i / steps; setVolume() }
+            fadeLevel = target; setVolume()
+            then?.invoke()
+        }
+    }
+
+    /**
+     * Runs a station change after a short fade-out (a sixth of a second), when a station is playing.
+     * A second change during the fade goes at once, after the first, so none is lost.
+     */
+    private fun withFade(switch: () -> Unit) {
+        val waiting = pendingSwitch
+        if (waiting != null) { fadeJob?.cancel(); pendingSwitch = null; waiting(); switch(); return }
+        if (!player.isPlaying || currentStation()?.isOnDemand != false) { switch(); return }
+        pendingSwitch = switch
+        fadeTo(0f, 160) {
+            pendingSwitch = null; switch()
+            // Nothing to switch to (the last favorite): the same station simply goes on.
+            scope.launch { delay(60); if (player.isPlaying) fadeIn() }
+        }
+    }
+
+    /** The new station can be heard: bring the sound up. */
+    private fun fadeIn() { if (fadeLevel < 1f && pendingSwitch == null) fadeTo(1f, 380) }
+
+    /**
+     * Files with loudness tags are played at the level the tags give, the same for the whole album
+     * when it plays in order; the automatic leveling, which works on whatever it hears, is off for
+     * them. Loud files are turned down; quiet ones are never pushed up (that could distort).
+     */
+    private fun applyFileGain() {
+        val st = currentStation()
+        val x = c.fileExtras.value?.takeIf { it.fileId == st?.id }
+        val db = if (player.shuffleModeEnabled) x?.trackGain ?: x?.albumGain else x?.albumGain ?: x?.trackGain
+        val on = c.user.leveler.value
+        fileGain = if (db != null && on) Math.pow(10.0, db.coerceAtMost(0f) / 20.0).toFloat() else 1f
+        leveler.enabled = on && db == null
+        setVolume()
+    }
 
     private fun buildPlayer(): ExoPlayer {
         val okFactory = OkHttpDataSource.Factory(
@@ -576,6 +647,9 @@ class PlaybackService : MediaLibraryService() {
     private fun songHebrew(song: com.israeliradio.app.songinfo.SongInfo? = null): Boolean =
         com.israeliradio.app.songinfo.songInHebrew(c.user.songLanguage.value, song, isHebrewUi(this))
 
+    /** The link of a file of yours (null for anything else). */
+    private fun fileLink(st: Station?): String? = st?.takeIf { it.kind == com.israeliradio.app.data.LocalFiles.KIND }?.streams?.firstOrNull()
+
     /** Radio stations and your own files have songs to follow; podcasts and recordings don't. */
     private fun followSongs(st: Station) = !st.isOnDemand || st.kind == com.israeliradio.app.data.LocalFiles.KIND
 
@@ -805,29 +879,41 @@ class PlaybackService : MediaLibraryService() {
      * The player as seen by controllers (phone UI, Android Auto, Bluetooth): asking to play the
      * station that's already playing keeps it going instead of restarting the stream.
      */
-    private inner class SessionPlayer(p: Player) : ForwardingPlayer(p) {
+    private inner class SessionPlayer(private val p: Player) : ForwardingPlayer(p) {
         private fun same(items: List<MediaItem>, start: Int): Boolean {
             val want = items.getOrNull(start.coerceAtLeast(0))?.mediaId ?: return false
+            // Another list of files that starts with the one playing is still another list.
+            if (items.size > 1 && items.size != player.mediaItemCount && want.startsWith(com.israeliradio.app.data.LocalFiles.PREFIX)) return false
             return want == player.currentMediaItem?.mediaId && player.playbackState != Player.STATE_IDLE && player.playerError == null
         }
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
-            if (!same(mediaItems, startIndex)) super.setMediaItems(mediaItems, startIndex, startPositionMs)
+            if (!same(mediaItems, startIndex)) withFade { p.setMediaItems(mediaItems, startIndex, startPositionMs) }
         }
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
-            if (!same(mediaItems, 0)) super.setMediaItems(mediaItems, resetPosition)
+            if (!same(mediaItems, 0)) withFade { p.setMediaItems(mediaItems, resetPosition) }
         }
         override fun setMediaItems(mediaItems: List<MediaItem>) {
-            if (!same(mediaItems, 0)) super.setMediaItems(mediaItems)
+            if (!same(mediaItems, 0)) withFade { p.setMediaItems(mediaItems) }
         }
         override fun setMediaItem(mediaItem: MediaItem) {
-            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem)
+            if (!same(listOf(mediaItem), 0)) withFade { p.setMediaItem(mediaItem) }
         }
         override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
-            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem, startPositionMs)
+            if (!same(listOf(mediaItem), 0)) withFade { p.setMediaItem(mediaItem, startPositionMs) }
         }
         override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) {
-            if (!same(listOf(mediaItem), 0)) super.setMediaItem(mediaItem, resetPosition)
+            if (!same(listOf(mediaItem), 0)) withFade { p.setMediaItem(mediaItem, resetPosition) }
         }
+        // Next and previous station, from the app, the car, the notification or a headset.
+        override fun seekToNext() = withFade { p.seekToNext() }
+        override fun seekToPrevious() = withFade { p.seekToPrevious() }
+        override fun seekToNextMediaItem() = withFade { p.seekToNextMediaItem() }
+        override fun seekToPreviousMediaItem() = withFade { p.seekToPreviousMediaItem() }
+        override fun pause() { settle(); p.pause() }
+        override fun stop() { settle(); p.stop() }
+        override fun setPlayWhenReady(playWhenReady: Boolean) { if (!playWhenReady) settle(); p.playWhenReady = playWhenReady }
+        /** Paused during a station change: make the change now, so play continues with the new station. */
+        private fun settle() { pendingSwitch?.let { s -> fadeJob?.cancel(); pendingSwitch = null; s() } }
     }
 
     private fun publishWidget() {
@@ -865,13 +951,15 @@ class PlaybackService : MediaLibraryService() {
             } ?: "nothing")
             rebuffers.clear(); wasReady = false
             monitor.reset(); sessionDropouts = 0; sessionReconnects = 0; playingSince = null
-            leveler.reset()
+            // One file after another: the level carries on, so albums play through without a jump.
+            if (!(prevId?.startsWith("local:") == true && lastItemId?.startsWith("local:") == true)) leveler.reset()
+            applyFileGain()
             c.nowPlaying.value = null
             val st = currentStation()
             // The analyzer follows every item change itself (one file to the next in My files gives no
             // song name, so nowPlaying alone wouldn't tell it), and only analyses radio and your files.
             runCatching {
-                c.music.setSong(mediaItem?.mediaId, null)
+                c.music.setSong(mediaItem?.mediaId, null, fileLink(st))
                 c.music.setPlaying(player.isPlaying && (st?.kind == null || st.kind == "local"))
             }
             // A favorite queued without its final link (a .pls/.m3u or TuneIn link): resolve it now.
@@ -896,6 +984,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayingNow = isPlaying
+            if (isPlaying) fadeIn()
             // Live radio and your own files are analysed; podcasts (mostly talk) and recordings are not.
             runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
@@ -956,6 +1045,14 @@ class PlaybackService : MediaLibraryService() {
                 else -> Unit
             }
         }
+
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            val st = currentStation()?.takeIf { it.kind == com.israeliradio.app.data.LocalFiles.KIND }
+            c.fileExtras.value = st?.let { runCatching { com.israeliradio.app.data.FileExtras.of(it.id, tracks) }.getOrNull() }
+            applyFileGain()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = applyFileGain()
 
         override fun onPlayerError(error: PlaybackException) = onPlaybackFailed(error)
 
@@ -1163,6 +1260,7 @@ class PlaybackService : MediaLibraryService() {
             if (isCar(controller) && carControllers.decrementAndGet() <= 0) {
                 carControllers.set(0)
                 com.israeliradio.app.Diag.event(this@PlaybackService, "car disconnected")
+                c.outputs.setCar(false)
                 runCatching { c.music.setCarInfo(false) }
                 if (!player.playWhenReady) scheduleIdleStop()
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
@@ -1175,6 +1273,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (isCar(controller) && carControllers.incrementAndGet() == 1) {
                 com.israeliradio.app.Diag.event(this@PlaybackService, "car connected")
+                c.outputs.setCar(true)
                 runCatching { c.music.setCarInfo(c.user.carInfoTab.value) }
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }

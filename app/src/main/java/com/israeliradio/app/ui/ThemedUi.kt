@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -153,6 +156,7 @@ fun NowPlayingHero(
     host: String?,
     programImage: String?,
     onOpen: () -> Unit,
+    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     val style = LocalOnAirStyle.current
     val station = player.station ?: return
@@ -163,11 +167,16 @@ fun NowPlayingHero(
     val shape: Shape = if (style.corner == 0.dp) RoundedCornerShape(2.dp) else RoundedCornerShape(style.corner)
     // The card's colour: the song's cover, else the station's logo (Night, Day); the look's own otherwise.
     val dyn = art ?: stColors
+    // Colours flow from one song's cover to the next.
+    val flow = androidx.compose.animation.core.tween<Color>(900)
+    val c0 by androidx.compose.animation.animateColorAsState(dyn?.second ?: Color(0xFF5A2A86), flow, label = "h0")
+    val c1 by androidx.compose.animation.animateColorAsState(dyn?.third ?: Color(0xFF3A1C5E), flow, label = "h1")
+    val c2 by androidx.compose.animation.animateColorAsState(if (style.dark) Color(0xFF24163F) else dyn?.main ?: Color(0xFFC23A4A), flow, label = "h2")
     val brush: Brush = when {
         style.look == Look.STUDIO -> SolidColor(cs.surface)
         style.look == Look.WALLPAPER -> SolidColor(cs.primaryContainer)
         (style.look == Look.NIGHT || style.look == Look.DAY) && dyn != null ->
-            Brush.linearGradient(listOf(dyn.second, dyn.third, if (style.dark) Color(0xFF24163F) else dyn.main))
+            Brush.linearGradient(listOf(c0, c1, c2))
         else -> style.heroBrush ?: SolidColor(cs.primaryContainer)
     }
     val onCard = when (style.look) {
@@ -186,6 +195,7 @@ fun NowPlayingHero(
 
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .themedFrame(style, shape, glow)
             .then(if (style.look == Look.STUDIO) Modifier else Modifier.shadow(if (style.dark || style.hardShadow > 0.dp) 0.dp else 10.dp, shape))
             .clip(shape).background(brush)
@@ -223,7 +233,13 @@ fun NowPlayingHero(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    if (host != null) HostChip(vm, host, programImage, onCard)
+                    // Who's on air; without a host, how far the song or episode is, or the sound itself.
+                    val sameName = host != null && player.title != null && com.israeliradio.app.songinfo.sameShowAndHost(player.title, host)
+                    when {
+                        host != null -> HostChip(vm, host, programImage, onCard, nameShown = !sameName)
+                        station.isOnDemand -> HeroProgress(vm, station, accent, onCard)
+                        else -> HeroSound(vm, player.playing, accent, onCard)
+                    }
                 }
                 val btnShape = if (style.look == Look.STUDIO || style.look == Look.BLOCKS) RoundedCornerShape(if (style.look == Look.BLOCKS) 16.dp else 0.dp) else CircleShape
                 Box(
@@ -246,7 +262,7 @@ fun NowPlayingHero(
 
 /** "On air · name" with the host's photo (or the show's picture) on Home's card. */
 @Composable
-private fun HostChip(vm: PlayerViewModel, host: String, programImage: String?, on: Color) {
+private fun HostChip(vm: PlayerViewModel, host: String, programImage: String?, on: Color, nameShown: Boolean = true) {
     val people by produceState(emptyList<com.israeliradio.app.songinfo.SongPerson>(), host) { value = runCatching { vm.hosts(host) }.getOrDefault(emptyList()) }
     val photo = people.firstNotNullOfOrNull { it.info?.imageUrl } ?: programImage
     Row(
@@ -259,9 +275,43 @@ private fun HostChip(vm: PlayerViewModel, host: String, programImage: String?, o
         } else Spacer(Modifier.width(8.dp))
         Column {
             Text(stringResource(R.string.on_air_label), style = MaterialTheme.typography.labelSmall, color = on.copy(alpha = .75f))
-            Text(host, style = MaterialTheme.typography.labelLarge, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (nameShown) Text(host, style = MaterialTheme.typography.labelLarge, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** How far your file, episode or recording is, on Home's card. */
+@Composable
+private fun HeroProgress(vm: PlayerViewModel, station: Station, accent: Color, on: Color) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val at by produceState(0L to (station.durationSec ?: 0) * 1000L, station.id) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) { val (p, d) = vm.position(); if (d > 0) value = p to d; kotlinx.coroutines.delay(500) }
+        }
+    }
+    if (at.second <= 0) return
+    Column(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (at.first.toFloat() / at.second).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp),
+                color = accent, trackColor = on.copy(alpha = .2f), drawStopIndicator = {},
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatClock(at.first), style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = .8f))
+                Text("-" + formatClock((at.second - at.first).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = .8f))
+            }
+        }
+    }
+}
+
+/** The sound of the station, small, on Home's card. Nothing moves while it's paused or off screen. */
+@Composable
+private fun HeroSound(vm: PlayerViewModel, playing: Boolean, accent: Color, on: Color) {
+    if (!playing) return
+    VisualizerStrip(
+        VisualizerStyle.BARS, vm.visualizerEngine, true, accent, on.copy(alpha = .55f),
+        Modifier.fillMaxWidth().padding(end = 16.dp).height(40.dp),
+    )
 }
 
 /** Retro's tuning scale with a needle (decoration). */

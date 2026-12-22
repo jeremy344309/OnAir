@@ -347,12 +347,12 @@ class DeviceCheckTest {
         withContext(Dispatchers.Main) { browser.release() }
 
         log("== build 1: screens")
-        com.israeliradio.app.playback.EqPresets.byId("bass")?.let { p -> runCatching { c.user.setEq(com.israeliradio.app.data.EqSettings(true, "bass", p.gains)) } }
+        com.israeliradio.app.playback.EqPresets.byId("bass")?.let { p -> runCatching { c.user.setEq("speaker", com.israeliradio.app.data.EqSettings(true, "bass", p.gains)) } }
             ?: log("bass preset missing")
         ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         delay(3_000)
         screens(c, controller)
-        c.user.setEq(com.israeliradio.app.data.EqSettings())
+        c.user.forgetEq("speaker")
         parsed.forEach { e -> c.user.removeMyStream(com.israeliradio.app.data.PlaylistImport.station(e.name, e.url).id) }
 
         log("== build 2: podcasts")

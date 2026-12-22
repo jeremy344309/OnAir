@@ -37,14 +37,25 @@ data class UserState(
     val savedSongs: List<SavedSong> = emptyList(),
     /** Stations added by link or imported from a playlist file. */
     val myStreams: List<Station> = emptyList(),
+    /** Artists you follow: Home says when a favorite station plays one. */
+    val artists: List<FollowedArtist> = emptyList(),
 )
 
+@Serializable
+data class FollowedArtist(val name: String, val nameHe: String? = null, val nameEn: String? = null) {
+    fun name(hebrew: Boolean) = (if (hebrew) nameHe else nameEn) ?: name
+    private val names get() = listOfNotNull(name, nameHe, nameEn).distinct()
+    fun isSame(other: String) = names.any { com.israeliradio.app.songinfo.normalizeName(it) == com.israeliradio.app.songinfo.normalizeName(other) }
+    /** Is this artist on a song credited to [credit] ("A feat. B"), in either alphabet? */
+    fun plays(credit: String) = names.any { com.israeliradio.app.songinfo.artistsMatch(it, credit) || com.israeliradio.app.songinfo.crossScriptArtistMatch(it, credit) }
+}
+
 /** Sections of the Home tab that can be hidden in Settings (Favorites always shows). */
-enum class HomeSection { JUMP_BACK, FAVORITES, PODCASTS, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
+enum class HomeSection { ARTISTS_ON, JUMP_BACK, FAVORITES, PODCASTS, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
 
 /** Home rows in their default order ("What's on now" is a switch for the favorites, not a row). */
 val DEFAULT_HOME_ORDER = listOf(
-    HomeSection.JUMP_BACK, HomeSection.FAVORITES, HomeSection.PODCASTS, HomeSection.RECENT, HomeSection.MY_STREAMS,
+    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.FAVORITES, HomeSection.PODCASTS, HomeSection.RECENT, HomeSection.MY_STREAMS,
     HomeSection.TIME_OF_DAY, HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS,
 )
 
@@ -57,6 +68,7 @@ fun homeOrderFrom(saved: String?): List<HomeSection> {
 }
 
 /** Equalizer settings: a preset name and one gain (dB) per band. */
+@Serializable
 data class EqSettings(val enabled: Boolean = false, val preset: String = "flat", val gains: List<Float> = List(10) { 0f })
 
 /** Favorites, recently played and settings, stored on the phone. */
@@ -93,6 +105,7 @@ class UserRepository(
     private val eqOnKey = booleanPreferencesKey("eq_on")
     private val eqPresetKey = stringPreferencesKey("eq_preset")
     private val eqGainsKey = stringPreferencesKey("eq_gains")
+    private val eqOutputsKey = stringPreferencesKey("eq_outputs")
 
     /** The settings file; a read error gives empty settings for this run instead of crashing. */
     private val prefs: Flow<androidx.datastore.preferences.core.Preferences> get() = context.userStore.data
@@ -273,12 +286,19 @@ class UserRepository(
         val gains = p[eqGainsKey]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 10 } ?: List(10) { 0f }
         EqSettings(p[eqOnKey] ?: false, p[eqPresetKey] ?: "flat", gains)
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, EqSettings())
-    suspend fun setEq(s: EqSettings) {
+
+    /** Each output's own equalizer (see [com.israeliradio.app.playback.AudioOutput.key]); an output not in here uses [eq]. */
+    val eqOutputs: StateFlow<Map<String, EqSettings>> = prefs.map { readEqOutputs(it[eqOutputsKey]) }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** Saves the equalizer of one output (the others keep theirs, or the one from before 2.0.9). */
+    suspend fun setEq(output: String, s: EqSettings) {
         context.userStore.edit {
-            it[eqOnKey] = s.enabled; it[eqPresetKey] = s.preset
-            it[eqGainsKey] = s.gains.joinToString(",") { g -> "%.1f".format(java.util.Locale.US, g) }
+            val all = readEqOutputs(it[eqOutputsKey]) + (output to s.copy(gains = s.gains.map { g -> Math.round(g * 10) / 10f }))
+            it[eqOutputsKey] = json.encodeToString(EQ_MAP, all.entries.toList().takeLast(20).associate { e -> e.key to e.value })
         }
     }
+    suspend fun forgetEq(output: String) { context.userStore.edit { it[eqOutputsKey] = json.encodeToString(EQ_MAP, readEqOutputs(it[eqOutputsKey]) - output) } }
 
     /** Adds stations to "My streams" (skipping links already there). Returns how many were new. */
     suspend fun addMyStreams(list: List<Station>): Int {
@@ -310,6 +330,11 @@ class UserRepository(
     suspend fun refreshSavedSong(song: SongInfo) {
         if (!isSaved(song)) return
         update { s -> s.copy(savedSongs = s.savedSongs.map { if (it.song.key == song.key) it.copy(song = song.keepable()) else it }) }
+    }
+
+    suspend fun toggleArtist(a: FollowedArtist) = update { s ->
+        val known = s.artists.firstOrNull { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) }
+        if (known != null) s.copy(artists = s.artists - known) else s.copy(artists = (s.artists + a).takeLast(300))
     }
 
     suspend fun removeSavedSong(key: String) = update { s -> s.copy(savedSongs = s.savedSongs.filterNot { it.song.key == key }) }
@@ -430,7 +455,7 @@ class UserRepository(
             "home_order" to "s", "eq_preset" to "s", "eq_gains" to "s", "home_hidden" to "ss",
             "leveler" to "b", "people_photos" to "b", "people_years" to "b", "open_player" to "b",
             "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",
-            "car_photos" to "b", "eq_on" to "b", "idle_stop" to "s",
+            "car_photos" to "b", "eq_on" to "b", "eq_outputs" to "s", "idle_stop" to "s",
             "music_insights" to "b", "theme" to "s", "app_lang" to "s",
             "look" to "s", "living_bg" to "b", "mood_bg" to "b",
         )
@@ -443,6 +468,9 @@ class UserRepository(
             "app_lang" to setOf("", "en", "iw"),
         )
         private val strictJson = Json { ignoreUnknownKeys = true }
+        private val EQ_MAP = kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.serializer<String>(), EqSettings.serializer())
+        private fun readEqOutputs(raw: String?): Map<String, EqSettings> =
+            raw?.let { runCatching { strictJson.decodeFromString(EQ_MAP, it) }.getOrNull() }.orEmpty().filterValues { it.gains.size == 10 }
 
         /**
          * Checks every setting of a backup: known keys must have the app's type, values must read
@@ -489,6 +517,7 @@ class UserRepository(
                     }
                 }
                 if (k == "eq_gains" && (value as String).split(',').any { it.isNotBlank() && it.trim().toFloatOrNull() == null }) bad("equalizer")
+                if (k == "eq_outputs" && runCatching { strictJson.decodeFromString(EQ_MAP, value as String) }.isFailure) bad("equalizer")
                 return SettingEntry(k, t, value)
             }
         }

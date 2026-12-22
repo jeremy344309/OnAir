@@ -37,7 +37,7 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
     private val hosts = listOf(
         "de1.api.radio-browser.info",
         "fi1.api.radio-browser.info",
-        "de2.api.radio-browser.info",
+        // The project's own "whichever is up" name, for when these two are replaced one day.
         "all.api.radio-browser.info",
     )
     @Volatile private var preferred = 0
@@ -116,6 +116,12 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
     suspend fun byUuid(uuid: String): Station? =
         getArray("json/stations/byuuid/$uuid").firstNotNullOfOrNull { toStation(it) }
 
+    /** Several stations at once; ones whose last check failed are left out. */
+    suspend fun byUuids(uuids: List<String>): List<Station> = uuids.chunked(60).flatMap { part ->
+        getArray("json/stations/byuuid", mapOf("uuids" to part.joinToString(",")))
+            .filter { ((it as? JsonObject)?.int("lastcheckok") ?: 0) == 1 }.mapNotNull { toStation(it) }
+    }
+
     suspend fun countries(): List<Country> =
         getArray("json/countries", mapOf("order" to "stationcount", "reverse" to "true", "hidebroken" to "true"))
             .mapNotNull { e ->
@@ -136,7 +142,6 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
             Tag(n, o.int("stationcount"))
         }
 
-    /** Tells the directory a station was played (it uses this to rank popular stations). */
     /** Tells the directory a station was played (it counts plays). One request; the answer is an object, not a list. */
     suspend fun reportClick(stationId: String) {
         if (!stationId.startsWith(PREFIX)) return
@@ -156,7 +161,8 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
         val uuid = o.str("stationuuid") ?: return null
         val url = o.str("url_resolved") ?: o.str("url") ?: return null
         if (!url.startsWith("http")) return null
-        val name = o.str("name")?.replace(Regex("\\s+"), " ") ?: return null
+        val name = o.str("name")?.let { StationNames.clean(it) }?.takeIf { it.isNotEmpty() } ?: return null
+        val cc = o.str("countrycode")?.uppercase()
         // The directory knows HLS streams even when the link has no ".m3u8".
         if (o.int("hls") == 1) com.israeliradio.app.playback.StreamResolver.markHls(url)
         return Station(
@@ -164,9 +170,9 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
             name = name,
             streams = listOfNotNull(url, o.str("url")?.takeIf { it != url && it.startsWith("http") }),
             // Skip generic website-builder icons (e.g. the WordPress "W"), which aren't station logos.
-            logo = o.str("favicon")?.takeIf { it.startsWith("http") && !WP_ICON.containsMatchIn(it) },
-            countryCode = o.str("countrycode")?.uppercase(),
-            tags = o.str("tags")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(12) ?: emptyList(),
+            logo = o.str("favicon")?.takeIf { it.startsWith("http") && !WP_ICON.containsMatchIn(it) && !StationNames.foreignLogo(it) },
+            countryCode = cc,
+            tags = o.str("tags")?.split(',')?.map { it.trim() }?.filter { StationNames.usefulTag(it, cc) }?.take(12) ?: emptyList(),
             homepage = o.str("homepage"),
             codec = o.str("codec")?.takeIf { it != "UNKNOWN" },
             bitrate = o.int("bitrate"),
@@ -177,11 +183,12 @@ class RadioBrowserClient(baseClient: OkHttpClient, private val userAgent: String
             clicks = o.int("clickcount"),
             lat = o["geo_lat"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull(),
             lon = o["geo_long"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull(),
+            hls = o.int("hls") == 1,
         )
     }
 
     private fun List<Station>.dedupe(): List<Station> =
-        distinctBy { it.streams.first().substringBefore('?').lowercase() }
+        distinctBy { StationNames.linkKey(it.streams.first()) }
             .distinctBy { Station.normalize(it.name) + "|" + (it.countryCode ?: "") }
 
     companion object {

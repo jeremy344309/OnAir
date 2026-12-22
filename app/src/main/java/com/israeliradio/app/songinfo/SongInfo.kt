@@ -232,6 +232,15 @@ fun normalizeName(s: String): String = java.text.Normalizer.normalize(s.replace(
     .replace(NON_WORD, " ")
     .trim()
 
+private val SHOW_WORDS = setOf("with", "the", "show", "by", "a", "and", "עם", "תוכנית", "תכנית", "התוכנית", "התכנית", "של")
+
+/** True for a show that is just its host's name ("Dana Levi", "עם דנה לוי"), so the name isn't shown twice. */
+fun sameShowAndHost(program: String, host: String): Boolean {
+    fun words(s: String) = normalizeName(s).split(' ').filter { it.isNotEmpty() && it !in SHOW_WORDS }.toSet()
+    val h = words(host)
+    return h.isNotEmpty() && words(program) == h
+}
+
 /** Title without "(feat. …)", "(Live)", "- Remastered 2011" and similar decorations. */
 fun normalizeTitle(s: String): String = normalizeName(
     s.replace(BRACKETS, " ")

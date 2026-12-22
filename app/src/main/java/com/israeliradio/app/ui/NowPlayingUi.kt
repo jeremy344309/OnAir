@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,23 +81,26 @@ private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
 @Composable
 fun SongArt(song: SongInfo?, station: Station?, size: Dp, corner: Dp = size * 0.12f, onClick: (() -> Unit)? = null) {
     var failed by remember(song?.artworkUrl) { mutableStateOf(false) }
-    val url = song?.artworkUrl
-    if (url != null && !failed) {
-        Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.secondaryContainer)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
-            StationLogo(station, size, corner = corner)
-            AsyncImage(
-                model = url,
+    val art = ArtKey(song?.artworkUrl?.takeIf { !failed }, station)
+    // From one cover to the next without a jump.
+    androidx.compose.animation.core.updateTransition(art, label = "cover").Crossfade(
+        animationSpec = androidx.compose.animation.core.tween(450), contentKey = { (it.url ?: "") + "|" + it.station?.id },
+        modifier = Modifier.size(size).clip(RoundedCornerShape(corner)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) { k ->
+        Box(Modifier.size(size)) {
+            StationLogo(k.station, size, corner = 0.dp)
+            if (k.url != null) AsyncImage(
+                model = k.url,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+                onState = { if (it is AsyncImagePainter.State.Error && k.url == song?.artworkUrl) failed = true },
             )
         }
-    } else {
-        StationLogo(station, size, corner = corner)
     }
 }
+
+private data class ArtKey(val url: String?, val station: Station?)
 
 internal fun openUrl(ctx: android.content.Context, url: String) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -145,6 +152,10 @@ fun FullPlayer(
     val music by vm.music.collectAsStateWithLifecycle()
     val insightsOn by vm.musicInsights.collectAsStateWithLifecycle()
     var showAlbum by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showAlike by remember { mutableStateOf(false) }
+    if (showLyrics && station != null) LyricsSheet(vm, song, station, player.playing, he) { showLyrics = false }
+    if (showAlike && station != null) SoundsLikeSheet(vm, station) { showAlike = false }
     if (showAlbum && song != null) AlbumSheet(vm, song, he, station) { showAlbum = false }
     if (showInfo && station != null) {
         StationInfoSheet(station, streamInfo, now, player.playing) { showInfo = false }
@@ -165,7 +176,7 @@ fun FullPlayer(
             followMood = moodOn && insightsOn,
         )
     }
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     if (livingOn && ambience != null) {
         LivingBackground(
             ambience, player.playing, strength = if (themeStyle.dark) 0.6f else 0.38f,
@@ -174,7 +185,8 @@ fun FullPlayer(
         )
     }
     LazyColumn(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        // On tablets and sideways the player keeps a phone's width in the middle.
+        Modifier.fillMaxHeight().widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
     ) {
@@ -182,7 +194,7 @@ fun FullPlayer(
             // Full-screen pictures (cover, singers, writers): opened by tapping one.
             var viewerAt by remember { mutableStateOf<String?>(null) }
             val openArt: (() -> Unit)? = song?.artworkUrl?.let { u -> { viewerAt = u } }
-            when (vizStyle) {
+            val art: @Composable () -> Unit = { when (vizStyle) {
                 VisualizerStyle.MUSIC_WHEEL -> MusicWheel(
                     vm.visualizerEngine, player.playing, vizPrimary, vizSecondary, 300.dp,
                     keyTonic = music.summary?.takeIf { insightsOn && music.songKey == (song?.key ?: "@${station?.id}") }?.key?.takeIf { it.confidence >= 0.35f }?.tonic,
@@ -201,7 +213,11 @@ fun FullPlayer(
                         Modifier.width(280.dp).height(52.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.nextVisualizer() },
                     )
                 }
-            }
+            } }
+            // Your files: swipe the cover for the next or the previous song.
+            if (isFile && station != null && (player.nextStation != null || player.previousStation != null)) CoverPages(vm, player, station) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { art() }
+            } else art()
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StationLogo(station, 22.dp, corner = 6.dp)
@@ -279,7 +295,9 @@ fun FullPlayer(
                 RefreshNote(refreshMsg)
                 // One labelled row each: Artist, Lyrics & music / Lyrics / Music / Written by, Album.
                 val rows = remember(song, people, he) { creditRows(song, people, he) }
-                SongCredits(rows, he, showPhotos, showYears, onOpen = { viewerAt = it }, onAlbum = { showAlbum = true })
+                val userState by vm.user.collectAsStateWithLifecycle()
+                SongCredits(rows, he, showPhotos, showYears, onOpen = { viewerAt = it }, onAlbum = { showAlbum = true },
+                    follow = { FollowButtons(vm, song, userState.artists, he) })
                 val images = remember(song, rows, he) { songImages(song, rows, he) }
                 viewerAt?.let { at ->
                     ImageViewer(images, images.indexOfFirst { it.url == at }.coerceAtLeast(0), onClose = { viewerAt = null })
@@ -299,8 +317,8 @@ fun FullPlayer(
                     val found = hosts.filter { it.info != null }
                     if (hostText != null || (showPhotos && onAir.programImage != null)) {
                         var hostViewer by remember { mutableStateOf<String?>(null) }
-                        val label = if (hostText != null && com.israeliradio.app.songinfo.normalizeName(hostText) != com.israeliradio.app.songinfo.normalizeName(program))
-                            stringResource(R.string.on_air_fmt, program) else stringResource(R.string.on_air_label)
+                        val label = if (hostText != null && !com.israeliradio.app.songinfo.sameShowAndHost(program, hostText))
+                            stringResource(R.string.on_air_fmt, own(program)) else stringResource(R.string.on_air_label)
                         ArtistLine(
                             hostText ?: program, found, showPhotos, showYears && hosts.size == 1,
                             fallbackImage = onAir.programImage, onOpen = { hostViewer = it }, compactLabel = label,
@@ -311,14 +329,16 @@ fun FullPlayer(
                             ImageViewer(imgs, imgs.indexOfFirst { it.url == at }.coerceAtLeast(0)) { hostViewer = null }
                         }
                     } else {
-                        Text(stringResource(R.string.on_air_fmt, program), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.on_air_fmt, own(program)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
+                // A show named after its host ("Didi Harari"): the name once, with the host's photo next to it.
+                val named = np?.host != null && np.program != null && com.israeliradio.app.songinfo.sameShowAndHost(np.program, np.host)
                 TitleWithRefresh(refreshMsg == R.string.refresh_checking, refresh) {
                     Text(
                         np?.program ?: player.title ?: "",
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -332,7 +352,7 @@ fun FullPlayer(
                     var hostViewer by remember { mutableStateOf<String?>(null) }
                     val found = hosts.filter { it.info != null }
                     ArtistLine(
-                        hostText ?: "", found, showPhotos, showYears && hosts.size == 1,
+                        if (named) "" else hostText ?: "", found, showPhotos, showYears && hosts.size == 1,
                         fallbackImage = np?.programImage, onOpen = { hostViewer = it },
                     )
                     hostViewer?.let { at ->
@@ -348,7 +368,7 @@ fun FullPlayer(
                 RefreshNote(refreshMsg)
                 np?.nextProgram?.let {
                     Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.next_fmt, it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.next_fmt, own(it)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             val status = player.error ?: if (player.buffering) stringResource(R.string.buffering) else null
@@ -412,8 +432,9 @@ fun FullPlayer(
                         if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border,
                         stringResource(if (saved) R.string.act_saved else R.string.act_save), saved,
                     ) { vm.toggleSavedSong(song, station?.displayName(hebrew)) }
-                    ActionTile(R.drawable.ic_lyrics, stringResource(R.string.lyrics), false) { openUrl(ctx, lyricsUrl(song)) }
-                }
+                    }
+                if (station != null && (song != null || isFile)) ActionTile(R.drawable.ic_lyrics, stringResource(R.string.lyrics), false) { showLyrics = true }
+                if (isFile && station != null) ActionTile(R.drawable.sym_library_music, stringResource(R.string.sounds_like_short), false) { showAlike = true }
                 if (!isFile) ActionTile(
                     if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
                     stringResource(if (isFavorite) R.string.act_in_favorites else R.string.act_add_favorite), isFavorite,
@@ -469,7 +490,7 @@ private fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: B
         SongArt(e.song, station, 44.dp, corner = 8.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.song.displayTitle(he), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.song.displayTitle(he), style = androidx.compose.material3.LocalTextStyle.current.byContent(), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 e.song.displayArtist(he) + " · " + e.at.atZone(ZoneId.systemDefault()).format(timeFmt),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -488,14 +509,16 @@ private fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: B
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> Unit) {
+fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, artists: List<com.israeliradio.app.data.FollowedArtist>, onBack: () -> Unit) {
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     val ctx = LocalContext.current
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.saved_songs)) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-        )
+        OnAirTopBar(stringResource(if (tab == 0) R.string.saved_songs else R.string.followed_artists), onBack)
+        androidx.compose.material3.PrimaryTabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+            listOf(R.string.listening_songs, R.string.listening_artists).forEachIndexed { i, t -> androidx.compose.material3.Tab(tab == i, { tab = i }, text = { Text(stringResource(t)) }) }
+        }
+        if (tab == 1) { FollowedArtistsList(vm, artists, saved); return@Column }
         if (saved.isEmpty()) {
             MessageBox(stringResource(R.string.saved_empty)); return@Column
         }
@@ -509,7 +532,7 @@ fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> 
                     SongArt(s.song, null, 64.dp, corner = 10.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.song.displayTitle(he), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(s.song.displayTitle(he), style = androidx.compose.material3.LocalTextStyle.current.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(s.song.displayArtist(he), style = MaterialTheme.typography.bodyMedium)
                         albumLine(s.song, he)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         creditsLine(s.song, he)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -570,11 +593,12 @@ private fun SkipButton(icon: Int, label: String, enabled: Boolean, target: Stati
     // Top padding lines the 56 dp button up with the middle of the 76 dp play button.
     Column(Modifier.width(84.dp).padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(56.dp)) {
-            Icon(painterResource(icon), label, Modifier.size(36.dp))
+            Icon(painterResource(icon), if (enabled && target != null) label + ": " + target.displayName(isHebrew()) else label, Modifier.size(36.dp))
         }
         if (enabled && target != null) {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp),
+                // The button above already says this name to screen readers.
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StationLogo(target, 16.dp, corner = 4.dp)
@@ -639,6 +663,24 @@ private fun ModeButton(icon: Int, label: String, on: Boolean, onClick: () -> Uni
     }
 }
 
+/** The file's cover between the previous and next files' covers: swiping it changes the song. Media order runs left to right in Hebrew too. */
+@Composable
+private fun CoverPages(vm: PlayerViewModel, player: PlayerUi, station: Station, current: @Composable () -> Unit) {
+    val pages = listOfNotNull(player.previousStation, station, player.nextStation).distinctBy { it.id }
+    val here = pages.indexOfFirst { it.id == station.id }.coerceAtLeast(0)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        androidx.compose.runtime.key(station.id, pages.map { it.id }) {
+            val state = androidx.compose.foundation.pager.rememberPagerState(here) { pages.size }
+            LaunchedEffect(state.settledPage) { if (state.settledPage > here) vm.next() else if (state.settledPage < here) vm.previous() }
+            androidx.compose.foundation.pager.HorizontalPager(state, Modifier.fillMaxWidth(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { i ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    if (i == here) current() else FileCover(rememberFileFacts(pages[i].streams.firstOrNull()), 240.dp, 28.dp)
+                }
+            }
+        }
+    }
+}
+
 /** A file in "Up next": tap to play it. */
 @Composable
 private fun UpNextRow(f: com.israeliradio.app.data.Station, onClick: () -> Unit) {
@@ -646,12 +688,28 @@ private fun UpNextRow(f: com.israeliradio.app.data.Station, onClick: () -> Unit)
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.sym_music_note), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        val facts = rememberFileFacts(f.streams.firstOrNull())
+        FileCover(facts, 44.dp, 8.dp)
         Spacer(Modifier.width(12.dp))
-        Text(f.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(facts?.title ?: f.name, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            facts?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall.byContent(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 
+
+/** "Follow" next to the artist: Home then says when a favorite station plays them. */
+@Composable
+private fun FollowButtons(vm: PlayerViewModel, song: SongInfo, followed: List<com.israeliradio.app.data.FollowedArtist>, he: Boolean) {
+    // The main artist only: a list of buttons for every guest would crowd the player.
+    val a = remember(song) { artistsOf(song).firstOrNull() } ?: return
+    val on = followed.any { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) }
+    val label = (if (on) (if (he) "הפסקת מעקב" else "Unfollow") else (if (he) "מעקב" else "Follow")) + ": " + a.name(he)
+    IconButton(onClick = { vm.toggleArtist(a) }, modifier = Modifier.size(36.dp)) {
+        Icon(painterResource(if (on) R.drawable.sym_check else R.drawable.ic_add), label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
 
 /** The song's (or show's) title with a small refresh button after it; the button spins while checking. */
 @Composable

@@ -83,4 +83,35 @@ class StreamWarmer(
             }
         }
     }
+
+    /**
+     * Which of [stations] don't answer. A station counts as failing only if its server clearly says
+     * no (an error page, no such server) while others in the same list do answer: with a bad
+     * connection everything fails, and then nothing is judged.
+     */
+    suspend fun failing(stations: List<Station>): Set<String> {
+        val gate = Semaphore(6)
+        val results = coroutineScope {
+            stations.map { st -> async(Dispatchers.IO) { gate.withPermit { st.id to (st.streams.take(2).map { answers(it) }.let { r -> if (r.any { it != false }) (if (r.any { it == true }) true else null) else false }) } } }.awaitAll()
+        }
+        if (results.count { it.second == true } * 3 < stations.size) return emptySet()
+        return results.filter { it.second == false }.map { it.first }.toSet()
+    }
+
+    /** true: audio or a playlist; false: refused, gone, or a web page; null: can't tell. */
+    private suspend fun answers(link: String): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val url = resolver.resolve(link)
+            if (com.israeliradio.app.data.TuneInClient.isTuneIn(url)) return@withContext false
+            http.newCall(Request.Builder().url(url).header("Icy-MetaData", "0").build()).execute().use { r ->
+                val type = r.header("Content-Type").orEmpty()
+                when {
+                    r.code in setOf(401, 403, 404, 410, 451, 502, 503) -> false
+                    !r.isSuccessful -> null
+                    type.startsWith("text/html") -> false
+                    else -> r.body?.source()?.request(1) == true
+                }
+            }
+        } catch (_: java.net.UnknownHostException) { false } catch (_: java.net.ConnectException) { false } catch (_: Exception) { null }
+    }
 }

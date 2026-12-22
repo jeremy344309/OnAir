@@ -81,13 +81,11 @@ fun ThemePage(vm: PlayerViewModel) {
         ChoiceOption("DARK", stringResource(R.string.theme_dark)),
     )
     SettingsGroup(null) {
-        // Light or dark applies to "My wallpaper"; the other looks are one or the other by design.
-        SettingsRow(
-            stringResource(R.string.theme_title),
-            if (current == Look.WALLPAPER) modeOptions.firstOrNull { it.value == mode }?.label else stringResource(R.string.look_mode_fixed),
-            R.drawable.sym_dark_mode, enabled = current == Look.WALLPAPER,
-        ) { askMode = true }
-        SettingsDivider()
+        // Only "My wallpaper" can be light or dark; the other looks are one or the other by design.
+        if (current == Look.WALLPAPER) {
+            SettingsRow(stringResource(R.string.theme_title), modeOptions.firstOrNull { it.value == mode }?.label, R.drawable.sym_dark_mode) { askMode = true }
+            SettingsDivider()
+        }
         SettingsSwitch(stringResource(R.string.living_bg), stringResource(R.string.living_bg_desc), R.drawable.ic_graphic_eq, living) { vm.setLivingBackground(it) }
         SettingsDivider()
         SettingsSwitch(

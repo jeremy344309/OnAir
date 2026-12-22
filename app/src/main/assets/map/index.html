@@ -104,9 +104,9 @@ function loadLogo(id) {
 }
 
 // Colors for the dark map: the plain dark style made easier to read (blue sea, lighter land,
-// visible borders and names). The light map uses the colorful "Liberty" style as it is.
+// visible borders and names).
+const set = (id, k, v) => { try { map.setPaintProperty(id, k, v); } catch (e) {} };
 function recolorDark() {
-  const set = (id, k, v) => { try { map.setPaintProperty(id, k, v); } catch (e) {} };
   for (const l of map.getStyle().layers) {
     const id = l.id.toLowerCase();
     if (l.type === 'background') set(l.id, 'background-color', '#232a35');
@@ -120,12 +120,28 @@ function recolorDark() {
   }
 }
 
+// The light map: the plain "Positron" style (same light set of layers as the dark one) with a blue
+// sea, green parks and readable names. The colorful "Liberty" style used before stayed blank on a
+// phone without a fast graphics chip: it also draws shaded hills and 3D buildings.
+function recolorLight() {
+  for (const l of map.getStyle().layers) {
+    const id = l.id.toLowerCase();
+    if (l.type === 'background') set(l.id, 'background-color', '#f4f1ea');
+    else if (l.type === 'fill' && id.includes('water')) set(l.id, 'fill-color', '#a8d3ea');
+    else if (l.type === 'fill' && /(park|wood|forest|grass|landcover)/.test(id) && !/(ice|glacier)/.test(id)) { set(l.id, 'fill-color', '#cfe5c0'); set(l.id, 'fill-opacity', 0.7); }
+    else if (l.type === 'line' && id.includes('water')) set(l.id, 'line-color', '#8fc3df');
+    else if (l.type === 'line' && id.includes('boundary')) { set(l.id, 'line-color', '#8a7f93'); set(l.id, 'line-opacity', 0.9); }
+    else if (l.type === 'symbol' && id.includes('water')) { set(l.id, 'text-color', '#2f6c92'); set(l.id, 'text-halo-color', '#e6f3fa'); }
+    else if (l.type === 'symbol' && /(country|place|state|city|town|label)/.test(id)) { set(l.id, 'text-color', '#3a3f4b'); set(l.id, 'text-halo-color', '#ffffff'); }
+  }
+}
+
 let map;
 try {
   if (!window.maplibregl) throw new Error('map library missing');
   map = new maplibregl.Map({
     container: 'map',
-    style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'liberty'),
+    style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'positron'),
     center: [20, 32], zoom: 1.3, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
     // Sharp enough on a phone, and far less work than full resolution (2.6× on a high-density phone).
     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
@@ -208,7 +224,7 @@ map.on('styleimagemissing', (e) => {
 
 map.on('load', () => {
   clearTimeout(loadTimer);
-  if (dark) recolorDark();
+  if (dark) recolorDark(); else recolorLight();
   map.addSource('stations', { type: 'geojson', data: pending || { type: 'FeatureCollection', features: [] },
     cluster: true, clusterMaxZoom: 11, clusterRadius: 44 });
   map.addLayer({ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'],
@@ -243,6 +259,27 @@ map.on('load', () => {
   setTimeout(() => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e => e.classList.remove('maplibregl-compact-show')), 2500);
   log('step: loaded');
   A.ready();
+});
+
+// Is anything really on the screen? The world view always has sea, land and station bubbles, so a
+// picture of one single colour means the phone couldn't draw this style: use the dark one instead.
+map.once('idle', () => {
+  map.once('render', () => {
+    try {
+      const cv = map.getCanvas(), gl = map.painter.context.gl, seen = new Set(), px = new Uint8Array(4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
+        gl.readPixels(Math.floor(cv.width * i / 12), Math.floor(cv.height * j / 12), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        seen.add(px.join(','));
+      }
+      log('step: colours on screen ' + seen.size);
+      if (seen.size <= 1 && !dark) {
+        log('light map stayed blank: using the dark map');
+        q.set('dark', '1'); location.replace(location.pathname + '?' + q);
+      }
+    } catch (e) { log('step: could not check the picture: ' + e); }
+  });
+  map.triggerRepaint();
 });
 
 // A finger is less precise than a mouse: look a few pixels around the tap.

@@ -28,9 +28,12 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
     LaunchedEffect(podcastsOn) { if (current !in sections) current = sections.first() }
     // Each section keeps its place (open folder, search, open show) when you switch between them.
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var podcastOpen by rememberSaveable { mutableStateOf(false) }
+    val showOpen = podcastOpen && shown == "podcasts"
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_library)) })
-        PrimaryTabRow(selectedTabIndex = sections.indexOf(shown).coerceAtLeast(0)) {
+        // An open show has its own title and back arrow: two headers on top of each other left little room for it.
+        if (!showOpen) OnAirTopBar(stringResource(R.string.tab_library))
+        if (!showOpen) PrimaryTabRow(selectedTabIndex = sections.indexOf(shown).coerceAtLeast(0), containerColor = androidx.compose.ui.graphics.Color.Transparent) {
             sections.forEach { s ->
                 Tab(
                     selected = s == shown, onClick = { current = s },
@@ -45,7 +48,7 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
         }
         holder.SaveableStateProvider(shown) {
             when (shown) {
-                "podcasts" -> PodcastsScreen(vm, player, topBar = false)
+                "podcasts" -> PodcastsScreen(vm, player, topBar = false, onShowOpen = { podcastOpen = it })
                 "files" -> MyFilesScreen(vm, player)
                 else -> RecordingsList(vm, player)
             }

@@ -30,6 +30,8 @@ data class ShazamMatch(
     val artworkUrl: String? = null,
     val genre: String? = null,
     val offsetSec: Double = 0.0,
+    /** False when Shazam named the song but not the place in it. */
+    val hasOffset: Boolean = false,
     val shazamUrl: String? = null,
     /** Standard recording code and Apple Music song ID, when Shazam gives them. */
     val isrc: String? = null,
@@ -114,7 +116,7 @@ class ShazamClient(baseClient: OkHttpClient, private val userAgent: String) {
                 ?.associate { (it.s("title") ?: "") to (it.s("text") ?: "") }
                 .orEmpty()
             val offset = ((root["matches"] as? JsonArray)?.firstOrNull() as? JsonObject)
-                ?.let { (it["offset"] as? JsonPrimitive)?.content?.toDoubleOrNull() } ?: 0.0
+                ?.let { (it["offset"] as? JsonPrimitive)?.content?.toDoubleOrNull() }
             return ShazamMatch(
                 title = title,
                 artist = artist,
@@ -122,7 +124,8 @@ class ShazamClient(baseClient: OkHttpClient, private val userAgent: String) {
                 year = meta["Released"]?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() },
                 artworkUrl = images?.s("coverarthq") ?: images?.s("coverart"),
                 genre = (track["genres"] as? JsonObject)?.s("primary"),
-                offsetSec = offset,
+                offsetSec = offset ?: 0.0,
+                hasOffset = offset != null,
                 shazamUrl = (track["share"] as? JsonObject)?.s("href"),
                 isrc = track.s("isrc"),
                 appleId = ((track["hub"] as? JsonObject)?.get("actions") as? JsonArray)?.mapNotNull { it as? JsonObject }

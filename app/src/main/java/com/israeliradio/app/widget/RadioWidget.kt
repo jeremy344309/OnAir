@@ -72,6 +72,7 @@ object WidgetBridge {
         flow.value = State(stationId, name, title, playing)
         val app = context.applicationContext
         app.container.appScope.launch { runCatching { RadioWidget().updateAll(app) } }
+        com.israeliradio.app.playback.PlayTile.refresh(app)
     }
 
     data class State(val id: String?, val name: String?, val title: String?, val playing: Boolean)
@@ -214,7 +215,11 @@ class PlayStationAction : ActionCallback {
 }
 
 class TogglePlayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = togglePlay(context)
+}
+
+/** Plays the last station, or pauses (widget and Quick Settings tile). */
+suspend fun togglePlay(context: Context) {
         val state = WidgetBridge.read(context)
         val lastId = state.id ?: context.container.user.current().let { it.lastStationId ?: it.favorites.firstOrNull()?.id }
         withController(context) { c ->
@@ -224,7 +229,6 @@ class TogglePlayAction : ActionCallback {
                 lastId != null -> { c.setMediaItem(MediaItem.Builder().setMediaId(lastId).build()); c.prepare(); c.play() }
             }
         }
-    }
 }
 
 class RadioWidgetReceiver : GlanceAppWidgetReceiver() {

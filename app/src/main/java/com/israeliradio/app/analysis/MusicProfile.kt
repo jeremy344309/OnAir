@@ -59,6 +59,10 @@ data class MusicSummary(
     val chordShares: List<Float> = emptyList(),
     /** The most repeated 4-chord run, if any. */
     val progression: List<Int> = emptyList(),
+    /** Seconds the [timeline] and [share] cover (all the music heard, or the whole file). */
+    val heard: Int = 0,
+    /** A file of yours, listened to from start to end: the timeline matches the seek bar. */
+    val whole: Boolean = false,
 ) {
     val key: MusicKey? get() = if (keyTonic != null && keyMinor != null) MusicKey(keyTonic, keyMinor, keyConfidence ?: 0f) else null
     /** Enough music analysed to show estimates. */
@@ -310,6 +314,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             kinds = kinds, share = share, timeline = timeline, timelineStep = (BUCKET_S * merge).toInt(),
             chords = mainChords.map { it.first }, chordShares = mainChords.map { it.second },
             progression = ChordFinder.progression(blocks),
+            heard = heard.toInt(),
         )
     }
 

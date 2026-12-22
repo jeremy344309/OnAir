@@ -68,6 +68,8 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         val carInfo: Boolean = false,
         val songKey: String? = null,
         val stationId: String? = null,
+        /** The link of a file of yours: listened to as a whole, faster than it plays. */
+        val file: String? = null,
     )
     private val cond = MutableStateFlow(Conditions())
 
@@ -84,10 +86,12 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     }
     fun setUiVisible(on: Boolean) { cond.value = cond.value.copy(uiVisible = on) }
     fun setCarInfo(on: Boolean) { cond.value = cond.value.copy(carInfo = on) }
-    fun setSong(stationId: String?, songKey: String?) {
+    fun setSong(stationId: String?, song: String?, file: String? = null) {
+        // A file without tags has no song name, but it is one song all the same.
+        val songKey = song ?: if (file != null) "@$stationId" else null
         val c = cond.value
         if (c.songKey == songKey && c.stationId == stationId) return
-        cond.update { it.copy(songKey = songKey, stationId = stationId) }
+        cond.update { it.copy(songKey = songKey, stationId = stationId, file = file) }
         // The previous song's results go at once (not when the next step runs).
         val cached = songKey?.let { k -> synchronized(cache) { cache[k] } }
         _state.update {
@@ -156,6 +160,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     /** Frees the models (the player service is closing). */
     fun stop() {
         job?.cancel(); job = null
+        fileJob?.cancel(); fileJob = null
         scope.launch(worker) { saveCache(); closeModels() }
     }
 
@@ -278,6 +283,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         var complete = false
         var lastFrames = -1L
         var newStretch = false
+        var whole = false
         while (kotlin.coroutines.coroutineContext.isActive) {
             // Off or paused for a while: free the models (they load again in a second when needed).
             val c = withTimeoutOrNull(if (yamnet != null) 5 * 60_000L else Long.MAX_VALUE) { cond.first { it.enabled == true && it.playing } }
@@ -300,15 +306,21 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 val cached = key?.let { synchronized(cache) { cache[it] } }
                 // Results saved before 2.0.8 lack the instrument timeline and chords: shown at once, and listened to again.
                 complete = cached != null && cached.seconds >= (PATCHES_PER_SONG - 3) * 2 && cached.timelineStep > 0
+                fileJob?.cancel(); fileJob = null
+                if (c.file != null && key != null && cached?.whole != true) listenToWhole(c.file, key)
                 val sk = key ?: "@${c.stationId}"
                 _state.update { s ->
                     if (cond.value.songKey != key || cond.value.stationId != c.stationId) s
                     else s.copy(available = true, summary = cached, listening = !complete, notEnoughMusic = false, songKey = sk, levels = emptyMap())
                 }
             }
-            // Nothing left to work out and nobody looking: rest (and free the models after a while).
+            // Nothing left to work out and nobody looking: a file rests completely (all of it is known).
+            // Radio keeps the light measurements (which instruments play now, talk or music) so the
+            // timeline covers the whole song whether or not the screen was on.
             val watching = c.uiVisible || c.carInfo
-            if (complete && key != null && !watching) {
+            whole = whole(key)
+            if (whole) complete = true
+            if (whole && !watching) {
                 _state.update { if (cond.value.songKey == key) it.copy(listening = false, levels = emptyMap()) else it }
                 val woke = withTimeoutOrNull(60_000) { cond.first { it.songKey != key || it.stationId != c.stationId || it.uiVisible || it.carInfo || it.enabled != true || !it.playing } }
                 if (woke == null && yamnet != null) {
@@ -317,7 +329,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 }
                 continue
             }
-            val step = if (c.uiVisible) 1000L else 2000L
+            val step = if (c.uiVisible) 1000L else if (complete && !watching) 4000L else 2000L
             // Only new audio is analysed (a paused stream or a reconnect gives none).
             val frames = tap.framesWritten
             if (frames == lastFrames) { delay(step); continue }
@@ -331,7 +343,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 scene.update(scores, now, rms)
                 if (scene.kind == SoundKind.MUSIC) acc.addYamnet(scores)
                 // Where each family plays (for the instrument pages): music only, time since the last step.
-                val sinceLevels = if (lastLevels == 0L) 0f else ((now - lastLevels) / 1000f).coerceAtMost(4f)
+                val sinceLevels = if (lastLevels == 0L) 0f else ((now - lastLevels) / 1000f).coerceAtMost(6f)
                 lastLevels = now
                 if (scene.kind == SoundKind.MUSIC || scene.kind == SoundKind.TALK_OVER_MUSIC) acc.addLevels(scene.levels(), sinceLevels)
                 if (scene.kind == SoundKind.TALK) { if (talkSince == 0L) talkSince = now }
@@ -341,14 +353,15 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                     talkSince = 0L
                 }
                 val settled = now - segmentStart > SETTLE_MS
-                if (effnet != null && !complete && settled && scene.kind == SoundKind.MUSIC && now - lastPatch >= 2000) {
+                val byFile = fileJob?.isActive == true // The whole file is being listened to right now.
+                if (effnet != null && !complete && !byFile && settled && scene.kind == SoundKind.MUSIC && now - lastPatch >= (if (key == null && !watching && acc.patchCount >= ROLLING_PATCHES) 8000 else 2000)) {
                     val (styles, emb) = guarded { runEffnet(x) }
                     acc.addPatch(styles, emb, if (key == null) ROLLING_PATCHES else Int.MAX_VALUE)
                     lastPatch = now
                     // Music without a song name keeps a rolling estimate (never "complete").
                     if (key != null && acc.patchCount >= PATCHES_PER_SONG) complete = true
                 }
-                if (settled && scene.kind == SoundKind.MUSIC && now - lastTone >= (if (complete) 8000 else 4000)) {
+                if (settled && !whole && !byFile && scene.kind == SoundKind.MUSIC && now - lastTone >= (if (complete) (if (watching) 8000 else 11_000) else 4000)) {
                     tap.snapshotFloat16k(12.0)?.let { y ->
                         // One pass of chroma frames serves the key (their sum) and the chords.
                         val frames = ToneAnalyzer.chromaFrames(y)
@@ -380,7 +393,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
                 val now2 = cond.value
                 if (now2.songKey != key || now2.stationId != c.stationId || now2.enabled != true) st
                 else {
-                    val summary = fresh?.let { s -> val cached = st.summary; if (cached != null && key != null && st.songKey == sk && cached.seconds > s.seconds) cached else s }
+                    val summary = fresh?.let { s -> val cached = st.summary; if (cached != null && key != null && st.songKey == sk && (cached.whole || cached.seconds > s.seconds || cached.heard > s.heard)) cached else s }
                         ?: st.summary.takeIf { st.songKey == sk }
                     st.copy(
                         kind = scene.kind,
@@ -395,6 +408,96 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
             if (now - lastSave > 120_000) { saveCache(); lastSave = now }
             delay(step)
         }
+    }
+
+    // ------------------------------------------------------------ files of yours, from start to end
+
+    private var fileJob: Job? = null
+    private fun whole(key: String?) = key != null && synchronized(cache) { cache[key]?.whole == true }
+
+    private fun listenToWhole(file: String, key: String) {
+        fileJob = scope.launch(worker) {
+            // Skipping through files doesn't start this; the tags (the song's name) are read by then too.
+            delay(4_000)
+            val t0 = SystemClock.elapsedRealtime()
+            val r = runCatching { listen(file, everything = true) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                Diag.log("music", "a file couldn't be analysed as a whole: ${it.javaClass.simpleName}")
+            }.getOrNull() ?: return@launch
+            val s = r.first
+            if (!s.ready) return@launch
+            Diag.log("music", "a file of ${s.heard} s analysed in ${(SystemClock.elapsedRealtime() - t0) / 1000} s")
+            synchronized(cache) { cache[key] = s; cacheDirty = true }
+            _state.update { if (it.songKey == key && cond.value.songKey == key) it.copy(summary = s, listening = false, notEnoughMusic = false) else it }
+            onPrint?.invoke(file, s, r.second)
+        }
+    }
+
+    /** Told about every file listened to (its results and the model's description), to keep for "Sounds like this". */
+    @Volatile var onPrint: (suspend (file: String, summary: MusicSummary, vector: FloatArray) -> Unit)? = null
+
+    /** A quick listen to three short parts of a file (2–4 seconds of work), for "Sounds like this". Null if it can't be read. */
+    suspend fun sample(file: String): Pair<MusicSummary, FloatArray>? = kotlinx.coroutines.withContext(worker) { listen(file, everything = false) }
+
+    /** True while the models can't be used (then nothing can be sampled). */
+    val unavailable: Boolean get() = disabled || !effnetOk
+
+    private suspend fun listen(file: String, everything: Boolean): Pair<MusicSummary, FloatArray>? {
+        if (!ensureModels() || effnet == null) return null
+        val labels = yamLabels!!
+        val acc = ProfileAccumulator(styleLabels, heads, labels)
+        val scene = SoundScene(labels)
+        val vector = FloatArray(1280); var vectors = 0
+        FileDecoder(context, file).use { dec ->
+            val dur = dec.durationSec
+            // Hour-long mixes and audiobooks: a sample is enough (and "the song" means little there).
+            val full = everything && dur in 1.0..1500.0
+            if (everything && !full) return null
+            val chunk = 12.0
+            val starts = if (full) null else listOf(.2, .45, .7).map { it * dur }.filter { dur - it > 6 }.ifEmpty { listOf(0.0) }
+            val patchAt = if (full) List(PATCHES_PER_SONG) { (it + .5) * dur / PATCHES_PER_SONG } else emptyList()
+            var at = 0.0
+            var part = 0
+            while (true) {
+                if (starts != null) { if (part >= starts.size) break; dec.seek(starts[part]); at = starts[part] }
+                val x = dec.next(chunk) ?: if (starts != null) { part++; continue } else break
+                val len = x.size / 16000.0
+                // Which instruments play when: every 2 seconds.
+                if (full) {
+                    var w = 0
+                    while (w + 32000 <= x.size) {
+                        val y = x.copyOfRange(w, w + 32000)
+                        var e = 0.0; for (v in y) e += v * v
+                        val scores = guarded { runYamnet(y) }
+                        scene.update(scores, ((at + w / 16000.0) * 1000).toLong() + 1, kotlin.math.sqrt(e / y.size).toFloat())
+                        if (scene.kind == SoundKind.MUSIC) acc.addYamnet(scores)
+                        acc.addLevels(scene.levels(), 2f)
+                        w += 32000
+                        kotlinx.coroutines.yield()
+                    }
+                    if (w < x.size) acc.addLevels(scene.levels(), (x.size - w) / 16000f)
+                }
+                val spots = if (full) patchAt.filter { it >= at && it < at + len }.map { it - at } else listOf(0.5, 5.0, 9.5)
+                for (p in spots) {
+                    if (x.size < MelFrontend.PATCH_SAMPLES) break
+                    val from = (p * 16000).toInt().coerceIn(0, x.size - MelFrontend.PATCH_SAMPLES)
+                    val (styles, emb) = guarded { runEffnet(x.copyOfRange(from, from + MelFrontend.PATCH_SAMPLES)) }
+                    if (acc.addPatch(styles, emb)) { for (i in vector.indices) vector[i] += emb[i]; vectors++ }
+                    kotlinx.coroutines.yield()
+                }
+                if (len >= 4) {
+                    val frames = ToneAnalyzer.chromaFrames(x)
+                    val raw = if (frames.isEmpty()) null else FloatArray(12).also { a -> for (f in frames) for (i in 0 until 12) a[i] += f[i] }
+                    acc.addTone(ToneAnalyzer.analyze(x, raw), raw)
+                    if (full) acc.addChords(ChordFinder.blocks(frames))
+                    kotlinx.coroutines.yield()
+                }
+                at += len; part++
+            }
+        }
+        if (vectors == 0) return null
+        stepWentWell()
+        return acc.summary().copy(whole = everything) to vector
     }
 
     private val yamIn: ByteBuffer by lazy { ByteBuffer.allocateDirect(15600 * 4).order(ByteOrder.nativeOrder()) }
@@ -434,7 +537,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         if (!s.ready || s.seconds < 20) return
         synchronized(cache) {
             val old = cache[key]
-            if (old == null || s.seconds >= old.seconds) { cache[key] = s; cacheDirty = true }
+            if (old == null || !old.whole && s.seconds >= old.seconds && s.heard >= old.heard) { cache[key] = s; cacheDirty = true }
         }
     }
 

@@ -85,7 +85,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(dir, "people_cache_v4.json") // new version: re-checks everyone (Wikidata search added)
+    private val file = File(dir, "people_cache_v5.json") // new version: re-checks everyone (stricter one-word names)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -121,6 +121,20 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         "Q806349", "Q1075651", "Q1198887", "Q10800557", "Q2865819", "Q584301", "Q4351403", "Q6168364", "Q1350157",
         "Q12800682", "Q15981151", "Q2405480", "Q1327329", "Q19723482", "Q20669622", "Q55960555",
     )
+
+    /** Writing or painting alone isn't enough for a one-word name: "Grant" would be President Grant, a writer too. */
+    private val weakJobs = setOf("Q36180", "Q482980", "Q49757", "Q28389", "Q1028181")
+
+    /** Could this person have been on a recording of [year]? (Lyricists may be poets of any earlier time.) */
+    private fun fits(p: PersonInfo?, year: Int?, performer: Boolean): PersonInfo? {
+        if (p == null || p.isGroup && !performer) return p
+        val born = p.born?.take(4)?.toIntOrNull(); val died = p.died?.take(4)?.toIntOrNull()
+        val tooYoung = year != null && born != null && born > year - (if (p.isGroup) -1 else 5)
+        // Nobody recorded songs before the 1880s; a one-word name of someone that old is a namesake.
+        val tooOld = died != null && died < 1885 && (performer || normalizeName(p.query).split(' ').size == 1)
+        if (tooYoung || tooOld) { com.israeliradio.app.Diag.log("people", "${p.query}: ${p.qid} doesn't fit a song of $year, left out"); return null }
+        return p
+    }
 
     /** Extra occupations accepted only for radio hosts (never for people credited on songs). */
     private val hostJobs = musicJobs + setOf(
@@ -170,7 +184,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         // few are looked up, the rest show their names.
         if (!lookUp) return mergeSamePeople(list)
         return mergeSamePeople(list.mapIndexed { i, sp ->
-            if (i >= 8) sp else sp.copy(info = try { lookup(sp.name, alts[sp.name], sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
+            if (i >= 8) sp else sp.copy(info = try { fits(lookup(sp.name, alts[sp.name], sp.performer), song.year, sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
         })
     }
 
@@ -401,9 +415,14 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             if (hostOnly && !human) continue
             // People must have a music/writing occupation listed (avoids e.g. a 1902-born naval
             // officer who shares a songwriter's name). Better no photo than the wrong person.
-            if (human && claims.ids("P106").none { it in jobs }) continue
+            val oneWord = normalizeName(original).split(' ').size == 1
+            val fitting = if (oneWord && !hostOnly) jobs - weakJobs else jobs
+            if (human && claims.ids("P106").none { it in fitting }) continue
             val labels = listOfNotNull(e.label("he"), e.label("en")) + e.aliases("he") + e.aliases("en")
             if (labels.none { nameMatches(q, it) || nameMatches(original, it) }) continue
+            // A one-word name must be what the person is called, not one of many other names listed for them.
+            if (oneWord && human && listOfNotNull(e.label("he"), e.label("en"), (e["sitelinks"] as? JsonObject)?.let { (it["hewiki"] as? JsonObject)?.s("title") })
+                    .none { nameMatches(q, it) || nameMatches(original, it) } && claims.strings("P742").none { normalizeName(it) == normalizeName(original) }) continue
             // A host's name must be the person's full name (shows' texts can hold other names).
             if (hostOnly && labels.none { normalizeName(it.substringBefore(" (")) == normalizeName(original) }) continue
             val thumb = thumbs[qid]
@@ -497,7 +516,10 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             ((this["aliases"] as? JsonObject)?.get(lang) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("value") }.orEmpty()
 
         private fun JsonObject.values(pid: String): List<JsonObject> =
-            (this[pid] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("mainsnak") as? JsonObject)?.get("datavalue") as? JsonObject }.orEmpty()
+            (this[pid] as? JsonArray)?.mapNotNull { it as? JsonObject }
+                // Wikidata marks wrong old values "deprecated" and the best one "preferred".
+                ?.filter { it.s("rank") != "deprecated" }?.sortedByDescending { it.s("rank") == "preferred" }
+                ?.mapNotNull { (it["mainsnak"] as? JsonObject)?.get("datavalue") as? JsonObject }.orEmpty()
 
         private fun JsonObject.ids(pid: String): List<String> = values(pid).mapNotNull { (it["value"] as? JsonObject)?.s("id") }
 
@@ -508,6 +530,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val v = values(pid).firstOrNull()?.get("value") as? JsonObject ?: return null
             val time = v.s("time") ?: return null
             val precision = (v["precision"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 9
+            // "20th century" or "the 1950s" is not a year.
+            if (precision < 9) return null
             val m = Regex("^\\+?(\\d{4})-(\\d{2})-(\\d{2})").find(time) ?: return null
             val (y, mo, d) = m.destructured
             return if (precision >= 11 && mo != "00" && d != "00") "$y-$mo-$d" else y
@@ -614,8 +638,12 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val a = normalizeName(query); val b = normalizeName(label)
             if (a.isEmpty() || b.isEmpty()) return false
             if (a == b) return true
-            val qa = a.split(" ").filter { it.length > 1 }.toSet()
-            val qb = b.split(" ").filter { it.length > 1 }.toSet()
+            // Initials don't count between full names ("John F. Kennedy"), but they do for a one-word
+            // name: "Static" is not "Static-X".
+            fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
+            val full = minOf(words(a).count { it.length > 1 }, words(b).count { it.length > 1 }) >= 2
+            val qa = words(a).filter { it.length > 1 || !full }.toSet()
+            val qb = words(b).filter { it.length > 1 || !full }.toSet()
             // One-word names ("Eden") only match a label that adds a description ("Eden (singer)"), not another name.
             val extra = qb - qa
             val subset = qa.isNotEmpty() && qb.containsAll(qa) && (qa.size >= 2 || extra.all { it in DESCRIPTORS })

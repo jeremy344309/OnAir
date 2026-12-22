@@ -81,15 +81,12 @@ fun SettingsScreen(
 @Composable
 private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-        )
+        OnAirTopBar(title, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) { content() }
     }
 }
 
-private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, VIZ, LANG, THEME }
+private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, VIZ, LANG }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,12 +96,14 @@ private fun SettingsRoot(
 ) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     var showEq by remember { mutableStateOf(false) }
-    val eq by vm.eq.collectAsStateWithLifecycle()
+    val eqBase by vm.eq.collectAsStateWithLifecycle()
+    val eqOwn by vm.eqOutputs.collectAsStateWithLifecycle()
+    val output by vm.audioOutput.collectAsStateWithLifecycle()
+    val eq = eqOwn[output.key] ?: eqBase
     val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
     val idle by vm.idleStopMinutes.collectAsStateWithLifecycle()
     val insights by vm.musicInsights.collectAsStateWithLifecycle()
     val music by vm.music.collectAsStateWithLifecycle()
-    val theme by vm.theme.collectAsStateWithLifecycle()
     val look by vm.look.collectAsStateWithLifecycle()
     val currentLang = remember(ask) { AppCompatDelegate.getApplicationLocales().toLanguageTags() }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -123,16 +122,15 @@ private fun SettingsRoot(
     )
     val langOptions = listOf(ChoiceOption("", stringResource(R.string.language_system)), ChoiceOption("iw", stringResource(R.string.language_he)), ChoiceOption("en", stringResource(R.string.language_en)))
     val langNow = when { currentLang.startsWith("iw") || currentLang.startsWith("he") -> "iw"; currentLang.startsWith("en") -> "en"; else -> "" }
-    val themeOptions = listOf(ChoiceOption("SYSTEM", stringResource(R.string.theme_system)), ChoiceOption("LIGHT", stringResource(R.string.theme_light)), ChoiceOption("DARK", stringResource(R.string.theme_dark)))
 
     Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
-        LargeTopAppBar(title = { Text(stringResource(R.string.tab_settings)) }, scrollBehavior = scroll)
+        OnAirLargeTopBar(stringResource(R.string.tab_settings), scroll)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
             SettingsGroup(stringResource(R.string.set_playback)) {
                 SettingsRow(stringResource(R.string.quality_title), qualityLabel, R.drawable.ic_wifi) { ask = Ask.QUALITY }
                 SettingsRow(
                     stringResource(R.string.eq_title),
-                    if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off),
+                    (if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off)).let { "${outputName(output)}: $it" },
                     R.drawable.ic_tune,
                 ) { showEq = true }
                 SettingsSwitch(stringResource(R.string.leveler_short), stringResource(R.string.leveler_desc), R.drawable.sym_volume_up, levelerOn) { vm.setLeveler(it) }
@@ -204,7 +202,6 @@ private fun SettingsRoot(
             vm.setAppLanguage(tag)
             AppCompatDelegate.setApplicationLocales(if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag))
         }
-        Ask.THEME -> ChoiceDialog(stringResource(R.string.theme_title), themeOptions, theme, { ask = null }) { vm.setTheme(it) }
         null -> Unit
     }
     if (showEq) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showEq = false }) { EqualizerPanel(vm) }
@@ -222,7 +219,7 @@ private fun HomeLayoutPage(vm: PlayerViewModel) {
         SettingsSwitch(stringResource(R.string.tab_schedule), stringResource(R.string.tab_schedule_desc), R.drawable.ic_schedule, schedOn) { vm.setScheduleTab(it) }
     }
     val labels = mapOf(
-        HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.FAVORITES to R.string.tab_favorites, HomeSection.PODCASTS to R.string.home_podcasts,
+        HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.FAVORITES to R.string.tab_favorites, HomeSection.PODCASTS to R.string.home_podcasts,
         HomeSection.RECENT to R.string.recent_stations, HomeSection.MY_STREAMS to R.string.my_streams, HomeSection.TIME_OF_DAY to R.string.home_time_of_day,
         HomeSection.TRENDING to R.string.trending, HomeSection.FOR_YOU to R.string.for_you, HomeSection.COLLECTIONS to R.string.collections,
     )

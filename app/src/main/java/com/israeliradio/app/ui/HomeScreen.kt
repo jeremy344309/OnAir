@@ -27,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,8 +69,10 @@ fun HomeScreen(
     podcastsOn: Boolean,
     onBrowse: () -> Unit,
     onSaved: () -> Unit,
+    onListening: () -> Unit = {},
     onOpenPlayer: () -> Unit = {},
     onHeroVisible: (Boolean) -> Unit = {},
+    onHeroBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     var page by remember { mutableStateOf<StationListPage?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -82,6 +83,7 @@ fun HomeScreen(
     BackHandler(enabled = page != null) { page = null }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
     val hebrew = isHebrew()
+    val favSongs by vm.favoriteSongs.collectAsStateWithLifecycle()
     page?.let { p ->
         ListPageScreen(vm, player, favoriteIds, p, onBack = { page = null })
         return
@@ -90,8 +92,9 @@ fun HomeScreen(
 
     // "What's on" under each favorite, refreshed every minute while Home is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    if (show(HomeSection.NOW_ON_FAVORITES)) {
-        LaunchedEffect(user.favorites) {
+    val following = show(HomeSection.ARTISTS_ON) && user.artists.isNotEmpty()
+    if (show(HomeSection.NOW_ON_FAVORITES) || following) {
+        LaunchedEffect(user.favorites, following) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     runCatching { vm.refreshFavoritesNow(user.favorites) }
@@ -100,7 +103,12 @@ fun HomeScreen(
             }
         }
     }
-    val hour = remember { java.time.LocalTime.now().hour }
+    // Moves on by itself when Home stays open from the afternoon into the evening.
+    val hour by androidx.compose.runtime.produceState(java.time.LocalTime.now().hour) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { value = java.time.LocalTime.now().hour; delay(60_000) } }
+    }
+    // The rows further down (and their pictures) are fetched before you scroll to them.
+    LaunchedEffect(user.favorites) { vm.preloadHome(user.favorites, user.recents, hidden) }
     val columns = (LocalConfiguration.current.screenWidthDp / 118).coerceIn(3, 6)
     val pods by vm.podcastState.collectAsStateWithLifecycle()
     val recentTitle = stringResource(R.string.recent_stations)
@@ -108,34 +116,27 @@ fun HomeScreen(
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
     val now by vm.nowPlaying.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = {
-                Text(
-                    stringResource(R.string.app_name).let { if (style.capsHeaders) it.uppercase() else it },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = style.display),
-                    fontWeight = if (style.look == com.israeliradio.app.ui.theme.Look.RETRO || style.look == com.israeliradio.app.ui.theme.Look.BLOCKS) FontWeight.Normal else FontWeight.Bold,
-                    letterSpacing = if (style.capsHeaders) androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp) else androidx.compose.ui.unit.TextUnit.Unspecified,
-                    color = when (style.look) {
-                        com.israeliradio.app.ui.theme.Look.RETRO -> androidx.compose.ui.graphics.Color(0xFFC7522A)
-                        com.israeliradio.app.ui.theme.Look.NEON -> androidx.compose.ui.graphics.Color(0xFFFF2BD6)
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                )
-            },
-            actions = {
-                IconButton(onClick = onSaved) { Icon(painterResource(R.drawable.ic_heart_border), stringResource(R.string.saved_songs)) }
-            },
-        )
+        OnAirTopBar(stringResource(R.string.app_name)) {
+            IconButton(onClick = onListening) { Icon(painterResource(R.drawable.ic_history), stringResource(R.string.my_listening)) }
+            IconButton(onClick = onSaved) { Icon(painterResource(R.drawable.ic_heart_border), stringResource(R.string.saved_songs)) }
+        }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             // What's playing, large (the small bar is hidden on Home).
             if (player.station != null) item(key = "hero") {
                 val np = now?.takeIf { it.stationId == player.station.id }
-                NowPlayingHero(vm, player, np?.song, np?.host, np?.programImage, onOpenPlayer)
+                NowPlayingHero(vm, player, np?.song, np?.host, np?.programImage, onOpenPlayer, onHeroBounds)
             }
             for (section in order) {
                 if (section != HomeSection.FAVORITES && !show(section)) continue
                 when (section) {
+                    // An artist you follow is playing on a favorite station (only while the app is open; no notifications).
+                    HomeSection.ARTISTS_ON -> if (following) {
+                        val on = user.favorites.filter { it.id != player.station?.id }.mapNotNull { st ->
+                            val song = favSongs[st.id] ?: return@mapNotNull null
+                            user.artists.firstOrNull { it.plays(song.artist) }?.let { Triple(st, it, song.title) }
+                        }
+                        on.take(2).forEach { (st, a, title) -> item(key = "artist:" + st.id) { ArtistOnNowCard(st, a, title, false) { vm.play(st) } } }
+                    }
                     // Jump back in: only when nothing is playing (otherwise the player bar already shows it).
                     HomeSection.JUMP_BACK -> {
                         val last = user.lastStationId?.let { id -> (user.recents + user.favorites).firstOrNull { it.id == id } }
@@ -216,17 +217,12 @@ fun HomeScreen(
                         }
                     }
                     HomeSection.TIME_OF_DAY -> item(key = "tod$hour") {
-                        val (state, _) = rememberLoad("tod", hour) { vm.discover.timeOfDay(hour) }
-                        when (state) {
-                            Load.Loading -> { RowHeader(" "); PlaceholderRow() }
-                            is Load.Ready -> if (state.value.stations.isNotEmpty()) {
-                                val pick = state.value
-                                RowHeader("${pick.emoji} ${pick.label(hebrew)}", stringResource(R.string.time_of_day_sub), stringResource(R.string.see_all)) {
-                                    page = StationListPage("tod", pick.label(hebrew)) { pick.stations }
-                                }
-                                StationCardRow(pick.stations, player, favoriteIds, vm)
+                        val pick = remember(hour) { vm.discover.timeOfDay(hour) }
+                        if (pick.stations.isNotEmpty()) {
+                            RowHeader("${pick.emoji} ${pick.label(hebrew)}", stringResource(R.string.time_of_day_sub), stringResource(R.string.see_all)) {
+                                page = StationListPage("tod$hour", pick.label(hebrew)) { pick.stations }
                             }
-                            is Load.Error -> Unit
+                            StationCardRow(pick.stations, player, favoriteIds, vm)
                         }
                     }
                     HomeSection.TRENDING -> item(key = "trending") {
@@ -321,10 +317,7 @@ private fun JumpBackCard(station: Station, onPlay: () -> Unit) {
 @Composable
 fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, page: StationListPage, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-        )
+        OnAirTopBar(page.title, onBack)
         val (state, retry) = rememberLoad(page.key) { page.load() }
         when (state) {
             Load.Loading -> LoadingBox()

@@ -19,6 +19,9 @@ class AudioTap {
     private var pos = 0
     private var filled = 0
     private var written = 0L
+    /** Changes whenever the sound jumps (another station, a reconnect, a seek): positions worked out before it no longer hold. */
+    @Volatile var epoch = 0
+        private set
     // Stereo width: energy of (L-R) vs (L+R) over the last ~5 seconds.
     private var sideSum = 0.0
     private var midSum = 0.0
@@ -34,13 +37,13 @@ class AudioTap {
             rate = sampleRate
             ring = ShortArray(sampleRate * 14)
         }
-        pos = 0; filled = 0
+        pos = 0; filled = 0; epoch++
         sideSum = 0.0; midSum = 0.0; widthFrames = 0; stereoSideDb = null
     }
 
     /** Called when playback jumps (new station, reconnect): old audio no longer belongs. */
     fun reset(): Unit = synchronized(lock) {
-        pos = 0; filled = 0
+        pos = 0; filled = 0; epoch++
         sideSum = 0.0; midSum = 0.0; widthFrames = 0; stereoSideDb = null
     }
 
@@ -115,8 +118,17 @@ class AudioTap {
     /** Seconds of continuous audio available. */
     fun available(): Double = synchronized(lock) { if (rate == 0) 0.0 else filled.toDouble() / rate }
 
+    /** Where a clip came from: the count of its first sample, so it can be told later how much has played since. */
+    data class Mark(val firstFrame: Long, val rate: Int, val epoch: Int)
+
+    /** Seconds of sound heard since [m] was taken, or null if the sound has jumped since. */
+    fun since(m: Mark): Double? = synchronized(lock) { if (m.epoch != epoch || m.rate != rate) null else (written - m.firstFrame).toDouble() / rate }
+
     /** The last [seconds] of audio as 16 kHz mono, or null if there isn't that much yet. */
-    fun snapshot(seconds: Double): ShortArray? {
+    fun snapshot(seconds: Double): ShortArray? = snapshotMarked(seconds)?.first
+
+    fun snapshotMarked(seconds: Double): Pair<ShortArray, Mark>? {
+        val mark: Mark
         val (clip, sampleRate) = synchronized(lock) {
             val need = (seconds * rate).toInt()
             if (rate == 0 || need <= 0 || filled < need) return null
@@ -126,9 +138,10 @@ class AudioTap {
                 out[i] = ring[p]
                 p = (p + 1) % ring.size
             }
+            mark = Mark(written - need, rate, epoch)
             out to rate
         }
-        return Pcm.resampleToMono16k(clip, sampleRate, 1)
+        return Pcm.resampleToMono16k(clip, sampleRate, 1) to mark
     }
 }
 

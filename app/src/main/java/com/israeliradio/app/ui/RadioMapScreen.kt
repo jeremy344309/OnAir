@@ -1,7 +1,6 @@
 package com.israeliradio.app.ui
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,7 +143,8 @@ object MapStatus {
  */
 @Composable
 private fun StationMap(stations: List<Station>, hebrew: Boolean, onPick: (String) -> Unit, onEmpty: () -> Unit, onList: (List<String>) -> Unit) {
-    val dark = isSystemInDarkTheme()
+    // The app's own theme decides (Night is dark also when the phone is light).
+    val dark = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.dark
     val primary = MaterialTheme.colorScheme.primary.toArgb()
     val dot = MaterialTheme.colorScheme.tertiary.toArgb()
     // Text on the bubbles: dark on the light bubbles of the dark theme, white on the dark ones of the light theme.

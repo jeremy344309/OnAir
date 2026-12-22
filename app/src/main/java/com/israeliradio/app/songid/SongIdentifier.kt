@@ -39,6 +39,10 @@ class SongIdentifier(
 
     @Volatile var current: Identified? = null
         private set
+
+    /** The last recognition and the clip it was made from: tells where in the song the sound is now. */
+    @Volatile var heard: Pair<ShazamMatch, AudioTap.Mark>? = null
+        private set
     /** Length of the identified song, filled in later by the catalog lookups. */
     @Volatile private var durationMs: Long? = null
     @Volatile private var pokeAt = 0L
@@ -51,6 +55,18 @@ class SongIdentifier(
 
     /** Listen as soon as a full clip is ready, whatever the station says. */
     fun requestNow() { forced = true; pokeAt = System.currentTimeMillis() }
+
+    /**
+     * Seconds into the recording that is being heard now, if the last recognition was of a song
+     * [isIt] accepts and the sound hasn't jumped since. Counted in samples played, so pauses and
+     * buffering don't throw it off.
+     */
+    fun positionSec(isIt: (ShazamMatch) -> Boolean): Double? {
+        val (m, mark) = heard ?: return null
+        val gone = tap.since(mark) ?: return null
+        if (gone > 15 * 60 || !isIt(m)) return null
+        return m.offsetSec + gone - com.israeliradio.app.ui.VisualizerEngine.DELAY_SECONDS
+    }
     @Volatile var lastAttempt: String? = null
         private set
     /** Recent results: time and whether Shazam found a song. */
@@ -74,6 +90,7 @@ class SongIdentifier(
     fun reset() {
         forced = false
         current = null
+        heard = null
         durationMs = null
         results.clear()
     }
@@ -109,7 +126,7 @@ class SongIdentifier(
             val poked = pokeAt in 1..now
             if (now < dueAt && !poked) continue
             if (tap.available() < CLIP_SECONDS) continue
-            val clip = tap.snapshot(CLIP_SECONDS) ?: continue
+            val (clip, mark) = tap.snapshotMarked(CLIP_SECONDS) ?: continue
             pokeAt = 0L
             val wasForced = forced
             forced = false
@@ -131,6 +148,7 @@ class SongIdentifier(
             record(m != null)
             com.israeliradio.app.Diag.log("shazam", if (m != null) "match: ${m.artist} – ${m.title}" else "no match")
             if (m != null) {
+                if (m.hasOffset) heard = m to mark
                 lastAttempt = "match: ${m.artist} - ${m.title}"
                 misses = 0
                 val same = current?.match?.let { it.title == m.title && it.artist == m.artist } == true

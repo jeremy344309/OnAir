@@ -100,11 +100,11 @@ class StationDirectory(
     fun mergeLists(first: List<Station>, second: List<Station>): List<Station> = merge(first, second)
 
     private fun merge(first: List<Station>, second: List<Station>): List<Station> {
-        val seenUrls = first.flatMap { s -> s.streams.map { it.substringBefore('?').lowercase() } }.toMutableSet()
+        val seenUrls = first.flatMap { s -> s.streams.map { StationNames.linkKey(it) } }.toMutableSet()
         val seenKeys = first.flatMap { it.searchKeys() }.toMutableSet()
         val out = first.toMutableList()
         for (s in second) {
-            val url = s.streams.first().substringBefore('?').lowercase()
+            val url = StationNames.linkKey(s.streams.first())
             val key = Station.normalize(s.name)
             if (url in seenUrls || key in seenKeys) continue
             seenUrls += url; seenKeys += key

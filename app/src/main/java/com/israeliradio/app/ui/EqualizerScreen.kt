@@ -32,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.data.EqSettings
+import com.israeliradio.app.playback.AudioOutput
 import com.israeliradio.app.playback.EqPresets
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
 /** Turns a horizontal composable on its side (for the vertical EQ sliders). */
@@ -50,6 +53,21 @@ private fun Modifier.vertical() = this
         }
     }
 
+@Composable
+fun outputName(o: AudioOutput): String = when (o.kind) {
+    AudioOutput.Kind.SPEAKER -> stringResource(R.string.output_speaker)
+    AudioOutput.Kind.WIRED -> stringResource(R.string.output_wired)
+    AudioOutput.Kind.CAR -> stringResource(R.string.android_auto)
+    AudioOutput.Kind.BLUETOOTH -> o.name ?: "Bluetooth"
+}
+
+private fun outputIcon(o: AudioOutput) = when (o.kind) {
+    AudioOutput.Kind.SPEAKER -> R.drawable.sym_volume_up
+    AudioOutput.Kind.WIRED -> R.drawable.sym_headphones
+    AudioOutput.Kind.CAR -> R.drawable.sym_directions_car
+    AudioOutput.Kind.BLUETOOTH -> R.drawable.sym_earbuds
+}
+
 /** Equalizer: on/off, presets and 10 band sliders. */
 @Composable
 fun EqualizerPanel(vm: PlayerViewModel) {
@@ -61,7 +79,13 @@ fun EqualizerPanel(vm: PlayerViewModel) {
 
 @Composable
 private fun EqualizerPanelLtr(vm: PlayerViewModel) {
-    val eq by vm.eq.collectAsStateWithLifecycle()
+    val base by vm.eq.collectAsStateWithLifecycle()
+    val own by vm.eqOutputs.collectAsStateWithLifecycle()
+    val now by vm.audioOutput.collectAsStateWithLifecycle()
+    // Opens on what is playing now; any other output can be picked and set in advance.
+    var picked by remember(now.key) { androidx.compose.runtime.mutableStateOf(now) }
+    val eq = own[picked.key] ?: base
+    fun save(s: EqSettings) { vm.setEq(picked.key, s) }
     val hebrew = isHebrew()
     // Sliders move freely; the setting is saved when a slider is let go.
     val gains = remember(eq) { mutableStateListOf<Float>().apply { addAll(eq.gains) } }
@@ -71,14 +95,31 @@ private fun EqualizerPanelLtr(vm: PlayerViewModel) {
                 Text(stringResource(R.string.eq_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.eq_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = eq.enabled, onCheckedChange = { vm.setEq(eq.copy(enabled = it)) })
+            Switch(checked = eq.enabled, onCheckedChange = { save(eq.copy(enabled = it)) })
         }
+        // Each output keeps its own settings.
+        val known = remember(own.keys, now) {
+            (listOf(now, AudioOutput.SPEAKER, AudioOutput.WIRED, AudioOutput.CAR) + own.keys.filter { it.startsWith("bt:") }.map { AudioOutput.bluetooth(it.removePrefix("bt:")) }).distinctBy { it.key }
+        }
+        Text(
+            stringResource(R.string.eq_output_now_fmt, outputName(now)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            known.forEach { o ->
+                FilterChip(
+                    selected = picked.key == o.key, onClick = { picked = o }, label = { Text(outputName(o)) },
+                    leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(outputIcon(o)), null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+        Text(stringResource(R.string.eq_output_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EqPresets.ALL.forEach { p ->
                 FilterChip(
                     selected = eq.preset == p.id,
-                    onClick = { vm.setEq(EqSettings(enabled = true, preset = p.id, gains = p.gains)) },
+                    onClick = { save(EqSettings(enabled = true, preset = p.id, gains = p.gains)) },
                     label = { Text(p.label(hebrew)) },
                 )
             }
@@ -94,7 +135,7 @@ private fun EqualizerPanelLtr(vm: PlayerViewModel) {
                         Slider(
                             value = g,
                             onValueChange = { gains[i] = (it * 2).roundToInt() / 2f },
-                            onValueChangeFinished = { vm.setEq(EqSettings(enabled = true, preset = "custom", gains = gains.toList())) },
+                            onValueChangeFinished = { save(EqSettings(enabled = true, preset = "custom", gains = gains.toList())) },
                             valueRange = -EqPresets.MAX_DB..EqPresets.MAX_DB,
                             enabled = true,
                             modifier = Modifier.vertical().width(200.dp),
@@ -105,7 +146,7 @@ private fun EqualizerPanelLtr(vm: PlayerViewModel) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { vm.setEq(EqSettings(enabled = eq.enabled, preset = "flat", gains = List(10) { 0f })) }) {
+            TextButton(onClick = { save(EqSettings(enabled = eq.enabled, preset = "flat", gains = List(10) { 0f })) }) {
                 Text(stringResource(R.string.eq_reset))
             }
         }
