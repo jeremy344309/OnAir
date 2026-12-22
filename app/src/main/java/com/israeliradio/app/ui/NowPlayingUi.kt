@@ -56,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -706,9 +709,16 @@ private fun FollowButtons(vm: PlayerViewModel, song: SongInfo, followed: List<co
     // The main artist only: a list of buttons for every guest would crowd the player.
     val a = remember(song) { artistsOf(song).firstOrNull() } ?: return
     val on = followed.any { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) }
-    val label = (if (on) (if (he) "הפסקת מעקב" else "Unfollow") else (if (he) "מעקב" else "Follow")) + ": " + a.name(he)
-    IconButton(onClick = { vm.toggleArtist(a) }, modifier = Modifier.size(36.dp)) {
-        Icon(painterResource(if (on) R.drawable.sym_check else R.drawable.ic_add), label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    val word = if (on) (if (he) "במעקב" else "Following") else (if (he) "מעקב" else "Follow")
+    androidx.compose.material3.Surface(
+        onClick = { vm.toggleArtist(a) }, shape = RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {
+            contentDescription = word + ": " + a.name(he); role = androidx.compose.ui.semantics.Role.Button
+            this.onClick { vm.toggleArtist(a); true }
+        },
+    ) {
+        Text(word, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 

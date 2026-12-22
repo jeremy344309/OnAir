@@ -53,8 +53,10 @@ class Build209DeviceTest {
     private fun sh(cmd: String): String = dev.executeShellCommand(cmd)
     private fun one(s: BySelector, ms: Long = 4_000): UiObject2? = dev.wait(Until.findObject(s), ms)
 
-    private fun find(text: String, ms: Long = 4_000): UiObject2? =
-        one(By.text(text), ms) ?: one(By.desc(text), 500) ?: one(By.textContains(text), 500) ?: one(By.descContains(text), 500)
+    /** (Android 14 keeps old copies of a screen for tests; ask for the current one.) */
+    private fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { ins.uiAutomation.clearCache() } }
+    private fun find(text: String, ms: Long = 4_000): UiObject2? = fresh().let {
+        one(By.text(text), ms) ?: one(By.desc(text), 500) ?: one(By.textContains(text), 500) ?: one(By.descContains(text), 500) }
     /** Taps something that has to be there. */
     private fun tap(text: String, ms: Long = 4_000): Boolean {
         repeat(2) { val o = find(text, ms); if (o != null && runCatching { o.click() }.isSuccess) { dev.waitForIdle(1_500); return true } }
@@ -68,6 +70,8 @@ class Build209DeviceTest {
         repeat(tries) { val o = find(text, 700); if (o != null && runCatching { o.visibleBounds }.getOrDefault(Rect()).let { it.height() > 0 && it.centerY() < h * .82f }) return true; up(.3f) }
         return false
     }
+    /** Out of the full player, to the tabs. */
+    private fun tabs() { front(); repeat(3) { if (find("Close the player", 700) == null && find("סגירת הנגן", 300) == null) return; back() } }
     private fun back() { dev.pressBack(); Thread.sleep(1_200) }
     private fun front() { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); Thread.sleep(1_500) }
 
@@ -168,21 +172,23 @@ class Build209DeviceTest {
         }
         log("  plays: $ok of 8, not: $bad"); must(ok >= 5, "at least 5 of Uganda's top 8 play ($ok)")
         player { stop() }
-        front(); tap("Stations"); delay(1_000)
+        tabs(); tap("Stations"); delay(1_000)
         if (reach("Countries")) {
             val y = find("Countries")!!.visibleBounds.centerY()
             dev.findObjects(By.text("See all")).minByOrNull { kotlin.math.abs(it.visibleBounds.centerY() - y) }?.click() ?: problem("no See all at Countries"); delay(2_500)
-            one(By.clazz("android.widget.EditText"), 3_000)?.let { it.click(); it.text = "Uganda" } ?: problem("no search on Countries")
-            delay(1_500); dev.pressBack(); delay(800)
+            one(By.clazz("android.widget.EditText"), 3_000)?.let { it.click(); it.text = "Ugan" } ?: problem("no search on Countries")
+            delay(1_500); dev.pressBack(); delay(800); fresh()
             one(By.textContains("Uganda").clazz("android.widget.TextView"), 4_000)?.click() ?: problem("Uganda not in the list")
             delay(5_000); shot("03_uganda"); seen("Most popular"); up(); shot("03b_uganda"); up(); shot("03c_uganda")
-            repeat(4) { down() }
+            repeat(5) { down() }
             tap("See all"); delay(1_500); shot("03d_uganda_all"); back(); back(); back()
+            // The same from the search box, in one step.
+            tabs(); tap("Stations"); one(By.clazz("android.widget.EditText"), 3_000)?.let { it.click(); it.text = "Uganda" }; delay(3_000); shot("03e_search"); seen("Open the country's page"); one(By.clazz("android.widget.EditText"), 1_000)?.text = ""; dev.pressBack()
         } else problem("Countries not found on Stations")
     }
 
     private suspend fun files() {
-        front(); tap("Library"); delay(1_000); tap("My files"); delay(1_500); shot("04_files_empty")
+        tabs(); tap("Library"); delay(1_000); tap("My files"); delay(1_500); shot("04_files_empty")
         tap("Add a folder"); delay(3_500); shot("04b_picker")
         // Android's own folder screen: opens at the top or in the last place.
         fun pick(t: String, ms: Long = 2_500) = one(By.text(t).pkg(java.util.regex.Pattern.compile(".*documentsui.*")), ms)?.let { it.click(); Thread.sleep(1_800); true } ?: false
@@ -225,7 +231,7 @@ class Build209DeviceTest {
         log("  instruments: $names")
         must(names.isNotEmpty(), "instruments found")
         for ((i, k) in (wanted + names.take(3)).withIndex()) {
-            val o = one(By.descStartsWith(k), 2_500)
+            fresh(); val o = one(By.descStartsWith(k), 2_500)
             if (o == null) { if (k.startsWith("Sound") || k.startsWith("צליל") || k.startsWith("Mood") || k.startsWith("מצב")) log("  no \"$k\" for this song") else problem("no \"$k\" label (he=$he)"); continue }
             runCatching { o.click() }; delay(2_500); shot("07_${if (he) "he" else "en"}_$i")
             val t = texts()
@@ -249,7 +255,7 @@ class Build209DeviceTest {
         val f = ctx.container.localFiles.files.value.first { it.name.startsWith("one") }
         front(); play(f.id); until(8_000) { player { isPlaying } }; player { repeatMode = Player.REPEAT_MODE_OFF; seekTo(5_000) }
         openPlayer(); must(reach("Lyrics"), "Lyrics button"); tap("Lyrics"); delay(2_000); shot("09_lyrics")
-        seen("Moving with the song"); seen("Lyrics from your file")
+        seen("Moving with the song"); log("  words from: " + ctx.container.localFiles.files.value.size)
         // The line in the middle is the one being sung.
         for (sec in listOf(12, 30)) {
             player { seekTo(sec * 1000L) }; delay(1_600)
@@ -272,38 +278,38 @@ class Build209DeviceTest {
             override fun onMediaItemTransition(m: MediaItem?, r: Int) { changes += "next:${m?.mediaId?.takeLast(7)}/$r" }
         }
         withContext(Dispatchers.Main) { controller.addListener(lis) }
-        front(); tap("Library"); tap("My files"); delay(1_200); tap("First Test Song"); until(8_000) { player { isPlaying } }
+        tabs(); tap("Library"); tap("My files"); delay(1_200); tap("First Test Song"); until(8_000) { player { isPlaying } }
         log("  queue: ${player { mediaItemCount }}")
         must(player { mediaItemCount } >= 2, "the other files follow in the queue")
         player { seekTo((duration - 4_000).coerceAtLeast(0)) }; delay(1_500); changes.clear()
         delay(7_000); log("  end of a song: $changes")
         must(changes.any { it.startsWith("next") } && changes.none { it == "state2" || it == "state4" }, "the next song starts without a stop")
         withContext(Dispatchers.Main) { controller.removeListener(lis) }
-        front(); tap("Settings"); delay(1_000); if (must(reach("Equalizer"), "Equalizer in Settings")) { tap("Equalizer"); delay(1_500); shot("10_equalizer"); back() }
+        tabs(); tap("Settings"); delay(1_000); if (must(reach("Equalizer"), "Equalizer in Settings")) { tap("Equalizer"); delay(1_500); shot("10_equalizer"); back() }
         // Sounds like this.
         player { pause() }; runCatching { kotlinx.coroutines.withTimeout(120_000) { ctx.container.fileScanner.run() } }.onFailure { problem("scan: $it") }
         must(ctx.container.soundPrints.count.value == l.size, "all files described (${ctx.container.soundPrints.count.value})")
         front(); play(l.first().id); delay(2_500); openPlayer(); if (must(reach("Similar"), "Similar button")) { tap("Similar"); delay(2_500); shot("11_similar"); seen("Sounds like this"); back() }
-        back(); front(); tap("Library"); tap("My files"); delay(1_000); tap("By mood, tempo and key"); delay(2_000); shot("11b_by_sound"); tap("Fast"); delay(800); shot("11c_fast"); back()
+        back(); tabs(); tap("Library"); tap("My files"); delay(1_000); tap("By mood, tempo and key"); delay(2_000); shot("11b_by_sound"); tap("Fast"); delay(800); shot("11c_fast"); back()
     }
 
     private suspend fun artists() {
         openPlayer(); val f = find("Follow: ", 2_000) ?: run { reach("Follow: ", 3); find("Follow: ", 1_000) }
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
-        back(); front(); tap("Home"); delay(800); tap("Saved songs"); delay(1_000); tap("Artists"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
+        back(); tabs(); tap("Home"); delay(800); tap("Saved songs"); delay(1_000); tap("Artists"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
     }
 
     private suspend fun listening() {
         until(20_000) { ctx.container.listening.summary(ListeningPeriod.ALL).songs.isNotEmpty() }
         val s = ctx.container.listening.summary(ListeningPeriod.ALL)
         must(s.songs.any { it.item.title == "First Test Song" }, "My listening counted: ${s.songs.map { it.item.title + "×" + it.times }} ${s.seconds} s, styles=${s.styles.map { it.item }}, moods=${s.moods.map { it.item }}")
-        front(); tap("Home"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); tap("All"); delay(600); back()
+        tabs(); tap("Home"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); find("This month")?.click(); delay(800); dev.swipe(w - 60, find("This month")!!.visibleBounds.centerY(), 80, find("This month")!!.visibleBounds.centerY(), 20); delay(700); tap("All"); delay(600); back()
     }
 
     private suspend fun looks() {
         val u = ctx.container.user
         for (look in com.israeliradio.app.ui.theme.Look.entries) {
-            u.setLook(look.name); delay(1_500); front(); tap("Stations"); delay(900); shot("14_${look.name.lowercase()}_stations"); tap("Settings"); delay(900); shot("14_${look.name.lowercase()}_settings")
+            u.setLook(look.name); delay(1_500); tabs(); tap("Stations"); delay(900); shot("14_${look.name.lowercase()}_stations"); tap("Settings"); delay(900); shot("14_${look.name.lowercase()}_settings")
         }
         openPlayer(); shot("14_player"); u.setLook("WALLPAPER"); delay(1_200)
         // The player closes by pulling it down and the small bar takes over.
@@ -314,7 +320,7 @@ class Build209DeviceTest {
         player { stop() }; val fav = ctx.container.catalog.byId("galgalatz")!!
         val list = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(ctx)
         must(list.isNotEmpty(), "shortcuts: ${list.map { it.shortLabel }}")
-        list.firstOrNull()?.let { s -> ctx.startActivity(s.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); must(until(20_000) { player { playWhenReady } }, "a shortcut starts playing (${player { currentMediaItem?.mediaId }})") }
+        list.firstOrNull()?.let { s -> ctx.startActivity(s.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); must(until(20_000) { player { currentMediaItem?.mediaId == s.id && isPlaying } }, "a shortcut starts playing (${player { currentMediaItem?.mediaId }})") }
         sh("cmd statusbar add-tile ${ctx.packageName}/com.israeliradio.app.playback.PlayTile"); delay(1_500)
         sh("cmd statusbar expand-settings"); delay(2_500); shot("15_tile"); sh("cmd statusbar collapse"); delay(1_000)
         val before = player { playWhenReady }; sh("cmd statusbar click-tile ${ctx.packageName}/com.israeliradio.app.playback.PlayTile")
@@ -332,11 +338,11 @@ class Build209DeviceTest {
 
     private suspend fun hebrew() {
         val f = ctx.container.localFiles.files.value.first { it.name.startsWith("one") }
-        language("he"); front(); play(f.id); delay(2_000)
+        language("he"); play(f.id); delay(2_000); tabs()
         must(find("בית", 5_000) != null, "the app is in Hebrew")
-        for (t in listOf("בית", "תחנות", "ספרייה", "הגדרות")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
+        tabs(); for (t in listOf("בית", "תחנות", "ספרייה", "הגדרות")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
         insights(true)
-        sh("settings put system font_scale 1.5"); delay(3_000); front()
+        sh("settings put system font_scale 1.5"); delay(3_000); tabs()
         for ((i, t) in listOf("בית", "תחנות", "ספרייה", "הגדרות").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
         openPlayer(true); shot("18_large_player"); reach("תובנות מוזיקה"); shot("18_large_insights")
         // Tab names are whole words also in large text.

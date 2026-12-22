@@ -474,4 +474,6 @@
         <item quantity="two">פעמיים</item>
         <item quantity="other">%1$d פעמים</item>
     </plurals>
+    <string name="search_country">חיפוש מדינה</string>
+    <string name="search_country_page">לדף המדינה</string>
 </resources>

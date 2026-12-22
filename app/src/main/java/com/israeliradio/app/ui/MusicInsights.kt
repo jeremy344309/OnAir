@@ -384,7 +384,8 @@ internal fun MoodMap(valence: Float, energy: Float) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val dot = MaterialTheme.colorScheme.primary
     val label = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+    // Left to right in both languages: sad on the left, happy on the right, like the dot is drawn.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.8f)) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
             drawLine(grid, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 2f, pathEffect = dash)
@@ -394,14 +395,11 @@ internal fun MoodMap(valence: Float, energy: Float) {
             drawCircle(dot.copy(alpha = 0.18f), radius = 34f, center = Offset(x, y))
             drawCircle(dot, radius = 14f, center = Offset(x, y))
         }
-        // Corner words (the map is drawn left-to-right in both languages: sad on the left, happy on the right).
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
             Text(stringResource(R.string.mi_sad), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.CenterStart).padding(6.dp))
             Text(stringResource(R.string.mi_happy), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.CenterEnd).padding(6.dp))
             Text(stringResource(R.string.mi_intense), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.TopCenter).padding(6.dp))
             Text(stringResource(R.string.mi_calm), style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp))
-        }
-    }
+    } }
 }
 
 /** How much each of the 12 notes sounded in the song (the key's note marked). */

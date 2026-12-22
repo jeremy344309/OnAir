@@ -347,7 +347,7 @@ private fun ChordsPage(s: MusicSummary, he: Boolean) {
         val top = s.chordShares.maxOrNull()?.coerceAtLeast(0.01f) ?: 1f
         s.chords.forEachIndexed { i, c ->
             val share = s.chordShares.getOrElse(i) { 0f }
-            Bar(ChordFinder.name(c, key), (if (he) "${pct(share)} מהזמן" else "${pct(share)} of the time"), (share / top).coerceIn(0f, 1f))
+            Bar(ltr(ChordFinder.name(c, key)), (if (he) "${pct(share)} מהזמן" else "${pct(share)} of the time"), (share / top).coerceIn(0f, 1f))
         }
         key?.let { k ->
             val scale = k.scaleNotes().map { it.first }.toSet()
@@ -359,7 +359,7 @@ private fun ChordsPage(s: MusicSummary, he: Boolean) {
                 !inKey && !(k.minor && c == dominant)
             }
             if (outside.isNotEmpty()) Para(
-                (if (he) "אקורדים מחוץ לסולם (${k.name(true)}): " else "Chords outside the key (${k.name()}): ") + outside.joinToString(", ") { ChordFinder.name(it, key) } +
+                (if (he) "אקורדים מחוץ לסולם (${k.name(true)}): " else "Chords outside the key (${k.name()}): ") + outside.joinToString(", ") { ltr(ChordFinder.name(it, key)) } +
                     (if (he) " – צבע מיוחד, או טעות בזיהוי." else ": a special colour, or a mistake in the detection."),
             )
         }

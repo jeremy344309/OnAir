@@ -89,6 +89,11 @@ fun <T> rememberLoad(vararg keys: Any?, loader: suspend () -> T): Pair<Load<T>, 
     return state to { attempt++ }
 }
 
+/** Countries whose name (in the app's language or English) starts with, or is, what was typed. */
+fun countriesNamed(q: String, locale: Locale): List<String> = Locale.getISOCountries().filter { cc ->
+    listOf(Locale("", cc).getDisplayCountry(locale), Locale("", cc).getDisplayCountry(Locale.ENGLISH)).any { n -> n.startsWith(q, true) && (q.length >= 3 || n.length <= 5) }
+}.sortedBy { Locale("", it).getDisplayCountry(locale).length }.take(3)
+
 fun countryName(code: String, locale: Locale): String =
     Locale("", code).getDisplayCountry(locale).takeIf { it.isNotBlank() && it != code } ?: code
 
@@ -154,7 +159,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text(stringResource(R.string.search_hint)) },
+            placeholder = { Text(stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) }
@@ -176,8 +181,16 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             )
         }
 
-        if (query.trim().length >= 2) {
+        // On the list of countries the box looks for a country.
+        if (query.trim().length >= 2 && route != BrowseRoute.Countries) {
             val q = query.trim()
+            // "Uganda" most likely means the country, not a station with that word in its name.
+            val countries = remember(q, locale) { countriesNamed(q, locale) }
+            countries.forEach { code ->
+                NavRow(countryName(code, locale), emoji = flagEmoji(code), subtitle = stringResource(R.string.search_country_page)) {
+                    query = ""; focus.clearFocus(); go(if (code == "IL") BrowseRoute.Israel else BrowseRoute.Country(code))
+                }
+            }
             val (state, retry) = rememberLoad(q) { delay(400); c.directory.search(q) }
             StationListState(state, retry, rowFor)
             return@Column
@@ -340,7 +353,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 }
             }
             BrowseRoute.Countries -> {
-                var filter by remember { mutableStateOf("") }
+                val filter = query.trim()
                 val (state, retry) = rememberLoad("countries") { c.directory.countries() }
                 when (state) {
                     Load.Loading -> LoadingBox()
@@ -350,14 +363,10 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             .map { it to countryName(it.code, locale) }
                             .filter { (cn, name) -> filter.isBlank() || name.contains(filter, true) || cn.name.contains(filter, true) }
                         Column {
-                            OutlinedTextField(
-                                value = filter, onValueChange = { filter = it }, singleLine = true,
-                                placeholder = { Text(stringResource(R.string.countries)) },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(list, key = { it.first.code }) { (cn, name) ->
                                     NavRow(name, emoji = flagEmoji(cn.code), subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, cn.stationCount, cn.stationCount)) {
+                                        query = ""; focus.clearFocus()
                                         go(if (cn.code == "IL") BrowseRoute.Israel else BrowseRoute.Country(cn.code))
                                     }
                                 }
@@ -412,7 +421,7 @@ private fun FlagBubble(code: String?, label: String, onClick: () -> Unit) {
             else Icon(painterResource(R.drawable.ic_public), null, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

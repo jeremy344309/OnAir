@@ -469,4 +469,6 @@
         <item quantity="one">once</item>
         <item quantity="other">%1$d times</item>
     </plurals>
+    <string name="search_country">Search for a country</string>
+    <string name="search_country_page">Open the country\'s page</string>
 </resources>
