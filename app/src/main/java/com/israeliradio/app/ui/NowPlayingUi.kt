@@ -710,7 +710,8 @@ private fun FollowButtons(vm: PlayerViewModel, song: SongInfo, followed: List<co
     val a = remember(song) { artistsOf(song).firstOrNull() } ?: return
     val on = followed.any { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) }
     val word = if (on) (if (he) "במעקב" else "Following") else (if (he) "מעקב" else "Follow")
-    androidx.compose.material3.Surface(
+    // (The usual 48 dp around a button would push the artist's row apart.)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 32.dp) { androidx.compose.material3.Surface(
         onClick = { vm.toggleArtist(a) }, shape = RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {
@@ -719,7 +720,7 @@ private fun FollowButtons(vm: PlayerViewModel, song: SongInfo, followed: List<co
         },
     ) {
         Text(word, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-    }
+    } }
 }
 
 /** The song's (or show's) title with a small refresh button after it; the button spins while checking. */

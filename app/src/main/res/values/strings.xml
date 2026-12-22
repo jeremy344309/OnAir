@@ -58,7 +58,7 @@
     <string name="reset_confirm">Replace your favorites with the default list?</string>
     <string name="car_steps">Android Auto only shows apps from the Play Store unless you allow others, once:\n1. On the phone open Settings → Connected devices → Connection preferences → Android Auto.\n2. Scroll down and tap “Version” about 10 times, then confirm to turn on developer settings.\n3. Tap ⋮ (top corner) → Developer settings → turn on “Unknown sources”.\n4. Reconnect the phone to the car. OnAir appears with the other media apps.</string>
     <string name="version_fmt">Version %1$s</string>
-    <string name="sources_credit">Station directory: radio-browser.info and TuneIn. Song recognition: Shazam, using the open-source songprint library (MIT). Song details: Apple iTunes, Deezer, MusicBrainz and Wikipedia. Schedules, logos and now-playing come from the stations’ websites and may be missing if a site changes.</string>
+    <string name="sources_credit">Station directory: radio-browser.info and TuneIn. Song recognition: Shazam, using the open-source songprint library (MIT). Song details: Apple iTunes, Deezer, MusicBrainz and Wikipedia. Lyrics: LRCLIB. Schedules, logos and now-playing come from the stations’ websites and may be missing if a site changes.</string>
     <string name="schedule_button">Schedule</string>
     <string name="back">Back</string>
     <string name="all">All</string>

@@ -372,7 +372,7 @@ class Discover(
         val chosen = picks.list(c.id).filter { it.id !in failing }
         val more = refreshOrSaved(c)
         // The picks are enough to show; the others are added when they arrive quickly (always, from the second time).
-        val others = if (chosen.size < 4) more() else withTimeoutOrNull(1_500) { runCatching { more() }.getOrNull() }.orEmpty()
+        val others = if (chosen.size < 4) more() else withTimeoutOrNull(500) { runCatching { more() }.getOrNull() }.orEmpty()
         return keep(dedupeNames(directory.mergeLists(chosen, others.filter { it.id !in failing })).take(50))
     }
 

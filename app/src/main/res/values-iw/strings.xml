@@ -56,7 +56,7 @@
     <string name="reset_confirm">להחליף את המועדפים ברשימת ברירת המחדל?</string>
     <string name="car_steps">Android Auto מציג רק אפליקציות מחנות Play, אלא אם מאשרים אחרות (פעם אחת):\n1. בטלפון: הגדרות ← מכשירים מחוברים ← העדפות חיבור ← Android Auto.\n2. גללו למטה והקישו כ־10 פעמים על “גרסה”, ואשרו הפעלת הגדרות מפתחים.\n3. הקישו על ⋮ (בפינה) ← הגדרות מפתחים ← הפעילו “מקורות לא ידועים”.\n4. חברו מחדש את הטלפון לרכב. OnAir יופיע עם שאר אפליקציות המדיה.</string>
     <string name="version_fmt">גרסה %1$s</string>
-    <string name="sources_credit">מאגר התחנות: radio-browser.info ו-TuneIn. זיהוי שירים: Shazam, באמצעות ספריית הקוד הפתוח songprint ‏(MIT). פרטי שירים: Apple iTunes,‏ Deezer,‏ MusicBrainz וויקיפדיה. לוחות שידורים, לוגואים ומידע על מה שמתנגן מגיעים מאתרי התחנות, וייתכן שיחסרו אם אתר משתנה.</string>
+    <string name="sources_credit">מאגר התחנות: radio-browser.info ו-TuneIn. זיהוי שירים: Shazam, באמצעות ספריית הקוד הפתוח songprint ‏(MIT). פרטי שירים: Apple iTunes,‏ Deezer,‏ MusicBrainz וויקיפדיה. מילים: LRCLIB. לוחות שידורים, לוגואים ומידע על מה שמתנגן מגיעים מאתרי התחנות, וייתכן שיחסרו אם אתר משתנה.</string>
     <string name="schedule_button">לוח שידורים</string>
     <string name="back">חזרה</string>
     <string name="all">הכול</string>

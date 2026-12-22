@@ -294,6 +294,7 @@ class Build209DeviceTest {
     }
 
     private suspend fun artists() {
+        play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); delay(2_500)
         openPlayer(); val f = find("Follow: ", 2_000) ?: run { reach("Follow: ", 3); find("Follow: ", 1_000) }
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
         back(); tabs(); tap("Home"); delay(800); tap("Saved songs"); delay(1_000); tap("Artists"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
@@ -320,7 +321,7 @@ class Build209DeviceTest {
         player { stop() }; val fav = ctx.container.catalog.byId("galgalatz")!!
         val list = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(ctx)
         must(list.isNotEmpty(), "shortcuts: ${list.map { it.shortLabel }}")
-        list.firstOrNull()?.let { s -> ctx.startActivity(s.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); must(until(20_000) { player { currentMediaItem?.mediaId == s.id && isPlaying } }, "a shortcut starts playing (${player { currentMediaItem?.mediaId }})") }
+        list.firstOrNull()?.let { s -> ctx.startActivity(s.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); must(until(20_000) { player { currentMediaItem?.mediaId == s.id.removePrefix("play:") && isPlaying } }, "a shortcut starts playing (${player { currentMediaItem?.mediaId }})") }
         sh("cmd statusbar add-tile ${ctx.packageName}/com.israeliradio.app.playback.PlayTile"); delay(1_500)
         sh("cmd statusbar expand-settings"); delay(2_500); shot("15_tile"); sh("cmd statusbar collapse"); delay(1_000)
         val before = player { playWhenReady }; sh("cmd statusbar click-tile ${ctx.packageName}/com.israeliradio.app.playback.PlayTile")
@@ -341,6 +342,8 @@ class Build209DeviceTest {
         language("he"); play(f.id); delay(2_000); tabs()
         must(find("בית", 5_000) != null, "the app is in Hebrew")
         tabs(); for (t in listOf("בית", "תחנות", "ספרייה", "הגדרות")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
+        // The file without tags has no language of its own, so its insights follow the app: Hebrew.
+        play(ctx.container.localFiles.files.value.first { it.name.startsWith("three") }.id); delay(2_500)
         insights(true)
         sh("settings put system font_scale 1.5"); delay(3_000); tabs()
         for ((i, t) in listOf("בית", "תחנות", "ספרייה", "הגדרות").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
