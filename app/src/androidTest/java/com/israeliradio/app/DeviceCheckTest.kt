@@ -544,6 +544,8 @@ class DeviceCheckTest {
             if (o == null) { log("  (couldn't find \"$text\" on screen)"); missing += text }
             return o != null
         }
+        /** The card is in the song's language, not always the app's. */
+        fun insightsTitle(): String { fresh(); return if (dev.hasObject(By.textContains("תובנות מוזיקה"))) "תובנות מוזיקה" else "Music insights" }
         /** Scrolls down to it first. */
         suspend fun reach(text: String): Boolean {
             repeat(9) {
@@ -576,7 +578,7 @@ class DeviceCheckTest {
         tapText("Stations"); delay(6_000)
         screenshot("23_browse")
         swipeUp(); delay(3_000); screenshot("24_browse_genres")
-        if (reach("Mizrahi")) { delay(8_000); screenshot("24c_genre_mizrahi"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
+        if (reach("Oldies")) { delay(8_000); screenshot("24c_genre_oldies"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         swipeUp(); delay(3_000); screenshot("24b_browse_more")
         tapText("Settings"); delay(2_500)
         screenshot("27_settings_top")
@@ -636,7 +638,7 @@ class DeviceCheckTest {
         }
         // (Every label's own page is opened by Build209DeviceTest, with a file whose results are known.)
         log("  topics: chords=${c.music.state.value.summary?.chords} loop=${c.music.state.value.summary?.progression} share=${c.music.state.value.summary?.share} kinds=${c.music.state.value.summary?.kinds?.mapValues { e -> e.value.take(3).map { it.label } }}")
-        if (tapText("Music insights")) {
+        if (tapText(insightsTitle())) {
             delay(2_500); screenshot("31_music_details")
             swipeUp(); delay(1_500); screenshot("31b_music_details_more")
             swipeUp(); delay(1_500); screenshot("31c_music_details_end")
@@ -682,7 +684,7 @@ class DeviceCheckTest {
         openPlayer(); delay(4_000)
         screenshot("42_he_large_player")
         toInsights(); delay(1_000); screenshot("42b_he_large_insights")
-        if (tapText("תובנות מוזיקה")) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (tapText(insightsTitle())) { delay(2_500); screenshot("42c_he_large_details"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         sh("input keyevent KEYCODE_BACK"); delay(1_000)
         sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density 420")
         delay(2_000); front(); delay(2_000)
