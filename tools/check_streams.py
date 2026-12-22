@@ -6,7 +6,7 @@ Writes a Markdown report and never fails the build (a station can be briefly dow
 """
 import json, ssl, sys, time, urllib.parse, urllib.request
 
-UA = "IsraeliRadio-check/1.0"
+UA = "OnAir-check/1.0"
 ctx = ssl.create_default_context()
 
 
