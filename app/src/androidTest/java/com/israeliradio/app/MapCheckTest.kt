@@ -68,9 +68,9 @@ class MapCheckTest {
                     dev.executeShellCommand("input motionevent DOWN $x $y"); dev.executeShellCommand("input motionevent UP $x $y")
                     delay(6_000); if (i % 2 == 0) screenshot("map_${look}_zoom$i")
                 }
-                val blank = MapStatus.events.any { "stayed blank" in it }
+                val blank = MapStatus.events.any { "stayed blank" in it }; val again = MapStatus.events.count { "loading the map again" in it }
                 org.junit.Assert.assertTrue("the $look map wasn't drawn", MapStatus.ready && !blank)
-                log("$look: ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
+                log("again=$again $look: ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
                 dev.pressBack(); delay(1_500)
             }
         }

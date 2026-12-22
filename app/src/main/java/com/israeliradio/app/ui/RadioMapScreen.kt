@@ -189,7 +189,8 @@ private fun MapWebView(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    var pageReady by remember { mutableStateOf(false) }
+    // Counts: the page may load itself a second time, and then needs its stations again.
+    var pageReady by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val latestPick by rememberUpdatedState(onPick)
     val latestEmpty by rememberUpdatedState(onEmpty)
     val latestList by rememberUpdatedState(onList)
@@ -222,7 +223,7 @@ private fun MapWebView(
         web.setBackgroundColor(if (dark) 0xFF1B1B1F.toInt() else 0xFFE9E9E9.toInt())
         web.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface fun ready() = main.post {
-                pageReady = true; MapStatus.ready = true
+                pageReady++; MapStatus.ready = true
                 com.israeliradio.app.Diag.log("map", "page ready (dark=$dark)")
             }.let { }
             @android.webkit.JavascriptInterface fun pick(id: String) = main.post { latestPick(id) }.let { }
@@ -290,7 +291,7 @@ private fun MapWebView(
     }
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { web })
     LaunchedEffect(pageReady, stations) {
-        if (!pageReady) return@LaunchedEffect
+        if (pageReady == 0) return@LaunchedEffect
         // Built off the main thread (thousands of stations): the screen stays smooth meanwhile.
         val (js, count) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             // Popularity order decides which names win when labels would overlap (built-in stations first).
