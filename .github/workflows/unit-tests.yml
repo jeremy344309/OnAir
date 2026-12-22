@@ -26,12 +26,12 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon --continue testDebugUnitTest compileDebugAndroidTestKotlin 2>&1 | tee test.log
+          ./gradlew --no-daemon --continue testDebugUnitTest assembleDebug assembleDebugAndroidTest 2>&1 | tee test.log
       - name: Save the result
         if: always()
         run: |
           mkdir -p /tmp/res
-          { grep -E "^e: |^w: .*(deprecat|never used)|FAILED|AssertionError|Exception|expected|What went wrong|BUILD|> " -A2 test.log | head -300; } > /tmp/res/summary.txt || true
+          { grep -E "^e: |^w: .*(deprecat|never used)|FAILED|AssertionError|Exception|expected|What went wrong|BUILD|> " -A2 test.log | cut -c1-400 | head -300; } > /tmp/res/summary.txt || true
           tail -60 test.log > /tmp/res/tail.txt
           python3 - <<'PY' > /tmp/res/tests.txt || true
           import glob, xml.etree.ElementTree as E
