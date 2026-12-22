@@ -25,6 +25,7 @@ import com.israeliradio.app.songinfo.parseStreamTitle
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -254,7 +255,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tries the stations at the front of a country's rows; returns the page without the ones that don't answer (null = all fine). */
     suspend fun checkCountry(code: String, page: com.israeliradio.app.data.CountryPage): com.israeliradio.app.data.CountryPage? {
-        val front = (page.top + page.sections.flatMap { it.stations.take(6) }).distinctBy { it.id }.filter { !it.builtIn }.take(40)
+        val front = (page.top + page.sections.flatMap { it.stations.take(4) }).distinctBy { it.id }.filter { !it.builtIn }.take(28)
         val failed = c.warmer.failing(front)
         return if (failed.isEmpty()) null else c.discover.withoutFailing(code, page, failed)
     }
@@ -358,10 +359,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val fileScan: StateFlow<com.israeliradio.app.data.FileScanner.Progress> get() = c.fileScanner.progress
     val soundCount: StateFlow<Int> get() = c.soundPrints.count
-    private var scanJob: kotlinx.coroutines.Job? = null
     suspend fun refreshFileScan() { runCatching { c.fileScanner.refreshCounts() } }
-    fun startFileScan() { if (scanJob?.isActive != true) scanJob = c.appScope.launch { c.fileScanner.run() } }
-    fun stopFileScan() { scanJob?.cancel() }
+    fun startFileScan() { c.fileScanner.startedByHand(); c.appScope.launch { c.fileScanner.run() } }
+    fun stopFileScan() { c.fileScanner.stop() }
 
     suspend fun filesWithSound(): List<Pair<com.israeliradio.app.data.LocalFile, com.israeliradio.app.data.SoundPrint>> {
         c.localFiles.load()
@@ -375,6 +375,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             c.localFiles.load()
             val seed = c.soundPrints.get(id)?.takeIf { it.vector.isNotEmpty() } ?: c.localFiles.byId(id)?.let { f ->
                 runCatching { c.music.sample(f.uri) }.getOrNull()?.let { (s, v) -> c.fileScanner.fromPlayer(f.uri, s, v) }
+                c.music.releaseIfIdle()
                 c.soundPrints.get(id)?.takeIf { it.vector.isNotEmpty() }
             } ?: return@withContext emptyList()
             val all = filesWithSound()
@@ -387,7 +388,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val list = files.take(200)
         if (list.isEmpty()) return
         list.forEach { c.registry.remember(it.toStation()) }
-        if (c.user.openPlayer.value) openPlayerEvents.tryEmit(Unit)
+        if (c.user.openPlayer.value) openPlayerAsks.trySend(Unit)
         val start = first?.let { f -> list.indexOfFirst { it.id == f.id } }?.coerceAtLeast(0) ?: 0
         withController { mc ->
             mc.setMediaItems(list.map { MediaItem.Builder().setMediaId(it.id).build() }, start, androidx.media3.common.C.TIME_UNSET)
@@ -408,7 +409,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (own?.synced == true) return own
             val s = song ?: return own
-            val online = runCatching { c.lyrics.find(s, position().second.takeIf { it > 0 }?.let { it / 1000.0 }) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            val online = runCatching { c.lyrics.find(s, position().second.takeIf { it > 0 }?.let { it / 1000.0 }, ownFile = true) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
             return if (online?.synced == true) online else own ?: online
         }
         return song?.let { c.lyrics.find(it, it.durationMs?.takeIf { d -> d > 30_000 }?.let { d -> d / 1000.0 }) }
@@ -418,12 +419,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun songPosition(song: SongInfo?, station: Station): Double? {
         if (station.kind == com.israeliradio.app.data.LocalFiles.KIND) return controller?.takeIf { it.currentMediaItem?.mediaId == station.id }?.let { it.currentPosition / 1000.0 }
         val s = song ?: return null
+        // Asked for every frame while the words move: the names are compared once per match and song.
         return c.songIdentifier?.positionSec { m ->
+            val k = matched
+            if (k != null && k.first === m && k.second == s) return@positionSec k.third
             val (he, en) = com.israeliradio.app.songinfo.splitBilingualTitle(m.title)
-            listOfNotNull(he, en, m.title).any { t -> listOfNotNull(s.title, s.titleHe, s.titleEn).any { com.israeliradio.app.songinfo.titlesMatch(it, t) } } &&
+            val same = listOfNotNull(he, en, m.title).any { t -> listOfNotNull(s.title, s.titleHe, s.titleEn).any { com.israeliradio.app.songinfo.titlesMatch(it, t) } } &&
                 listOfNotNull(s.artist, s.artistHe, s.artistEn).any { com.israeliradio.app.songinfo.artistsMatch(it, m.artist) || com.israeliradio.app.songinfo.crossScriptArtistMatch(it, m.artist) }
+            matched = Triple(m, s, same)
+            same
         }
     }
+    private var matched: Triple<com.israeliradio.app.songid.ShazamMatch, SongInfo, Boolean>? = null
 
     /** Asks Shazam where in the song the sound is (only while the lyrics are open). False when song identification is off or resting. */
     fun askSongPosition(): Boolean {
@@ -460,7 +467,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun details(): String = buildString {
         val u = c.user
         appendLine("Playing: ${controller?.currentMediaItem?.mediaId ?: "-"} (playing=${controller?.isPlaying})")
-        appendLine("Now playing: ${c.nowPlaying.value}")
+        appendLine("Now playing: ${c.nowPlaying.value?.let { if (it.stationId.startsWith(com.israeliradio.app.data.LocalFiles.PREFIX)) "a file of yours" else it.toString() }}")
         appendLine("Stream: ${c.streamInfo.value}")
         appendLine("Favorites: ${u.current().favorites.joinToString { it.id }}")
         appendLine("My streams: ${u.current().myStreams.size} · Recents: ${u.current().recents.size}")
@@ -477,7 +484,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun saveReportToDownloads(f: java.io.File) = com.israeliradio.app.Diag.saveToDownloads(getApplication(), f)
 
     /** Fires when the full player should open (a station was started from the app). */
-    val openPlayerEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val openPlayerAsks = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** (Kept until the screen is there: a shortcut can start a station before that.) */
+    val openPlayerEvents = openPlayerAsks.receiveAsFlow()
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
     val theme: StateFlow<String> = c.user.theme
     val localFiles get() = c.localFiles
@@ -504,7 +513,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
     fun play(station: Station) {
-        if (c.user.openPlayer.value) openPlayerEvents.tryEmit(Unit)
+        if (c.user.openPlayer.value) openPlayerAsks.trySend(Unit)
         c.registry.remember(station)
         withController { mc ->
             // Already playing this station: just show it, don't restart the stream.

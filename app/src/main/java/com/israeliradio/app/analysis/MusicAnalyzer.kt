@@ -149,7 +149,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         if (job?.isActive == true) return
         job = scope.launch(worker + SupervisorJob()) {
             // Disk checks on the worker, not while the player service starts.
-            if (checkFirst) checkCrashLoop()
+            if (checkFirst) crashCheckOnce()
             try { if (!disabled) loop() } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 disable("analysis stopped: $e")
@@ -168,6 +168,8 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
      * The app closing in the middle of an analysis step (a crash inside the model runtime, which
      * can't be caught) leaves a marker behind; after two of those the feature stays off.
      */
+    private var crashChecked = false
+    private fun crashCheckOnce() { if (!crashChecked) { crashChecked = true; checkCrashLoop() } }
     private fun checkCrashLoop() {
         runCatching {
             val version = com.israeliradio.app.BuildConfig.VERSION_CODE
@@ -209,7 +211,17 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         _state.update { MusicState(available = false, unavailableReason = reason, songKey = it.songKey) }
     }
 
+    /** Files being listened to now (on the worker only): the models stay until they are done. */
+    private var listens = 0
+
+    /** Frees the models after listening to files, unless something is playing that needs them. */
+    suspend fun releaseIfIdle() = kotlinx.coroutines.withContext(worker) {
+        val c = cond.value
+        if (!(job?.isActive == true && c.enabled == true && c.playing)) closeModels()
+    }
+
     private fun closeModels() {
+        if (listens > 0) return
         runCatching { effnet?.close() }; runCatching { yamnet?.close() }
         effnet = null; yamnet = null
     }
@@ -222,6 +234,8 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         }
 
     private fun ensureModels(): Boolean {
+        // Files are also listened to while charging, without the player: the same rules hold there.
+        crashCheckOnce()
         if (disabled) return false
         if (yamnet != null) return true
         return try {
@@ -443,6 +457,11 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     val unavailable: Boolean get() = disabled || !effnetOk
 
     private suspend fun listen(file: String, everything: Boolean): Pair<MusicSummary, FloatArray>? {
+        listens++
+        try { return listenNow(file, everything) } finally { listens-- }
+    }
+
+    private suspend fun listenNow(file: String, everything: Boolean): Pair<MusicSummary, FloatArray>? {
         if (!ensureModels() || effnet == null) return null
         val labels = yamLabels!!
         val acc = ProfileAccumulator(styleLabels, heads, labels)

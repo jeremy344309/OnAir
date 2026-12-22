@@ -90,7 +90,7 @@ private fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, p
     val key = (song?.key ?: "") + "|" + station.id
     var attempt by remember(key) { mutableIntStateOf(0) }
     // Looked up again once the song's length arrives (it decides whether the times fit).
-    val result by produceState<Result<Lyrics?>?>(null, key, song?.durationMs, attempt) {
+    val result by produceState<Result<Lyrics?>?>(null, key, listOf(song?.durationMs, song?.titleHe, song?.titleEn), attempt) {
         value = try { Result.success(vm.lyrics(song, station)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,18 +153,27 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
             if (!isPlaying) delay(120)
         }
     }
-    // Stations: ask Shazam for the place, at most three times, and once more later to stay exact.
-    if (!isFile) LaunchedEffect(key, words, playing) {
+    // Stations: ask Shazam for the place (up to three times in a row, and again when it was lost: a
+    // reconnect, another link), and once more after a minute to stay exact.
+    var round by remember(key) { mutableIntStateOf(0) }
+    if (!isFile) LaunchedEffect(key, words, playing, round) {
         if (!playing) return@LaunchedEffect
-        var tries = 0
-        while (vm.songPosition(song, station) == null) {
-            if (tries++ >= 3 || !vm.askSongPosition()) { follow = Follow.NO; return@LaunchedEffect }
+        var tries = 0; var asks = 0; var steady = 0
+        while (true) {
+            val at = vm.songPosition(song, station)
+            if (at != null) {
+                // Over, although the station still shows it.
+                if (words.duration > 0 && at > words.duration + 3) { follow = Follow.NO; return@LaunchedEffect }
+                tries = 0
+                if (steady++ == 12) vm.askSongPosition()
+                delay(5_000); continue
+            }
+            steady = 0
+            if (tries++ >= 3 || asks++ >= 8 || !vm.askSongPosition()) { follow = Follow.NO; return@LaunchedEffect }
             follow = Follow.LISTENING
             var waited = 0
             while (waited < 26 && vm.songPosition(song, station) == null) { delay(1_000); waited++ }
         }
-        delay(60_000)
-        vm.askSongPosition()
     }
 
     val list = rememberLazyListState()
@@ -177,7 +186,6 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
         val h = list.layoutInfo.viewportSize.height
         list.animateScrollToItem(line, -(h * .32f).toInt())
     }
-    val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (follow == Follow.LISTENING && playing) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
         Text(
@@ -188,9 +196,7 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
             IconButton(onClick = { nudge -= .5 }) { Icon(painterResource(R.drawable.ic_replay), stringResource(R.string.lyrics_later)) }
             IconButton(onClick = { nudge += .5 }) { Icon(painterResource(R.drawable.ic_forward), stringResource(R.string.lyrics_earlier)) }
         }
-        if (follow == Follow.NO) TextButton(onClick = {
-            scope.launch { if (vm.askSongPosition()) { follow = Follow.LISTENING; repeat(26) { if (vm.songPosition(song, station) != null) return@launch; delay(1_000) }; follow = Follow.NO } }
-        }) { Text(stringResource(R.string.retry)) }
+        if (follow == Follow.NO) TextButton(onClick = { round++ }) { Text(stringResource(R.string.retry)) }
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {

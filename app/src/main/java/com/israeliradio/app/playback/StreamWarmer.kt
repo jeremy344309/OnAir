@@ -89,10 +89,21 @@ class StreamWarmer(
      * no (an error page, no such server) while others in the same list do answer: with a bad
      * connection everything fails, and then nothing is judged.
      */
+    private val checked = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+
     suspend fun failing(stations: List<Station>): Set<String> {
         val gate = Semaphore(6)
         val results = coroutineScope {
-            stations.map { st -> async(Dispatchers.IO) { gate.withPermit { st.id to (st.streams.take(2).map { answers(it) }.let { r -> if (r.any { it != false }) (if (r.any { it == true }) true else null) else false }) } } }.awaitAll()
+            stations.map { st -> async(Dispatchers.IO) { gate.withPermit { 
+                val known = checked[st.id]?.takeIf { android.os.SystemClock.elapsedRealtime() - it.first < 6 * 3600_000L }
+                st.id to (if (known != null) known.second else {
+                    // The first link that answers is enough.
+                    var r: Boolean? = false
+                    for (l in st.streams.take(2)) { val a = answers(l); if (a == true) { r = true; break }; if (a == null) r = null }
+                    if (r != null) checked[st.id] = android.os.SystemClock.elapsedRealtime() to r
+                    r
+                })
+            } } }.awaitAll()
         }
         if (results.count { it.second == true } * 3 < stations.size) return emptySet()
         return results.filter { it.second == false }.map { it.first }.toSet()

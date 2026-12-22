@@ -112,7 +112,7 @@ class NowPlayingTracker(
         val now = Instant.now()
         if (java.time.Duration.between(manualAt, now).seconds < 20) return RefreshStart.TOO_SOON
         manualAt = now
-        com.israeliradio.app.Diag.log("song", "refresh asked (${songRaw?.let { "${it.artist} – ${it.title}" } ?: "no song"})")
+        com.israeliradio.app.Diag.log("song", "refresh asked (${if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) "a file" else songRaw?.let { "${it.artist} – ${it.title}" } ?: "no song"})")
         if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) {
             // A file of yours: listen to it again and look its song up again.
             if (idMode() != SongIdMode.OFF && identifier?.available == true) { manualAt = now; identifier.requestNow() }

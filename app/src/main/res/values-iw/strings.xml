@@ -476,4 +476,5 @@
     </plurals>
     <string name="search_country">חיפוש מדינה</string>
     <string name="search_country_page">לדף המדינה</string>
+    <string name="eq_forget">שכחת המכשיר</string>
 </resources>

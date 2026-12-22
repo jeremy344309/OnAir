@@ -38,7 +38,7 @@ object AppShortcuts {
         c.appScope.launch {
             kotlinx.coroutines.delay(3_000)
             c.user.stateFlow.map { s -> s.favorites.take(4) }.distinctUntilChanged()
-                .combine(c.user.songLanguage) { f, _ -> f }
+                .combine(c.user.appLanguage) { f, _ -> f }
                 .collectLatest { f -> runCatching { publish(context, c, f) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Diag.log("app", "shortcuts: $it") } }
         }
     }

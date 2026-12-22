@@ -61,7 +61,7 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         container.appScope.launch {
             kotlinx.coroutines.delay(20_000)
             runCatching { container.localFiles.load() }
-            container.localFiles.files.collect { if (container.user.musicInsights.value) runCatching { container.fileScanner.schedule() } }
+            kotlinx.coroutines.flow.combine(container.localFiles.files, container.user.musicInsightsSaved) { _, on -> on }.collect { on -> if (!on) container.fileScanner.stop(); runCatching { container.fileScanner.schedule() } }
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         // Once a day, a little after start: fetch updated station links (used from the next start).
@@ -178,7 +178,7 @@ class AppContainer(context: Context) {
     val listening = com.israeliradio.app.data.ListeningLog(java.io.File(context.filesDir, "listening.jsonl"))
     /** What your files sound like ("Sounds like this"). */
     val soundPrints = com.israeliradio.app.data.SoundPrints(java.io.File(context.filesDir, "sound_prints.bin"))
-    val fileScanner: com.israeliradio.app.data.FileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints) { music } }
+    val fileScanner: com.israeliradio.app.data.FileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints, { user.musicInsightsSaved.first() }) { music } }
 
     /** Which speaker, headphones or car the sound goes to. */
     val outputs by lazy { com.israeliradio.app.playback.OutputWatcher(context.applicationContext) }

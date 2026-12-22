@@ -42,19 +42,20 @@ class LyricsRepository(baseClient: OkHttpClient, private val dir: File, private 
     /** One answer of the library. */
     data class Record(val title: String, val artist: String, val duration: Double, val synced: String?, val plain: String?, val instrumental: Boolean)
 
-    private fun file(song: SongInfo, seconds: Double?) = File(dir, (song.key + "|" + (seconds?.toInt() ?: 0)).hashCode().toUInt().toString(16) + "_" + song.key.length + ".json")
+    private fun file(song: SongInfo, seconds: Double?) = File(dir, (song.key + "|" + song.titleHe.orEmpty() + "|" + song.titleEn.orEmpty() + "|" + (seconds?.toInt() ?: 0)).hashCode().toUInt().toString(16) + "_" + song.key.length + ".json")
 
     /**
      * The song's words, or null when the library doesn't have them. [seconds]: the length of the
      * recording playing, when known. Throws when the library can't be reached.
      */
-    suspend fun find(song: SongInfo, seconds: Double?): Lyrics? = withContext(Dispatchers.IO) {
+    suspend fun find(song: SongInfo, seconds: Double?, ownFile: Boolean = false): Lyrics? = withContext(Dispatchers.IO) {
         val f = file(song, seconds)
         val kept = runCatching { json.decodeFromString(Kept.serializer(), f.readText()) }.getOrNull()
         val age = kept?.let { System.currentTimeMillis() - it.at } ?: Long.MAX_VALUE
         if (kept != null && age in 0 until (if (kept.lyrics?.synced == true) 180L else if (kept.lyrics != null) 30L else 5L) * 24 * 3600_000) return@withContext kept.lyrics
         val found = try { choose(records(song, seconds), seconds) } catch (e: java.io.IOException) { if (kept?.lyrics != null) return@withContext kept.lyrics else throw e }
-        Diag.log("lyrics", "${song.artist} – ${song.title}: " + when { found == null -> "none"; found.synced -> "with times (${found.duration.toInt()} s)"; found.instrumental -> "instrumental"; else -> "without times" })
+        // (Names of your own files are never written down.)
+        Diag.log("lyrics", (if (ownFile) "a file of yours: " else "${song.artist} – ${song.title}: ") + when { found == null -> "none"; found.synced -> "with times (${found.duration.toInt()} s)"; found.instrumental -> "instrumental"; else -> "without times" })
         runCatching {
             dir.mkdirs()
             f.writeText(json.encodeToString(Kept.serializer(), Kept(System.currentTimeMillis(), found)))

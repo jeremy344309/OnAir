@@ -78,7 +78,10 @@ fun PlayerSheet(open: Boolean, from: () -> Rect?, onClose: () -> Unit, content: 
         }
     }
     if (!present) return
-    PredictiveBackHandler(enabled = open) { progress ->
+    // Registered one frame later than the page underneath, also after a rotation: Back closes the player first.
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; late = true }
+    if (late) PredictiveBackHandler(enabled = open) { progress ->
         try {
             progress.collect { e -> grow.snapTo(1f - e.progress * 0.25f) }
             close()
@@ -89,9 +92,11 @@ fun PlayerSheet(open: Boolean, from: () -> Rect?, onClose: () -> Unit, content: 
     }
     // Pulling down at the top of the page moves the sheet with the finger.
     var pulled by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(open) { if (open) pulled = 0f }
+    LaunchedEffect(open) { if (open) pulled = 0f else if (pulled > 0f) Animatable(pulled).animateTo(0f, tween(260, easing = FastOutSlowInEasing)) { pulled = value } }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     fun release(velocity: Float) {
-        if (pulled > 420f || velocity > 1800f && pulled > 40f) close()
+        val dp = pulled / density.density
+        if (dp > 150f || velocity / density.density > 650f && dp > 15f) close()
         else if (pulled > 0f) scope.launch { Animatable(pulled).animateTo(0f) { pulled = value } }
     }
     val pull = remember {

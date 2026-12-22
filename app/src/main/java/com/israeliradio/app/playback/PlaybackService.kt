@@ -310,40 +310,29 @@ class PlaybackService : MediaLibraryService() {
     /** 0..1, turns down files whose tags say they are louder than usual (ReplayGain). */
     private var fileGain = 1f
     private var fadeJob: Job? = null
-    /** A station change waiting for the fade-out to finish. */
-    private var pendingSwitch: (() -> Unit)? = null
 
     private fun setVolume() { player.volume = (fadeLevel * fileGain).coerceIn(0f, 1f) }
 
-    private fun fadeTo(target: Float, ms: Long, then: (() -> Unit)? = null) {
-        fadeJob?.cancel()
-        fadeJob = scope.launch {
-            val from = fadeLevel
-            val steps = (ms / 16).toInt().coerceAtLeast(1)
-            for (i in 1..steps) { delay(16); fadeLevel = from + (target - from) * i / steps; setVolume() }
-            fadeLevel = target; setVolume()
-            then?.invoke()
-        }
-    }
-
     /**
-     * Runs a station change after a short fade-out (a sixth of a second), when a station is playing.
-     * A second change during the fade goes at once, after the first, so none is lost.
+     * A station change happens at once (a delay would show the old station for a moment, and could
+     * lose a second tap); the new station then comes in softly instead of bursting in.
      */
     private fun withFade(switch: () -> Unit) {
-        val waiting = pendingSwitch
-        if (waiting != null) { fadeJob?.cancel(); pendingSwitch = null; waiting(); switch(); return }
         if (!player.isPlaying || currentStation()?.isOnDemand != false) { switch(); return }
-        pendingSwitch = switch
-        fadeTo(0f, 160) {
-            pendingSwitch = null; switch()
-            // Nothing to switch to (the last favorite): the same station simply goes on.
-            scope.launch { delay(60); if (player.isPlaying) fadeIn() }
-        }
+        fadeJob?.cancel(); fadeLevel = 0f; setVolume()
+        switch()
+        // Nothing to switch to (the last favorite): the same station simply goes on.
+        scope.launch { delay(60); if (player.isPlaying) fadeIn() }
     }
 
     /** The new station can be heard: bring the sound up. */
-    private fun fadeIn() { if (fadeLevel < 1f && pendingSwitch == null) fadeTo(1f, 380) }
+    private fun fadeIn() {
+        if (fadeLevel >= 1f || fadeJob?.isActive == true) return
+        fadeJob = scope.launch {
+            val from = fadeLevel; val steps = 24
+            for (i in 1..steps) { delay(16); fadeLevel = from + (1f - from) * i / steps; setVolume() }
+        }
+    }
 
     /**
      * Files with loudness tags are played at the level the tags give, the same for the whole album
@@ -671,7 +660,8 @@ class PlaybackService : MediaLibraryService() {
             val s = np.song
             com.israeliradio.app.Diag.log(
                 "song",
-                if (s == null) "${np.stationId}: no song (program: ${np.program ?: "-"})"
+                if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) "a file of yours: ${if (s == null) "no song" else "[${s.identifiedBy ?: "file"}] year=${s.year ?: "-"} he=${s.titleHe != null} people=${s.lyricists.size + s.composers.size + s.writers.size}"}"
+                else if (s == null) "${np.stationId}: no song (program: ${np.program ?: "-"})"
                 else "${np.stationId}: [${s.identifiedBy ?: "station"}] ${s.artist} – ${s.title}" +
                     " | he=${s.artistHe ?: "-"} – ${s.titleHe ?: "-"} | en=${s.artistEn ?: "-"} – ${s.titleEn ?: "-"}" +
                     " | album=${s.album ?: "-"} ${s.year ?: ""} | lyrics=${s.lyricists} music=${s.composers} writers=${s.writers}" +
@@ -909,11 +899,6 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToPrevious() = withFade { p.seekToPrevious() }
         override fun seekToNextMediaItem() = withFade { p.seekToNextMediaItem() }
         override fun seekToPreviousMediaItem() = withFade { p.seekToPreviousMediaItem() }
-        override fun pause() { settle(); p.pause() }
-        override fun stop() { settle(); p.stop() }
-        override fun setPlayWhenReady(playWhenReady: Boolean) { if (!playWhenReady) settle(); p.playWhenReady = playWhenReady }
-        /** Paused during a station change: make the change now, so play continues with the new station. */
-        private fun settle() { pendingSwitch?.let { s -> fadeJob?.cancel(); pendingSwitch = null; s() } }
     }
 
     private fun publishWidget() {

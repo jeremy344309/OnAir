@@ -46,6 +46,8 @@ data class Counted<T>(val item: T, val times: Int, val seconds: Int)
 data class ListeningSummary(
     val seconds: Int, val songs: List<Counted<Heard>>, val artists: List<Counted<Heard>>, val styles: List<Counted<String>>, val moods: List<Counted<String>>,
     val since: Long?,
+    /** All songs heard, also those not among [songs]. */
+    val plays: Int = 0,
 )
 
 /**
@@ -124,7 +126,7 @@ class ListeningLog(private val file: File) {
                 top { com.israeliradio.app.songinfo.normalizeName(it.artistEn ?: it.artistHe ?: it.artist).ifEmpty { null } }.map { Counted(it.second.last(), it.second.size, it.third) }.take(30),
                 top { it.style }.map { Counted(it.first, it.second.size, it.third) }.take(10),
                 top { it.mood }.map { Counted(it.first, it.second.size, it.third) }.take(8),
-                all.firstOrNull()?.at,
+                all.firstOrNull()?.at, l.size,
             )
         }
 

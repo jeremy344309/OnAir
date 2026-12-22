@@ -215,6 +215,6 @@ class Build209Test {
         assertEquals(emptySet<String>(), en.keys - he.keys - setOf("language_he", "language_en")); assertEquals(emptySet<String>(), he.keys - en.keys)
         val arg = Regex("%\\d?\\$?[sd]")
         for ((k, v) in en) he[k]?.let { h -> assertEquals("placeholders of $k", arg.findAll(v).map { it.value }.toSet(), arg.findAll(h).map { it.value }.toSet()) }
-        assertNotNull(en["my_listening"])
+        assertNotNull(en["my_listening"]); assertTrue(File("src/main/res/xml/backup_rules.xml").readText().contains("listening.jsonl"))
     }
 }

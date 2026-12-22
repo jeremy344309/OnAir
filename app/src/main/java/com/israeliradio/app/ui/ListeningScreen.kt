@@ -89,7 +89,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Number(formatDuration(s.seconds) ?: "0", stringResource(R.string.listening_time), Modifier.weight(1f))
-                    Number(s.songs.sumOf { it.times }.toString(), stringResource(R.string.listening_songs), Modifier.weight(1f))
+                    Number(s.plays.toString(), stringResource(R.string.listening_songs), Modifier.weight(1f))
                     Number(s.artists.size.let { if (it >= 30) "30+" else "$it" }, stringResource(R.string.listening_artists), Modifier.weight(1f))
                 }
             }

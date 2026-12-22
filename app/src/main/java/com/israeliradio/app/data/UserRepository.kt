@@ -228,6 +228,7 @@ class UserRepository(
      * the car and the widget can't see the language chosen inside the app.
      */
     /** The app language stored in the settings (also restored from a backup), "" = the phone's. */
+    val appLanguage: kotlinx.coroutines.flow.Flow<String> = prefs.map { it[appLangKey].orEmpty() }.distinctUntilChanged()
     suspend fun appLanguageSaved(): String = prefs.first()[appLangKey].orEmpty()
     suspend fun setAppLanguage(tag: String) {
         context.userStore.edit { it[appLangKey] = tag }
