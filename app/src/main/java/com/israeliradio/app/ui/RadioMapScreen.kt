@@ -134,8 +134,6 @@ object MapStatus {
     val events = java.util.concurrent.ConcurrentLinkedQueue<String>()
     /** Device test only: ask the page for drawing diagnostics. */
     @Volatile var diag = false
-    /** Device test only: another way to draw the light map ("raw", "darkbase"). */
-    @Volatile var variant = ""
 }
 
 /**
@@ -267,7 +265,7 @@ private fun MapWebView(
         }
         val url = "https://$MAP_HOST/map/index.html?dark=${if (dark) 1 else 0}" +
             "&primary=${android.net.Uri.encode(cssColor(primary))}&dot=${android.net.Uri.encode(cssColor(dot))}" +
-            "&onPrimary=${android.net.Uri.encode(cssColor(onPrimary))}" + if (MapStatus.diag) "&diag=1&v=${MapStatus.variant}" else ""
+            "&onPrimary=${android.net.Uri.encode(cssColor(onPrimary))}" + if (MapStatus.diag) "&diag=1" else ""
         web.loadUrl(url)
         com.israeliradio.app.Diag.log("map", "opened (dark=$dark)")
         val observer = LifecycleEventObserver { _, e ->

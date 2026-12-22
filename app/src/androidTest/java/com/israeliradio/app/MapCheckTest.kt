@@ -57,12 +57,20 @@ class MapCheckTest {
             val o = dev.wait(Until.findObject(By.text(text)), 5_000) ?: dev.wait(Until.findObject(By.desc(text)), 2_000)
             o?.click(); if (o == null) log("(couldn't find \"$text\")"); return o != null
         }
-        // The light map drawn in each way, then the dark one.
-        for ((look, v) in listOf("DAY" to "", "DAY" to "raw", "DAY" to "darkbase", "NIGHT" to "")) {
-            app.container.user.setLook(look); MapStatus.variant = v; MapStatus.events.clear(); delay(2_000)
+        for (look in listOf("DAY", "NIGHT")) {
+            app.container.user.setLook(look); MapStatus.events.clear(); delay(2_000)
             if (tap("Stations") && tap("Radio map")) {
-                for (s in listOf(15, 30)) { delay(15_000); screenshot("map_${look}_${v}_$s") }
-                log("$look '$v': ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
+                for (s in listOf(15, 25)) { delay(if (s == 15) 15_000 else 10_000); screenshot("map_${look}_$s") }
+                // Closer: double taps over Europe.
+                repeat(5) { i ->
+                    val x = dev.displayWidth / 2; val y = (dev.displayHeight * .42).toInt()
+                    dev.executeShellCommand("input motionevent DOWN $x $y"); dev.executeShellCommand("input motionevent UP $x $y")
+                    dev.executeShellCommand("input motionevent DOWN $x $y"); dev.executeShellCommand("input motionevent UP $x $y")
+                    delay(6_000); if (i % 2 == 0) screenshot("map_${look}_zoom$i")
+                }
+                val blank = MapStatus.events.any { "stayed blank" in it }
+                org.junit.Assert.assertTrue("the $look map wasn't drawn", MapStatus.ready && !blank)
+                log("$look: ready=${MapStatus.ready} shown=${MapStatus.shown} crashes=${MapStatus.renderCrashes}\n  " + MapStatus.events.joinToString("\n  "))
                 dev.pressBack(); delay(1_500)
             }
         }
