@@ -41,8 +41,8 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds also run on the x86_64 test emulator.
-            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            // Debug builds also run on the test emulators (the TV one is 32-bit).
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64", "x86") }
         }
         release {
             // Modern phones (most current models are 64-bit ARM only): keeps the map library's size down.

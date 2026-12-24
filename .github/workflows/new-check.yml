@@ -84,22 +84,20 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot
           script: bash run.sh
-      - uses: actions/upload-artifact@v4
+      - name: Save the report
         if: always()
-        with: { name: "out-${{ matrix.on }}", path: out, retention-days: 1 }
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p out; url="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"; b=new-check-results
+          # The devices finish at their own time: each adds its folder, and tries again when another one was faster.
+          for i in 1 2 3 4 5 6 7 8; do
+            rm -rf r; git clone -q --depth=1 -b $b "$url" r || git init -q r; cd r
+            was=$(git rev-parse -q --verify HEAD || true)
+            if [ "$(cat SOURCE.txt 2>/dev/null)" != "$GITHUB_SHA" ]; then git checkout -q --orphan fresh; git rm -rfq . 2>/dev/null || true; echo "$GITHUB_SHA" > SOURCE.txt; fi
+            rm -rf "${{ matrix.on }}"; cp -r ../out "${{ matrix.on }}"; git add -A
+            git -c user.name=device-bot -c user.email=device-bot@users.noreply.github.com commit -qm "${{ matrix.on }}: check of $GITHUB_SHA"
+            git push -q "--force-with-lease=$b:$was" "$url" HEAD:$b && exit 0
+            cd ..; sleep $((RANDOM % 9 + 2))
+          done; exit 1
       - name: Fail if a check failed
         run: tail -30 out/instrument.txt; grep -q "^OK (" out/instrument.txt
-
-  save:
-    needs: check
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "out-*", path: /tmp/out }
-      - run: |
-          mkdir -p /tmp/out
-          git config user.name "device-bot"; git config user.email "device-bot@users.noreply.github.com"
-          git checkout -q --orphan results; git rm -rfq . || true; cp -r /tmp/out/. .
-          echo "${GITHUB_SHA}" > SOURCE.txt; git add -A; git commit -qm "Check of ${GITHUB_SHA}"; git push -qf origin results:new-check-results

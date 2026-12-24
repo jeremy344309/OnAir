@@ -141,6 +141,13 @@ private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday
                     p.host?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
+                    // How far it is, as in the guide.
+                    val end = p.end
+                    if (current && end != null) Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val a = p.start.toEpochMilli(); val b = end.toEpochMilli(); val t = now.toEpochMilli()
+                        ProgressLine(((t - a).toFloat() / (b - a).coerceAtLeast(1)).coerceIn(0f, 1f), Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.min_left_fmt, ((b - t + 59_999) / 60_000).toInt()), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
             }
         }

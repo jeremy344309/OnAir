@@ -32,7 +32,7 @@ stations. No ads, no accounts.
 - **My listening:** your top songs, artists, styles and moods by week or month, counted on the phone only.
 - **Artists you follow:** Home shows when one is playing on a favorite station, while the app is open.
 - **Albums:** tap an album name to see its songs.
-- **Library tab:** podcasts, your own files and your recordings in one place.
+- **My media tab:** your own files, your recordings, saved songs, listening history and the artists you follow.
 - **My files:** play music and video files from folders on your phone (also in the car), with
   the full player: song details from the file's tags (or recognised from the audio when it has
   none), the file's sound quality (format, sample rate, bit depth, kbps), visualizers, music insights,
@@ -43,12 +43,15 @@ stations. No ads, no accounts.
   own colours), Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
   living background that takes its colours from the cover and follows the music's mood (calm or
   dim during talk).
-- **Live TV** from your own channel list (an .m3u file or link; the app comes with no channels): groups,
-  favorites, search, a TV guide (XMLTV), full screen, mini window, sound only, subtitles, backup links
-  that take over by themselves, and stream details with every word explained.
+- **Live TV** from your own channel list (an .m3u file or link; the app comes with no channels): channels by
+  country and by category, a filter by language, favorites, search, small pictures of what is on now (over
+  Wi-Fi), a TV guide (XMLTV), a page for watching with everything beside the picture, full screen, mini
+  window, sound only, subtitles, backup links that take over by themselves, and stream details with every
+  word explained. Adding or updating a list shows first what would change, and the last change can be undone.
+  "Check channels" tells which ones don't answer.
 - **On a TV box:** the same app shows screens of its own, made for the remote control.
 - **Guide:** what's on now and later on the stations that publish a schedule, and on your TV channels.
-- **Podcasts and recording.**
+- **Recording** of radio stations.
 - **Equalizer** with its own settings for the speaker, wired headphones, each Bluetooth device and the car.
 - **Shortcuts:** a long press on the app's icon lists your first favorites, and a Quick Settings tile
   starts and stops the radio.
@@ -57,8 +60,8 @@ stations. No ads, no accounts.
 - **Updates:** Settings → App updates checks this repository's releases.
 - **Closing after a pause:** after 30 minutes paused (changeable in Settings, or never) the
   player closes and its notification goes away; play starts it again. Not while in the car.
-- **Backup:** Settings → Backup saves favorites, your stations, settings, saved songs and
-  podcasts to a file you choose, and restores them (e.g. on a new phone).
+- **Backup:** Settings → Backup saves favorites, your stations, settings, saved songs, TV
+  favorites and (if you tick it) your TV lists to a file you choose, and restores them (e.g. on a new phone).
 - **Station list:** the built-in stations' links are refreshed from this repository once a
   day, so a dead link can be fixed without a new version.
 
@@ -78,7 +81,9 @@ No account, no ads, no tracking. The app talks to these services, only for what 
   English letters, to find its Hebrew title.
 - **Lyrics:** LRCLIB receives each song's artist, title and length while the player is open (Settings can turn this off; then only when you open the lyrics).
 - **Live TV:** your channels' own servers, and the guide links named in your list. Your list stays on the
-  device; its links go into a backup file only if you tick that, and never into diagnostic reports.
+  device; its links go into a backup file only if you tick that, and never into diagnostic reports. The small
+  pictures are made on the device from a second or so of each channel (Settings → Watching turns them off).
+  Logos your list doesn't name are loaded from the web addresses in the public iptv-org channel database.
 - **Map:** map tiles from OpenFreeMap.
 - **Music insights** send nothing: the sound is analysed on the phone. Album song lists and
   music facts come from iTunes, Deezer and MusicBrainz (the song's names only).
@@ -116,6 +121,8 @@ datasets/geo-countries.
 Music insights: [Essentia](https://essentia.upf.edu) models by the Music Technology Group,
 Universitat Pompeu Fabra (Discogs-EffNet and its classifier heads, CC BY-NC-SA 4.0), and
 Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet)
-(Apache 2.0), run with [LiteRT](https://ai.google.dev/edge/litert). Icons: Material Symbols
+(Apache 2.0), run with [LiteRT](https://ai.google.dev/edge/litert). Channel countries,
+categories, languages and logo addresses: the [iptv-org database](https://github.com/iptv-org/database)
+(public domain). Icons: Material Symbols
 (Apache 2.0). Fonts (SIL Open Font License 1.1, from [Google Fonts](https://github.com/google/fonts)):
 Rubik, Assistant, Secular One, Varela Round, IBM Plex Sans Hebrew and IBM Plex Mono.
