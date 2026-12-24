@@ -647,12 +647,12 @@
     <string name="schedule_auto">לבחור אוטומטית</string>
     <string name="schedule_auto_desc">לפי מזהה הערוץ, או לפי השם</string>
     <string name="schedule_no">בלי לוח שידורים</string>
-    <string name="tv_empty">אחרי הוספת רשימת ערוצים, קובץ או קישור שמסתיים ב-m3u. או m3u8., הערוצים יופיעו כאן.</string>
+    <string name="tv_empty">אחרי הוספת רשימת ערוצים, קובץ או קישור מסוג M3U, הערוצים יופיעו כאן.</string>
     <string name="from_file">מקובץ</string>
     <string name="from_link">מקישור</string>
     <string name="link_hint">https://…</string>
     <string name="no_file_picker">אי אפשר לבחור קבצים במכשיר הזה. אפשר להשתמש בקישור.</string>
-    <string name="list_not_a_list">זו לא רשימת ערוצים. רשימה היא קובץ טקסט שמסתיים ב-m3u. או m3u8.</string>
+    <string name="list_not_a_list">זו לא רשימת ערוצים. רשימה היא קובץ טקסט מסוג M3U.</string>
     <string name="list_no_channels">אין ערוצים ברשימה.</string>
     <string name="list_not_reached">לא הצלחתי להגיע לרשימה. כדאי לבדוק את הקישור ואת האינטרנט.</string>
     <string name="list_refused">האתר דחה את הקישור. ייתכן שהוא שגוי או שפג תוקפו.</string>
