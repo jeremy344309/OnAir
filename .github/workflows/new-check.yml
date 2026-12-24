@@ -45,10 +45,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: phone14, api: 34, target: google_apis, arch: x86_64, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
-          - { on: phone16, api: 36, target: google_apis, arch: x86_64, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
-          - { on: box11, api: 30, target: android-tv, arch: x86, tests: Build220BoxTest, size: 1920x1080, density: 320 }
-          - { on: update, api: 34, target: google_apis, arch: x86_64, tests: UpdatedAppTest, size: 1080x2424, density: 420 }
+          - { on: phone14, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
+          - { on: phone16, api: 36, target: google_apis, arch: x86_64, profile: pixel_7, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
+          - { on: box11, api: 30, target: android-tv, arch: x86, profile: tv_1080p, tests: Build220BoxTest, size: 1920x1080, density: 320 }
+          - { on: update, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: UpdatedAppTest, size: 1080x2424, density: 420 }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apks, path: apks }
@@ -81,6 +81,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
           disable-animations: true
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot
