@@ -167,14 +167,16 @@ fun BoxMain(vm: PlayerViewModel) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inContent = it.hasFocus }.focusRequester(content).focusRestorer()
-                // At the end of a page, down stays there: only left leads to the menu. (Answered here in every
-                // case, or Android would look for the next thing on the whole screen by itself.)
+            // At the end of a page, down stays there: only left leads to the menu. (Answered here in every case, or
+            // Android would look for the next thing on the whole screen by itself. A box of its own: the one
+            // inside remembers its place when it is left, and there is room for only one such rule in a box.)
+            Box(Modifier.weight(1f).fillMaxHeight()
                 .onKeyEvent { e ->
                     val dir = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_DOWN -> androidx.compose.ui.focus.FocusDirection.Down; KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up; else -> null }
                     if (dir == null || e.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) false else { focus.moveFocus(dir); true }
                 }
                 .focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down || requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up) cancelFocusChange() } }.focusGroup()) {
+            Box(Modifier.fillMaxSize().onFocusChanged { inContent = it.hasFocus }.focusRequester(content).focusRestorer().focusGroup()) {
                 androidx.compose.runtime.key(section) {
                     when (section) {
                         BoxSection.HOME -> BoxHome(vm, player, onWatch = watch, onRadio = { vm.play(it) }, onTv = { section = BoxSection.TV; enter++ }, onRadioPlayer = { radio = true })
@@ -185,7 +187,7 @@ fun BoxMain(vm: PlayerViewModel) {
                         BoxSection.SETTINGS -> BoxSettings(vm, tvSettings, { tvSettings = it }) { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else section = BoxSection.HOME }
                     }
                 }
-            }
+            } }
         }
         BoxNumber(number.digits, Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 27.dp))
     }

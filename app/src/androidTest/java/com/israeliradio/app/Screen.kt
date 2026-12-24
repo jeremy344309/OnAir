@@ -60,6 +60,8 @@ class Screen(private val ctx: Context, private val tag: String) {
     fun key(code: Int, times: Int = 1) { repeat(times) { dev.pressKeyCode(code); Thread.sleep(220) } }
     /** What the remote is on: its own words, or the words inside it. */
     fun focused(): String { fresh(); Thread.sleep(150); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { o -> runCatching { (listOfNotNull(o.text, o.contentDescription) + inside(o)).distinct().joinToString(" / ") }.getOrDefault("") } ?: "" }
+    /** Whether the remote is in the page, not in the menu at the side (a TV box in English: the menu is on the left). */
+    fun inPage(): Boolean { fresh(); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { runCatching { it.visibleBounds.left > w * .12f }.getOrDefault(false) } == true }
     private fun inside(o: UiObject2): List<String> = o.children.flatMap { c -> listOfNotNull(c.text, c.contentDescription) + inside(c) }
     suspend fun step(name: String, f: suspend () -> Unit) {
         val t = System.currentTimeMillis(); log("== $name")

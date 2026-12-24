@@ -344,14 +344,14 @@ class Build209DeviceTest {
         val f = ctx.container.localFiles.files.value.first { it.name.startsWith("one") }
         language("he"); play(f.id); delay(2_000); tabs()
         must(find("בית", 5_000) != null, "the app is in Hebrew")
-        tabs(); for (t in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
+        tabs(); for (t in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
         // The file without tags has no language of its own, so its insights follow the app: Hebrew.
         play(ctx.container.localFiles.files.value.first { it.name.startsWith("three") }.id); delay(2_500)
         insights(true)
         sh("settings put system font_scale 1.5"); delay(3_000); tabs()
-        for ((i, t) in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
+        for ((i, t) in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
         openPlayer(true); shot("18_large_player"); one(By.text("תובנות"), 2_000)?.click(); delay(1_500); shot("18_large_insights")
         // Tab names are whole words also in large text.
-        back(); front(); for (t in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה")) must(one(By.text(t), 1_500) != null, "tab \"$t\" in large text")
+        back(); front(); for (t in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי")) must(one(By.text(t), 1_500) != null, "tab \"$t\" in large text")
     }
 }

@@ -563,6 +563,7 @@ class DeviceCheckTest {
         fun openPlayer(): Boolean {
             // On Home the large "now playing" card takes the place of the small bar: use another tab.
             dev.wait(Until.findObject(By.text("Radio")), 2_000)?.let { o -> runCatching { o.click() }; Thread.sleep(1_500) }
+            fresh()
             val btn = dev.wait(Until.findObject(By.descContains("Pause")), 3_000)
                 ?: dev.wait(Until.findObject(By.descContains("השהיה")), 1_000)
                 ?: dev.wait(Until.findObject(By.descContains("Play")), 1_000)
