@@ -136,7 +136,7 @@ class Build220DeviceTest {
     private suspend fun watching() {
         toTv(); s.tap("Israel"); delay(800); s.up(.2f); delay(300); s.tap("Harbor TV"); opens("Harbor TV"); delay(5_500); s.shot("18_watching")
         s.fresh(); s.must(s.find("Pause", 400) == null && s.find("Full screen", 400) == null, "the buttons on the picture fade, and the tag with them")
-        s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(500); s.shot("19_controls"); s.seen("Full screen", 1_500); s.seen("Favorite"); s.seen("Next on"); s.reach("More from Israel")
+        s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(500); s.shot("19_controls"); s.seen("Full screen", 1_500); s.seen("In favorites"); s.seen("Next on"); s.reach("More from Israel")
         val i = c.tv.info.value; s.log("info: $i"); s.must(i?.width != null && i.videoFormat != null && i.audioFormat != null && i.bitrate != null, "stream details are known")
         s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(400); if (s.find("Channels", 600) == null) s.dev.click(s.w / 2, (s.h * .16f).toInt()); s.tap("Channels"); delay(1_200); s.shot("20_back_in_list"); s.seen("6 channels"); s.must(c.tv.state.value.playing, "and the picture goes on in the small bar"); s.seen("Close the channel")
         // CH+ goes through the list it was opened from.
