@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
@@ -53,9 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -128,69 +131,90 @@ fun dayName(day: LocalDate): String {
     return day.format(DateTimeFormatter.ofPattern(if (isHebrew()) "EEEE, d בMMMM" else "EEEE, d MMM", l))
 }
 
-/** The Guide tab: every station (or TV channel) down the side, time across, from now on. */
+/** "Now", "Tonight" or a day, "Your time" or "Israel time": the buttons over a guide. */
+private class GuideChoice(val at: GuideWhen, val day: LocalDate, val zone: ZoneId, val now: Long)
+
 @Composable
-fun GuideScreen(vm: PlayerViewModel, tvOn: Boolean, showTv: Boolean, onShowTv: (Boolean) -> Unit, onPlayTv: (TvChannel) -> Unit) {
-    val c = LocalContext.current.container
-    val tv = tvOn && showTv
+private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> Unit = {}): GuideChoice {
+    val repo = LocalContext.current.container.tvChannels
+    var whenAt by rememberSaveable(key) { mutableStateOf(GuideWhen.NOW) }
+    var pickedDay by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val mine = remember { ZoneId.systemDefault() }
+    val now = rememberNow(20_000)
+    val apart = mine.rules.getOffset(Instant.ofEpochMilli(now)) != ISRAEL.rules.getOffset(Instant.ofEpochMilli(now))
+    val zone = if (israel && apart) ISRAEL else mine
+    val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        before()
+        Pill(if (whenAt == GuideWhen.DAY) dayName(day) else stringResource(whenAt.label), false) { picking = true }
+        // (Only where the two times differ.)
+        if (apart) Pill(stringResource(if (zone == ISRAEL) R.string.israel_time else R.string.your_time), false) { repo.edit { it.copy(israelTime = zone != ISRAEL) } }
+    }
+    if (picking) {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val named = listOf(GuideWhen.NOW, GuideWhen.TONIGHT, GuideWhen.TOMORROW).map { ChoiceOption(it.name, stringResource(it.label)) }
+        val days = (2L..7L).map { n -> today.plusDays(n).let { ChoiceOption(it.toString(), dayName(it)) } }
+        ChoiceDialog(stringResource(R.string.pick_day), named + days, if (whenAt == GuideWhen.DAY) day.toString() else whenAt.name, { picking = false }) { v ->
+            val w = GuideWhen.entries.firstOrNull { it.name == v }
+            if (w != null) whenAt = w else { pickedDay = v; whenAt = GuideWhen.DAY }
+        }
+    }
+    return GuideChoice(whenAt, day, zone, now)
+}
+
+/** The TV tab's guide: the channels the filter lets through down the side, time across. */
+@Composable
+fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+    val c = LocalContext.current.container; val hebrew = isHebrew()
+    val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
+    val b = rememberBrowse()
+    val channels = remember(b, prefs.guideCountry, prefs.guideCategory) { b.list(prefs.guideCountry, prefs.guideCategory) }
+    val byId = remember(channels) { channels.associateBy { it.id } }
+    var detail by remember { mutableStateOf<GuideItem?>(null) }
+    val place = listOfNotNull(prefs.guideCountry?.let { placeName(it) }, prefs.guideCategory?.let { categoryName(it, prefs.groupNames) }, filterText(prefs.filter).takeIf { prefs.filter.active })
+    val chosen = place.isNotEmpty(); val all = stringResource(R.string.all_channels)
+    Column(Modifier.fillMaxSize()) {
+        val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter) }
+        val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
+        val items = tvItems(from, to, channels)
+        if (channels.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); androidx.compose.material3.TextButton(onClick = onFilter, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.filter_title)) }; return@Column }
+        GuideGrid(
+            remember(channels, hebrew) { channels.map { it.id to it.displayName(hebrew) } }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}", dayLabel = g.zone == ISRAEL,
+            icon = { id -> byId[id]?.let { ChannelLogo(it, 34.dp) } }, onRow = { id -> byId[id]?.let { onPlay(it, channels) } }, onRowHold = { id -> byId[id]?.let(onMore) }, onItem = { detail = it },
+        )
+        detail?.let { p -> byId[p.row]?.let { ch -> ProgramSheet(p, ch.displayName(hebrew), g.zone, g.now, onPlay = { detail = null; onPlay(ch, channels) }) { detail = null } } }
+    }
+}
+
+/** The Radio tab's guide: every station that has a schedule. */
+@Composable
+fun RadioGuidePage(vm: PlayerViewModel) {
+    val c = LocalContext.current.container; val hebrew = isHebrew()
     var station by rememberSaveable { mutableStateOf<String?>(null) }
-    val user by vm.user.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle(); val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
     val stations = remember(user.favorites) {
         val all = c.catalog.withSchedule().filter { it.schedule != null }
         (user.favorites.filter { f -> all.any { it.id == f.id } } + all).distinctBy { it.id }
     }
-    val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
     BackHandler(enabled = station != null) { station = null }
-    val open = stations.firstOrNull { it.id == station }
-    if (open != null && !tv) {
+    stations.firstOrNull { it.id == station }?.let { open ->
         Column(Modifier.fillMaxSize()) {
-            OnAirTopBar(open.displayName(isHebrew()), onBack = { station = null }) { PlayNamed { vm.play(open) } }
+            OnAirTopBar(open.displayName(hebrew), onBack = { station = null }) { PlayNamed { vm.play(open) } }
             StationSchedule(open)
         }
         return
     }
-    var whenAt by rememberSaveable { mutableStateOf(GuideWhen.NOW) }
-    var pickedDay by rememberSaveable { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf(false) }
-    val zone = if (tv) remember { ZoneId.systemDefault() } else ISRAEL
-    val now = rememberNow(20_000)
-    val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
     var detail by remember { mutableStateOf<GuideItem?>(null) }
-    val hebrew = isHebrew()
-
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(stringResource(R.string.tab_guide)) {
-            if (tvOn) CappedText(1.3f) {
-                SingleChoiceSegmentedButtonRow(Modifier.padding(end = 12.dp)) {
-                    listOf(false to R.string.guide_radio, true to R.string.tab_tv).forEachIndexed { i, (v, label) ->
-                        SegmentedButton(selected = tv == v, onClick = { onShowTv(v) }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(stringResource(label), maxLines = 1) }
-                    }
-                }
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (w in GuideWhen.entries) FilterChip(
-                selected = whenAt == w, onClick = { if (w == GuideWhen.DAY) picking = true else whenAt = w },
-                label = { Text(if (w == GuideWhen.DAY && whenAt == w) dayName(day) else stringResource(w.label)) },
-            )
-        }
-        val rows: List<Pair<String, String>> = if (tv) channels.map { it.id to it.displayName(hebrew) } else stations.map { it.id to it.displayName(hebrew) }
-        val from = remember(day, zone) { GuideDays.start(day, zone) }
-        val to = from + GuideDays.HOURS * 3600_000L
-        val items = if (tv) tvItems(from, to) else radioItems(stations, from, to)
-        if (tv && channels.isEmpty()) { MessageBox(stringResource(R.string.tv_guide_needs_channels)); return@Column }
+        val g = guideChoice("radio", prefs.israelTime)
+        val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
+        val items = radioItems(stations, from, to)
         GuideGrid(
-            rows, items.first, items.second, from, to, zone, now, opensAt = GuideDays.openAt(whenAt, day, zone, now), key = "$whenAt|$day|$tv", dayLabel = !tv,
-            onRow = { id -> if (tv) channels.firstOrNull { it.id == id }?.let(onPlayTv) else station = id }, onItem = { detail = it },
+            stations.map { it.id to it.displayName(hebrew) }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}", dayLabel = g.zone == ISRAEL,
+            icon = { id -> stations.firstOrNull { it.id == id }?.let { StationLogo(it, 34.dp) } }, onRow = { station = it }, onItem = { detail = it },
         )
-    }
-    if (picking) DayPicker(zone, now, day, onDismiss = { picking = false }) { d -> pickedDay = d.toString(); whenAt = GuideWhen.DAY; picking = false }
-    detail?.let { p ->
-        val name = if (tv) channels.firstOrNull { it.id == p.row }?.displayName(hebrew) else stations.firstOrNull { it.id == p.row }?.displayName(hebrew)
-        ProgramSheet(p, name.orEmpty(), zone, now, onPlay = {
-            detail = null
-            if (tv) channels.firstOrNull { it.id == p.row }?.let(onPlayTv) else stations.firstOrNull { it.id == p.row }?.let(vm::play)
-        }) { detail = null }
+        detail?.let { p -> stations.firstOrNull { it.id == p.row }?.let { st -> ProgramSheet(p, st.displayName(hebrew), g.zone, g.now, onPlay = { detail = null; vm.play(st) }) { detail = null } } }
     }
 }
 
@@ -215,13 +239,12 @@ internal fun radioItems(stations: List<Station>, from: Long, to: Long): Pair<Map
 }
 
 @Composable
-internal fun tvItems(from: Long, to: Long): Pair<Map<String, List<GuideItem>>, Set<String>> {
+internal fun tvItems(from: Long, to: Long, channels: List<TvChannel>): Pair<Map<String, List<GuideItem>>, Set<String>> {
     val c = LocalContext.current.container
     val version by c.tvGuide.version.collectAsStateWithLifecycle()
-    val list by produceState<Map<String, List<GuideItem>>?>(null, from, version) {
-        value = runCatching { c.tvGuide.programs(from, to) }.getOrDefault(emptyMap()).mapValues { (id, l) -> l.map { GuideItem(id, it.start, it.end, it.title, it.text) } }
+    val list by produceState<Map<String, List<GuideItem>>?>(null, from, version, channels) {
+        value = runCatching { c.tvGuide.programs(from, to, channels.map { it.id }) }.getOrDefault(emptyMap()).mapValues { (id, l) -> l.map { GuideItem(id, it.start, it.end, it.title, it.text) } }
     }
-    val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
     val got = list ?: return emptyMap<String, List<GuideItem>>() to emptySet()
     return remember(got, channels) { channels.associate { it.id to got[it.id].orEmpty() } } to emptySet()
 }
@@ -236,18 +259,19 @@ private class Sideways(val max: Float) { var x by mutableFloatStateOf(0f) }
  * The grid itself. Only the rows and programmes in sight exist, however long the guide is; a
  * programme that began earlier keeps its name in sight at the edge.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun GuideGrid(
     rows: List<Pair<String, String>>, items: Map<String, List<GuideItem>>, failed: Set<String>, from: Long, to: Long, zone: ZoneId, now: Long,
-    opensAt: Long, key: String, dayLabel: Boolean, onRow: (String) -> Unit, onItem: (GuideItem) -> Unit,
+    opensAt: Long, key: String, dayLabel: Boolean, icon: @Composable (String) -> Unit, onRow: (String) -> Unit, onRowHold: ((String) -> Unit)? = null, onItem: (GuideItem) -> Unit,
     /** With a remote: the row and the programme it is on. The grid moves to keep them in sight; nothing in it takes a touch. */
     remote: GuideCursor? = null,
 ) {
     val density = LocalDensity.current
     val grow = density.fontScale.coerceIn(1f, 1.6f)
     val perMin = with(density) { 2.5.dp.toPx() } * grow
-    val names = 96.dp * grow
-    val rowHeight = 58.dp * grow
+    val names = 88.dp * (1 + (grow - 1) * .7f)
+    val rowHeight = 68.dp * (1 + (grow - 1) * .9f)
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = 8.dp)) {
         val width = with(density) { (maxWidth - names - 16.dp).toPx() }
         val side = remember(from, width, perMin) { Sideways(((to - from) / 60_000f * perMin - width).coerceAtLeast(0f)) }
@@ -281,15 +305,18 @@ internal fun GuideGrid(
                     items(rows, key = { it.first }) { (id, name) ->
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp).height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
                             val on = remote?.active == true && remote.row == id
-                            Box(Modifier.width(names).fillMaxHeight().clip(RoundedCornerShape(10.dp)).then(if (remote == null) Modifier.clickable { onRow(id) } else if (on && remote.item == null) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(name, color = if (on && remote.item == null) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.Unspecified, style = MaterialTheme.typography.titleSmall.byContent(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.width(names).fillMaxHeight().clip(RoundedCornerShape(10.dp)).then(if (remote == null) Modifier.combinedClickable(onLongClick = onRowHold?.let { h -> { h(id) } }, onLongClickLabel = if (onRowHold != null) stringResource(R.string.more_options) else null) { onRow(id) } else if (on && remote.item == null) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier).padding(end = 6.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    icon(id)
+                                    Text(name, color = if (on && remote.item == null) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.Unspecified, style = MaterialTheme.typography.labelSmall.byContent(), maxLines = if (grow > 1.2f) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
                             }
                             val list = items[id]
                             when {
                                 id in failed -> RowNote(R.string.schedule_error)
                                 list == null -> RowNote(R.string.loading)
                                 list.isEmpty() -> RowNote(R.string.no_schedule_channel)
-                                else -> GuideRow(list, side, from, perMin, width, now, remote?.item?.takeIf { on }?.start, onItem.takeIf { remote == null })
+                                else -> GuideRow(list, side, from, zone, perMin, width, now, remote?.item?.takeIf { on }?.start, onItem.takeIf { remote == null })
                             }
                         }
                     }
@@ -343,7 +370,7 @@ private fun TimeRuler(side: Sideways, from: Long, to: Long, zone: ZoneId, perMin
 }
 
 @Composable
-private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, perMin: Float, width: Float, now: Long, chosen: Long?, onItem: ((GuideItem) -> Unit)?) {
+private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, zone: ZoneId, perMin: Float, width: Float, now: Long, chosen: Long?, onItem: ((GuideItem) -> Unit)?) {
     // Which programmes are in sight changes only now and then while scrolling; their places are set in the layout below.
     val shown by remember(list, side, from) {
         derivedStateOf {
@@ -358,18 +385,26 @@ private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, perMin: 
             for (p in shown) androidx.compose.runtime.key(p.start) {
                 val on = now in p.start until p.end; val here = chosen == p.start
                 val c = MaterialTheme.colorScheme
-                val times = clockTime(p.start) + "–" + clockTime(p.end)
-                val spoken = p.title + ", " + times
+                val times = clockTime(p.start, zone) + "–" + clockTime(p.end, zone)
+                val left = if (on) stringResource(R.string.min_left_fmt, ((p.end - now + 59_999) / 60_000).toInt()) else null
+                val spoken = listOfNotNull(p.title, left, times).joinToString(", ")
                 Box(
                     Modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp))
                         .background(if (here) c.primary else if (on) c.primaryContainer else c.surfaceContainerHigh)
+                        // How much of it is over already.
+                        .then(if (on && !here) Modifier.drawBehind {
+                            val a = ((p.start - from) / 60_000f * perMin - side.x).coerceAtLeast(0f); val w = ((now - from) / 60_000f * perMin - side.x - a).coerceIn(0f, size.width)
+                            drawRect(c.primary.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                        } else Modifier)
                         .then(if (onItem != null) Modifier.clickable { onItem(p) } else Modifier).semantics { contentDescription = spoken }.padding(horizontal = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(
-                        p.title, style = MaterialTheme.typography.bodyMedium.byContent(), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = if (here) c.onPrimary else if (on) c.onPrimaryContainer else c.onSurface,
-                    )
+                    val fg = if (here) c.onPrimary else if (on) c.onPrimaryContainer else c.onSurface
+                    // (Only a sliver of it is left on the screen: a letter or two would say nothing.)
+                    Column(Modifier.layout { m, cons -> if (cons.maxWidth < 26.dp.roundToPx()) layout(0, 0) {} else m.measure(cons).let { layout(it.width, it.height) { it.placeRelative(0, 0) } } }) {
+                        Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = fg)
+                        Text(left ?: clockTime(p.start, zone), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = fg.copy(alpha = .8f), modifier = Modifier.padding(top = 3.dp))
+                    }
                 }
             }
         },
@@ -401,7 +436,7 @@ internal fun DayPicker(zone: ZoneId, now: Long, day: LocalDate, onDismiss: () ->
 @Composable
 fun ProgramSheet(p: GuideItem, channel: String, zone: ZoneId, now: Long, onPlay: () -> Unit, onClose: () -> Unit) {
     val local = ZoneId.systemDefault()
-    ModalBottomSheet(onDismissRequest = onClose) {
+    TvSheet(onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text((if (p.typical) "~ " else "") + p.title, style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold)
             Text(channel, style = MaterialTheme.typography.titleMedium.byContent(), color = MaterialTheme.colorScheme.primary)

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -211,8 +212,8 @@ fun FullPlayer(
     val station = player.station ?: return
     val isFile = station.kind == LocalFiles.KIND
     if (station.isOnDemand && !isFile) {
-        // Podcast episode or recording: its own player (seek bar, skip, speed).
-        Box(Modifier.verticalScroll(rememberScrollState())) { EpisodePlayer(vm, player, station) }
+        // A recording: its own player (seek bar, skip, speed).
+        Box(Modifier.verticalScroll(rememberScrollState())) { RecordingPlayer(vm, player, station) }
         return
     }
     val np = now?.takeIf { it.stationId == station.id }
@@ -491,8 +492,11 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
                         val sel = t == selected
                         val shownTag = tag.takeIf { t == PlayerTab.LYRICS }
                         val spoken = shownTag?.let { stringResource(it.spoken) }
+                        // With large text the row is wider than the screen: the chosen tab comes into sight.
+                        val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                        LaunchedEffect(sel) { if (sel) runCatching { view.bringIntoView() } }
                         Row(
-                            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (sel) on.primary else Color.Transparent)
+                            Modifier.bringIntoViewRequester(view).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (sel) on.primary else Color.Transparent)
                                 .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

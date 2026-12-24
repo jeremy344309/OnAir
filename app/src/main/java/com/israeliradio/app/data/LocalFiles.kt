@@ -28,6 +28,10 @@ data class LocalFile(
     val modified: Long = 0,
 ) {
     val id: String get() = LocalFiles.PREFIX + uri
+    /** The folder you picked that it was found in. */
+    val tree: String get() = uri.substringBefore("/document/")
+    /** One folder on the device: "Music" in two of the picked places is two folders. */
+    val folderKey: String get() = Integer.toHexString(tree.hashCode()) + "/" + folder
     /** "Song name" from "01 - Song name.mp3". */
     val title: String get() = name.substringBeforeLast('.').replace(Regex("^\\d{1,3}[ ._-]+"), "").replace('_', ' ').trim().ifEmpty { name }
     val isVideo: Boolean get() = mime?.startsWith("video/") == true || name.substringAfterLast('.').lowercase() in LocalFiles.VIDEO_EXT
@@ -50,8 +54,15 @@ class LocalFiles(private val context: Context) {
         const val KIND = "local"
         val AUDIO_EXT = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "amr", "mka", "alac", "aiff", "aif", "3gp")
         val VIDEO_EXT = setOf("mp4", "mkv", "webm", "mov", "m4v", "avi", "ts", "3g2")
-        private const val MAX_FILES = 8000
+        const val MAX_FILES = 8000
         private const val MAX_DEPTH = 8
+
+        /** The part of a long list to queue: [most] places around the one that was tapped. */
+        fun window(size: Int, at: Int, most: Int = 200): IntRange {
+            if (size <= most) return 0 until size
+            val from = (at - most / 4).coerceIn(0, size - most)
+            return from until from + most
+        }
     }
 
     private val file = File(context.filesDir, "local_files.json")
@@ -82,7 +93,7 @@ class LocalFiles(private val context: Context) {
     fun byId(id: String): LocalFile? = _files.value.firstOrNull { it.id == id }
 
     /** The files in the same folder as [f], in name order (for next/previous). */
-    fun sameFolder(f: LocalFile): List<LocalFile> = _files.value.filter { it.folder == f.folder }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    fun sameFolder(f: LocalFile): List<LocalFile> = _files.value.filter { it.folderKey == f.folderKey }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
     /** A folder chosen with the system picker: keep access to it and look for music in it. */
     suspend fun addFolder(tree: Uri) {
@@ -132,8 +143,17 @@ class LocalFiles(private val context: Context) {
         }
     }
 
-    /** Looks through the chosen folders again. */
-    suspend fun rescan() {
+    private val one = Mutex()
+    private val _limited = MutableStateFlow(false)
+    /** There were more files than the list takes. */
+    val limited: StateFlow<Boolean> = _limited.asStateFlow()
+
+    /** The folders' files by [LocalFile.folderKey], each with the name to show, in name order. */
+    fun byFolder(files: List<LocalFile> = _files.value): List<Triple<String, String, List<LocalFile>>> =
+        files.groupBy { it.folderKey }.map { (k, l) -> Triple(k, l[0].folder.substringAfterLast('/').ifEmpty { folderName(l[0].tree).substringAfterLast(" › ") }, l) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })
+
+    /** Looks through the chosen folders again; a second call waits for the first and then looks once more. */
+    suspend fun rescan() = one.withLock {
         load()
         _scanning.value = true
         try {
@@ -152,6 +172,7 @@ class LocalFiles(private val context: Context) {
                 }
                 out
             }
+            _limited.value = found.size >= MAX_FILES
             lock.withLock {
                 _files.value = found
                 _lost.value = gone

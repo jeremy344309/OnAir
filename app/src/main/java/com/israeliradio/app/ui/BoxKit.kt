@@ -195,7 +195,7 @@ fun SearchField(value: String, onValue: (String) -> Unit, hint: String, modifier
 fun Modifier.boxFirst(first: Boolean = true): Modifier = composed {
     if (!first || !LocalBox.current) return@composed Modifier
     val r = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(5) { delay(60); if (runCatching { r.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(8) { delay(60); if (runCatching { r.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     Modifier.focusRequester(r)
 }
 

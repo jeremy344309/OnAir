@@ -21,6 +21,8 @@ data class TvSource(
 data class RawChannel(
     val name: String, val url: String, val guideId: String?, val number: Int?, val logo: String?, val group: String?,
     val userAgent: String? = null, val referrer: String? = null,
+    /** What the list says about the channel's country and language, as written there. */
+    val country: String? = null, val language: String? = null,
 ) {
     override fun toString() = "RawChannel($number)"
 }
@@ -41,7 +43,18 @@ data class TvChannel(
     val sources: List<TvSource> = emptyList(),
     /** A backup entry that was attached to its main channel (shown only when asked for). */
     val backupOf: String? = null,
+    /** Two letters ("IL"), [TvPlaces.INTERNATIONAL], or null when nobody says. */
+    val country: String? = null,
+    /** One of [TvPlaces.CATEGORIES], or the list's own word. */
+    val category: String? = null,
+    /** A part of the category ("Soccer"). */
+    val sub: String? = null,
+    /** Two-letter languages of the sound, the main one first. */
+    val languages: List<String> = emptyList(),
+    /** Another picture of the channel, for when the list has none or its own is gone. */
+    val logo2: String? = null,
 ) {
+    override fun toString() = "TvChannel($id)"
     private val sides: List<String> get() = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }
     /** The name in the app's language, when the list has both. */
     fun displayName(hebrew: Boolean): String = sides.firstOrNull { hasHebrew(it) == hebrew } ?: sides.firstOrNull() ?: name
@@ -62,7 +75,14 @@ data class TvList(
 }
 
 @Serializable
-data class TvLists(val lists: List<TvList> = emptyList())
+data class TvLists(
+    val lists: List<TvList> = emptyList(),
+    /** 0: from before 2.2, when ids were worked out at each start and channels had no country. */
+    val version: Int = 0,
+) {
+    override fun toString() = "TvLists(${lists.size})"
+    companion object { const val NOW = 2 }
+}
 
 enum class PictureSize { FIT, FILL, STRETCH }
 
@@ -75,9 +95,21 @@ data class ChannelMemory(
     val size: PictureSize = PictureSize.FIT,
     /** Picture height really seen last time (1080, 720 …). */
     val seenHeight: Int? = null,
+    /** The same for each of its links, by their place in the list ("0": the main one). */
+    val seenBy: Map<String, Int> = emptyMap(),
     /** The guide channel picked by hand ("" = none). */
     val guideId: String? = null,
+    /** Your own word on where the channel belongs, over the list's. */
+    val country: String? = null,
+    val category: String? = null,
+    val language: String? = null,
 )
+
+/** The languages and kinds of channels to show. Empty: everything. */
+@Serializable
+data class TvFilter(val languages: Set<String> = emptySet(), val scheduled: Boolean = false, val answering: Boolean = false) {
+    val active: Boolean get() = languages.isNotEmpty() || scheduled || answering
+}
 
 /** Everything about TV that you chose. Holds no links, so it can go into a backup file. */
 @Serializable
@@ -95,8 +127,20 @@ data class TvPrefs(
     val guideOnMobile: Boolean = false,
     /** Mini window by itself when you leave the app while watching. */
     val autoPip: Boolean = true,
-    /** Highest picture height to use (null = automatic). */
-    val maxHeight: Int? = null,
+    /** Pictures of what is on in the channel lists. */
+    val thumbnails: Boolean = true,
+    val filter: TvFilter = TvFilter(),
+    /** The channels are listed by category (false: by country). */
+    val byCategory: Boolean = false,
+    /** What the guide shows (null: every country, every category). */
+    val guideCountry: String? = null,
+    val guideCategory: String? = null,
+    /** Guides show Israel's time instead of the phone's. */
+    val israelTime: Boolean = false,
+    /** When the channels were last checked, and those that didn't answer on any link. */
+    val checkedAt: Long = 0,
+    val silent: Set<String> = emptySet(),
+    val checkedCount: Int = 0,
     /** Hours to shift each guide's times by (guide link's hash → hours). */
     val guideShift: Map<String, Int> = emptyMap(),
 )

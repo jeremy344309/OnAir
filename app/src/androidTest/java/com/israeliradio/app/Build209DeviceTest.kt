@@ -188,7 +188,7 @@ class Build209DeviceTest {
     }
 
     private suspend fun files() {
-        tabs(); tap("Library"); delay(1_000); tap("My files"); delay(1_500); shot("04_files_empty")
+        tabs(); tap("My media"); delay(1_000); tap("My files"); delay(1_500); shot("04_files_empty")
         tap("Add a folder"); delay(3_500); shot("04b_picker")
         // Android's own folder screen: opens at the top or in the last place.
         fun pick(t: String, ms: Long = 2_500) = one(By.text(t).pkg(java.util.regex.Pattern.compile(".*documentsui.*")), ms)?.let { it.click(); Thread.sleep(1_800); true } ?: false
@@ -280,7 +280,7 @@ class Build209DeviceTest {
             override fun onMediaItemTransition(m: MediaItem?, r: Int) { changes += "next:${m?.mediaId?.takeLast(7)}/$r" }
         }
         withContext(Dispatchers.Main) { controller.addListener(lis) }
-        tabs(); tap("Library"); tap("My files"); delay(1_200); tap("First Test Song"); until(8_000) { player { isPlaying } }
+        tabs(); tap("My media"); tap("My files"); delay(1_200); tap("First Test Song"); until(8_000) { player { isPlaying } }
         log("  queue: ${player { mediaItemCount }}")
         must(player { mediaItemCount } >= 2, "the other files follow in the queue")
         player { seekTo((duration - 4_000).coerceAtLeast(0)) }; delay(1_500); changes.clear()
@@ -292,14 +292,14 @@ class Build209DeviceTest {
         player { pause() }; runCatching { kotlinx.coroutines.withTimeout(120_000) { ctx.container.fileScanner.run() } }.onFailure { problem("scan: $it") }
         must(ctx.container.soundPrints.count.value == l.size, "all files described (${ctx.container.soundPrints.count.value})")
         front(); play(l.first().id); delay(2_500); openPlayer(); tap("Insights"); if (must(reach("Files that sound like this"), "similar files button")) { tap("Files that sound like this"); delay(2_500); shot("11_similar"); seen("Sounds like this"); back() }
-        back(); tabs(); tap("Library"); tap("My files"); delay(1_000); tap("By mood, tempo and key"); delay(2_000); shot("11b_by_sound"); tap("Fast"); delay(800); shot("11c_fast"); back()
+        back(); tabs(); tap("My media"); tap("My files"); delay(1_000); tap("By mood, tempo and key"); delay(2_000); shot("11b_by_sound"); tap("Fast"); delay(800); shot("11c_fast"); back()
     }
 
     private suspend fun artists() {
         play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); player { repeatMode = Player.REPEAT_MODE_ONE }; delay(2_500)
         openPlayer(); tap("Song"); reach("Follow artist", 3); val f = find("Follow artist", 1_000)
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
-        back(); tabs(); tap("Library"); tap("Library"); delay(800); tap("Artists you follow"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
+        back(); tabs(); tap("My media"); tap("My media"); delay(800); tap("Artists you follow"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
     }
 
     private suspend fun listening() {
@@ -307,7 +307,7 @@ class Build209DeviceTest {
         until(20_000) { ctx.container.listening.summary(ListeningPeriod.ALL).songs.isNotEmpty() }
         val s = ctx.container.listening.summary(ListeningPeriod.ALL)
         must(s.songs.any { it.item.title == "First Test Song" }, "My listening counted: ${s.songs.map { it.item.title + "×" + it.times }} ${s.seconds} s, styles=${s.styles.map { it.item }}, moods=${s.moods.map { it.item }}")
-        tabs(); tap("Library"); tap("Library"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); find("This month")?.click(); delay(800); dev.swipe(w - 60, find("This month")!!.visibleBounds.centerY(), 80, find("This month")!!.visibleBounds.centerY(), 20); delay(700); tap("All"); delay(600); back()
+        tabs(); tap("My media"); tap("My media"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); find("This month")?.click(); delay(800); dev.swipe(w - 60, find("This month")!!.visibleBounds.centerY(), 80, find("This month")!!.visibleBounds.centerY(), 20); delay(700); tap("All"); delay(600); back()
     }
 
     private suspend fun looks() {
@@ -344,14 +344,14 @@ class Build209DeviceTest {
         val f = ctx.container.localFiles.files.value.first { it.name.startsWith("one") }
         language("he"); play(f.id); delay(2_000); tabs()
         must(find("בית", 5_000) != null, "the app is in Hebrew")
-        tabs(); for (t in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
+        tabs(); for (t in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי")) { tap(t); delay(1_500); shot("17_he_$t".map { if (it in 'א'..'ת') ('a' + (it - 'א') % 26) else it }.joinToString("")) }
         // The file without tags has no language of its own, so its insights follow the app: Hebrew.
         play(ctx.container.localFiles.files.value.first { it.name.startsWith("three") }.id); delay(2_500)
         insights(true)
         sh("settings put system font_scale 1.5"); delay(3_000); tabs()
-        for ((i, t) in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
+        for ((i, t) in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי").withIndex()) { tap(t); delay(1_500); shot("18_large_$i") }
         openPlayer(true); shot("18_large_player"); one(By.text("תובנות"), 2_000)?.click(); delay(1_500); shot("18_large_insights")
         // Tab names are whole words also in large text.
-        back(); front(); for (t in listOf("בית", "רדיו", "טלוויזיה", "לוח", "ספרייה")) must(one(By.text(t), 1_500) != null, "tab \"$t\" in large text")
+        back(); front(); for (t in listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי")) must(one(By.text(t), 1_500) != null, "tab \"$t\" in large text")
     }
 }

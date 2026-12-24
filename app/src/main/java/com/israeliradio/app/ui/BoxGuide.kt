@@ -69,21 +69,23 @@ internal object GuideSteps {
 
 /** The guide for a remote control: arrows move from programme to programme, OK plays the channel, holding OK opens its menu. */
 @Composable
-fun BoxGuide(tv: Boolean, compact: Boolean, onTv: (TvChannel) -> Unit, onRadio: (Station) -> Unit, onHold: (TvChannel) -> Unit, onSwitch: ((Boolean) -> Unit)? = null) {
+fun BoxGuide(tv: Boolean, compact: Boolean, channels: List<TvChannel>, onTv: (TvChannel) -> Unit, onRadio: (Station) -> Unit, onHold: (TvChannel) -> Unit) {
     val c = LocalContext.current.container
-    val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
+    val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
+    val byId = remember(channels) { channels.associateBy { it.id } }
     val st by c.tv.state.collectAsStateWithLifecycle()
     val user by c.user.state.collectAsStateWithLifecycle()
     val stations = remember(user.favorites) { val all = c.catalog.withSchedule().filter { it.schedule != null }; (user.favorites.filter { f -> all.any { it.id == f.id } } + all).distinctBy { it.id } }
     var whenAt by rememberSaveable { mutableStateOf(GuideWhen.NOW) }
     var pickedDay by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
-    val zone = if (tv) remember { ZoneId.systemDefault() } else ISRAEL
     val now = rememberNow(20_000); val hebrew = isHebrew()
+    val mine = remember { ZoneId.systemDefault() }; val apart = java.time.Instant.ofEpochMilli(now).let { mine.rules.getOffset(it) != ISRAEL.rules.getOffset(it) }
+    val zone = if (apart && prefs.israelTime) ISRAEL else mine
     val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
     val from = remember(day, zone) { GuideDays.start(day, zone) }; val to = from + GuideDays.HOURS * 3600_000L
     val rows: List<Pair<String, String>> = if (tv) channels.map { it.id to listOfNotNull(it.number?.toString(), it.displayName(hebrew)).joinToString(" ") } else stations.map { it.id to it.displayName(hebrew) }
-    val items = if (tv) tvItems(from, to) else radioItems(stations, from, to)
+    val items = if (tv) tvItems(from, to, channels) else radioItems(stations, from, to)
     val opensAt = GuideDays.openAt(whenAt, day, zone, now)
     var row by remember(tv) { mutableIntStateOf(0) }
     LaunchedEffect(tv, rows.isNotEmpty()) { val id = if (tv) st.channel?.id else null; rows.indexOfFirst { it.first == id }.takeIf { it >= 0 }?.let { row = it } }
@@ -95,23 +97,23 @@ fun BoxGuide(tv: Boolean, compact: Boolean, onTv: (TvChannel) -> Unit, onRadio: 
     var held by remember { mutableStateOf(false) }; var down by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val grid = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(6) { delay(70); if (runCatching { grid.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(6) { delay(70); if (runCatching { grid.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     val floor = if (whenAt == GuideWhen.NOW) now else from
-    fun channel() = channels.firstOrNull { it.id == rows.getOrNull(r)?.first }
+    fun channel() = byId[rows.getOrNull(r)?.first]
 
     Column(Modifier.fillMaxSize()) {
         // What the remote is on, in full.
         Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 52.dp else 78.dp)) {
             Text(at?.title ?: rows.getOrNull(r)?.second.orEmpty(), style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val hours = at?.let { ltr(clockTime(it.start) + " – " + clockTime(it.end)) }
-            Text(listOfNotNull(rows.getOrNull(r)?.second?.let(::own), hours, if (tv && compact) stringResource(R.string.box_hint_guide) else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val hours = at?.let { ltr(clockTime(it.start, zone) + " – " + clockTime(it.end, zone)) }; val left = at?.takeIf { now in it.start until it.end }?.let { stringResource(R.string.min_left_fmt, ((it.end - now + 59_999) / 60_000).toInt()) }
+            Text(listOfNotNull(rows.getOrNull(r)?.second?.let(::own), hours, left, if (tv && compact) stringResource(R.string.box_hint_guide) else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!compact) at?.about?.let { Text(it, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (!compact) Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onSwitch != null) { BoxChip(stringResource(R.string.guide_radio), !tv) { onSwitch(false) }; BoxChip(stringResource(R.string.tab_tv), tv) { onSwitch(true) }; Spacer(Modifier.width(16.dp)) }
             for (w in GuideWhen.entries) BoxChip(if (w == GuideWhen.DAY && whenAt == w) dayName(day) else stringResource(w.label), whenAt == w) { if (w == GuideWhen.DAY) picking = true else whenAt = w }
+            if (apart) BoxChip(stringResource(if (zone == ISRAEL) R.string.israel_time else R.string.your_time), false) { c.tvChannels.edit { it.copy(israelTime = zone != ISRAEL) } }
         }
-        if (rows.isEmpty()) { MessageBox(stringResource(R.string.tv_guide_needs_channels)); return@Column }
+        if (rows.isEmpty()) { MessageBox(stringResource(if (tv) R.string.filter_nothing else R.string.loading)); return@Column }
         Box(
             Modifier.weight(1f).focusRequester(grid).onFocusChanged { focused = it.isFocused; if (!it.isFocused) { down = false; held = false } }
                 .onKeyEvent { e ->
@@ -132,7 +134,7 @@ fun BoxGuide(tv: Boolean, compact: Boolean, onTv: (TvChannel) -> Unit, onRadio: 
                 }
                 .then(if (focused && !compact) Modifier.border(1.dp, Color.White.copy(alpha = .35f), RoundedCornerShape(14.dp)) else Modifier).focusable(),
         ) {
-            GuideGrid(rows, items.first, items.second, from, to, zone, now, opensAt, "$whenAt|$day|$tv", dayLabel = !tv, onRow = {}, onItem = {}, remote = GuideCursor(rows.getOrNull(r)?.first, at, focused))
+            GuideGrid(rows, items.first, items.second, from, to, zone, now, opensAt, "$whenAt|$day|$tv", dayLabel = zone == ISRAEL, icon = { id -> if (tv) byId[id]?.let { ChannelLogo(it, 30.dp) } else stations.firstOrNull { it.id == id }?.let { StationLogo(it, 30.dp) } }, onRow = {}, onItem = {}, remote = GuideCursor(rows.getOrNull(r)?.first, at, focused))
         }
     }
     if (picking) DayPicker(zone, now, day, onDismiss = { picking = false }) { d -> pickedDay = d.toString(); whenAt = GuideWhen.DAY; picking = false }

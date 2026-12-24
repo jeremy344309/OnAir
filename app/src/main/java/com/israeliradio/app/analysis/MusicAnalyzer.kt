@@ -81,7 +81,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
     }
     fun setPlaying(on: Boolean) {
         cond.update { it.copy(playing = on) }
-        // Nothing is analysed while paused, or for podcasts and recordings: no endless "Listening…".
+        // Nothing is analysed while paused, or for recordings: no endless "Listening…".
         if (!on) _state.update { it.copy(listening = false, levels = emptyMap(), kind = SoundKind.UNKNOWN) }
     }
     fun setUiVisible(on: Boolean) { cond.value = cond.value.copy(uiVisible = on) }

@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.data.Station
@@ -105,7 +107,7 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
@@ -119,8 +121,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
     val scope = rememberCoroutineScope()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            val (found, added) = runCatching { vm.importPlaylist(uri) }.getOrDefault(0 to 0)
-            val msg = if (found == 0) ctx.getString(R.string.import_none) else ctx.getString(R.string.import_done_fmt, added, found)
+            val msg = when (val r = vm.importPlaylist(uri)) { is PlayerViewModel.Imported.Done -> ctx.getString(R.string.import_done_fmt, r.added, r.found); is PlayerViewModel.Imported.Problem -> ctx.getString(r.text) }
             android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
         }
     }
@@ -149,9 +150,13 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
 
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
-            if (route == BrowseRoute.Home && !noMap) androidx.compose.material3.FilledTonalButton(onClick = { go(BrowseRoute.Map) }, modifier = Modifier.padding(end = 12.dp)) {
-                Icon(painterResource(R.drawable.ic_map), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.map_word))
-            }
+        }
+        // The stations, or what they have on.
+        if (route == BrowseRoute.Home && query.isEmpty()) PillSwitch(listOf(stringResource(R.string.stations_word), stringResource(R.string.tab_guide)), if (guide.value) 1 else 0, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { guide.value = it == 1 }
+        if (route == BrowseRoute.Home && guide.value) {
+            BackHandler { guide.value = false }
+            if (LocalBox.current) BoxGuide(tv = false, compact = false, channels = emptyList(), onTv = {}, onRadio = { vm.play(it) }, onHold = {}) else RadioGuidePage(vm)
+            return@Column
         }
         if (route == BrowseRoute.Map) {
             RadioMapScreen(vm, player, favoriteIds)
@@ -180,8 +185,15 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                     query = ""; focus.clearFocus(); go(if (code == "IL") BrowseRoute.Israel else BrowseRoute.Country(code))
                 }
             }
-            val (state, retry) = rememberLoad(q) { delay(400); c.directory.search(q) }
-            StationListState(state, retry, rowFor)
+            val user by vm.user.collectAsStateWithLifecycle()
+            var again by remember(q) { mutableIntStateOf(0) }
+            val found by produceState<com.israeliradio.app.data.StationDirectory.Found?>(null, q, again) { if (again == 0) delay(150); c.directory.searching(q, user.favorites + user.myStreams).collect { value = it } }
+            val f = found ?: return@Column
+            if (f.stations.isEmpty()) { if (f.more) LoadingBox() else MessageBox(stringResource(if (f.offline) R.string.search_offline else R.string.no_results), onRetry = if (f.offline) ({ again++ }) else null); return@Column }
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(f.stations, key = { it.id }) { st -> rowFor(st); HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp) }
+                item(key = "end") { if (f.more) Text(stringResource(R.string.search_more), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)) else if (f.offline) MessageBox(stringResource(R.string.search_offline), onRetry = { again++ }) }
+            }
             return@Column
         }
 

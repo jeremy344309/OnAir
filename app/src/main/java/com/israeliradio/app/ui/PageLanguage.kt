@@ -51,3 +51,7 @@ fun own(s: String) = "\u2068$s\u2069"
 
 /** Follows its own first letter: a Hebrew show name in the English app, an English file name in the Hebrew app. */
 fun TextStyle.byContent(): TextStyle = copy(textDirection = TextDirection.Content)
+
+/** The same, but it stays beside the hour in front of it instead of going to the far side of the screen. */
+@androidx.compose.runtime.Composable
+fun TextStyle.besideTime(): TextStyle = copy(textDirection = TextDirection.Content, textAlign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left)

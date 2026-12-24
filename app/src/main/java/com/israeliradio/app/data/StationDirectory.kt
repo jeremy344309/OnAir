@@ -1,6 +1,8 @@
 package com.israeliradio.app.data
 
-import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 /** One-stop station lookup that merges the curated list with the online directory. */
@@ -31,24 +33,37 @@ class StationDirectory(
         return catalog.stations.filter { st -> st.searchKeys().any { it.contains(q) || (q.length >= 3 && q.contains(it)) } }
     }
 
-    /** Name search across built-ins and the whole directory. */
-    suspend fun search(query: String): List<Station> = kotlinx.coroutines.coroutineScope {
-        val local = builtInMatches(query)
-        // Both directories are asked at the same time; TuneIn adds big commercial stations
-        // (e.g. Magic 98.3) that the community directory lacks.
-        val rb = async { runCatching { cached("s:$query") { browser.search(name = query, limit = 80) } }.getOrElse { emptyList() } }
-        val ti = async {
-            val client = tuneIn
-            if (client == null) emptyList()
-            else runCatching { cached("ti:$query") { client.search(query) } }.getOrElse { emptyList() }
-        }
-        val remote = rb.await()
-        val extra = ti.await()
-        // Exact-name TuneIn hits that the community directory missed go near the top.
+    /** A search as it grows: [more] while a directory hasn't answered yet, [offline] when none could be reached. */
+    class Found(val stations: List<Station>, val more: Boolean, val offline: Boolean)
+
+    /**
+     * Name search: what the app and [mine] (your favorites and own stations) have, at once; then what
+     * each directory adds, as it comes. A directory that can't be reached is not the same as "nothing found".
+     */
+    fun searching(query: String, mine: List<Station> = emptyList()): kotlinx.coroutines.flow.Flow<Found> = kotlinx.coroutines.flow.channelFlow {
         val q = Station.normalize(query)
-        val (strong, weak) = extra.partition { Station.normalize(it.name).contains(q) }
-        remember(merge(merge(merge(local, strong), remote), weak))
+        val local = merge(mine.filter { st -> q.isNotEmpty() && st.searchKeys().any { it.contains(q) } }.distinctBy { it.id }, builtInMatches(query))
+        send(Found(remember(local), true, false))
+        val client = tuneIn
+        var rb: List<Station>? = null; var ti: List<Station>? = if (client == null) emptyList() else null
+        var bad = 0; var left = if (client == null) 1 else 2; val asked = left
+        val lock = kotlinx.coroutines.sync.Mutex()
+        suspend fun came(set: () -> Unit, failed: Boolean) = lock.withLock {
+            set(); left--; if (failed) bad++
+            // Exact-name TuneIn hits that the community directory missed go near the top.
+            val (strong, weak) = ti.orEmpty().partition { Station.normalize(it.name).contains(q) }
+            send(Found(remember(merge(merge(merge(local, strong), rb.orEmpty()), weak)), left > 0, bad == asked))
+        }
+        suspend fun ask(load: suspend () -> List<Station>, to: (List<Station>) -> Unit) {
+            val r = try { load() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            came({ to(r.orEmpty()) }, r == null)
+        }
+        launch { ask({ cached("s:$query") { browser.search(name = query, limit = 80) } }) { rb = it } }
+        if (client != null) launch { ask({ cached("ti:$query") { client.search(query) } }) { ti = it } }
     }
+
+    /** The whole search at once (voice requests, Android Auto, the TV box). */
+    suspend fun search(query: String): List<Station> = searching(query).last().stations
 
     /** Israeli stations: the curated list first, then the most popular others from the directory. */
     suspend fun israel(): List<Station> {

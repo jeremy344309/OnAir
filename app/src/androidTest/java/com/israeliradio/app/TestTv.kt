@@ -12,13 +12,15 @@ import kotlin.concurrent.thread
  * A small web server on the emulator itself: a live channel made of Apple's public sample pieces, a
  * guide, and switches that break things on purpose. All names are made up.
  */
-class TestTv {
+class TestTv(private val sound: ByteArray = ByteArray(0)) {
     private val socket = ServerSocket(0)
     val base get() = "http://127.0.0.1:${socket.localPort}"
     @Volatile var mainBroken = false
     @Volatile var spareBroken = false
     @Volatile var guideBroken = false
     @Volatile var asked = 0
+    /** Every address that was asked for, without what follows a question mark. */
+    val paths: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     private val began = System.currentTimeMillis()
 
     init { thread(isDaemon = true) { while (true) { val s = runCatching { socket.accept() }.getOrNull() ?: break; thread(isDaemon = true) { runCatching { serve(s) }; runCatching { s.close() } } } } }
@@ -27,8 +29,17 @@ class TestTv {
     private fun serve(s: Socket) {
         val line = s.getInputStream().bufferedReader().let { r -> val f = r.readLine() ?: return; while (!r.readLine().isNullOrEmpty()) Unit; f }
         val path = line.split(' ').getOrNull(1)?.substringBefore('?') ?: return
-        asked++
+        asked++; paths += path
         when {
+            path == "/new.m3u" -> send(s, "audio/x-mpegurl", list(true).toByteArray())
+            path == "/page.m3u8" -> send(s, "text/html", "<!DOCTYPE html><html><body>Please sign in</body></html>".toByteArray())
+            path == "/moved.m3u8" -> s.getOutputStream().write("HTTP/1.1 302 Found\r\nLocation: /deep/index.m3u8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            // Two versions, the first one broken; the links in it start from where it really is.
+            path == "/deep/index.m3u8" -> send(s, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=400x300\ngone.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x480\nlive.m3u8\n".toByteArray())
+            path == "/deep/live.m3u8" -> send(s, "application/vnd.apple.mpegurl", live().toByteArray())
+            path == "/sounds.m3u8" -> send(s, "application/vnd.apple.mpegurl", sounds().toByteArray())
+            path == "/refused.m3u8" -> s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            path.endsWith(".mp3") && sound.isNotEmpty() -> { val o = s.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n".toByteArray()); while (true) { var i = 0; while (i < sound.size) { val n = minOf(16_000, sound.size - i); o.write(sound, i, n); o.flush(); i += n; Thread.sleep(350) } } }
             path == "/guide.xml.gz" && !guideBroken -> send(s, "application/gzip", java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(guide().toByteArray()) } }.toByteArray())
             path == "/list.m3u" -> send(s, "audio/x-mpegurl", list().toByteArray())
             path == "/main.m3u8" && !mainBroken || path == "/spare.m3u8" && !spareBroken -> send(s, "application/vnd.apple.mpegurl", live().toByteArray())
@@ -43,24 +54,52 @@ class TestTv {
         return "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:$n\n" + (n until n + 6).joinToString("") { "#EXT-X-PROGRAM-DATE-TIME:${Instant.ofEpochMilli(began + (it - 6) * 10_000L)}\n#EXTINF:9.97667,\n$APPLE/bipbop_4x3/gear2/fileSequence${it % 180}.ts\n" }
     }
 
-    fun list() = """
-        #EXTM3U url-tvg="$base/guide.xml.gz"
-        #EXTINF:-1 tvg-id="north.one" tvg-chno="11" group-title="Home, News and More",North One | צפון אחת
-        $base/main.m3u8?key=secret
-        #EXTINF:-1 tvg-id="" tvg-chno="12" group-title="Home, News and More",Harbor TV | טלוויזיית הנמל
-        $APPLE/bipbop_16x9/bipbop_16x9_variant.m3u8
-        #EXTINF:-1 tvg-id="kite" tvg-chno="21" group-title="Kids",Kite Kids | עפיפון
-        $APPLE/bipbop_4x3/bipbop_4x3_variant.m3u8
-        #EXTINF:-1 tvg-chno="30" group-title="Kids",Silent Hill Walks
-        $base/nothing.m3u8
-        #EXTINF:-1 tvg-id="north.one" tvg-chno="911" group-title="Home backups",North One backup
-        $base/spare.m3u8
+    /** The same sound twice, and nothing says which is better: the poorer one comes first. */
+    private fun sounds() = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="thin",NAME="Main",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/bipbop_4x3/gear0/prog_index.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="full",NAME="Main",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/img_bipbop_adv_example_ts/a1/prog_index.m3u8"
+        #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.64001f,mp4a.40.2",AUDIO="thin"
+        $APPLE/img_bipbop_adv_example_ts/v3/prog_index.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=960x540,CODECS="avc1.640020,mp4a.40.2",AUDIO="full"
+        $APPLE/img_bipbop_adv_example_ts/v5/prog_index.m3u8
     """.trimIndent()
+
+    /** [newer]: the same list some weeks later. The links hold words no report may show. */
+    fun list(newer: Boolean = false): String {
+        val b = StringBuilder("#EXTM3U url-tvg=\"$base/guide.xml.gz\"\n")
+        fun add(name: String, link: String, country: String, group: String, id: String = "", no: Int? = null, lang: String? = null) {
+            b.append("#EXTINF:-1 tvg-id=\"$id\"${no?.let { " tvg-chno=\"$it\"" } ?: ""} tvg-country=\"$country\"${lang?.let { " tvg-language=\"$it\"" } ?: ""} group-title=\"$group\",$name\n$link\n")
+        }
+        val a43 = "$APPLE/bipbop_4x3/bipbop_4x3_variant.m3u8"; val a169 = "$APPLE/bipbop_16x9/bipbop_16x9_variant.m3u8"
+        add("North One | צפון אחת", "$base/main.m3u8?key=secret", "IL", "Israel - General", "north.one", 11)
+        add("Harbor TV | טלוויזיית הנמל", a169, "IL", "Israel - General", "", if (newer) 14 else 12)
+        add("Kite Kids | עפיפון", a43, "IL", "Israel - Kids and education", "kite", 21)
+        if (!newer) add("Silent Hill Walks", "$base/nothing.m3u8", "IL", "Israel - Lifestyle", "", 30)
+        add("Goal Line", a169, "IL", "Israel - Sports - Soccer", "goal")
+        add("Court and Field", a43, "IL", "Israel - Sports")
+        add("Metro Desk 24", a169, "US", "United States - News", "metro")
+        add("Prairie Weather", a43, "US", "United States - Weather")
+        add("Two Tongues (Spanish)", a43, "US", "United States - Entertainment")
+        add("Sound Garden Hall", "$base/sounds.m3u8", "GB", "United Kingdom - Music", "hall")
+        add("Quai Neuf", a169, "FR", "France - Culture")
+        add("Blue Planet Hours", "$base/moved.m3u8", "INT", "International - Documentary")
+        add("Members Only", "$base/refused.m3u8", "US", "United States - Movies")
+        if (newer) { add("Morning Tide", a43, "IL", "Israel - News", "tide"); add("Lantern Street", a169, "GB", "United Kingdom - Entertainment") }
+        add("North One backup", "$base/spare.m3u8", "IL", "Israel - General - Backups", "north.one")
+        return b.toString()
+    }
+
+    /** Thousands of channels, as some lists have. */
+    fun huge(n: Int): String = buildString {
+        append("#EXTM3U\n"); val places = listOf("Israel" to "IL", "United States" to "US", "France" to "FR", "Germany" to "DE", "Japan" to "JP"); val kinds = listOf("News", "Movies", "Kids", "Sports", "Music", "General")
+        for (i in 0 until n) { val (c, k) = places[i % 5]; append("#EXTINF:-1 tvg-country=\"$k\" group-title=\"$c - ${kinds[i / 5 % 6]}\",Row Channel $i\n$base/none/$i.m3u8\n") }
+    }
 
     private fun guide(): String {
         val f = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC); val now = System.currentTimeMillis() / 3600_000 * 3600_000
         val b = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>")
-        val names = listOf("north.one" to listOf("North One", "צפון אחת"), "harbor" to listOf("Harbor TV"), "kite" to listOf("Kite Kids"), "other" to listOf("Someone else's channel"))
+        val names = listOf("north.one" to listOf("North One", "צפון אחת"), "harbor" to listOf("Harbor TV"), "kite" to listOf("Kite Kids"), "goal" to listOf("Goal Line"), "metro" to listOf("Metro Desk 24"), "hall" to listOf("Sound Garden Hall"), "tide" to listOf("Morning Tide"), "other" to listOf("Someone else's channel"))
         for ((id, l) in names) b.append("<channel id=\"$id\">").append(l.joinToString("") { "<display-name>${it.replace("'", "&apos;")}</display-name>" }).append("</channel>")
         val shows = listOf("Morning on the Pier", "חדשות הצפון", "The Lighthouse Keepers", "מבט אל הים", "Weather and Tides", "סיפורים מהנמל")
         for ((id, _) in names) for (h in -3 until 60) {

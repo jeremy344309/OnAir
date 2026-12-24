@@ -16,7 +16,7 @@ import java.io.File
 class Screen(private val ctx: Context, private val tag: String) {
     val ins = InstrumentationRegistry.getInstrumentation()
     val dev: UiDevice = UiDevice.getInstance(ins)
-    private val out = File(ctx.getExternalFilesDir(null), "check").apply { mkdirs() }
+    private val out = File((if (android.os.Build.VERSION.SDK_INT <= 30) ctx.filesDir else ctx.getExternalFilesDir(null)), "check").apply { mkdirs() }
     private val report = StringBuilder()
     val problems = ArrayList<String>()
     val w get() = dev.displayWidth
@@ -28,12 +28,18 @@ class Screen(private val ctx: Context, private val tag: String) {
     fun shot(name: String) { runCatching { ins.uiAutomation.takeScreenshot()?.let { b -> File(out, "${tag}_$name.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } } } }
     fun sh(cmd: String): String = dev.executeShellCommand(cmd)
     private fun one(s: BySelector, ms: Long): UiObject2? = dev.wait(Until.findObject(s), ms)
-    fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { ins.uiAutomation.clearCache() } }
+    /** The screen as it is now, not as it was read before. (Older versions forget what they read when their settings are set again.) */
+    fun fresh() { runCatching { if (android.os.Build.VERSION.SDK_INT >= 34) ins.uiAutomation.clearCache() else ins.uiAutomation.let { it.serviceInfo = it.serviceInfo } } }
     fun find(text: String, ms: Long = 4_000): UiObject2? { fresh(); return one(By.text(text), ms) ?: one(By.desc(text), 500) ?: one(By.textContains(text), 500) ?: one(By.descContains(text), 500) }
     fun gone(text: String): Boolean { fresh(); return one(By.text(text), 300) == null }
     fun tap(text: String, ms: Long = 4_000): Boolean {
         repeat(2) { val o = find(text, ms); if (o != null && runCatching { o.click() }.isSuccess) { dev.waitForIdle(1_500); return true } }
         problem("\"$text\" not on screen"); return false
+    }
+    /** Writes into the one text field on the screen (it may still be on its way there). */
+    fun type(text: String): Boolean {
+        repeat(4) { fresh(); val o = one(By.clazz("android.widget.EditText"), 3_000); if (o != null && runCatching { o.text = text; Thread.sleep(400); fresh(); one(By.clazz("android.widget.EditText"), 1_000)?.text == text }.getOrDefault(false)) { dev.waitForIdle(1_000); return true } }
+        problem("couldn't type \"$text\""); return false
     }
     fun hold(text: String): Boolean { val o = find(text) ?: run { problem("\"$text\" not on screen"); return false }; val b = o.visibleBounds; dev.swipe(b.centerX(), b.centerY(), b.centerX(), b.centerY(), 160); Thread.sleep(800); return true }
     fun seen(text: String, ms: Long = 5_000) = must(find(text, ms) != null, "shows \"$text\"")
@@ -54,6 +60,8 @@ class Screen(private val ctx: Context, private val tag: String) {
     fun key(code: Int, times: Int = 1) { repeat(times) { dev.pressKeyCode(code); Thread.sleep(220) } }
     /** What the remote is on: its own words, or the words inside it. */
     fun focused(): String { fresh(); Thread.sleep(150); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { o -> runCatching { (listOfNotNull(o.text, o.contentDescription) + inside(o)).distinct().joinToString(" / ") }.getOrDefault("") } ?: "" }
+    /** Whether the remote is in the page, not in the menu at the side (a TV box in English: the menu is on the left). */
+    fun inPage(): Boolean { fresh(); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { runCatching { it.visibleBounds.left > w * .12f }.getOrDefault(false) } == true }
     private fun inside(o: UiObject2): List<String> = o.children.flatMap { c -> listOfNotNull(c.text, c.contentDescription) + inside(c) }
     suspend fun step(name: String, f: suspend () -> Unit) {
         val t = System.currentTimeMillis(); log("== $name")

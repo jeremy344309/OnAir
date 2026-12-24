@@ -331,53 +331,6 @@ class ParsersTest {
     }
 
     @Test
-    fun podcastFeed() {
-        val xml = """<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
-<channel>
-  <title>אחד ביום</title>
-  <itunes:author>N12</itunes:author>
-  <itunes:image href="https://img.example.com/show.jpg"/>
-  <description><![CDATA[<p>Daily <b>news</b> podcast</p>]]></description>
-  <item>
-    <title>Episode one</title>
-    <guid>abc-1</guid>
-    <pubDate>Sun, 13 Dec 2026 11:00:00 +0000</pubDate>
-    <itunes:duration>00:51:24</itunes:duration>
-    <enclosure url="https://cdn.example.com/1.mp3" length="1" type="audio/mpeg"/>
-    <description>First &amp; best</description>
-  </item>
-  <item>
-    <title>Episode two</title>
-    <pubDate>Sat, 12 Dec 2026 21:11:00 -0000</pubDate>
-    <itunes:duration>1105</itunes:duration>
-    <itunes:image href="https://img.example.com/ep2.jpg"/>
-    <enclosure url="https://cdn.example.com/2.mp3" type="audio/mpeg"/>
-  </item>
-  <item><title>Video only</title><enclosure url="https://cdn.example.com/v.mp4" type="video/mp4"/></item>
-  <item><title>No audio</title></item>
-</channel></rss>"""
-        val r = com.israeliradio.app.data.PodcastFeed.parse(xml, "1553686409", "https://feed")
-        assertEquals("אחד ביום", r.podcast.title)
-        assertEquals("N12", r.podcast.author)
-        assertEquals("https://img.example.com/show.jpg", r.podcast.artwork)
-        assertEquals("Daily news podcast", r.podcast.description)
-        assertEquals(2, r.episodes.size)
-        val e1 = r.episodes[0]
-        assertEquals("Episode one", e1.title)
-        assertEquals(51 * 60 + 24, e1.durationSec)
-        assertEquals("First & best", e1.description)
-        assertEquals(java.time.Instant.parse("2026-12-13T11:00:00Z").toEpochMilli(), e1.published)
-        assertEquals("https://img.example.com/show.jpg", e1.artwork)
-        assertEquals(1105, r.episodes[1].durationSec)
-        assertEquals("https://img.example.com/ep2.jpg", r.episodes[1].artwork)
-        assertTrue(e1.toStation().isOnDemand)
-        assertEquals("ep:1553686409:" + e1.id, e1.toStation().id)
-        assertEquals(62 * 60 + 3, com.israeliradio.app.data.PodcastFeed.parseDuration("62:03"))
-        assertEquals(null, com.israeliradio.app.data.PodcastFeed.parseDuration("abc"))
-    }
-
-    @Test
     fun homeOrder() {
         val def = com.israeliradio.app.data.DEFAULT_HOME_ORDER
         assertEquals(def, com.israeliradio.app.data.homeOrderFrom(null))
@@ -466,10 +419,6 @@ class ParsersTest {
         assertTrue(nm("Talma", "Talma singer"))
         assertFalse(nm("Eden", "Eden Ben Zaken"))
         assertTrue(nm("Omer Adam", "Omer Adam"))
-        // Duplicate episodes in a feed are listed once.
-        val dup = "<rss><channel><title>T</title><item><title>A</title><guid>1</guid><enclosure url=\"https://x/1.mp3\" type=\"audio/mpeg\"/></item>" +
-            "<item><title>A again</title><guid>1</guid><enclosure url=\"https://x/1.mp3\" type=\"audio/mpeg\"/></item></channel></rss>"
-        assertEquals(1, com.israeliradio.app.data.PodcastFeed.parse(dup, "p", null).episodes.size)
     }
 
     @Test

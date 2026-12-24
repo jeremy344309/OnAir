@@ -53,6 +53,7 @@ import com.israeliradio.app.data.HomeSection
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.data.UserState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** A full list opened from a Home row ("See all", a collection). */
@@ -67,12 +68,11 @@ fun HomeScreen(
     favNow: Map<String, String>,
     hidden: Set<HomeSection>,
     order: List<HomeSection>,
-    podcastsOn: Boolean,
     tvOn: Boolean,
     onBrowse: () -> Unit,
     onSettings: () -> Unit,
     onTv: () -> Unit,
-    onPlayTv: (com.israeliradio.app.tv.TvChannel) -> Unit,
+    onPlayTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit,
     onOpenPlayer: () -> Unit = {},
     onHeroVisible: (Boolean) -> Unit = {},
     onHeroBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
@@ -117,15 +117,18 @@ fun HomeScreen(
     // The rows further down (and their pictures) are fetched before you scroll to them.
     LaunchedEffect(user.favorites) { vm.preloadHome(user.favorites, user.recents, hidden) }
     val columns = (LocalConfiguration.current.screenWidthDp / 118).coerceIn(3, 6)
-    val pods by vm.podcastState.collectAsStateWithLifecycle()
     val recentTitle = stringResource(R.string.recent_stations)
 
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
     val now by vm.nowPlaying.collectAsStateWithLifecycle()
+    val update by vm.updateState.collectAsStateWithLifecycle()
+    val newer = update as? com.israeliradio.app.data.Updates.State.Available
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.app_name)) {
             androidx.compose.material3.FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
-                Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
+                // A dot while a newer version waits.
+                androidx.compose.material3.BadgedBox(badge = { if (newer != null) androidx.compose.material3.Badge() }) { Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)) }
+                Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
             }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -134,6 +137,7 @@ fun HomeScreen(
                 val np = now?.takeIf { it.stationId == player.station.id }
                 NowPlayingHero(vm, player, np?.song, np?.host, np?.programImage, onOpenPlayer, onHeroBounds)
             }
+            item(key = "cards") { HomeCards(vm, update) }
             for (section in order) {
                 if (section != HomeSection.FAVORITES && !show(section)) continue
                 when (section) {
@@ -202,13 +206,6 @@ fun HomeScreen(
                             }
                         }
                     }
-                    HomeSection.PODCASTS -> {
-                        val cont = if (podcastsOn) vm.continueListening(pods) else emptyList()
-                        if (cont.isNotEmpty()) item(key = "pods") {
-                            RowHeader("🎧 " + stringResource(R.string.continue_listening), stringResource(R.string.continue_listening_sub))
-                            EpisodeCardRow(vm, cont, pods.progress)
-                        }
-                    }
                     HomeSection.RECENT -> if (user.recents.isNotEmpty()) item(key = "recent") {
                         RowHeader(recentTitle, stringResource(R.string.recent_stations_sub), stringResource(R.string.see_all)) {
                             page = StationListPage("recent", recentTitle) { user.recents }
@@ -271,6 +268,39 @@ fun HomeScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 24.dp, start = 24.dp, end = 24.dp),
                 )
+            }
+        }
+    }
+}
+
+/** A newer version (with its button), and once a word about the car: cards of the page, never in front of it. */
+@Composable
+private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Updates.State) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val s = update; var hiddenFor by remember { mutableStateOf(prefs.getString("upd_dismissed", null)) }
+    when (s) {
+        is com.israeliradio.app.data.Updates.State.Available -> if (hiddenFor != s.release.versionName) HomeCard(
+            stringResource(R.string.update_banner_fmt, s.release.versionName), stringResource(R.string.update_install), { scope.launch { vm.installUpdate(s.release) } },
+        ) { hiddenFor = s.release.versionName; prefs.edit().putString("upd_dismissed", s.release.versionName).apply() }
+        is com.israeliradio.app.data.Updates.State.Downloading -> HomeCard(stringResource(R.string.update_downloading_fmt, (s.fraction * 100).toInt()), null, {}, null)
+        is com.israeliradio.app.data.Updates.State.Ready -> HomeCard(stringResource(R.string.update_ready_fmt, s.release.versionName), stringResource(R.string.update_install), { vm.openInstaller(s) }, null)
+        else -> Unit
+    }
+    // Once, after the first time in the car: where the song's details are there.
+    var car by remember { mutableStateOf(prefs.getBoolean("car_seen", false) && !prefs.getBoolean("car_hint_done", false)) }
+    if (car) HomeCard(stringResource(R.string.car_hint), stringResource(R.string.got_it), { car = false; prefs.edit().putBoolean("car_hint_done", true).apply() }, null)
+}
+
+@Composable
+private fun HomeCard(text: String, action: String?, onAction: () -> Unit, onClose: (() -> Unit)?) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (onClose != null) androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.not_now)) }
+                if (action != null) androidx.compose.material3.TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
             }
         }
     }

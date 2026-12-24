@@ -46,11 +46,11 @@ data class Station(
     /** Map position (from the directory). */
     val lat: Double? = null,
     val lon: Double? = null,
-    /** null = live radio; "episode" = podcast episode; "recording" = a recording on the phone. */
+    /** null = live radio; "local" = a file of yours; "recording" = a recording on the phone. */
     val kind: String? = null,
-    /** Podcast name for episodes. */
+    /** The folder a file is in, or the station a recording is of. */
     val show: String? = null,
-    /** Episode length, when known. */
+    /** Its length, when known. */
     val durationSec: Int? = null,
     /** A song-name feed of the station's own ("radius:<name>" = Radius group's XML feed). */
     val songFeed: String? = null,
@@ -65,7 +65,7 @@ data class Station(
         return if (israeli && (text.contains("nostalgia") || text.contains("נוסטלגי")) && !text.contains("100%")) "Nostalgia" else null
     }
 
-    /** Podcast episodes and recordings: can be paused, rewound and resumed later. */
+    /** Files and recordings: can be paused, rewound and resumed later. */
     val isOnDemand: Boolean get() = kind != null
 
     fun displayName(hebrew: Boolean): String = if (hebrew && !nameHe.isNullOrBlank()) nameHe else name

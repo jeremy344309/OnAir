@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -98,8 +100,9 @@ data class TvStreamInfo(
     val source: Int = 1, val sources: Int = 1, val host: String? = null,
     val health: Health = Health.STEADY, val reason: Reason? = null,
 ) {
-    enum class Health { STEADY, CATCHING_UP, WEAK }
-    enum class Reason { LOADING, REJOINING, OTHER_LINK, SMALLER, NO_INTERNET, LOW_BUFFER, SLOW_CONNECTION, OFTEN_PAUSED }
+    /** STOPPED: nothing is loading, so nothing else here is live. */
+    enum class Health { STEADY, CATCHING_UP, WEAK, STOPPED }
+    enum class Reason { GAVE_UP, PAUSED, LOADING, REJOINING, OTHER_LINK, SMALLER, NO_INTERNET, LOW_BUFFER, SLOW_CONNECTION, OFTEN_PAUSED }
 }
 
 /**
@@ -124,6 +127,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     var pauseRadio: () -> Unit = {}
     /** The channels CH+ and CH− go through, in order (set by the screen; the group being watched). */
     var zapList: List<String> = emptyList()
+    /** For the log: which guide a channel's schedule comes from (set by the app). */
+    var guideNote: suspend (String) -> String? = { null }
 
     private var exo: ExoPlayer? = null
     var session: MediaSession? = null
@@ -151,10 +156,12 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         pauseRadio()
         val before = _state.value.channel
         if (before != null && before.id != channel.id) previousId = before.id
+        if (before != null) report.close(before)
+        waitForInternet(false)
         val mem = repo.memory(channel.id)
         order = fallbackOrder(channel.sources, source)
         recovery.opened(order.size - 1)
-        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false
+        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; newLink()
         _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly, size = mem.size)
         stats.reset(); freeze.reset(); bufferingSince = 0
         val p = exo ?: build().also { exo = it }
@@ -169,13 +176,13 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         load(p)
         p.playWhenReady = true
         repo.watched(channel.id)
-        Diag.log("tv", "channel ${label(channel)} opened" + if (source > 0) " (link ${source + 1})" else "")
+        report.open(channel, order.first())
         startTicking()
         if (soundOnly) startService()
     }
 
-    /** Only the channel's number (or place) goes into the log: never its link. */
-    private fun label(c: TvChannel?) = c?.number?.toString() ?: c?.let { "#" + (repo.all.value.indexOfFirst { x -> x.id == it.id } + 1) } ?: "-"
+    /** The channel's name and number go into the log: never its link. */
+    private fun label(c: TvChannel?) = TvLog.name(c)
 
     private fun load(p: ExoPlayer) {
         val c = _state.value.channel ?: return
@@ -187,7 +194,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             .apply { if (s.url.substringBefore('?').endsWith(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         // A fresh decoder for each link: some devices show the next picture wrongly in one that is used again.
         p.stop()
-        p.setMediaSource(DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy).createMediaSource(item), true)
+        val hls = androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(item.localConfiguration!!.uri, item.localConfiguration!!.mimeType) == C.CONTENT_TYPE_HLS
+        val source = if (hls) androidx.media3.exoplayer.hls.HlsMediaSource.Factory(data).setPlaylistParserFactory(SoundGroups).setLoadErrorHandlingPolicy(policy) else DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy)
+        p.setMediaSource(source.createMediaSource(item), true)
         p.prepare()
     }
 
@@ -263,7 +272,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         return true
     }
 
-    fun pause() { val p = exo ?: return; pausedAt = now(); p.playWhenReady = false }
+    fun pause() { val p = exo ?: return; pausedAt = now(); p.playWhenReady = false; waitForInternet(false); report.paused() }
 
     fun resume() {
         val p = exo ?: return
@@ -294,6 +303,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** At most this height (null = automatic), until another channel is opened. */
     fun setHeight(h: Int?) {
         val p = exo ?: return
+        Diag.log("tv", "${label(_state.value.channel)}: picture ${if (h == null) "automatic" else "${h}p"}, by hand")
         _state.update { it.copy(chosenHeight = h) }
         val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoBitrate(Int.MAX_VALUE).clearVideoSizeConstraints()
         if (h != null) for (g in p.currentTracks.groups) if (g.type == C.TRACK_TYPE_VIDEO) {
@@ -303,7 +313,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         p.trackSelectionParameters = b.build()
     }
 
-    fun setAudio(t: TvTrack) = choose(C.TRACK_TYPE_AUDIO, t).also { c -> if (c != null) repo.remember(c.id) { it.copy(audio = t.language) } }
+    fun setAudio(t: TvTrack) { soundPicked = true; Diag.log("tv", "${label(_state.value.channel)}: sound ${t.language ?: "without a language"}, by hand"); choose(C.TRACK_TYPE_AUDIO, t).also { c -> if (c != null) repo.remember(c.id) { it.copy(audio = t.language) } } }
 
     /** [t] null: no subtitles. */
     fun setSubtitles(t: TvTrack?) {
@@ -334,9 +344,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (s.channel == null || (s.soundOnly && !isBox)) return
         if (isBox) { stop(); return }
         autoPaused = s.wantsToPlay && !s.gaveUp
+        Diag.log("tv", "${label(s.channel)}: the app was left")
         pausedAt = now(); awayAt = pausedAt
         // Nobody sees it: nothing loads, nothing ticks, nothing is tried again, and a headset's button goes to the radio.
-        ticker?.cancel(); stepJob?.cancel(); waitForInternet(false); wake.release()
+        ticker?.cancel(); stepJob?.cancel(); soundJob?.cancel(); waitForInternet(false); wake.release()
         exo?.let { it.playWhenReady = false; it.stop() }
         session?.release(); session = null
     }
@@ -354,20 +365,20 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (now() - awayAt < AWAY_MS) retry()
     }
 
-    /** The radio (or a podcast) starts playing: TV stops. */
+    /** The radio (or a file of yours) starts playing: TV stops. */
     fun stopForRadio() { if (_state.value.channel != null) { Diag.log("tv", "stopped for the radio"); stop() } }
 
     fun stop() {
         val c = _state.value.channel ?: return
         previousId = c.id
-        ticker?.cancel(); stepJob?.cancel(); autoPaused = false; wake.release()
+        report.close(c)
+        ticker?.cancel(); stepJob?.cancel(); soundJob?.cancel(); autoPaused = false; wake.release()
         stopService()
         session?.release(); session = null
         _player.value = null
         exo?.release(); exo = null
         _state.value = TvState(); _info.value = null
         waitForInternet(false)
-        Diag.log("tv", "channel ${label(c)} closed")
     }
 
     private fun startService() { runCatching { context.startService(Intent(context, TvService::class.java)) }.onFailure { Diag.log("tv", "sound-only service: ${it.javaClass.simpleName}") } }
@@ -380,16 +391,18 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (s.channel == null || !p.playWhenReady || stepJob?.isActive == true || s.gaveUp) return
         val lower = nextLower(p)
         val step = recovery.trouble(why, now(), online(), lower != null)
-        Diag.log("tv", "channel ${label(s.channel)}: ${why.name.lowercase()}${if (detail.isEmpty()) "" else " ($detail)"} → ${step.name.lowercase()}")
+        report.trouble(why, detail, step)
         _state.update { it.copy(step = step) }
-        freeze.reset(); bufferingSince = 0
+        // (Often it just goes on loading, without a new start: the time counts from here again.)
+        freeze.reset(); bufferingSince = if (step == Step.GIVE_UP || step == Step.WAIT_FOR_INTERNET) 0 else now()
         if (s.soundOnly && step != Step.GIVE_UP) wake.hold(if (step == Step.WAIT_FOR_INTERNET) 120_000 else 45_000)
         stepJob = scope.launch {
             when (step) {
                 // (A picture that stands still has no error to clear: prepare alone would do nothing.)
                 Step.RETRY -> { delay(800); if (p.playbackState != Player.STATE_IDLE) p.seekToDefaultPosition(); p.prepare() }
                 Step.REJOIN -> { p.seekToDefaultPosition(); p.prepare() }
-                Step.RELOAD -> { delay(1_000); load(p) }
+                // (When it was the chosen sound that didn't come, the player picks for itself again; else the choice stays.)
+                Step.RELOAD -> { delay(1_000); if (soundFailed && !soundPicked) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build(); load(p) }
                 Step.LOWER -> {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoSize(Int.MAX_VALUE, lower ?: Int.MAX_VALUE).build()
                     _state.update { it.copy(chosenHeight = null) }
@@ -398,7 +411,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 Step.BACKUP -> {
                     val at = order.indexOf(_state.value.source)
                     val next = order.getOrNull(at + 1)
-                    if (next != null) { _state.update { it.copy(source = next) }; stats.reset(); load(p) }
+                    if (next != null) { _state.update { it.copy(source = next) }; stats.reset(); newLink(); load(p); report.link(next) }
                 }
                 Step.GIVE_UP -> { p.stop(); _state.update { it.copy(buffering = false, playing = false) } }
                 Step.WAIT_FOR_INTERNET -> waitForInternet(true)
@@ -415,24 +428,34 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private val cm by lazy { context.getSystemService(ConnectivityManager::class.java) }
     private fun online(): Boolean = runCatching { cm?.getNetworkCapabilities(cm?.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }.getOrDefault(true)
     private var watcher: ConnectivityManager.NetworkCallback? = null
+    /** Going on after the internet came back; whatever is done meanwhile calls it off. */
+    private var backJob: Job? = null
 
     private fun waitForInternet(on: Boolean) {
         val c = cm ?: return
-        if (!on) { watcher?.let { runCatching { c.unregisterNetworkCallback(it) } }; watcher = null; return }
+        if (!on) { backJob?.cancel(); backJob = null; dropWatcher(c); return }
         if (watcher != null) return
         watcher = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 scope.launch {
                     if (watcher == null) return@launch
-                    waitForInternet(false)
-                    delay(1_200)
-                    val p = exo ?: return@launch
-                    recovery.online(); _state.update { it.copy(step = recovery.current) }
-                    load(p)
+                    dropWatcher(c)
+                    val id = _state.value.channel?.id
+                    backJob?.cancel()
+                    backJob = scope.launch {
+                        delay(1_200)
+                        val p = exo ?: return@launch; val s = _state.value
+                        // Another channel, a pause or leaving the app in the meantime: nothing to go on with.
+                        if (s.channel?.id != id || !p.playWhenReady || s.step != Step.WAIT_FOR_INTERNET) return@launch
+                        recovery.online(); _state.update { it.copy(step = recovery.current) }
+                        load(p)
+                    }
                 }
             }
         }.also { cb -> runCatching { c.registerDefaultNetworkCallback(cb) }.onFailure { watcher = null } }
     }
+
+    private fun dropWatcher(c: ConnectivityManager) { watcher?.let { runCatching { c.unregisterNetworkCallback(it) } }; watcher = null }
 
     private val events = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -447,7 +470,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             if (state == Player.STATE_BUFFERING) { if (bufferingSince == 0L) bufferingSince = now() } else bufferingSince = 0
             if (state == Player.STATE_ENDED) trouble(Trouble.ENDED)
         }
-        override fun onRenderedFirstFrame() { _state.update { it.copy(picture = true) } }
+        override fun onRenderedFirstFrame() { _state.update { it.copy(picture = true) }; report.picture() }
+        override fun onPlaybackSuppressionReasonChanged(reason: Int) { if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) Diag.log("sound", "TV held back by another app or a missing speaker ($reason)") }
         override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0) _state.update { it.copy(videoWidth = v.width, videoHeight = v.height) } }
         override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
         override fun onPlayerError(e: PlaybackException) {
@@ -481,12 +505,168 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         // Versions of one sound in several bitrates are one choice.
         val sounds = audio.groupBy { (it.language ?: "") + "|" + (it.label ?: "") }.values.map { l -> l.firstOrNull { it.selected } ?: l.first() }
         _state.update { it.copy(heights = heights.toList(), audio = sounds, subtitles = text) }
+        chooseSound(tracks)
         // Subtitles without a language were chosen here before: a preference can't name them, so they are picked by hand.
         if (!undTried && text.isNotEmpty()) _state.value.channel?.let { c ->
             undTried = true
             if (repo.memory(c.id).subtitles == "und" && text.none { it.selected }) text.firstOrNull { it.language == null || it.language == "und" }?.let { choose(C.TRACK_TYPE_TEXT, it) }
         }
     }
+
+    // ---------------------------------------------------------------- the best of several versions of a sound
+
+    /** A sound was picked by hand: it stays. */
+    private var soundPicked = false
+    private var soundJob: Job? = null
+    private var soundDone = false
+    private var offers: Pair<List<TvLog.Picture>, List<SoundVersion>> = emptyList<TvLog.Picture>() to emptyList()
+    /** What the pieces of each version weigh, by its playlist's link (only kept while the channel is open). */
+    private var weighed: Map<String, Int> = emptyMap()
+
+    /** The sound's own pieces failed to load since the channel was opened. */
+    private var soundFailed = false
+    private fun newLink() { soundPicked = false; soundDone = false; soundFailed = false; soundJob?.cancel(); weighed = emptyMap(); offers = emptyList<TvLog.Picture>() to emptyList() }
+
+    private fun soundVersions(tracks: Tracks, playlist: androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist?): List<SoundVersion> = buildList {
+        tracks.groups.forEachIndexed { gi, g ->
+            if (g.type == C.TRACK_TYPE_AUDIO) for (i in 0 until g.length) if (g.isTrackSupported(i)) {
+                val f = g.getTrackFormat(i)
+                // Which of the playlist's sounds it is: by its group's mark, else by its place among those of its name.
+                val named = playlist?.audios.orEmpty().filter { it.url != null && it.name == f.label }
+                val listed = named.firstOrNull { it.groupId == f.customData } ?: named.getOrNull(i).takeIf { named.size == g.length }
+                add(SoundVersion(
+                    "$gi:$i", f.language, listed?.name ?: f.label, f.roleFlags, f.codecs?.split(',')?.map { it.trim() }?.firstOrNull { MimeTypes.isAudio(MimeTypes.getMediaMimeType(it)) } ?: f.sampleMimeType?.substringAfter('/'),
+                    f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 && listed != null }, f.channelCount.takeIf { it > 0 }, f.sampleRate.takeIf { it > 0 },
+                    f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, listed?.groupId, listed?.url?.let { weighed[it.toString()] },
+                ))
+            }
+        }
+    }
+
+    private fun pictures(p: androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist?, tracks: Tracks): List<TvLog.Picture> =
+        p?.variants?.map { v -> TvLog.Picture(v.format.width.takeIf { it > 0 }, v.format.height.takeIf { it > 0 }, v.format.frameRate.takeIf { it > 0 }, v.format.bitrate.takeIf { it > 0 }, v.format.codecs, v.audioGroupId) }?.distinct()
+            ?: tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) } }.map { f -> TvLog.Picture(f.width.takeIf { it > 0 }, f.height.takeIf { it > 0 }, f.frameRate.takeIf { it > 0 }, f.bitrate.takeIf { it > 0 }, f.codecs, null) }
+
+    /**
+     * When the channel offers the same sound several times, takes the best version on purpose. (Also
+     * keeps the good sound when the picture is made smaller, where the channel has them apart.)
+     */
+    private fun chooseSound(tracks: Tracks) {
+        val p = exo ?: return
+        val playlist = (p.currentManifest as? HlsManifest)?.multivariantPlaylist
+        val all = soundVersions(tracks, playlist); val pics = pictures(playlist, tracks)
+        if (all.isEmpty() && pics.isEmpty()) return
+        if (offers.first != pics || offers.second.map { it.copy(measured = null) } != all.map { it.copy(measured = null) }) { offers = pics to all; Diag.log("tv", "${label(_state.value.channel)}: " + TvLog.offers(pics, all)) }
+        if (soundPicked || soundDone || all.size < 2) return
+        val (gi, ti) = tracks.groups.withIndex().firstNotNullOfOrNull { (gi, g) -> if (g.type != C.TRACK_TYPE_AUDIO) null else (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { gi to it } } ?: return
+        val playing = all.firstOrNull { it.id == "$gi:$ti" } ?: return
+        val same = SoundChoice.sameSound(all, playing)
+        val bestPicture = pics.maxWithOrNull(compareBy({ it.height ?: 0 }, { it.bitrate ?: 0 }))?.soundGroup
+        val (v, why) = SoundChoice.best(same, bestPicture, outputChannels()) ?: return
+        soundDone = true
+        if (same.size > 1) Diag.log("tv", "${label(_state.value.channel)}: " + TvLog.chosen(pics, all, v, why) + if (v.id == playing.id) " (already playing)" else "")
+        if (v.id != playing.id) take(tracks, v)
+        if (playlist != null && SoundChoice.unsure(same)) weigh(playlist, same, bestPicture)
+    }
+
+    private fun take(tracks: Tracks, v: SoundVersion) {
+        val p = exo ?: return; val (g, t) = v.id.split(':').map { it.toInt() }
+        val group = tracks.groups.getOrNull(g) ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, t)).build()
+    }
+
+    /** The playlist doesn't say how good each version is: one piece of each is looked at (its size, not its sound), once the picture is steady. */
+    private fun weigh(playlist: androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist, same: List<SoundVersion>, bestPicture: String?) {
+        val c = _state.value.channel ?: return; val src = c.sources.getOrNull(_state.value.source) ?: return
+        val links = same.mapNotNull { v -> playlist.audios.firstOrNull { it.groupId == v.group && it.name == v.name }?.url?.toString()?.let { v to it } }
+        if (links.size != same.size || links.size > 4) return
+        soundJob = scope.launch {
+            delay(6_000)
+            val got = kotlinx.coroutines.withContext(Dispatchers.IO) { links.associate { (_, u) -> u to runCatching { pieceRate(u, src) }.getOrNull() } }
+            if (got.values.any { it == null } || _state.value.channel?.id != c.id || soundPicked) return@launch
+            weighed = got.mapValues { it.value!! }
+            val p = exo ?: return@launch; val tracks = p.currentTracks
+            val now = soundVersions(tracks, playlist).filter { v -> same.any { it.id == v.id } }
+            val playing = now.firstOrNull { v -> val (g, t) = v.id.split(':').map { it.toInt() }; tracks.groups.getOrNull(g)?.isTrackSelected(t) == true } ?: return@launch
+            val (v, why) = SoundChoice.best(now, bestPicture, outputChannels()) ?: return@launch
+            Diag.log("tv", "${label(c)}: " + TvLog.chosen(offers.first, now, v, why) + if (v.id == playing.id) " (already playing)" else "")
+            // (A change can be heard for a moment: only when it is worth it.)
+            if (v.id != playing.id && (v.measured ?: 0) > (playing.measured ?: 0) * 5 / 4) take(tracks, v)
+        }
+    }
+
+    private fun pieceRate(url: String, s: TvSource): Int? {
+        fun <T> ask(u: String, range: String? = null, read: (okhttp3.Response) -> T?): T? = http.newCall(okhttp3.Request.Builder().url(u).apply { header("User-Agent", s.userAgent ?: AGENT); s.referrer?.let { header("Referer", it) }; range?.let { header("Range", it) } }.build()).execute().use { if (it.isSuccessful) read(it) else null }
+        val (text, base) = ask(url) { r -> r.body?.string()?.let { it to r.request.url.toString() } } ?: return null
+        val piece = HlsText.media(text, base).pieces.lastOrNull()?.takeIf { it.seconds > 0.5 } ?: return null
+        val bytes = piece.part.length ?: ask(piece.part.url) { r -> r.body?.contentLength()?.takeIf { it > 0 } ?: r.body?.byteStream()?.let { i -> val b = ByteArray(32 * 1024); var n = 0L; while (n < 3_000_000) { val k = i.read(b); if (k < 0) break; n += k }; n } } ?: return null
+        return (bytes * 8 / piece.seconds).toInt()
+    }
+
+    private val am by lazy { context.getSystemService(android.media.AudioManager::class.java) }
+    /** How many channels of sound the speaker, headphones or TV take. */
+    private fun outputChannels(): Int = runCatching {
+        androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(context, AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), null).maxChannelCount.coerceAtLeast(2)
+    }.getOrDefault(2).let { n -> if (outputKind() in setOf("HDMI", "HDMI eARC")) n else 2 }
+
+    private fun outputDevice(): android.media.AudioDeviceInfo? = runCatching {
+        val a = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build()
+        if (Build.VERSION.SDK_INT >= 33) am.getAudioDevicesForAttributes(a).firstOrNull() else am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).let { l -> l.firstOrNull { it.type in EXTERNAL } ?: l.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } }
+    }.getOrNull()
+    /** The kind only: a device's own name stays out of the log. */
+    private fun outputKind(): String = when (outputDevice()?.type) {
+        null -> "not known"; android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"; android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth"; 26 -> "Bluetooth LE"
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "wired headphones"; android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+        android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC -> "HDMI"; 29 -> "HDMI eARC"; else -> "kind ${outputDevice()?.type}"
+    }
+    private fun outputLine(): String {
+        val d = outputDevice()
+        val spatial = if (Build.VERSION.SDK_INT >= 32) runCatching { am.spatializer.let { if (!it.isAvailable) "not there" else if (it.isEnabled) "on" else "off" } }.getOrDefault("?") else "not there"
+        return "${outputKind()}, takes ${d?.sampleRates?.takeIf { it.isNotEmpty() }?.joinToString("/") ?: "any"} Hz and ${d?.channelCounts?.takeIf { it.isNotEmpty() }?.max() ?: "any number of"} channels, volume ${am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)} of ${am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}, spatial audio $spatial"
+    }
+
+    // ---------------------------------------------------------------- the diagnostic log
+
+    /** Writes down how a channel plays: when it opens, after 10 s, every 5 minutes and when it closes. */
+    private inner class Report {
+        private var openedAt = 0L; private var pictureAt = 0L; private var steady = 0; private var nextAt = 0L; private var out = ""
+        private var watched = 0L; private var lastTick = 0L; private var troubleAt = 0L; private var step: Step? = null
+        private var stops = 0; private var stopped = 0L; private var stopAt = 0L; private var heightSum = 0L; private var rateSum = 0L; private var n = 0
+
+        fun open(c: TvChannel, source: Int) {
+            openedAt = now(); pictureAt = 0; steady = 0; nextAt = 0; watched = 0; lastTick = 0; troubleAt = 0; step = null; stops = 0; stopped = 0; stopAt = 0; heightSum = 0; rateSum = 0; n = 0
+            Diag.log("tv", TvLog.opened(c, source))
+            scope.launch { runCatching { guideNote(c.id) }.getOrNull()?.let { if (_state.value.channel?.id == c.id) Diag.log("tv", "${label(c)}: schedule $it") } }
+        }
+        fun link(i: Int) { val c = _state.value.channel ?: return; Diag.log("tv", "${label(c)}: now on link ${i + 1} of ${c.sources.size} (${TvGuide.hostOf(c.sources[i].url)})") }
+        fun picture() { if (pictureAt == 0L) { pictureAt = now(); Diag.log("tv", "${label(_state.value.channel)}: first picture after ${(pictureAt - openedAt) / 100 / 10.0} s") } }
+        fun trouble(why: Trouble, detail: String, s: Step) {
+            if (troubleAt == 0L) troubleAt = now(); step = s
+            Diag.log("tv", "${label(_state.value.channel)}: ${why.name.lowercase()}${if (detail.isEmpty()) "" else " ($detail)"} → ${s.name.lowercase()}")
+        }
+        fun paused() { steady = 0 }
+        fun tick(t: Long, playing: Boolean, buffering: Boolean) {
+            if (playing) {
+                if (lastTick > 0) watched += (t - lastTick).coerceAtMost(3_000); lastTick = t; steady++
+                _state.value.videoHeight.takeIf { it > 0 && !_state.value.soundOnly }?.let { heightSum += it; n++; rateSum += stats.pictureRate() ?: 0 }
+                if (troubleAt > 0) { Diag.log("tv", "${label(_state.value.channel)}: plays again after ${(t - troubleAt) / 1000} s (${step?.name?.lowercase()})"); troubleAt = 0 }
+                if (stopAt > 0) { stopped += t - stopAt; stopAt = 0 }
+                if (steady >= 10 && t >= nextAt) { nextAt = t + EVERY_MS; line() }
+            } else { lastTick = 0; steady = 0; if (buffering && pictureAt > 0 && stopAt == 0L) { stopAt = t; stops++ } }
+        }
+        private fun line() {
+            val p = exo ?: return; val c = _state.value.channel ?: return
+            Diag.log("sum", "TV ${label(c)} | link ${_state.value.source + 1} of ${c.sources.size} | " + TvLog.line(stats.summary(p)))
+            val o = runCatching { outputLine() }.getOrDefault("?"); if (o != out) { out = o; Diag.log("sound", "TV sound goes to: $o") }
+        }
+        fun close(c: TvChannel) {
+            if (openedAt == 0L) return
+            if (watched >= 10_000) line()
+            Diag.log("tv", "close: ${label(c)}, watched ${watched / 60_000} min ${watched / 1000 % 60} s, first picture ${if (pictureAt > 0) "after ${(pictureAt - openedAt) / 100 / 10.0} s" else "never"}, $stops pauses to load (${stopped / 1000} s)" + if (n > 0) ", on average ${heightSum / n}p ${TvLog.rate(rateSum / n) ?: ""}" else "")
+            openedAt = 0; out = ""
+        }
+    }
+    private val report = Report()
 
     // ---------------------------------------------------------------- once a second
 
@@ -501,7 +681,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         } }
     }
 
-    private var steadyPicture = 0
+    private var steadyPicture = 0; private var steadyHeight = 0
     private fun tick() {
         val p = exo ?: return; val t = now(); val s = _state.value
         if (s.channel == null) return
@@ -514,12 +694,14 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (freeze.frozen(t, shouldMove, p.currentPosition, frames)) trouble(Trouble.FROZEN)
         else if (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING && bufferingSince > 0 && t - bufferingSince > STALL_MS) { bufferingSince = t; trouble(Trouble.STALLED) }
         stats.countFrames(t, frames)
-        val i = stats.read(p)
-        _info.value = i
+        _info.value = stats.read(p)
+        report.tick(t, p.isPlaying, p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)
         // The quality seen, for the channel list: once the picture has held it for a few seconds.
         val h = s.videoHeight
         if (p.isPlaying && !s.soundOnly && h > 0 && s.chosenHeight == null) {
-            if (++steadyPicture == 8 && repo.memory(s.channel.id).seenHeight != h) repo.remember(s.channel.id) { it.copy(seenHeight = h) }
+            // (The same size all the time: a picture that has just changed starts counting again.)
+            if (h != steadyHeight) { steadyHeight = h; steadyPicture = 0 }
+            if (++steadyPicture == 8 && repo.memory(s.channel.id).seenBy[s.source.toString()] != h) repo.remember(s.channel.id) { it.copy(seenHeight = h, seenBy = it.seenBy + (s.source.toString() to h)) }
         } else steadyPicture = 0
     }
 
@@ -536,18 +718,45 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         /** Bytes and seconds of the last pieces loaded, for the measured bitrate. */
         private val pieces = ArrayDeque<Pair<Long, Long>>()
         private val shown = ArrayDeque<Pair<Long, Int>>()
+        /** The same for the sound's and the picture's own pieces, when they come apart. */
+        private val soundPieces = ArrayDeque<Pair<Long, Long>>(); private val picturePieces = ArrayDeque<Pair<Long, Long>>()
+        private var soundDecoder: String? = null
 
-        fun reset() { video = null; audio = null; decoder = null; dropped = 0; pauses = 0; ready = false; pauseTimes.clear(); pieces.clear(); shown.clear() }
+        fun reset() { video = null; audio = null; decoder = null; soundDecoder = null; dropped = 0; pauses = 0; ready = false; pauseTimes.clear(); pieces.clear(); soundPieces.clear(); picturePieces.clear(); shown.clear() }
+        private fun rateOf(l: Collection<Pair<Long, Long>>): Int? = l.sumOf { it.second }.takeIf { it > 0 }?.let { ms -> (l.sumOf { it.first } * 8 * 1000 / ms).toInt() }
+        fun pictureRate(): Int? = rateOf(picturePieces) ?: rateOf(pieces)
+
+        override fun onAudioDecoderInitialized(e: AnalyticsListener.EventTime, name: String, atMs: Long, durationMs: Long) { soundDecoder = name }
+        override fun onAudioTrackInitialized(e: AnalyticsListener.EventTime, a: AudioSink.AudioTrackConfig) { Diag.log("sound", "TV sound output opened: encoding ${a.encoding}, ${a.sampleRate} Hz, ${Integer.bitCount(a.channelConfig)} channels, buffer ${a.bufferSize}${if (a.offload) ", offload" else ""}${if (a.tunneling) ", tunneling" else ""}") }
+        override fun onAudioUnderrun(e: AnalyticsListener.EventTime, bufferSize: Int, bufferMs: Long, sinceMs: Long) { Diag.log("sound", "TV sound ran dry (buffer ${bufferMs} ms, fed ${sinceMs} ms ago)") }
+        override fun onAudioSinkError(e: AnalyticsListener.EventTime, x: Exception) { Diag.log("sound", "TV sound output: ${x.javaClass.simpleName}") }
+        override fun onAudioCodecError(e: AnalyticsListener.EventTime, x: Exception) { Diag.log("sound", "TV sound decoder: ${x.javaClass.simpleName}") }
+
+        fun summary(p: ExoPlayer): TvLog.Summary {
+            val s = _state.value; val v = if (s.soundOnly) null else video ?: p.videoFormat; val a = audio ?: p.audioFormat
+            fun part(f: Format?, sound: Boolean) = f?.codecs?.split(',')?.map { it.trim() }?.firstOrNull { MimeTypes.getMediaMimeType(it).let { m -> if (sound) MimeTypes.isAudio(m) else MimeTypes.isVideo(m) } } ?: f?.sampleMimeType?.substringAfter('/')
+            val apart = soundPieces.isNotEmpty()
+            return TvLog.Summary(
+                s.videoWidth.takeIf { it > 0 && v != null }, s.videoHeight.takeIf { it > 0 && v != null }, part(v, false), decoder.takeIf { v != null }, if (v == null) null else decoder?.let(::isHardware),
+                v?.frameRate?.takeIf { it > 0 }, countedFps(), v?.let(::colors), v?.let(::rate), if (apart) rateOf(picturePieces) else null,
+                part(a, true), soundDecoder, a?.channelCount?.takeIf { it > 0 }, a?.sampleRate?.takeIf { it > 0 }, a?.let(::rate), if (apart) rateOf(soundPieces) else null, if (apart) null else rateOf(pieces),
+                (p.totalBufferedDuration / 1000).toInt(), p.currentLiveOffset.takeIf { it != C.TIME_UNSET && it in 0..3_600_000 }?.let { (it / 1000).toInt() }, bandwidth, dropped, s.soundOnly,
+            )
+        }
 
         override fun onVideoInputFormatChanged(e: AnalyticsListener.EventTime, format: Format, r: DecoderReuseEvaluation?) { video = format; shown.clear() }
         override fun onAudioInputFormatChanged(e: AnalyticsListener.EventTime, format: Format, r: DecoderReuseEvaluation?) { audio = format }
         override fun onVideoDecoderInitialized(e: AnalyticsListener.EventTime, name: String, atMs: Long, durationMs: Long) { decoder = name }
         override fun onDroppedVideoFrames(e: AnalyticsListener.EventTime, n: Int, elapsedMs: Long) { dropped += n }
         override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) bandwidth = estimate }
+        override fun onLoadError(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData, x: java.io.IOException, wasCanceled: Boolean) { if (m.trackType == C.TRACK_TYPE_AUDIO && !wasCanceled) soundFailed = true }
         override fun onLoadCompleted(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData) {
             if (m.dataType != C.DATA_TYPE_MEDIA || m.mediaEndTimeMs == C.TIME_UNSET) return
             val ms = m.mediaEndTimeMs - m.mediaStartTimeMs
-            if (ms in 200..60_000) { pieces.addLast(l.bytesLoaded to ms); while (pieces.size > 8) pieces.removeFirst() }
+            if (ms !in 200..60_000) return
+            pieces.addLast(l.bytesLoaded to ms); while (pieces.size > 8) pieces.removeFirst()
+            val own = when (m.trackType) { C.TRACK_TYPE_AUDIO -> soundPieces; C.TRACK_TYPE_VIDEO -> picturePieces; else -> if (soundPieces.isNotEmpty()) picturePieces else return }
+            own.addLast(l.bytesLoaded to ms); while (own.size > 8) own.removeFirst()
         }
         override fun onPlaybackStateChanged(e: AnalyticsListener.EventTime, state: Int) {
             if (state == Player.STATE_READY) ready = true
@@ -568,11 +777,17 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         fun read(p: ExoPlayer): TvStreamInfo {
             val s = _state.value; val v = if (s.soundOnly) null else video ?: p.videoFormat; val a = audio ?: p.audioFormat
             val declared = listOfNotNull(v?.let(::rate), a?.let(::rate)).takeIf { (v == null || rate(v) != null) && it.isNotEmpty() }?.sum()?.toLong()
-            val measured = pieces.sumOf { it.second }.takeIf { it > 0 }?.let { ms -> pieces.sumOf { it.first } * 8 * 1000 / ms }
+            // (Sound and picture in pieces of their own play side by side: their rates add up.)
+            val measured = (rateOf(soundPieces)?.let { a2 -> rateOf(picturePieces)?.let { a2 + it } } ?: rateOf(pieces))?.toLong()
             val bitrate = declared ?: measured
             val buffer = (p.totalBufferedDuration / 1000).toInt()
             val t = now(); val lately = pauseTimes.count { t - it < 120_000 }
             val step = s.step
+            // Nothing is loading: no figure is live, and saying "catching up" would be wrong.
+            if (s.gaveUp || p.playbackState == Player.STATE_IDLE && step == null) return TvStreamInfo(
+                versions = s.heights.size, chosenHeight = s.chosenHeight, source = s.source + 1, sources = s.channel?.sources?.size ?: 1, host = s.channel?.sources?.getOrNull(s.source)?.url?.let(TvGuide::hostOf), pauses = pauses,
+                health = TvStreamInfo.Health.STOPPED, reason = if (s.gaveUp) TvStreamInfo.Reason.GAVE_UP else TvStreamInfo.Reason.PAUSED,
+            )
             val (health, reason) = when {
                 step == Step.WAIT_FOR_INTERNET -> TvStreamInfo.Health.WEAK to TvStreamInfo.Reason.NO_INTERNET
                 step == Step.BACKUP -> TvStreamInfo.Health.CATCHING_UP to TvStreamInfo.Reason.OTHER_LINK
@@ -604,6 +819,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     companion object {
         const val ACTION_TV = "com.israeliradio.app.TV"
         private const val STALL_MS = 15_000L
+        private const val EVERY_MS = 5 * 60_000L
+        private val EXTERNAL = setOf(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC)
         private const val PAUSE_MS = 90_000L
         private const val AWAY_MS = 10 * 60_000L
         private val AGENT = "OnAir/${com.israeliradio.app.BuildConfig.VERSION_NAME} (Android)"

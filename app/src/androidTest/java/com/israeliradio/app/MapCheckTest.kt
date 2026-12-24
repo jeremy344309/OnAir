@@ -37,11 +37,6 @@ class MapCheckTest {
     fun mapCheck() = runBlocking {
         MapStatus.diag = true
         log("WebView: ${android.webkit.WebView.getCurrentWebViewPackage()?.let { it.packageName + " " + it.versionName }}")
-        for (cc in listOf("il", "us")) {
-            val t = System.currentTimeMillis()
-            val r = runCatching { (ctx as RadioApp).container.podcasts.top(cc) }
-            log("podcasts top $cc: ${r.getOrNull()?.size} in ${System.currentTimeMillis() - t} ms ${r.getOrNull()?.take(3)?.joinToString { it.title }} ${r.exceptionOrNull() ?: ""}")
-        }
         // The station list for the map (this is what crashed the app on the phone): time it.
         val app = ctx as RadioApp
         val t0 = System.currentTimeMillis()
@@ -59,7 +54,7 @@ class MapCheckTest {
         }
         for (look in listOf("DAY", "NIGHT")) {
             app.container.user.setLook(look); MapStatus.events.clear(); delay(2_000)
-            if (tap("Radio") && tap("Map")) {
+            if (tap("Radio") && tap("Radio map")) {
                 for (s in listOf(15, 25)) { delay(if (s == 15) 15_000 else 10_000); screenshot("map_${look}_$s") }
                 // Closer: double taps over Europe.
                 repeat(5) { i ->

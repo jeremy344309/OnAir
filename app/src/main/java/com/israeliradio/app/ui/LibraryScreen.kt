@@ -38,23 +38,27 @@ import com.israeliradio.app.R
 enum class LibraryPage(val title: Int, val about: Int, val icon: Int) {
     SAVED(R.string.saved_songs, R.string.lib_saved, R.drawable.ic_heart_border), ARTISTS(R.string.followed_artists, R.string.lib_artists, R.drawable.sym_person),
     LISTENING(R.string.my_listening, R.string.lib_listening, R.drawable.ic_history), RECORDINGS(R.string.recordings, R.string.lib_recordings, R.drawable.ic_record),
-    FILES(R.string.my_files, R.string.lib_files, R.drawable.sym_folder), PODCASTS(R.string.tab_podcasts, R.string.lib_podcasts, R.drawable.ic_podcast),
+    FILES(R.string.my_files, R.string.lib_files, R.drawable.sym_folder),
+    /** Not shown any more; the name stays for screens Android saved before the update. */
+    PODCASTS(R.string.tab_media, R.string.lib_files, R.drawable.sym_folder),
 }
 
-/** The Library tab: a plain list of what's in it; each opens its own page. */
+/** My media: a plain list of what's in it; each opens its own page. */
 @Composable
-fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean, state: androidx.compose.runtime.MutableState<LibraryPage?> = rememberSaveable { mutableStateOf(null) }) {
-    var open by state; val pages = LibraryPage.entries
+fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, state: androidx.compose.runtime.MutableState<LibraryPage?> = rememberSaveable { mutableStateOf(null) }) {
+    var open by state
+    // (Your files and recordings first: they are what this tab is for.)
+    val pages = listOf(LibraryPage.FILES, LibraryPage.RECORDINGS, LibraryPage.SAVED, LibraryPage.LISTENING, LibraryPage.ARTISTS)
     val user by vm.user.collectAsStateWithLifecycle()
     // Each page keeps its place (open folder, search, open show) when you come back to it.
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    val page = open?.takeIf { it in pages && (it != LibraryPage.PODCASTS || podcastsOn) }
+    val page = open?.takeIf { it in pages }
     val back = { open = null }
     if (page == null) {
         Column(Modifier.fillMaxSize()) {
-            OnAirTopBar(stringResource(R.string.tab_library))
+            OnAirTopBar(stringResource(R.string.tab_media))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                for (p in pages) if (p != LibraryPage.PODCASTS || podcastsOn) LibraryRow(p) { open = p }
+                for (p in pages) LibraryRow(p) { open = p }
             }
         }
         return
@@ -66,8 +70,7 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean, st
             LibraryPage.ARTISTS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); FollowedArtistsList(vm, user.artists, user.savedSongs) }
             LibraryPage.LISTENING -> ListeningScreen(vm, back)
             LibraryPage.RECORDINGS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); RecordingsList(vm, player) }
-            LibraryPage.FILES -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); MyFilesScreen(vm, player) }
-            LibraryPage.PODCASTS -> PodcastsScreen(vm, player, onBack = back)
+            LibraryPage.FILES, LibraryPage.PODCASTS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); MyFilesScreen(vm, player) }
         }
     }
 }

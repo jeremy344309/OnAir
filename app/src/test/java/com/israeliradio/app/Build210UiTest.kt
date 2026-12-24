@@ -2,20 +2,13 @@ package com.israeliradio.app
 
 import com.israeliradio.app.lyrics.Lyrics
 import com.israeliradio.app.schedule.ISRAEL
-import com.israeliradio.app.tv.ChannelTest
 import com.israeliradio.app.tv.ScreenMode
 import com.israeliradio.app.tv.TvChannel
 import com.israeliradio.app.tv.fittingMode
-import com.israeliradio.app.ui.GROUP_ALL
-import com.israeliradio.app.ui.GROUP_FAVORITES
-import com.israeliradio.app.ui.GROUP_RECENT
 import com.israeliradio.app.ui.GuideDays
 import com.israeliradio.app.ui.GuideItem
 import com.israeliradio.app.ui.GuideSteps
 import com.israeliradio.app.ui.GuideWhen
-import com.israeliradio.app.ui.channelsOf
-import com.israeliradio.app.ui.searchChannels
-import com.israeliradio.app.ui.tvGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,27 +61,6 @@ class Build210UiTest {
         // A channel without a schedule can still be crossed.
         assertNull(GuideSteps.at(emptyList(), now)); assertTrue(GuideSteps.later(emptyList(), now, 30 * h)!! > now)
         assertNull(GuideSteps.earlier(emptyList(), now, now))
-    }
-
-    @Test fun groupsAndSearch() {
-        val l = listOf(ch("1", 11, "North One | צפון אחת", "News"), ch("2", 12, "Harbor TV", "News"), ch("3", 21, "Kite Kids | עפיפון", "Kids"))
-        assertEquals(listOf("News", "Kids", GROUP_ALL), tvGroups(l, emptyList(), emptyList()))
-        assertEquals(listOf(GROUP_FAVORITES, "News", "Kids", GROUP_RECENT, GROUP_ALL), tvGroups(l, listOf("3"), listOf("1", "2")))
-        assertEquals(listOf("3", "1"), channelsOf(GROUP_FAVORITES, l, listOf("3", "1", "gone"), emptyList()).map { it.id })
-        assertEquals(listOf("1", "2"), searchChannels(l, "1").map { it.id })
-        assertEquals(listOf("3"), searchChannels(l, "עפיפ").map { it.id })
-        assertEquals(listOf("2"), searchChannels(l, "harb").map { it.id })
-        assertEquals(emptyList<TvChannel>(), searchChannels(l, "  "))
-        // One group only: "All" would say the same thing twice.
-        assertEquals(listOf("News"), tvGroups(l.take(2), emptyList(), emptyList()))
-    }
-
-    @Test fun channelTestFollowsPlaylists() {
-        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8?a=1\n#EXT-X-STREAM-INF:BANDWIDTH=2\nhigh/index.m3u8\n"
-        assertEquals("https://example.org/live/low/index.m3u8?a=1", ChannelTest.nextLink(master, "https://example.org/live/main.m3u8?k=9"))
-        val media = "#EXTM3U\n#EXTINF:6,\nseg1.ts\n#EXTINF:6,\n/abs/seg2.ts\n"
-        assertEquals("https://example.org/abs/seg2.ts", ChannelTest.nextLink(media, "https://example.org/live/low/index.m3u8"))
-        assertNull(ChannelTest.nextLink("#EXTM3U\n", "https://example.org/x"))
     }
 
     @Test fun refreshRateFitsThePictures() {

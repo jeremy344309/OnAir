@@ -114,6 +114,7 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
     var hold by remember { mutableStateOf<TvChannel?>(null) }; var holdFav by remember { mutableStateOf(false) }
     val number = remember { NumberEntry() }
+    val listPlace = remember(over == Over.CHANNELS) { BoxPlace() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val noChannel = stringResource(R.string.no_channel_fmt)
     val rest = remember { FocusRequester() }
@@ -176,13 +177,13 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
                         }
                     }
                 }
-                if (over == Over.CHANNELS) Row(Modifier.fillMaxHeight().width(640.dp).background(Color.Black.copy(alpha = .82f)).padding(start = 48.dp, top = 27.dp, bottom = 27.dp, end = 16.dp)) {
-                    BoxChannels(onPlay = { tv.play(it); over = null }, onHold = { x, f -> hold = x; holdFav = f }, onStand = {})
+                if (over == Over.CHANNELS) Row(Modifier.fillMaxHeight().width(700.dp).background(Color.Black.copy(alpha = .82f)).padding(start = 48.dp, top = 27.dp, bottom = 27.dp, end = 16.dp)) {
+                    BoxColumns(listPlace, prefs.byCategory, compact = true, onHold = { hold = it; holdFav = false }) { x, from -> tv.zapList = from.map { it.id }; if (x.id != st.channel?.id) tv.play(x); over = null }
                 }
                 if (over == Over.GUIDE) Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.weight(.34f))
                     Box(Modifier.weight(.66f).fillMaxWidth().background(Color.Black.copy(alpha = .84f)).padding(start = 32.dp, end = 32.dp, top = 10.dp)) {
-                        BoxGuide(tv = true, compact = true, onTv = { tv.play(it); over = null }, onRadio = {}, onHold = { hold = it; holdFav = false })
+                        BoxGuide(tv = true, compact = true, channels = channels, onTv = { tv.play(it); over = null }, onRadio = {}, onHold = { hold = it; holdFav = false })
                     }
                 }
             }
@@ -234,6 +235,7 @@ private fun WatchBar(st: TvState, on: Pair<TvProgram?, TvProgram?>?, now: Long, 
         if (p != null) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(clockTime(p.start), color = Color.White, style = MaterialTheme.typography.labelLarge)
             LinearProgressIndicator({ p.progress(now) }, Modifier.weight(1f).padding(horizontal = 12.dp).height(5.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .3f), drawStopIndicator = {})
+            Text(minutesLeft(p, now), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 14.dp))
             Text(clockTime(p.end), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
         if (buttons) Row(Modifier.fillMaxWidth().padding(top = 14.dp).focusGroup(), Arrangement.SpaceBetween) {
@@ -262,65 +264,13 @@ private fun WatchButton(icon: Int, label: Int, modifier: Modifier = Modifier, on
     }
 }
 
-/** Groups on one side, their channels beside them. The remote starts on the channel being watched. */
-@Composable
-internal fun BoxChannels(modifier: Modifier = Modifier, groupWidth: Int = 160, onPlay: (TvChannel) -> Unit, onHold: (TvChannel, Boolean) -> Unit, onStand: (TvChannel) -> Unit) {
-    val c = LocalContext.current.container; val repo = c.tvChannels; val tv = c.tv
-    val channels by repo.channels.collectAsStateWithLifecycle()
-    val prefs by repo.prefs.collectAsStateWithLifecycle()
-    val st by tv.state.collectAsStateWithLifecycle()
-    val nowNext = rememberNowNext(); val now = rememberNow()
-    val groups = remember(channels, prefs.favorites, prefs.recent) { tvGroups(channels, prefs.favorites, prefs.recent) }
-    val current = st.channel?.id ?: prefs.last
-    var group by remember { mutableStateOf<String?>(null) }
-    val shown = group?.takeIf { it in groups } ?: groups.firstOrNull { g -> g != GROUP_RECENT && channelsOf(g, channels, prefs.favorites, prefs.recent).any { it.id == current } } ?: groups.firstOrNull() ?: GROUP_ALL
-    val list = remember(shown, channels, prefs.favorites, if (shown == GROUP_RECENT) prefs.recent else null) { channelsOf(shown, channels, prefs.favorites, prefs.recent) }
-    val at = list.indexOfFirst { it.id == current }.coerceAtLeast(0)
-    val state = remember(shown) { androidx.compose.foundation.lazy.LazyListState((at - 2).coerceAtLeast(0)) }
-    val first = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }
-    LaunchedEffect(list, st.channel?.id) { tv.zapList = if (st.channel == null || list.any { it.id == st.channel?.id }) list.map { it.id } else emptyList() }
-    LaunchedEffect(channels.isNotEmpty()) { repeat(8) { delay(70); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
-    // Hiding a channel takes its row away: the remote goes back to the list, not to nowhere.
-    val count = list.size
-    var before by remember(shown) { mutableIntStateOf(count) }
-    LaunchedEffect(count) { if (count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
-    Row(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.width(groupWidth.dp).fillMaxHeight().focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            itemsIndexed(groups, key = { _, g -> g }) { _, g ->
-                BoxCard({ group = g; runCatching { listFocus.requestFocus() } }, Modifier.fillMaxWidth(), selected = g == shown, plain = true, shape = RoundedCornerShape(50), onFocus = { group = g }) {
-                    Text(groupLabel(g, prefs.groupNames), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp))
-                }
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        if (list.isEmpty()) { MessageBox(stringResource(R.string.group_empty)); return@Row }
-        LazyColumn(Modifier.weight(1f).fillMaxHeight().focusRequester(listFocus).focusRestorer(first).focusGroup(), state, verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            itemsIndexed(list, key = { _, x -> x.id }) { i, x ->
-                val p = nowNext[x.id]?.first; val name = x.displayName(isHebrew())
-                BoxCard({ onPlay(x) }, Modifier.fillMaxWidth().then(if (i == at) Modifier.focusRequester(first) else Modifier), onHold = { onHold(x, shown == GROUP_FAVORITES) }, selected = x.id == st.channel?.id, onFocus = { onStand(x) }) {
-                    val fg = LocalContentColor.current
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        x.number?.let { Text(it.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.widthIn(min = 44.dp)); Spacer(Modifier.width(8.dp)) }
-                        Column(Modifier.weight(1f)) {
-                            Text(p?.title ?: name, style = MaterialTheme.typography.titleMedium.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (p != null) own(name) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.bodyMedium, color = fg.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (x.id in prefs.favorites) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(18.dp))
-                        prefs.channels[x.id]?.seenHeight?.let { Text(ltr("${it}p"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 10.dp)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Holding OK on a channel. */
 @Composable
 internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose: () -> Unit) {
     val repo = LocalContext.current.container.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle()
-    var guide by remember { mutableStateOf(false) }
-    if (guide) { GuidePicker(ch, onClose); return }
+    var page by remember { mutableStateOf("") }
+    when (page) { "guide" -> { GuidePicker(ch, onClose); return }; "place" -> { PlaceSheet(repo.find(ch.id) ?: ch, onClose); return } }
     val fav = ch.id in prefs.favorites
     AlertDialog(
         onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
@@ -328,7 +278,8 @@ internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(ch.id); onClose() } }
                 SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
-                SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { guide = true }
+                SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
+                SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { page = "guide" }
                 SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
                 SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
             }
@@ -369,48 +320,6 @@ private fun BoxInfoPanel(modifier: Modifier) {
             }
         }
     }
-}
-
-/** The TV section of the menu: groups, channels, and beside them the picture and what comes next. */
-@Composable
-fun BoxTvSection(onWatch: () -> Unit) {
-    val c = LocalContext.current.container; val tv = c.tv
-    val all by c.tvChannels.all.collectAsStateWithLifecycle()
-    val st by tv.state.collectAsStateWithLifecycle(); val info by tv.info.collectAsStateWithLifecycle()
-    var stand by remember { mutableStateOf<TvChannel?>(null) }
-    var hold by remember { mutableStateOf<TvChannel?>(null) }; var holdFav by remember { mutableStateOf(false) }
-    if (all.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp))
-            AddListButtons()
-        }
-        return
-    }
-    Row(Modifier.fillMaxSize()) {
-        BoxChannels(Modifier.weight(.7f), 144, onPlay = { if (tv.state.value.channel?.id != it.id || tv.state.value.gaveUp) tv.play(it); onWatch() }, onHold = { x, f -> hold = x; holdFav = f }, onStand = { stand = it })
-        Spacer(Modifier.width(18.dp))
-        Column(Modifier.weight(.3f).fillMaxHeight()) {
-            if (st.channel != null) { TvPicture(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)), forceFit = true); Spacer(Modifier.height(12.dp)) }
-            (stand ?: st.channel)?.let { ch ->
-                val version by c.tvGuide.version.collectAsStateWithLifecycle(); val now = rememberNow()
-                val list by produceState(emptyList<TvProgram>(), ch.id, version) { delay(180); val t = System.currentTimeMillis(); value = runCatching { c.tvGuide.programs(t, t + 14 * 3600_000L, listOf(ch.id))[ch.id] }.getOrNull().orEmpty() }
-                val on = list.firstOrNull { it.on(now) }
-                Text(on?.title ?: ch.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                on?.let { Text(ltr(clockTime(it.start) + " – " + clockTime(it.end)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                on?.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = if (st.channel == null) 7 else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-                if (ch.id == st.channel?.id) Text(streamTag(info, st.soundOnly, withBitrate = true), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                Spacer(Modifier.height(10.dp))
-                for (p in list.filter { it.start > now }.take(4)) Row(Modifier.padding(vertical = 3.dp)) {
-                    Text(clockTime(p.start), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 62.dp)); Spacer(Modifier.width(8.dp))
-                    Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                }
-                Spacer(Modifier.weight(1f))
-                Text(stringResource(R.string.box_hint_list), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    hold?.let { BoxChannelMenu(it, holdFav) { hold = null } }
 }
 
 /** Switches the TV to a rate the pictures fit into (25 → 50 Hz). Only when chosen; the screen blinks once. */

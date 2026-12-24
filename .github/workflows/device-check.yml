@@ -4,7 +4,7 @@ name: Device check
 # screenshots to the "device-check-results" branch.
 on:
   push:
-    branches: [device-check, map-check, new-check]
+    branches: [device-check, map-check]
   workflow_dispatch:
 
 permissions:
@@ -58,11 +58,11 @@ jobs:
             # Play services restarts itself soon after the first start and takes apps that use its fonts down with it.
             sleep 100
             adb logcat -c || true
-            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.BackgroundRestTest,com.israeliradio.app.MapCheckTest' || github.ref_name == 'new-check' && 'com.israeliradio.app.Build210DeviceTest' || 'com.israeliradio.app.DeviceCheckTest,com.israeliradio.app.ReleaseChecksTest,com.israeliradio.app.MusicDeviceTest,com.israeliradio.app.Build209DeviceTest,com.israeliradio.app.Build210DeviceTest,com.israeliradio.app.BackgroundRestTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
+            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.BackgroundRestTest,com.israeliradio.app.MapCheckTest' || 'com.israeliradio.app.DeviceCheckTest,com.israeliradio.app.ReleaseChecksTest,com.israeliradio.app.MusicDeviceTest,com.israeliradio.app.Build209DeviceTest,com.israeliradio.app.BackgroundRestTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
             # The TV box screens, on a screen like a TV's and with the remote's keys only.
             adb shell wm size 1920x1080 || true
             adb shell wm density 320 || true
-            ${{ github.ref_name == 'map-check' && 'true' || 'adb shell am instrument -w -e class com.israeliradio.app.Build210BoxTest com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument_box.txt 2>&1 || true' }}
+            ${{ github.ref_name == 'map-check' && 'true' || 'adb shell am instrument -w -e class com.israeliradio.app.Build220BoxTest com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument_box.txt 2>&1 || true' }}
             mkdir -p /tmp/check
             adb pull /sdcard/Android/data/com.israeliradio.app/files/check /tmp/check || true
             adb logcat -d > /tmp/check/logcat_full.txt || true

@@ -51,11 +51,11 @@ data class FollowedArtist(val name: String, val nameHe: String? = null, val name
 }
 
 /** Sections of the Home tab that can be hidden in Settings (Favorites always shows). */
-enum class HomeSection { ARTISTS_ON, JUMP_BACK, ON_TV, FAVORITES, PODCASTS, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
+enum class HomeSection { ARTISTS_ON, JUMP_BACK, ON_TV, FAVORITES, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
 
 /** Home rows in their default order ("What's on now" is a switch for the favorites, not a row). */
 val DEFAULT_HOME_ORDER = listOf(
-    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.ON_TV, HomeSection.FAVORITES, HomeSection.PODCASTS, HomeSection.RECENT, HomeSection.MY_STREAMS,
+    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.ON_TV, HomeSection.FAVORITES, HomeSection.RECENT, HomeSection.MY_STREAMS,
     HomeSection.TIME_OF_DAY, HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS,
 )
 
@@ -98,7 +98,6 @@ class UserRepository(
     private val openPlayerKey = booleanPreferencesKey("open_player")
     private val homeHiddenKey = stringSetPreferencesKey("home_hidden")
     private val homeOrderKey = stringPreferencesKey("home_order")
-    private val podcastsTabKey = booleanPreferencesKey("tab_podcasts")
     private val carInfoKey = booleanPreferencesKey("car_info_tab")
     private val carQualityKey = booleanPreferencesKey("car_quality")
     private val carPhotosKey = booleanPreferencesKey("car_photos")
@@ -264,11 +263,6 @@ class UserRepository(
     }
     suspend fun resetHome() { context.userStore.edit { it.remove(homeOrderKey); it.remove(homeHiddenKey) } }
 
-    /** Which tabs show at the bottom. */
-    val podcastsTab: StateFlow<Boolean> = prefs.map { it[podcastsTabKey] ?: true }
-        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setPodcastsTab(on: Boolean) { context.userStore.edit { it[podcastsTabKey] = on } }
-
     /** Android Auto: "Song info" tab, quality in the subtitle, people photos inside the album art. */
     val carInfoTab: StateFlow<Boolean> = prefs.map { it[carInfoKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
@@ -287,8 +281,7 @@ class UserRepository(
     }
     suspend fun setSwitch(key: String, on: Boolean) { context.userStore.edit { it[booleanPreferencesKey(key)] = on } }
 
-    /** The Guide and TV tabs (the old Schedule tab's setting isn't carried over: the Guide is new). */
-    val guideTab: StateFlow<Boolean> = switch("tab_guide", true)
+    /** The TV tab. (Guides are inside Radio and TV: their old switch isn't read any more.) */
     val tvTab: StateFlow<Boolean> = switch("tab_tv", true)
     /** Look for every song's lyrics while the player is open, so the Lyrics tab can say what there is. */
     val lyricsLookup: StateFlow<Boolean> = switch("lyrics_lookup", true)

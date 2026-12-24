@@ -54,8 +54,9 @@ enum class Tab(val label: Int, val icon: Int) {
     FAVORITES(R.string.tab_home, R.drawable.ic_home),
     BROWSE(R.string.tab_radio, R.drawable.ic_radio),
     TV(R.string.tab_tv, R.drawable.ic_tv),
+    /** Not a tab any more (the guides are inside Radio and TV). The name stays: a screen Android saved before the update can still hold it. */
     GUIDE(R.string.tab_guide, R.drawable.ic_guide),
-    LIBRARY(R.string.tab_library, R.drawable.sym_library_music),
+    LIBRARY(R.string.tab_media, R.drawable.ic_media),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,11 +75,9 @@ fun MainScreen(vm: PlayerViewModel) {
     val peopleYears by vm.peopleYears.collectAsStateWithLifecycle()
     val homeHidden by vm.homeHidden.collectAsStateWithLifecycle()
     val homeOrder by vm.homeOrder.collectAsStateWithLifecycle()
-    val podcastsOn by vm.podcastsTab.collectAsStateWithLifecycle()
-    val guideOn by vm.guideTab.collectAsStateWithLifecycle()
     val tvOn by vm.tvTab.collectAsStateWithLifecycle()
-    // Home, Radio and Library are always there; TV, Guide and (inside the Library) podcasts can be turned off.
-    val visibleTabs = remember(guideOn, tvOn) { Tab.entries.filter { (it != Tab.GUIDE || guideOn) && (it != Tab.TV || tvOn) } }
+    // Home, Radio and My media are always there; TV can be turned off.
+    val visibleTabs = remember(tvOn) { Tab.entries.filter { it != Tab.GUIDE && (it != Tab.TV || tvOn) } }
     // Recorder: say where a finished recording went, or why it stopped.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val rec by vm.recordingState.collectAsStateWithLifecycle()
@@ -97,7 +96,8 @@ fun MainScreen(vm: PlayerViewModel) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTvSettings by rememberSaveable { mutableStateOf(false) }
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
-    var guideTv by rememberSaveable { mutableStateOf(false) }
+    val nav = rememberTvNav()
+    val radioGuide = rememberSaveable { mutableStateOf(false) }
     var heroOnScreen by remember { mutableStateOf(false) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
@@ -105,21 +105,26 @@ fun MainScreen(vm: PlayerViewModel) {
     val tvState by tv.state.collectAsStateWithLifecycle()
     val pip by vm.inPip.collectAsStateWithLifecycle()
     val onSettingsPage = tab == Tab.FAVORITES && showSettings
-    val fullTv = rememberFullTv(tvOn && tab == Tab.TV && !showTvSettings && tvState.channel != null)
+    val onWatchPage = tvOn && tab == Tab.TV && !showTvSettings && nav.watching.value && tvState.channel != null
+    val fullTv = rememberFullTv(onWatchPage)
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     // Back on another tab goes Home first (instead of closing the app).
     androidx.activity.compose.BackHandler(enabled = tab != Tab.FAVORITES && !showPlayer) { showSettings = false; tab = Tab.FAVORITES }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
-    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; if (ctx.container.user.tvTab.value) tab = Tab.TV } }
-    val playTv: (com.israeliradio.app.tv.TvChannel) -> Unit = { ch -> tv.play(ch); showTvSettings = false; tab = Tab.TV }
+    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; if (ctx.container.user.tvTab.value) { nav.watching.value = true; tab = Tab.TV } } }
+    val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
+        tv.zapList = from.map { it.id }
+        if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
+        showTvSettings = false; nav.watching.value = true; tab = Tab.TV
+    }
     // Turning TV off in Settings also stops it.
     LaunchedEffect(tvOn) { if (!tvOn) tv.stop() }
     // The mini window shows the picture alone.
     if (pip && tvState.channel != null) { TvPicture(Modifier.fillMaxSize(), forceFit = true); return }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
 
-    LaunchedEffect(visibleTabs) { if (tab !in visibleTabs) tab = Tab.FAVORITES }
+    LaunchedEffect(visibleTabs) { if (tab !in visibleTabs) { if (tab == Tab.GUIDE && tvOn) { nav.guide.value = true; tab = Tab.TV } else if (tab == Tab.GUIDE) { radioGuide.value = true; tab = Tab.BROWSE } else tab = Tab.FAVORITES } }
     // Where the player grows from: the small bar, or the large card on Home.
     var miniRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var heroRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -131,36 +136,12 @@ fun MainScreen(vm: PlayerViewModel) {
     Scaffold(
         modifier = if (playerOpen) Modifier.clearAndSetSemantics {} else Modifier,
         bottomBar = {
-            if (!fullTv.on) Column {
-                // A newer version (checked once a day): one tap downloads and installs it.
-                val upd by vm.updateState.collectAsStateWithLifecycle()
-                val uiPrefs = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
-                val avail = upd as? com.israeliradio.app.data.Updates.State.Available
-                // Dismissing the banner hides it for that version (not again on every start).
-                var updDismissed by remember(avail?.release?.versionName) { mutableStateOf(avail != null && uiPrefs.getString("upd_dismissed", null) == avail.release.versionName) }
-                val updScope = androidx.compose.runtime.rememberCoroutineScope()
-                AnimatedVisibility(visible = avail != null && !updDismissed) {
-                    Banner(
-                        stringResource(R.string.update_banner_fmt, avail?.release?.versionName ?: ""), MaterialTheme.colorScheme.secondaryContainer,
-                        stringResource(R.string.update_install), { avail?.let { a -> updScope.launch { vm.installUpdate(a.release) } } },
-                        onClose = {
-                            updDismissed = true
-                            avail?.let { uiPrefs.edit().putString("upd_dismissed", it.release.versionName).apply() }
-                        },
-                    )
-                }
-                // Once, after the first time in the car: where the song's details are there.
-                var carHint by remember { mutableStateOf(uiPrefs.getBoolean("car_seen", false) && !uiPrefs.getBoolean("car_hint_done", false)) }
-                AnimatedVisibility(visible = carHint && !(avail != null && !updDismissed)) {
-                    Banner(stringResource(R.string.car_hint), MaterialTheme.colorScheme.tertiaryContainer, stringResource(R.string.got_it), {
-                        carHint = false
-                        uiPrefs.edit().putBoolean("car_hint_done", true).apply()
-                    })
-                }
+            // The page of the channel being watched has the whole screen.
+            if (!onWatchPage) Column {
                 // On Home the large card shows what's playing; the small bar is for the other tabs.
-                val tvAway = tvState.channel != null && tab != Tab.TV
-                if (tvAway) TvMiniBar(onOpen = { showTvSettings = false; tab = Tab.TV })
-                AnimatedVisibility(visible = player.station != null && tab != Tab.TV && (!tvAway || player.wantsToPlay) && !(tab == Tab.FAVORITES && !showSettings && heroOnScreen)) {
+                val tvAway = tvState.channel != null
+                if (tvAway) TvMiniBar(onOpen = { showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
+                AnimatedVisibility(visible = player.station != null && (!tvAway || player.wantsToPlay) && !(tab == Tab.FAVORITES && !showSettings && heroOnScreen)) {
                     MiniPlayer(
                         player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
                         modifier = Modifier.onGloballyPositioned { miniRect = it.boundsInRoot() },
@@ -169,8 +150,9 @@ fun MainScreen(vm: PlayerViewModel) {
                 OnAirNavigationBar(visibleTabs, tab) { t ->
                     // Tapping Home closes Settings.
                     if (t == Tab.FAVORITES || t != tab) showSettings = false
-                    if (t == Tab.TV) showTvSettings = false
-                    // Tapping Library while in it goes back to its list.
+                    if (t == Tab.TV) { showTvSettings = false; if (tab == t) { if (nav.place.value.isEmpty() && !nav.searching.value) nav.guide.value = false; nav.home() } }
+                    if (t == Tab.BROWSE && tab == t) radioGuide.value = false
+                    // Tapping My media while in it goes back to its list.
                     if (t == Tab.LIBRARY && tab == t) libraryPage.value = null
                     tab = t
                 }
@@ -179,15 +161,14 @@ fun MainScreen(vm: PlayerViewModel) {
     ) { padding ->
         // The bars inside each screen already make room for the status bar: don't add it twice.
         val backdrop = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.backdrop
-        Box((if (fullTv.on) Modifier.fillMaxSize() else Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding))) {
+        Box((if (fullTv.on) Modifier.fillMaxSize() else if (onWatchPage) Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier) else Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding))) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSettings) SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false })
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; tab = Tab.TV }, onPlayTv = playTv, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it }, onHeroBounds = { heroRect = it })
-                Tab.LIBRARY -> LibraryScreen(vm, player, podcastsOn, libraryPage)
-                Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it }, onHeroBounds = { heroRect = it })
+                Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
+                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide)
                 Tab.TV -> if (showTvSettings) TvSettingsScreen(isBox = false) { showTvSettings = false }
-                    else TvTab(fullTv.on, fullTv.set, onSettings = { showTvSettings = true }, onGuide = { guideTv = true; tab = Tab.GUIDE }.takeIf { guideOn }, onMini = { vm.askPip() }.takeIf { vm.canPip })
-                Tab.GUIDE -> GuideScreen(vm, tvOn, guideTv, { guideTv = it }, playTv)
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip })
             } }
         }
     }
@@ -208,26 +189,6 @@ fun MainScreen(vm: PlayerViewModel) {
             more = more, onMoreDone = { more = false },
         )
     }
-    }
-}
-
-/** A message above the tabs. With large text its buttons go under the words instead of squeezing them. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun Banner(text: String, color: androidx.compose.ui.graphics.Color, action: String, onAction: () -> Unit, onClose: (() -> Unit)? = null) {
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
-    Surface(color = color) {
-        val buttons: @Composable () -> Unit = {
-            androidx.compose.material3.TextButton(onClick = onAction) { Text(action, maxLines = 1) }
-            if (onClose != null) androidx.compose.material3.IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
-        }
-        if (big) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
-        } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-            buttons()
-        }
     }
 }
 

@@ -92,8 +92,9 @@ fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
             modifier = Modifier.fillMaxSize(),
         )
         if (st.soundOnly) Column(Modifier.fillMaxSize().background(Color(0xFF101114)), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(painterResource(R.drawable.sym_volume_up), null, Modifier.size(48.dp), tint = Color.White.copy(alpha = .8f))
-            Text(stringResource(R.string.sound_only), color = Color.White, style = MaterialTheme.typography.titleMedium)
+            // In a small picture the sign alone; else the words, below the pause button.
+            if (forceFit) Icon(painterResource(R.drawable.sym_volume_up), stringResource(R.string.sound_only), Modifier.size(24.dp), tint = Color.White.copy(alpha = .8f))
+            else Text(stringResource(R.string.sound_only), color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 92.dp))
         }
     }
 }
@@ -128,15 +129,10 @@ fun stepText(s: Step?): String = stringResource(when (s) {
     Step.GIVE_UP -> R.string.step_give_up; Step.WAIT_FOR_INTERNET -> R.string.step_no_internet
 })
 
-/** What's on now and next on every channel, renewed as time passes and when the guide changes. */
+/** What's on now and next on every channel, renewed as time passes and when the guide changes: one query for every page. */
 @Composable
 fun rememberNowNext(): Map<String, Pair<TvProgram?, TvProgram?>> {
-    val guide = LocalContext.current.container.tvGuide
-    val version by guide.version.collectAsStateWithLifecycle()
-    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val m by produceState(emptyMap<String, Pair<TvProgram?, TvProgram?>>(), version) {
-        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { value = runCatching { guide.nowNext(System.currentTimeMillis()) }.getOrDefault(value); delay(30_000) } }
-    }
+    val m by LocalContext.current.container.tvGuide.current.collectAsStateWithLifecycle()
     return m
 }
 

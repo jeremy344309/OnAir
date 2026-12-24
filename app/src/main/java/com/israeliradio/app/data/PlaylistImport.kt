@@ -64,6 +64,18 @@ object PlaylistImport {
     }
 
     /** A station for a stream link (the id depends only on the link, so re-adding it is harmless). */
+    class TooBig : java.io.IOException("too big")
+    private const val MAX_BYTES = 2_000_000
+
+    /** The whole file, or [TooBig]: half a list would end in half a link. */
+    fun readAll(s: java.io.InputStream, most: Int = MAX_BYTES): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val b = ByteArray(64 * 1024)
+        while (true) { val n = s.read(b); if (n < 0) return out.toByteArray(); out.write(b, 0, n); if (out.size() > most) throw TooBig() }
+    }
+
+    /** A TV channel list has guide ids or names its guide; a radio list doesn't. */
+    fun looksLikeTv(text: String): Boolean = !text.contains("radio=\"true\"", true) && (Regex("(?i)(url-tvg|x-tvg-url)=\"[^\"]+\"").containsMatchIn(text) || Regex("(?i)tvg-id=\"[^\"]+\"").findAll(text).take(3).count() >= 3)
+
     fun station(name: String?, url: String): Station = Station(
         id = "custom:" + MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(16),
         name = name?.trim()?.takeIf { it.isNotEmpty() } ?: url.substringAfter("://").substringBefore('/').substringBefore(':'),

@@ -104,11 +104,12 @@ private fun number(x: Float): String = String.format(Locale.US, "%.2f", x).trimE
 
 /** "Steady", and why when it isn't. */
 @Composable
-fun healthWord(h: TvStreamInfo.Health): String = stringResource(when (h) { TvStreamInfo.Health.STEADY -> R.string.health_steady; TvStreamInfo.Health.CATCHING_UP -> R.string.health_catching; TvStreamInfo.Health.WEAK -> R.string.health_weak })
+fun healthWord(h: TvStreamInfo.Health): String = stringResource(when (h) { TvStreamInfo.Health.STEADY -> R.string.health_steady; TvStreamInfo.Health.CATCHING_UP -> R.string.health_catching; TvStreamInfo.Health.WEAK -> R.string.health_weak; TvStreamInfo.Health.STOPPED -> R.string.health_stopped })
 
 @Composable
 fun healthReason(r: TvStreamInfo.Reason?): String = stringResource(when (r) {
     null -> R.string.reason_ok
+    TvStreamInfo.Reason.GAVE_UP -> R.string.reason_gave_up; TvStreamInfo.Reason.PAUSED -> R.string.reason_paused
     TvStreamInfo.Reason.LOADING -> R.string.reason_loading; TvStreamInfo.Reason.REJOINING -> R.string.reason_rejoin; TvStreamInfo.Reason.OTHER_LINK -> R.string.reason_other_link
     TvStreamInfo.Reason.SMALLER -> R.string.reason_smaller; TvStreamInfo.Reason.NO_INTERNET -> R.string.reason_no_internet; TvStreamInfo.Reason.LOW_BUFFER -> R.string.reason_low_buffer
     TvStreamInfo.Reason.SLOW_CONNECTION -> R.string.reason_slow; TvStreamInfo.Reason.OFTEN_PAUSED -> R.string.reason_often
@@ -122,7 +123,8 @@ fun streamTag(i: TvStreamInfo?, soundOnly: Boolean, withBitrate: Boolean = false
         if (soundOnly) add(stringResource(R.string.sound_only)) else i.height?.let { add(ltr("${it}p")) }
         i.audioChannels?.let { add(channelsName(it).lowercase()) }
         if (withBitrate) i.bitrate?.let { add(mbps(it)) }
-        if (!withBitrate || i.health != TvStreamInfo.Health.STEADY) add(healthWord(i.health).lowercase())
+        // (All is well: nothing to say about it.)
+        if (i.health != TvStreamInfo.Health.STEADY || isEmpty()) add(healthWord(i.health).lowercase())
     }
     return parts.joinToString(", ")
 }
