@@ -105,7 +105,7 @@ fun AddListButtons() {
         if (busy) LinearProgressIndicator(Modifier.padding(top = 12.dp).fillMaxWidth(.6f))
         done?.let { r ->
             Text(
-                (if (r.updated) stringResource(R.string.list_updated) + " " + pluralStringResource(R.plurals.channels_n, r.channels, r.channels) else pluralStringResource(R.plurals.channels_added, r.channels, r.channels)) + (if (r.backups > 0) " " + stringResource(R.string.list_backups_fmt, r.backups) else "") + (if (r.guides > 0) " " + stringResource(R.string.list_guides_note) else ""),
+                (if (r.updated) stringResource(R.string.list_updated) + ": " + pluralStringResource(R.plurals.channels_n, r.channels, r.channels) + "." else pluralStringResource(R.plurals.channels_added, r.channels, r.channels)) + (if (r.backups > 0) " " + stringResource(R.string.list_backups_fmt, r.backups) else "") + (if (r.guides > 0) " " + stringResource(R.string.list_guides_note) else ""),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp),
             )
         }
@@ -238,6 +238,7 @@ private fun WatchingPage(isBox: Boolean, onTerms: () -> Unit) {
     val prefs by repo.prefs.collectAsStateWithLifecycle(); val tvOn by c.user.tvTab.collectAsStateWithLifecycle()
     SettingsGroup(null) {
         SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
+        SettingsNote(stringResource(R.string.live_thumbnails_note))
         SettingsSwitch(stringResource(R.string.start_on_last), stringResource(R.string.start_on_last_desc), R.drawable.ic_replay, prefs.startOnLast) { on -> repo.edit { it.copy(startOnLast = on) } }
         if (isBox) SettingsSwitch(stringResource(R.string.match_refresh), stringResource(R.string.match_refresh_desc), R.drawable.ic_tv, prefs.matchRefresh) { on -> repo.edit { it.copy(matchRefresh = on) } }
         else {

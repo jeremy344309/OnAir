@@ -815,8 +815,8 @@
     <string name="check_channels">בדיקת ערוצים</string>
     <string name="checked_fmt">%1$d מתוך %2$d ענו, %3$s</string>
     <string name="live_thumbnails">תמונות ממה שמשודר</string>
-    <string name="live_thumbnails_desc">ברשימות הערוצים, מתחדשות כל כמה דקות. רק ב־Wi-Fi, ורק לערוצים שעל המסך. אם השירות שלך מרשה מעט חיבורים בו־זמנית וערוצים נעצרים במכשיר אחר, כדאי לכבות.</string>
-    <string name="live_thumbnails_desc_box">ברשימות הערוצים, מתחדשות כל כמה דקות. לא מתחדשות בזמן שערוץ מנגן. אם השירות שלך מרשה מעט חיבורים בו־זמנית וערוצים נעצרים במכשיר אחר, כדאי לכבות.</string>
+    <string name="live_thumbnails_desc">ברשימות הערוצים, מתחדשות כל כמה דקות. רק ב־Wi-Fi, ורק לערוצים שעל המסך.</string>
+    <string name="live_thumbnails_desc_box">ברשימות הערוצים, מתחדשות כל כמה דקות. לא מתחדשות בזמן שערוץ מנגן.</string>
     <string name="show_tv_tab">להציג את הטלוויזיה</string>
     <string name="show_tv_tab_desc">אפשר להחזיר בהגדרות, מסך הבית והלשוניות</string>
     <string name="add_list">הוספת רשימה</string>
@@ -829,7 +829,7 @@
     <string name="add_channel">להוסיף ערוץ</string>
     <string name="list_found_title">ברשימה הזאת</string>
     <string name="list_update_choice">לעדכן את הרשימה שלך</string>
-    <string name="list_update_desc">תחליף את %s. המועדפים, הסדר והערוצים המוסתרים נשמרים.</string>
+    <string name="list_update_desc">תחליף את ״%s״. המועדפים, הסדר והערוצים המוסתרים נשמרים.</string>
     <string name="list_add_choice">להוסיף כרשימה נוספת</string>
     <string name="list_add_desc">הרשימה הקיימת נשארת; ערוצים שבשתיהן יופיעו פעמיים</string>
     <string name="list_undo_note">אפשר לבטל את זה ברשימות ערוצים.</string>
@@ -904,4 +904,5 @@
     <string name="last_seen_fmt">בפעם האחרונה: %1$s</string>
     <string name="channel_name">שם הערוץ</string>
     <string name="test_offline">אין אינטרנט, אז הבדיקה נעצרה. שום דבר לא השתנה.</string>
+    <string name="live_thumbnails_note">יש שירותים שמרשים רק חיבור אחד או שניים בו־זמנית. אם ערוצים נעצרים במכשיר אחר בזמן שמעיינים כאן ברשימות, כדאי לכבות.</string>
 </resources>

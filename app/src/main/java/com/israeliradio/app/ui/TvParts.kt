@@ -303,6 +303,6 @@ fun RowScope.BigButton(icon: Int, label: String, on: Boolean = false, onClick: (
     ) {
         val fg = if (on) cs.onPrimaryContainer else cs.onSurface
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = fg); Spacer(Modifier.height(6.dp))
-        CappedText(1.3f) { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        CappedText(1.15f) { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
 }
