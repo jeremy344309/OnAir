@@ -38,6 +38,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.clip
 import com.israeliradio.app.R
 import com.israeliradio.app.data.RadioBrowserClient
 import com.israeliradio.app.data.Station
@@ -102,10 +106,11 @@ fun StationInfoSheet(
                 }
             }
 
+            Text(stringResource(R.string.tap_line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Sound
             Section(R.drawable.ic_graphic_eq, stringResource(R.string.info_sound)) {
                 val format = live?.format ?: station.codec?.uppercase()
-                format?.let { InfoRow(stringResource(R.string.info_format), it) }
+                format?.let { InfoRow(stringResource(R.string.info_format), term = StreamTerm.AUDIO_FORMAT, value = it) }
                 val kbps = live?.kbps ?: station.bitrate.takeIf { it > 0 }
                 val measured = live?.measuredKbps
                 val rate = when {
@@ -115,15 +120,14 @@ fun StationInfoSheet(
                     measured != null -> stringResource(R.string.info_kbps_measured_only_fmt, measured)
                     else -> null
                 }
-                rate?.let { InfoRow(stringResource(R.string.info_bitrate), it) }
+                rate?.let { InfoRow(stringResource(R.string.info_bitrate), term = StreamTerm.BITRATE, value = it) }
                 live?.sampleRateHz?.let {
                     val khz = if (it % 1000 == 0) "${it / 1000}" else String.format(Locale.US, "%.1f", it / 1000.0)
-                    InfoRow(stringResource(R.string.info_sample_rate), "$khz kHz")
+                    InfoRow(stringResource(R.string.info_sample_rate), term = StreamTerm.SAMPLE_RATE, value = "$khz kHz")
                 }
                 live?.channels?.let {
                     InfoRow(
-                        stringResource(R.string.info_channels),
-                        when (it) {
+                        stringResource(R.string.info_channels), term = StreamTerm.CHANNELS, value = when (it) {
                             1 -> stringResource(R.string.info_mono)
                             // Two channels carrying the same sound (common for talk) is really mono.
                             2 -> if ((live.stereoSideDb ?: 0.0) < -40.0) stringResource(R.string.info_mono_in_stereo) else stringResource(R.string.info_stereo)
@@ -131,7 +135,7 @@ fun StationInfoSheet(
                         },
                     )
                 }
-                if (format == null && rate == null) InfoRow(stringResource(R.string.info_format), stringResource(R.string.info_after_start))
+                if (format == null && rate == null) InfoRow(stringResource(R.string.info_format), term = StreamTerm.AUDIO_FORMAT, value = stringResource(R.string.info_after_start))
             }
 
             // Connection (only while this station is the current one)
@@ -146,26 +150,25 @@ fun StationInfoSheet(
                             else -> stringResource(R.string.info_playing_for_fmt, formatDuration(tick - since))
                         },
                     )
-                    live.bufferSeconds?.let { InfoRow(stringResource(R.string.info_buffer), stringResource(R.string.info_buffer_fmt, it)) }
-                    InfoRow(stringResource(R.string.info_dropouts), if (live.dropouts == 0) stringResource(R.string.info_none) else live.dropouts.toString())
-                    InfoRow(stringResource(R.string.info_reconnects), if (live.reconnects == 0) stringResource(R.string.info_none) else live.reconnects.toString())
+                    live.bufferSeconds?.let { InfoRow(stringResource(R.string.info_buffer), term = StreamTerm.BUFFER, value = stringResource(R.string.info_buffer_fmt, it)) }
+                    InfoRow(stringResource(R.string.info_dropouts), term = StreamTerm.DROPOUTS, value = if (live.dropouts == 0) stringResource(R.string.info_none) else live.dropouts.toString())
+                    InfoRow(stringResource(R.string.info_reconnects), term = StreamTerm.RECONNECTS, value = if (live.reconnects == 0) stringResource(R.string.info_none) else live.reconnects.toString())
                     val used = Formatter.formatShortFileSize(ctx, live.bytes)
                     InfoRow(
-                        stringResource(R.string.info_data),
-                        live.mbPerHour?.let { stringResource(R.string.info_data_fmt, used, it) } ?: used,
+                        stringResource(R.string.info_data), term = StreamTerm.DATA_USED, value = live.mbPerHour?.let { stringResource(R.string.info_data_fmt, used, it) } ?: used,
                     )
                 }
 
                 // Stream (technical)
                 Section(R.drawable.ic_dns, stringResource(R.string.info_stream)) {
                     live.streamType?.let {
-                        InfoRow(stringResource(R.string.info_type), stringResource(if (it == "HLS") R.string.info_type_hls else R.string.info_type_continuous))
+                        InfoRow(stringResource(R.string.info_type), term = StreamTerm.TYPE, value = stringResource(if (it == "HLS") R.string.info_type_hls else R.string.info_type_continuous))
                     }
                     val server = listOfNotNull(live.server, live.host).distinct().joinToString(" · ")
-                    if (server.isNotBlank()) InfoRow(stringResource(R.string.info_server), server)
+                    if (server.isNotBlank()) InfoRow(stringResource(R.string.info_server), term = StreamTerm.SERVER, value = server)
                     val link = if (live.linkNumber <= 1) stringResource(R.string.info_link_main_fmt, live.linkCount)
                     else stringResource(R.string.info_link_backup_fmt, live.linkNumber, live.linkCount)
-                    InfoRow(stringResource(R.string.info_link), if (live.savingData) link + " · " + stringResource(R.string.info_data_saver_on) else link)
+                    InfoRow(stringResource(R.string.info_link), term = StreamTerm.SOURCE, value = if (live.savingData) link + " · " + stringResource(R.string.info_data_saver_on) else link)
                     InfoRow(
                         stringResource(R.string.info_song_names),
                         stringResource(
@@ -236,20 +239,21 @@ private fun Section(icon: Int, title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** A detail; with a [term] a tap opens what it means under it. */
 @Composable
-private fun InfoRow(label: String, value: String, link: Boolean = false, onClick: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(vertical = 5.dp),
-        verticalAlignment = Alignment.Top,
+private fun InfoRow(label: String, value: String, link: Boolean = false, term: StreamTerm? = null, onClick: (() -> Unit)? = null) {
+    var open by remember { mutableStateOf(false) }
+    val tap = onClick ?: if (term != null) { { open = !open } } else null
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (open) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .let { if (tap != null) it.clickable(onClickLabel = if (term != null) stringResource(R.string.what_it_means) else null, onClick = tap) else it }.animateContentSize().padding(horizontal = if (open) 8.dp else 0.dp, vertical = 6.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.38f))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (link) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(0.62f),
-        )
+        val fg = if (open) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        Row(verticalAlignment = Alignment.Top) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (open) fg else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.38f))
+            Spacer(Modifier.width(12.dp))
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = if (link) MaterialTheme.colorScheme.primary else fg, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.62f))
+        }
+        if (open && term != null) Text(stringResource(term.meaning), style = MaterialTheme.typography.bodyMedium, color = fg, modifier = Modifier.padding(top = 6.dp))
     }
 }

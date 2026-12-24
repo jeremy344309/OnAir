@@ -82,7 +82,8 @@ class ReviewFixesTest {
     fun updateVersionNumbers() {
         assertEquals(104, Updates.versionCodeOf("2.0.4"))
         assertEquals(50, Updates.versionCodeOf("1.0.50"))
-        assertNull(Updates.versionCodeOf("2.1.0"))
+        assertEquals(110, Updates.versionCodeOf("2.1.0")); assertEquals(113, Updates.versionCodeOf("2.1.3"))
+        assertNull(Updates.versionCodeOf("2.2.0"))
         assertNull(Updates.versionCodeOf("2.0.7.extra"))
         assertNull(Updates.versionCodeOf("2.0-dev"))
         assertEquals(215, Updates.codeFromNotes("Install: …\n\nChanges: x\n\nversionCode: 215\n"))

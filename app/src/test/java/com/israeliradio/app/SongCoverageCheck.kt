@@ -82,7 +82,7 @@ class SongCoverageCheck {
         val people = PeopleLookup(dir, http)
         songs.hebrewName = { people.hebrewName(it) }
         songs.hebrewNames = { people.hebrewNames(it) }
-        songs.performerInfo = { people.lookup(it, performer = true) }
+        songs.performerInfo = { n, hint -> people.lookup(n, performer = true, hint = hint) }
         val log = StringBuilder()
         Diag.echo = { synchronized(log) { log.appendLine("    $it") } }
 

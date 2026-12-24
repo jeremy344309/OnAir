@@ -129,8 +129,16 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
     return rows
 }
 
+/** Pictures the phone couldn't decode. */
+private val badPhotos: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+/** [url], unless its picture is known to be unreadable. */
+fun readablePhoto(url: String?): String? = url?.takeIf { it !in badPhotos }
+
 /** A photo that couldn't be shown is noted in the diagnostic report (which site, and why). */
 fun photoFailed(url: String?, e: Throwable?) {
+    // The phone can't read this picture (an odd format): not asked for again until the app restarts.
+    if (url != null && e?.javaClass?.simpleName?.contains("Decode") == true) { if (badPhotos.size > 200) badPhotos.clear(); if (!badPhotos.add(url)) return }
     val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "?"
     com.israeliradio.app.Diag.log("photo", "couldn't show a photo from $host: ${e?.javaClass?.simpleName ?: ""} ${e?.message?.take(80) ?: ""}")
 }
@@ -224,7 +232,7 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
 
 @Composable
 private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
-    val img = p.info?.imageUrl?.takeIf { showPhotos }
+    val img = readablePhoto(p.info?.imageUrl)?.takeIf { showPhotos }
     Row(
         Modifier.clip(RoundedCornerShape(16.dp))
             .then(if (img != null) Modifier.clickable { onOpen(img) } else Modifier)
@@ -288,15 +296,8 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, onClose: () -> Unit) {
                 cur?.caption?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
                 if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
-            androidx.compose.material3.IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-            ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(com.israeliradio.app.R.drawable.ic_close),
-                    androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close), tint = Color.White,
-                )
+            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
+                Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close))
             }
         }
     }

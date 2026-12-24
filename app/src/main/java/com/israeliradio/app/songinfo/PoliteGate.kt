@@ -19,6 +19,8 @@ class PoliteGate(
     val site: String,
     private val gapMs: Long,
     private val maxWaitMs: Long = 6_000,
+    /** The first pause after a "busy" answer without a time of its own; doubled each time it repeats. Null: 10-30 s. */
+    private val firstPauseMs: Long? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val mutex = Mutex()
@@ -54,6 +56,7 @@ class PoliteGate(
     fun slowDown(retryAfterMs: Long?) {
         strikes = (strikes + 1).coerceAtMost(6)
         val base = retryAfterMs?.coerceIn(1_000L, 600_000L)
+            ?: firstPauseMs?.let { (it shl (strikes - 1)).coerceAtMost(60_000L) }
             ?: ((10_000L + (Math.random() * 20_000).toLong()) shl (strikes - 1)).coerceAtMost(300_000L)
         pauseUntil = maxOf(pauseUntil, clock() + base)
     }
@@ -75,7 +78,8 @@ object Gates {
     /** Tests that measure many songs in a row: wait up to 30 s for a site instead of skipping it. */
     @Volatile var waitLonger = false
 
-    val musicBrainz = PoliteGate("MusicBrainz", 1_100)
+    /** MusicBrainz says "busy" to anyone for a second or two when it is loaded, then works again. */
+    val musicBrainz = PoliteGate("MusicBrainz", 1_100, firstPauseMs = 2_500)
     val wikimedia = PoliteGate("Wikipedia", 500)
     val apple = PoliteGate("Apple", 3_200, maxWaitMs = 8_000)
     val zemereshet = PoliteGate("Zemereshet", 2_000)

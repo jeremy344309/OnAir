@@ -16,7 +16,7 @@ stations. No ads, no accounts.
   country's name in the search box to open it.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
-  station data are recognised from the audio (Shazam). The refresh button next to the title re-checks it.
+  station data are recognised from the audio (Shazam). "Wrong song? Check again" re-checks it.
 - **Music insights** (Settings → Now playing; on by default): while music plays, the app
   listens on the phone itself and shows the instruments it hears, the style, mood, tempo and
   key, plus a "Music wheel" visualizer. Details from Deezer and MusicBrainz (genres, BPM,
@@ -43,11 +43,17 @@ stations. No ads, no accounts.
   own colours), Daylight, Studio, Retro radio, Neon, Sea and Blocks. The full player can have a
   living background that takes its colours from the cover and follows the music's mood (calm or
   dim during talk).
-- **Podcasts, recording, schedules** for Kan and Galgalatz/Galei Tzahal.
+- **Live TV** from your own channel list (an .m3u file or link; the app comes with no channels): groups,
+  favorites, search, a TV guide (XMLTV), full screen, mini window, sound only, subtitles, backup links
+  that take over by themselves, and stream details with every word explained.
+- **On a TV box:** the same app shows screens of its own, made for the remote control.
+- **Guide:** what's on now and later on the stations that publish a schedule, and on your TV channels.
+- **Podcasts and recording.**
 - **Equalizer** with its own settings for the speaker, wired headphones, each Bluetooth device and the car.
 - **Shortcuts:** a long press on the app's icon lists your first favorites, and a Quick Settings tile
   starts and stops the radio.
-- **Android Auto:** favorites, recent stations, browse, search, song info.
+- **Android Auto:** favorites, recent stations, browse, search, song info, and the year and writers on the cover.
+- **Older car radios** without Hebrew letters: names are sent in English letters over Bluetooth (Settings → Cars).
 - **Updates:** Settings → App updates checks this repository's releases.
 - **Closing after a pause:** after 30 minutes paused (changeable in Settings, or never) the
   player closes and its notification goes away; play starts it again. Not while in the car.
@@ -70,7 +76,9 @@ No account, no ads, no tracking. The app talks to these services, only for what 
   say what's playing, a short audio *fingerprint* (not the audio itself) is sent to Shazam. On
   Israeli stations it is also sent once for an Israeli artist's song that the station named in
   English letters, to find its Hebrew title.
-- **Lyrics:** LRCLIB receives the song's title, artist and length, only when you open the lyrics.
+- **Lyrics:** LRCLIB receives each song's artist, title and length while the player is open (Settings can turn this off; then only when you open the lyrics).
+- **Live TV:** your channels' own servers, and the guide links named in your list. Your list stays on the
+  device; its links go into a backup file only if you tick that, and never into diagnostic reports.
 - **Map:** map tiles from OpenFreeMap.
 - **Music insights** send nothing: the sound is analysed on the phone. Album song lists and
   music facts come from iTunes, Deezer and MusicBrainz (the song's names only).

@@ -17,7 +17,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -58,7 +58,11 @@ jobs:
             # Play services restarts itself soon after the first start and takes apps that use its fonts down with it.
             sleep 100
             adb logcat -c || true
-            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.BackgroundRestTest,com.israeliradio.app.MapCheckTest' || github.ref_name == 'new-check' && 'com.israeliradio.app.Build209DeviceTest' || 'com.israeliradio.app.DeviceCheckTest,com.israeliradio.app.ReleaseChecksTest,com.israeliradio.app.MusicDeviceTest,com.israeliradio.app.Build209DeviceTest,com.israeliradio.app.BackgroundRestTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
+            adb shell am instrument -w -e class ${{ github.ref_name == 'map-check' && 'com.israeliradio.app.BackgroundRestTest,com.israeliradio.app.MapCheckTest' || github.ref_name == 'new-check' && 'com.israeliradio.app.Build210DeviceTest' || 'com.israeliradio.app.DeviceCheckTest,com.israeliradio.app.ReleaseChecksTest,com.israeliradio.app.MusicDeviceTest,com.israeliradio.app.Build209DeviceTest,com.israeliradio.app.Build210DeviceTest,com.israeliradio.app.BackgroundRestTest' }} com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument.txt 2>&1 || true
+            # The TV box screens, on a screen like a TV's and with the remote's keys only.
+            adb shell wm size 1920x1080 || true
+            adb shell wm density 320 || true
+            ${{ github.ref_name == 'map-check' && 'true' || 'adb shell am instrument -w -e class com.israeliradio.app.Build210BoxTest com.israeliradio.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/instrument_box.txt 2>&1 || true' }}
             mkdir -p /tmp/check
             adb pull /sdcard/Android/data/com.israeliradio.app/files/check /tmp/check || true
             adb logcat -d > /tmp/check/logcat_full.txt || true
@@ -67,7 +71,7 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/check
-          cp /tmp/instrument.txt /tmp/check/ 2>/dev/null || true
+          cp /tmp/instrument*.txt /tmp/check/ 2>/dev/null || true
           grep -E "StationLogos|AndroidRuntime|FATAL|ExoPlayer|israeliradio|coil|Coil" /tmp/check/logcat_full.txt 2>/dev/null | tail -600 > /tmp/check/logcat.txt || true
           rm -f /tmp/check/logcat_full.txt
           git config user.name "device-bot"
@@ -85,4 +89,4 @@ jobs:
         # The results above are saved either way; this makes a failed or missing test run visible.
         run: |
           cat /tmp/instrument.txt 2>/dev/null | tail -30 || true
-          grep -q "^OK (" /tmp/instrument.txt || { echo "::error::instrumentation tests failed or didn't run"; exit 1; }
+          for f in /tmp/instrument*.txt; do grep -q "^OK (" $f || { echo "::error::instrumentation tests failed or didn't run"; exit 1; }; done

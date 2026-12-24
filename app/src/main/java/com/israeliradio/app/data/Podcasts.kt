@@ -174,7 +174,8 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
     private val file = File(context.filesDir, "podcasts.json")
     private val feedDir = File(context.filesDir, "feeds").apply { mkdirs() }
     private val chartDir = File(context.filesDir, "charts").apply { mkdirs() }
-    private val newServiceDownUntil = ConcurrentHashMap<String, Long>()
+    /** Kept between app starts: the newer service fails for a whole country for days at a time. */
+    private val downPrefs = context.applicationContext.getSharedPreferences("charts", Context.MODE_PRIVATE)
     private val lock = Mutex()
     // Read from the phone in the background (not while the app is starting up); anything that
     // changes or depends on saved progress waits for it, so nothing is overwritten by an empty list.
@@ -286,16 +287,19 @@ class PodcastRepository(context: Context, baseClient: OkHttpClient, private val 
 
     /** Show ids of a country's chart: Apple's current chart service (if it answered lately), else its older one. */
     private suspend fun chartIds(country: String): List<String> {
-        val skipNew = newServiceDownUntil[country]?.let { System.currentTimeMillis() < it } == true
+        val skipNew = System.currentTimeMillis().let { now -> downPrefs.getLong("down_$country", 0L).let { now < it && it - now < 7 * 3600_000L } }
         if (!skipNew) {
             val ids = runCatching {
                 json.parseToJsonElement(getText("https://rss.applemarketingtools.com/api/v2/$country/podcasts/top/50/podcasts.json", client = quickHttp))
                     .let { (it as JsonObject)["feed"] as JsonObject }["results"].let { it as JsonArray }
                     .mapNotNull { (it as? JsonObject)?.s("id") }
-            }.onFailure { com.israeliradio.app.Diag.log("podcasts", "chart $country (new service) failed: ${it.message}") }.getOrNull()
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it // you left the page: nothing failed
+                com.israeliradio.app.Diag.log("podcasts", "chart $country (new service) failed: ${it.message}")
+            }.getOrNull()
             if (!ids.isNullOrEmpty()) return ids
             // It's been failing for whole countries at a time: don't wait on it again for a while.
-            newServiceDownUntil[country] = System.currentTimeMillis() + 6 * 3600_000L
+            downPrefs.edit().putLong("down_$country", System.currentTimeMillis() + 6 * 3600_000L).apply()
         }
         // Older iTunes chart feed: {"feed":{"entry":[{"id":{"attributes":{"im:id":"123"}}}, ...]}}
         val feed = (json.parseToJsonElement(com.israeliradio.app.songinfo.Gates.apple.run { getText("https://itunes.apple.com/$country/rss/toppodcasts/limit=50/json") }) as JsonObject)["feed"] as? JsonObject

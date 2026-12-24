@@ -1,55 +1,92 @@
 package com.israeliradio.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 
-/** The Library tab: podcasts (unless turned off), your own files, and your recordings. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** What is yours, each with its name and one line about it. */
+enum class LibraryPage(val title: Int, val about: Int, val icon: Int) {
+    SAVED(R.string.saved_songs, R.string.lib_saved, R.drawable.ic_heart_border), ARTISTS(R.string.followed_artists, R.string.lib_artists, R.drawable.sym_person),
+    LISTENING(R.string.my_listening, R.string.lib_listening, R.drawable.ic_history), RECORDINGS(R.string.recordings, R.string.lib_recordings, R.drawable.ic_record),
+    FILES(R.string.my_files, R.string.lib_files, R.drawable.sym_folder), PODCASTS(R.string.tab_podcasts, R.string.lib_podcasts, R.drawable.ic_podcast),
+}
+
+/** The Library tab: a plain list of what's in it; each opens its own page. */
 @Composable
-fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean) {
-    val sections = buildList { if (podcastsOn) add("podcasts"); add("files"); add("recordings") }
-    var current by rememberSaveable { mutableStateOf(sections.first()) }
-    val shown = current.takeIf { it in sections } ?: sections.first()
-    LaunchedEffect(podcastsOn) { if (current !in sections) current = sections.first() }
-    // Each section keeps its place (open folder, search, open show) when you switch between them.
+fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean, state: androidx.compose.runtime.MutableState<LibraryPage?> = rememberSaveable { mutableStateOf(null) }) {
+    var open by state; val pages = LibraryPage.entries
+    val user by vm.user.collectAsStateWithLifecycle()
+    // Each page keeps its place (open folder, search, open show) when you come back to it.
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    var podcastOpen by rememberSaveable { mutableStateOf(false) }
-    val showOpen = podcastOpen && shown == "podcasts"
-    Column(Modifier.fillMaxSize()) {
-        // An open show has its own title and back arrow: two headers on top of each other left little room for it.
-        if (!showOpen) OnAirTopBar(stringResource(R.string.tab_library))
-        if (!showOpen) PrimaryTabRow(selectedTabIndex = sections.indexOf(shown).coerceAtLeast(0), containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-            sections.forEach { s ->
-                Tab(
-                    selected = s == shown, onClick = { current = s },
-                    text = {
-                        // (Gets smaller instead of losing its end in large text.)
-                        TabLabel(stringResource(when (s) { "podcasts" -> R.string.tab_podcasts; "files" -> R.string.my_files; else -> R.string.recordings }), androidx.compose.material3.MaterialTheme.typography.titleSmall)
-                    },
-                )
+    val page = open?.takeIf { it in pages && (it != LibraryPage.PODCASTS || podcastsOn) }
+    val back = { open = null }
+    if (page == null) {
+        Column(Modifier.fillMaxSize()) {
+            OnAirTopBar(stringResource(R.string.tab_library))
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                for (p in pages) if (p != LibraryPage.PODCASTS || podcastsOn) LibraryRow(p) { open = p }
             }
         }
-        holder.SaveableStateProvider(shown) {
-            when (shown) {
-                "podcasts" -> PodcastsScreen(vm, player, topBar = false, onShowOpen = { podcastOpen = it })
-                "files" -> MyFilesScreen(vm, player)
-                else -> RecordingsList(vm, player)
-            }
+        return
+    }
+    BackHandler(onBack = back)
+    holder.SaveableStateProvider(page.name) {
+        when (page) {
+            LibraryPage.SAVED -> SavedSongsScreen(vm, user.savedSongs, back)
+            LibraryPage.ARTISTS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); FollowedArtistsList(vm, user.artists, user.savedSongs) }
+            LibraryPage.LISTENING -> ListeningScreen(vm, back)
+            LibraryPage.RECORDINGS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); RecordingsList(vm, player) }
+            LibraryPage.FILES -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); MyFilesScreen(vm, player) }
+            LibraryPage.PODCASTS -> PodcastsScreen(vm, player, onBack = back)
         }
+    }
+}
+
+@Composable
+private fun LibraryRow(p: LibraryPage, onClick: () -> Unit) {
+    val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
+    val shape = MaterialTheme.shapes.large
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).padding(end = style.hardShadow, bottom = style.hardShadow).themedFrame(style, shape, if (style.glow) style.borderColor else null).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(p.icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(p.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(p.about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

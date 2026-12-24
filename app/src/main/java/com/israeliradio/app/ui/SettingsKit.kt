@@ -130,9 +130,9 @@ fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T,
         title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
-                options.forEach { o ->
+                options.forEachIndexed { i, o ->
                     Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).boxFirst(o.value == selected || i == 0 && options.none { it.value == selected })
                             .selectable(selected = o.value == selected, role = Role.RadioButton, onClick = { onPick(o.value); onDismiss() })
                             .padding(vertical = Spacing.s),
                         verticalAlignment = Alignment.CenterVertically,

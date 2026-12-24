@@ -78,7 +78,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val updateState = c.updates.state
     suspend fun checkForUpdate() = c.updates.check()
-    suspend fun writeBackup(uri: android.net.Uri) = c.backup.write(uri)
+    suspend fun writeBackup(uri: android.net.Uri, withTvLinks: Boolean) = c.backup.write(uri, withTvLinks)
     suspend fun readBackup(uri: android.net.Uri) = c.backup.read(uri)
     suspend fun restoreBackup(contents: com.israeliradio.app.data.Backup.Contents) = c.backup.restore(contents)
     suspend fun installUpdate(r: com.israeliradio.app.data.Updates.Release) = c.updates.downloadAndInstall(r)
@@ -199,9 +199,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val np = c.nowPlaying.value?.takeIf { it.stationId == id }
         val song = np?.song
         val he = songHebrew(song)
-        val title = song?.displayTitle(he) ?: np?.program ?: meta.title?.toString()?.takeIf { it.isNotBlank() && st?.isOnDemand == true } ?: name
-            ?: meta.title?.toString()?.takeIf { it.isNotBlank() }
-        val artist = (song?.displayArtist(he) ?: if (st?.isOnDemand == true) meta.artist?.toString() else null)?.takeIf { it.isNotBlank() && it != title }
+        // (The display title: the plain title can be spelled in Latin letters for a car radio.)
+        val metaTitle = (meta.displayTitle ?: meta.title)?.toString()?.takeIf { it.isNotBlank() }
+        val title = song?.displayTitle(he) ?: np?.program ?: metaTitle?.takeIf { st?.isOnDemand == true } ?: name ?: metaTitle
+        val artist = (song?.displayArtist(he) ?: if (st?.isOnDemand == true) (meta.subtitle ?: meta.artist)?.toString() else null)?.takeIf { it.isNotBlank() && it != title }
         _ui.value = PlayerUi(
             station = st,
             title = title,
@@ -304,9 +305,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
     fun resetHome() = viewModelScope.launch { c.user.resetHome() }
     val podcastsTab: StateFlow<Boolean> = c.user.podcastsTab
-    val scheduleTab: StateFlow<Boolean> = c.user.scheduleTab
+    val guideTab: StateFlow<Boolean> = c.user.guideTab
+    val tvTab: StateFlow<Boolean> = c.user.tvTab
+    val tvLists get() = c.tvChannels.lists
+    val lyricsLookup: StateFlow<Boolean> = c.user.lyricsLookup
+    val carWriters: StateFlow<Boolean> = c.user.carWriters
+    /** One of the plain on/off settings, by its stored name. */
+    fun setSwitch(key: String, on: Boolean) = viewModelScope.launch { c.user.setSwitch(key, on) }
+    val latinDevices: StateFlow<Set<String>> = c.user.latinDevices
+    fun setLatinDevice(name: String, on: Boolean) = viewModelScope.launch { c.user.setLatinDevice(name, on) }
+    val carLine: StateFlow<com.israeliradio.app.playback.CarLineMode> = c.user.carLine
+    fun setCarLine(m: com.israeliradio.app.playback.CarLineMode) = viewModelScope.launch { c.user.setCarLine(m) }
+    val carLetters: StateFlow<Int> = c.user.carLetters
+    fun setCarLetters(n: Int) = viewModelScope.launch { c.user.setCarLetters(n) }
+    /** False when no station is playing. */
+    fun testCarDisplay(): Boolean = c.testCarDisplay?.invoke() == true
     fun setPodcastsTab(on: Boolean) = viewModelScope.launch { c.user.setPodcastsTab(on) }
-    fun setScheduleTab(on: Boolean) = viewModelScope.launch { c.user.setScheduleTab(on) }
 
     // ---------------------------------------------------------- podcasts
     val podcastState: StateFlow<com.israeliradio.app.data.PodcastState> = c.podcasts.state
@@ -388,7 +402,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val list = files.take(200)
         if (list.isEmpty()) return
         list.forEach { c.registry.remember(it.toStation()) }
-        if (c.user.openPlayer.value) openPlayerAsks.trySend(Unit)
+        if (c.user.openPlayer.value || c.isTvBox) openPlayerAsks.trySend(Unit)
         val start = first?.let { f -> list.indexOfFirst { it.id == f.id } }?.coerceAtLeast(0) ?: 0
         withController { mc ->
             mc.setMediaItems(list.map { MediaItem.Builder().setMediaId(it.id).build() }, start, androidx.media3.common.C.TIME_UNSET)
@@ -474,8 +488,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("Quality=${u.quality.value} leveler=${u.leveler.value} eq=${u.eqOutputs.value[c.outputs.output.value.key] ?: u.eq.value} (output: ${c.outputs.output.value.kind}, own settings for ${u.eqOutputs.value.size})")
         appendLine("Song language=${u.songLanguage.value} song ID=${u.songIdMode.value} photos=${u.peoplePhotos.value} years=${u.peopleYears.value}")
         appendLine("Home order=${u.homeOrder.value} hidden=${u.homeHidden.value}")
-        appendLine("Tabs: podcasts=${u.podcastsTab.value} schedule=${u.scheduleTab.value} · open player=${u.openPlayer.value}")
-        appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value}")
+        appendLine("Tabs: podcasts=${u.podcastsTab.value} tv=${u.tvTab.value} guide=${u.guideTab.value} · open player=${u.openPlayer.value}")
+        appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value} writers=${u.carWriters.value} · Latin text for ${u.latinDevices.value.size} devices, ${u.carLine.value}, ${u.carLetters.value} letters")
+        appendLine("TV: lists=${c.tvChannels.lists.value.size} channels=${c.tvChannels.channels.value.size} lyrics lookup=${u.lyricsLookup.value}")
         appendLine("Podcasts: following=${c.podcasts.state.value.subscriptions.size} speed=${c.podcasts.state.value.speed}")
         appendLine("Recorder: ${c.recorder.state.value}")
     }
@@ -488,6 +503,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** (Kept until the screen is there: a shortcut can start a station before that.) */
     val openPlayerEvents = openPlayerAsks.receiveAsFlow()
     val openPlayer: StateFlow<Boolean> = c.user.openPlayer
+    private val openTvAsks = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** The TV notification (sound only) was tapped. */
+    val openTvEvents = openTvAsks.receiveAsFlow()
+    fun openTv() { openTvAsks.trySend(Unit) }
+    /** The app is a mini window (picture-in-picture) now. */
+    val inPip = MutableStateFlow(false)
+    /** A TV box: the remote's keys for the screen that is open. */
+    val boxKeys = BoxKeys()
+    /** Set by the activity: opens the mini window. */
+    var pip: (() -> Unit)? = null
+    val canPip: Boolean by lazy { getApplication<Application>().packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    fun askPip() { pip?.invoke() }
     val theme: StateFlow<String> = c.user.theme
     val localFiles get() = c.localFiles
     /** Work that must finish even if the screen that started it closes (saved in the app's scope). */
@@ -513,7 +540,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
     fun play(station: Station) {
-        if (c.user.openPlayer.value) openPlayerAsks.trySend(Unit)
+        if (c.user.openPlayer.value || c.isTvBox) openPlayerAsks.trySend(Unit)
         c.registry.remember(station)
         withController { mc ->
             // Already playing this station: just show it, don't restart the stream.
@@ -534,6 +561,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val listeningVersion: StateFlow<Int> get() = c.listening.version
     suspend fun listening(p: com.israeliradio.app.data.ListeningPeriod) = c.listening.summary(p)
+    suspend fun lastHeard(a: List<com.israeliradio.app.data.FollowedArtist>) = c.listening.lastHeard(a)
     fun clearListening() = viewModelScope.launch { c.listening.clear() }
 
     fun togglePlay() = withController { mc ->

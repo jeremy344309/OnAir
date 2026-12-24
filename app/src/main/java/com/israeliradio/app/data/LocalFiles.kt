@@ -38,7 +38,7 @@ data class LocalFile(
 }
 
 @Serializable
-private data class LocalState(val trees: List<String> = emptyList(), val files: List<LocalFile> = emptyList(), val scannedAt: Long = 0)
+private data class LocalState(val trees: List<String> = emptyList(), val files: List<LocalFile> = emptyList(), val scannedAt: Long = 0, val lost: Set<String> = emptySet())
 
 /**
  * Your own music: folders you pick on the phone (or a memory card), searched for audio files and
@@ -64,13 +64,16 @@ class LocalFiles(private val context: Context) {
     val folders: StateFlow<List<String>> = _folders.asStateFlow()
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+    private val _lost = MutableStateFlow<Set<String>>(emptySet())
+    /** Files in the list that can't be opened any more (access to their folder was lost, or they were moved). */
+    val lost: StateFlow<Set<String>> = _lost.asStateFlow()
     private var loaded = false
 
     suspend fun load() = lock.withLock {
         if (loaded) return@withLock
         withContext(Dispatchers.IO) {
             runCatching { json.decodeFromString(LocalState.serializer(), file.readText()) }.getOrNull()?.let {
-                _folders.value = it.trees; _files.value = it.files
+                _folders.value = it.trees; _files.value = it.files; _lost.value = it.lost
             }
         }
         loaded = true
@@ -98,28 +101,61 @@ class LocalFiles(private val context: Context) {
         rescan()
     }
 
+    /** Remembers files that couldn't be opened, so they are shown as such and not tried over and over. */
+    suspend fun markLost(ids: Set<String>) {
+        load()
+        if (ids.isEmpty() || _lost.value.containsAll(ids)) return
+        lock.withLock { _lost.value = _lost.value + ids; store() }
+        Diag.log("local", "${ids.size} files can't be opened")
+    }
+
+    /** Takes the files that can't be opened out of the list, and any folder that can't be read. */
+    suspend fun removeLost() {
+        load()
+        lock.withLock {
+            _folders.value = _folders.value.filter { t -> _files.value.any { it.uri.startsWith("$t/") && it.id !in _lost.value } || canRead(t) }
+            _files.value = _files.value.filter { it.id !in _lost.value }
+            _lost.value = emptySet()
+            store()
+        }
+    }
+
+    /** Android still lets the app read this folder. */
+    fun canRead(tree: String): Boolean = runCatching { context.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == tree } }.getOrDefault(true)
+
+    /** Writes the list to the phone (called with the lock held). */
+    private suspend fun store() = withContext(Dispatchers.IO) {
+        runCatching {
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(json.encodeToString(LocalState.serializer(), LocalState(_folders.value, _files.value, System.currentTimeMillis(), _lost.value)))
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        }
+    }
+
     /** Looks through the chosen folders again. */
     suspend fun rescan() {
         load()
         _scanning.value = true
         try {
+            val gone = HashSet<String>()
             val found = withContext(Dispatchers.IO) {
                 val out = ArrayList<LocalFile>()
                 for (t in _folders.value) {
                     if (out.size >= MAX_FILES) break
-                    runCatching { scanTree(Uri.parse(t), out) }.onFailure { Diag.log("local", "folder unreadable (access removed?): ${it.javaClass.simpleName}") }
+                    val before = out.size
+                    runCatching { scanTree(Uri.parse(t), out) }.onFailure {
+                        Diag.log("local", "folder unreadable (access removed?): ${it.javaClass.simpleName}")
+                        // Its files stay in the list, marked: they may only need the folder to be chosen again.
+                        while (out.size > before) out.removeAt(out.lastIndex)
+                        _files.value.filter { f -> f.uri.startsWith("$t/") }.forEach { f -> out += f; gone += f.id }
+                    }
                 }
                 out
             }
             lock.withLock {
                 _files.value = found
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val tmp = File(file.path + ".tmp")
-                        tmp.writeText(json.encodeToString(LocalState.serializer(), LocalState(_folders.value, found, System.currentTimeMillis())))
-                        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-                    }
-                }
+                _lost.value = gone
+                store()
             }
             Diag.log("local", "found ${found.size} files in ${_folders.value.size} folder(s)")
         } finally {

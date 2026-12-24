@@ -29,7 +29,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -105,6 +104,7 @@ class PlaybackService : MediaLibraryService() {
     private val meter = ListeningMeter { h -> c.appScope.launch { runCatching { c.listening.add(h) } } }
     private var lastOnDemand: Triple<String, Long, Long>? = null
     private var lastLoggedSong: String? = null
+    private var lastOutputLine: String? = null
     /** Keeps the phone awake while waiting to reconnect (the player drops its own lock on an error). */
     private val retryHold by lazy { WakeHold(this, "reconnect") }
     /** Playback was held back by a phone call or similar (transient audio focus loss), since when. */
@@ -152,7 +152,15 @@ class PlaybackService : MediaLibraryService() {
             idMode = { c.user.songIdMode.value },
             playing = { isPlayingNow },
         ) { np -> applyNowPlaying(np) }
+        tracker.swapped = SwappedStations(getSharedPreferences("stations", Context.MODE_PRIVATE))
         c.refreshNowPlaying = { tracker.manualRefresh() }
+        c.pausePlayer = { player.pause() }; c.radioWantsToPlay = { player.playWhenReady }
+        c.testCarDisplay = { testCarDisplay() }
+        // The car radio's text starts and stops with the connection and the settings, and goes on after a pause.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(c.outputs.output, c.user.latinDevices, c.user.carLine, c.user.carLetters) { a, b, d, e -> listOf(a, b, d, e) }
+                .distinctUntilChanged().collect { if (currentStation()?.let(::followSongs) == false) onDemandCarText() else tracker.current?.let { applyNowPlaying(it) } }
+        }
         player.addListener(PlayerEvents())
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onAudioInputFormatChanged(
@@ -194,13 +202,16 @@ class PlaybackService : MediaLibraryService() {
         // The equalizer of the output in use (phone speaker, headphones, each Bluetooth device, the car).
         scope.launch {
             kotlinx.coroutines.flow.combine(c.outputs.output, c.user.eq, c.user.eqOutputs) { out, base, own -> out.kind to (own[out.key] ?: base) }
-                .distinctUntilChanged().collect { (kind, eq) ->
+                .distinctUntilChanged().collectLatest { (kind, eq) ->
                     eqEngine.set(eq.enabled, eq.gains)
-                    com.israeliradio.app.Diag.log("play", "sound goes to $kind, equalizer ${if (eq.enabled) eq.preset else "off"}")
+                    // Said once per change that lasts: a car or headphones connecting jump back and forth.
+                    kotlinx.coroutines.delay(3_000)
+                    val line = "sound goes to $kind, equalizer ${if (eq.enabled) eq.preset else "off"}"
+                    if (line != lastOutputLine) { lastOutputLine = line; com.israeliradio.app.Diag.log("play", line) }
                 }
         }
         scope.launch {
-            kotlinx.coroutines.flow.combine(c.user.carQuality, c.user.carPhotos) { a, b -> a to b }.collect { tracker.current?.let { applyNowPlaying(it) } }
+            kotlinx.coroutines.flow.combine(c.user.carQuality, c.user.carPhotos, c.user.carWriters) { a, b, d -> Triple(a, b, d) }.collect { tracker.current?.let { applyNowPlaying(it) } }
         }
         scope.launch { c.user.carInfoTab.collect { if (::session.isInitialized) session.notifyChildrenChanged(MediaIds.ROOT, 4, null) } }
         scope.launch {
@@ -231,10 +242,14 @@ class PlaybackService : MediaLibraryService() {
                         val since = java.time.Instant.now()
                         kotlinx.coroutines.delay(20_000)
                         if (player.isPlaying) tracker.hideDuringTalk(since)
+                        kotlinx.coroutines.delay(20_000)
+                        identifier.setTalk(true)
                     } else if (k == com.israeliradio.app.analysis.SoundKind.MUSIC) {
-                        kotlinx.coroutines.delay(15_000)
+                        kotlinx.coroutines.delay(3_000)
+                        identifier.setTalk(false)
+                        kotlinx.coroutines.delay(12_000)
                         if (player.isPlaying) tracker.musicAgain()
-                    }
+                    } else if (k == com.israeliradio.app.analysis.SoundKind.UNKNOWN) identifier.setTalk(false)
                 }
             }
             // The car's Song info tab shows the sound line once it is ready.
@@ -277,6 +292,8 @@ class PlaybackService : MediaLibraryService() {
         retryHold.release()
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         c.refreshNowPlaying = null
+        c.radioWantsToPlay = null; c.pausePlayer = null
+        c.testCarDisplay = null
         runCatching { c.music.setPlaying(false); c.music.stop() }
         tracker.stop()
         scope.cancel()
@@ -297,6 +314,8 @@ class PlaybackService : MediaLibraryService() {
             .also { c.songIdentifier = it }
     }
     @Volatile private var isPlayingNow = false
+    /** The link playing (read by the player's loading thread). */
+    @Volatile private var currentUri: String? = null
     private val monitor = StreamMonitor()
     /** Per-station counters for the info sheet (reset when the station changes). */
     private var sessionDropouts = 0
@@ -367,10 +386,7 @@ class PlaybackService : MediaLibraryService() {
         }
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory).setLoadErrorHandlingPolicy(errorPolicy)
         // Generous buffer: start fast (2.5 s) but keep up to 90 s in reserve to ride out weak signal.
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 90_000, 2_500, 6_000)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
+        val loadControl = RadioLoadControl { isKanStream(currentUri) }
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
@@ -449,6 +465,7 @@ class PlaybackService : MediaLibraryService() {
         com.israeliradio.app.Diag.log("stream", "${st.id}: switching to link #${s.index + 1}/${s.candidates.size} ${com.israeliradio.app.Diag.safeUrl(uri.toString())}")
         val np = tracker.current
         val item = stationItem(this, st, uri).buildUpon().setMediaMetadata(current.mediaMetadata).build()
+        currentUri = uri
         // A new link gets the quick "give up after 2 tries" rule until it has played.
         wasReady = false
         player.replaceMediaItem(i, item)
@@ -654,7 +671,7 @@ class PlaybackService : MediaLibraryService() {
         if (item.mediaId != np.stationId) return
         val st = c.registry[np.stationId] ?: return
         c.nowPlaying.value = np
-        val logKey = "${np.stationId}|${np.song?.key}|${np.song?.complete}|${np.program}"
+        val logKey = if (np.song != null) "${np.stationId}|${np.song.key}|${np.song.complete}|${np.song.year}" else "${np.stationId}||${np.program}"
         if (logKey != lastLoggedSong) {
             lastLoggedSong = logKey
             val s = np.song
@@ -690,17 +707,20 @@ class PlaybackService : MediaLibraryService() {
             val q = if (c.user.carQuality.value) carQuality(st) else null
             val parts = if (song != null) listOfNotNull(song.displayArtist(he), name, q) else listOfNotNull(artist, q)
             if (parts.isNotEmpty()) { subtitle = bidiLine(parts); shownArtist = subtitle }
-            if (song != null && c.user.carPhotos.value) {
+            if (song != null && (c.user.carPhotos.value || (c.user.carWriters.value && CarArt.strip(song, he).isNotEmpty()))) {
                 val key = compositeKey(song, st)
                 val comp = composites[key]?.takeIf { it.second.exists() }
                 if (comp != null) art = comp.first else { composites.remove(key); composeCarArt(st, song, art, key) }
             }
         }
+        // A car radio without Hebrew letters: it reads the title, artist and album; the phone's own
+        // controls read the display title and subtitle, which stay as they are.
+        val radio = carRadioText(np, st)
         val meta = item.mediaMetadata.buildUpon()
-            .setTitle(shownTitle).setDisplayTitle(shownTitle)
-            .setArtist(shownArtist)
+            .setTitle(radio?.title ?: shownTitle).setDisplayTitle(shownTitle)
+            .setArtist(radio?.artist ?: shownArtist)
             .setSubtitle(subtitle)
-            .setAlbumTitle(song?.let { albumLine(it, he) } ?: np.program)
+            .setAlbumTitle(radio?.album ?: song?.let { albumLine(it, he) } ?: np.program)
             .setArtworkUri(art)
             .build()
         if (meta != item.mediaMetadata) {
@@ -710,6 +730,109 @@ class PlaybackService : MediaLibraryService() {
         if (song?.complete == true) c.appScope.launch { c.user.refreshSavedSong(song) }
         publishWidget()
         notifyInfo()
+    }
+
+    // ------------------------------------------------------------ a car radio without Hebrew letters
+
+    private class CarRadioText(val title: String, val artist: String, val album: String)
+    private var carRound: List<CarStep> = emptyList()
+    private var carStep = 0
+    private var carJob: kotlinx.coroutines.Job? = null
+    /** The numbered lines of the test, while they are being sent. */
+    private var carTest = false
+
+    /** The sound goes to a Bluetooth device marked as a radio that can't show Hebrew (and not through Android Auto). */
+    private fun carRadioOn(): Boolean {
+        val o = c.outputs.output.value
+        return !inCar && o.kind == AudioOutput.Kind.BLUETOOTH && o.name != null && o.name in c.user.latinDevices.value
+    }
+
+    /** What that radio shows now, starting a new round when the song or the settings changed; null when there is no such radio. */
+    private fun carRadioText(np: NowPlaying, st: Station): CarRadioText? {
+        if (carTest) return carRound.getOrNull(carStep)?.let { CarRadioText(it.text, "", "") }
+        if (!carRadioOn()) { stopCarRound(); return null }
+        val s = np.song
+        val station = Latin.of(st.name)
+        val artist = s?.let(CarLine::latinArtist) ?: station
+        val album = s?.album?.removeSuffix(" - Single")?.removeSuffix(" - EP")?.let(Latin::of).orEmpty()
+        val round = CarLine.round(
+            c.user.carLine.value, c.user.carLetters.value, s?.let(CarLine::latinTitle), artist.takeIf { s != null }, album, s?.year, station,
+            np.program?.let(Latin::of), np.host?.let(Latin::of),
+        )
+        if (round != carRound) { carRound = round; carStep = 0; runCarRound() } else if (carJob?.isActive != true) runCarRound()
+        return CarRadioText(round.getOrNull(carStep)?.text ?: station, artist, album)
+    }
+
+    private fun stopCarRound() { carJob?.cancel(); carJob = null; carRound = emptyList(); carStep = 0 }
+
+    /** The item the lines belong to: they never go onto another one. */
+    private var carItem: String? = null
+    /** A podcast's or a recording's own title and artist, while plain letters stand in for them. */
+    private class OwnNames(val id: String, val title: CharSequence?, val artist: CharSequence?, val display: CharSequence?, val subtitle: CharSequence?)
+    private var ownNames: OwnNames? = null
+
+    /** Podcasts and recordings on a car radio without Hebrew: the same lines as a song's, made from their name and show. */
+    private fun onDemandCarText() {
+        val st = currentStation() ?: return
+        if (followSongs(st) || carTest) return
+        if (!carRadioOn()) { stopCarRound(); putNamesBack(); return }
+        val own = keepNames() ?: return
+        val show = Latin.of(st.show ?: own.artist?.toString() ?: "")
+        val round = CarLine.round(c.user.carLine.value, c.user.carLetters.value, Latin.of(own.title?.toString() ?: st.name), show, null, null, null)
+        if (round.isEmpty()) return
+        if (round != carRound || carItem != own.id) { carRound = round; carStep = 0 }
+        sendCarLine(carRound[carStep.coerceIn(carRound.indices)].text, artist = show)
+        if (carJob?.isActive != true || round != carRound) runCarRound()
+    }
+
+    private fun keepNames(): OwnNames? {
+        val item = player.currentMediaItem ?: return null
+        carItem = item.mediaId
+        return ownNames?.takeIf { it.id == item.mediaId } ?: item.mediaMetadata.let { OwnNames(item.mediaId, it.title, it.artist, it.displayTitle, it.subtitle) }.also { ownNames = it }
+    }
+
+    private fun putNamesBack() {
+        val own = ownNames ?: return; ownNames = null
+        val item = player.currentMediaItem?.takeIf { it.mediaId == own.id } ?: return
+        player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle(own.title).setArtist(own.artist).setDisplayTitle(own.display).setSubtitle(own.subtitle).build()).build())
+    }
+
+    /** Goes through the lines while playing. Only the title changes: nothing else in the app hears of it. */
+    private fun runCarRound() {
+        carJob?.cancel()
+        carItem = player.currentMediaItem?.mediaId
+        if (carRound.size < 2) return
+        carJob = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(carRound.getOrNull(carStep)?.ms ?: CarLine.STEP_MS)
+                if (!player.playWhenReady || (!carTest && !carRadioOn())) break
+                if (carTest && carStep == carRound.lastIndex) break
+                carStep = (carStep + 1) % carRound.size
+                sendCarLine(carRound[carStep].text)
+            }
+            if (carTest) { carTest = false; carRound = emptyList(); carJob = null; if (currentStation()?.let(::followSongs) == false) onDemandCarText() else tracker.current?.let { applyNowPlaying(it) } }
+        }
+    }
+
+    private fun sendCarLine(text: String, artist: String? = null) {
+        val item = player.currentMediaItem?.takeIf { it.mediaId == carItem } ?: return
+        val m = item.mediaMetadata
+        if (m.title?.toString() == text && (artist == null || m.artist?.toString() == artist)) return
+        val b = m.buildUpon().setTitle(text)
+        if (artist != null) b.setArtist(artist)
+        // (The phone's own screens show the display title: that one keeps the real name.)
+        ownNames?.takeIf { it.id == item.mediaId }?.let { b.setDisplayTitle(it.display ?: it.title).setSubtitle(it.subtitle ?: it.artist) }
+        player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(b.build()).build())
+    }
+
+    /** "Test the car display": sends numbered lines for half a minute. False when nothing is playing. */
+    private fun testCarDisplay(): Boolean {
+        if (!player.isPlaying) return false
+        carTest = true; carRound = CarLine.testRound(); carStep = 0
+        if (currentStation()?.let(::followSongs) == false) keepNames() else carItem = player.currentMediaItem?.mediaId
+        sendCarLine(carRound[0].text)
+        runCarRound()
+        return true
     }
 
     /**
@@ -747,7 +870,7 @@ class PlaybackService : MediaLibraryService() {
     private fun compositeKey(song: com.israeliradio.app.songinfo.SongInfo, st: Station): String {
         // The faces depend on who is credited (writers can arrive after the cover) and the badge on the station.
         val people = (listOf(song.artist) + (song.lyricists + song.composers + song.writers).map { it.he ?: it.en ?: "" }).joinToString(",")
-        return song.key + "|" + (song.artworkUrl ?: "-") + "|" + st.id + "|" + people.hashCode() + "|" + CarArt.LAYOUT_VERSION
+        return song.key + "|" + (song.artworkUrl ?: "-") + "|" + st.id + "|" + people.hashCode() + "|" + (song.year ?: "") + "|" + c.user.carWriters.value + c.user.carPhotos.value + songHebrew(song) + "|" + CarArt.LAYOUT_VERSION
     }
 
     /**
@@ -760,7 +883,8 @@ class PlaybackService : MediaLibraryService() {
         c.appScope.launch {
             try {
                 val people = runCatching { c.people.forSong(song, songHebrew(song)) }.getOrElse { emptyList() }
-                    .filter { it.info?.imageUrl != null }
+                    .filter { it.info?.imageUrl != null && c.user.carPhotos.value }
+                val lines = if (c.user.carWriters.value) CarArt.strip(song, songHebrew(song)) else emptyList()
                 val singer = if (song.artworkUrl == null) people.firstOrNull { it.performer } else null
                 val faces = people.filter { it !== singer }
                     .mapNotNull { p -> p.info?.imageUrl?.let { ArtworkProvider.remoteUri(this@PlaybackService, it) } }
@@ -769,8 +893,8 @@ class PlaybackService : MediaLibraryService() {
                     base = ArtworkProvider.remoteUri(this@PlaybackService, singer.info!!.imageUrl!!),
                     photos = faces,
                     badge = ArtworkProvider.artworkUri(this@PlaybackService, st),
-                    baseIsPhoto = true,
-                ) else CarArt.compose(this@PlaybackService, key, base, faces, baseIsPhoto = false)
+                    baseIsPhoto = true, lines = lines,
+                ) else CarArt.compose(this@PlaybackService, key, base, faces, baseIsPhoto = false, lines = lines)
                 made ?: return@launch
                 composites[key] = made
                 if (composites.size > 40) composites.keys.take(10).forEach { composites.remove(it) }
@@ -905,7 +1029,7 @@ class PlaybackService : MediaLibraryService() {
         val st = currentStation()
         // The plain song title (the player's own title has the year added while in the car).
         val np = tracker.current?.takeIf { it.stationId == st?.id }
-        val title = np?.song?.let { it.displayTitle(songHebrew(it)) } ?: np?.program ?: player.mediaMetadata.title?.toString()
+        val title = np?.song?.let { it.displayTitle(songHebrew(it)) } ?: np?.program ?: (player.mediaMetadata.displayTitle ?: player.mediaMetadata.title)?.toString()
         WidgetBridge.publish(this, st?.id, st?.displayName(isHebrewUi(this)), title?.takeIf { it != st?.displayName(isHebrewUi(this)) }, player.playWhenReady)
     }
 
@@ -929,6 +1053,9 @@ class PlaybackService : MediaLibraryService() {
                 lastOnDemand = null
             }
             lastItemId = mediaItem?.mediaId
+            // The car radio's lines belong to what played before.
+            carTest = false; stopCarRound(); ownNames = null
+            currentUri = mediaItem?.localConfiguration?.uri?.toString()
             com.israeliradio.app.Diag.log("play", mediaItem?.mediaId?.let { id ->
                 // Your own files' names stay out of diagnostic reports.
                 if (id.startsWith("local:")) "a file of yours (#${id.hashCode().toUInt().toString(16)})"
@@ -969,7 +1096,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayingNow = isPlaying
-            if (isPlaying) fadeIn()
+            if (isPlaying) { fadeIn(); onDemandCarText() }
             // Live radio and your own files are analysed; podcasts (mostly talk) and recordings are not.
             runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
@@ -984,6 +1111,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val st = currentStation()
             if (playWhenReady) {
+                c.stopTvForRadio()
+                if (carRound.size > 1 && carJob?.isActive != true) runCarRound()
                 c.playbackGaveUp.value = null
                 // Coming back from a long pause: jump to the live broadcast instead of old buffered audio.
                 if (st?.isOnDemand != true && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L) player.seekToDefaultPosition()

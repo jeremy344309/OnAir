@@ -58,17 +58,18 @@ fun OnAirTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composabl
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
         title = { ScreenTitle(title, main = onBack == null) },
-        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
+        navigationIcon = { if (onBack != null && !LocalBox.current) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
         actions = actions,
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnAirLargeTopBar(title: String, scroll: TopAppBarScrollBehavior) {
+fun OnAirLargeTopBar(title: String, scroll: TopAppBarScrollBehavior, onBack: (() -> Unit)? = null) {
     LargeTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
         title = { ScreenTitle(title) }, scrollBehavior = scroll,
+        navigationIcon = { if (onBack != null && !LocalBox.current) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
     )
 }
 

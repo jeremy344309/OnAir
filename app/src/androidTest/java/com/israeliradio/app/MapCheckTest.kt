@@ -59,7 +59,7 @@ class MapCheckTest {
         }
         for (look in listOf("DAY", "NIGHT")) {
             app.container.user.setLook(look); MapStatus.events.clear(); delay(2_000)
-            if (tap("Stations") && tap("Radio map")) {
+            if (tap("Radio") && tap("Map")) {
                 for (s in listOf(15, 25)) { delay(if (s == 15) 15_000 else 10_000); screenshot("map_${look}_$s") }
                 // Closer: double taps over Europe.
                 repeat(5) { i ->

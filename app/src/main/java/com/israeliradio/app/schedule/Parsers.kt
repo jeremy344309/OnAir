@@ -129,6 +129,12 @@ data class LiveInfo(
                 (s.end == null || now.isBefore(s.end.plusSeconds(graceSeconds)))
         }
 
+    /** Something that isn't a song (talk, news, a jingle) began after the last song did. */
+    fun movedOn(now: Instant): Boolean {
+        val song = segments.lastOrNull { GlzLiveParser.looksLikeSong(it.desc) && it.start != null && !now.isBefore(it.start) }?.start ?: return false
+        return segments.any { !GlzLiveParser.looksLikeSong(it.desc) && it.start != null && it.start.isAfter(song) && !now.isBefore(it.start) }
+    }
+
     /** Songs that already finished, oldest first. */
     fun pastSongs(now: Instant): List<LiveSegment> =
         segments.filter { GlzLiveParser.looksLikeSong(it.desc) && it.start != null && !now.isBefore(it.start) }

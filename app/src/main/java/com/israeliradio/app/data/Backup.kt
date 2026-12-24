@@ -18,7 +18,7 @@ import java.io.IOException
  * and progress), as one JSON file the user saves wherever they like (Drive, Downloads…).
  * Recordings, caches and logs are not included.
  */
-class Backup(private val context: Context, private val user: UserRepository, private val podcasts: PodcastRepository) {
+class Backup(private val context: Context, private val user: UserRepository, private val podcasts: PodcastRepository, private val tv: com.israeliradio.app.tv.TvRepository) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     /** What a backup file holds (already checked), shown before restoring. */
@@ -29,7 +29,11 @@ class Backup(private val context: Context, private val user: UserRepository, pri
         val podcasts: JsonObject?,
         internal val checked: List<UserRepository.SettingEntry>,
         internal val podcastState: PodcastState?,
+        internal val tvPrefs: com.israeliradio.app.tv.TvPrefs? = null,
+        internal val tvLists: com.israeliradio.app.tv.TvLists? = null,
     ) {
+        /** TV channels the file holds (0 when its links were left out). */
+        val tvChannels: Int get() = tvLists?.lists?.sumOf { l -> l.channels.count { it.backupOf == null } } ?: 0
         private val state: UserState? by lazy { UserRepository.backupState(checked) }
         /** Settings that will be restored (one this version doesn't know is kept if readable, left out if not). */
         val checkedCount: Int get() = checked.size
@@ -39,15 +43,9 @@ class Backup(private val context: Context, private val user: UserRepository, pri
         val podcastCount: Int get() = podcastState?.subscriptions?.size ?: 0
     }
 
-    suspend fun write(uri: Uri) = withContext(Dispatchers.IO) {
-        val doc = buildJsonObject {
-            put("app", JsonPrimitive("OnAir"))
-            put("format", JsonPrimitive(FORMAT))
-            put("createdAt", JsonPrimitive(java.time.LocalDateTime.now().withNano(0).toString()))
-            put("appVersion", JsonPrimitive(BuildConfig.VERSION_NAME))
-            put("settings", user.exportSettings())
-            put("podcasts", podcasts.exportState())
-        }
+    /** @param withTvLinks also the TV channel lists with their links (they can hold private keys: only when asked for) */
+    suspend fun write(uri: Uri, withTvLinks: Boolean = false) = withContext(Dispatchers.IO) {
+        val doc = document(withTvLinks)
         // Some storage apps (e.g. Drive) don't accept "wt"; the file was just created, so "w" is the same.
         val out = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
             ?: context.contentResolver.openOutputStream(uri, "w") ?: throw IOException("couldn't open the file")
@@ -70,18 +68,26 @@ class Backup(private val context: Context, private val user: UserRepository, pri
         val c = parse(text)
         // Everything is checked now, before the listener is asked to confirm.
         val pods = c.podcasts?.let { p -> runCatching { podcasts.decodeState(p) }.getOrElse { throw IOException("damaged backup (podcasts)") } }
-        return Contents(c.createdAt, c.appVersion, c.settings, c.podcasts, c.checked, pods)
+        val root = Json.parseToJsonElement(text) as JsonObject
+        val tvPrefs = root["tv"]?.let { runCatching { tv.readPrefs(it) }.getOrElse { throw IOException("damaged backup (TV)") } }
+        val tvLists = root["tvLists"]?.let { runCatching { tv.readLists(it) }.getOrElse { throw IOException("damaged backup (TV channels)") } }
+        return Contents(c.createdAt, c.appVersion, c.settings, c.podcasts, c.checked, pods, tvPrefs, tvLists)
     }
 
     /** The backup file's text for the current data (what [write] saves). */
-    suspend fun text(): String = json.encodeToString(JsonObject.serializer(), buildJsonObject {
+    suspend fun text(withTvLinks: Boolean = false): String = json.encodeToString(JsonObject.serializer(), document(withTvLinks))
+
+    private suspend fun document(withTvLinks: Boolean): JsonObject = buildJsonObject {
         put("app", JsonPrimitive("OnAir"))
         put("format", JsonPrimitive(FORMAT))
         put("createdAt", JsonPrimitive(java.time.LocalDateTime.now().withNano(0).toString()))
         put("appVersion", JsonPrimitive(BuildConfig.VERSION_NAME))
         put("settings", user.exportSettings())
         put("podcasts", podcasts.exportState())
-    })
+        tv.awaitLoaded()
+        put("tv", tv.exportPrefs())
+        if (withTvLinks) put("tvLists", tv.exportLists())
+    }
 
     private val journal get() = java.io.File(context.filesDir, "restore_journal.json")
 
@@ -97,11 +103,14 @@ class Backup(private val context: Context, private val user: UserRepository, pri
         val tmp = java.io.File(journal.path + ".tmp")
         tmp.writeText(json.encodeToString(JsonObject.serializer(), j))
         if (!tmp.renameTo(journal)) throw IOException("couldn't prepare the restore")
+        val oldTv = tv.exportPrefs() to tv.exportLists()
         try {
             user.importSettings(c.settings)
             c.podcastState?.let { podcasts.replaceState(it) }
+            if (c.tvPrefs != null || c.tvLists != null) tv.replace(c.tvPrefs, c.tvLists)
         } catch (e: Throwable) {
             com.israeliradio.app.Diag.log("backup", "restore failed, putting the old data back: $e")
+            if (c.tvPrefs != null || c.tvLists != null) runCatching { tv.replace(tv.readPrefs(oldTv.first), tv.readLists(oldTv.second)) }
             rollBack()
             throw IOException("couldn't restore: nothing was changed")
         }

@@ -141,7 +141,7 @@ class DeviceCheckTest {
                 // Home shows a large card instead of the small bar: go to Stations first.
                 val dm = ctx.resources.displayMetrics
                 val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
-                runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.text("Stations")), 3_000)?.click() }
+                runCatching { androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wait(Until.findObject(By.text("Radio")), 3_000)?.click() }
                 delay(2_000)
                 ua.executeShellCommand("input tap ${dm.widthPixels / 3} ${(dm.heightPixels * 0.875).toInt()}").close()
                 delay(4_000)
@@ -437,11 +437,11 @@ class DeviceCheckTest {
                 androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView(text)
             }.getOrDefault(false)
             if (tap("Library")) { delay(2_000); tap("Podcasts"); delay(8_000); screenshot("31_podcasts") }
-            if (tap("N12")) { delay(6_000); screenshot("32_show_page"); tap("Back") }
+            if (tap("N12")) { delay(6_000); screenshot("32_show_page"); tap("Back"); delay(800); tap("Back") }
             delay(1_000); front(); delay(1_500)
-            if (tap("Stations")) {
+            if (tap("Radio")) {
                 delay(2_000)
-                if (tap("Radio map")) {
+                if (tap("Map")) {
                     delay(20_000); screenshot("33_radio_map")
                     log("  light map ready=${com.israeliradio.app.ui.MapStatus.ready} shown=${com.israeliradio.app.ui.MapStatus.shown} last=${com.israeliradio.app.ui.MapStatus.lastError}")
                     // Tap the middle of the map: a bubble zooms in, a dot opens its station card.
@@ -454,9 +454,8 @@ class DeviceCheckTest {
             front(); delay(1_000)
             if (tap("Library")) {
                 delay(1_500)
-                if (tap("Recordings")) { delay(3_000); screenshot("34_recordings") }
-                if (tap("My files")) { delay(3_000); screenshot("34b_my_files") }
-                tap("Podcasts"); delay(1_000)
+                if (tap("Recordings")) { delay(3_000); screenshot("34_recordings"); tap("Back") }
+                if (tap("My files")) { delay(3_000); screenshot("34b_my_files"); tap("Back") }
             }
             front(); delay(1_000)
             if (tap("Home")) { delay(4_000); screenshot("35_home_with_podcasts") }
@@ -500,7 +499,7 @@ class DeviceCheckTest {
             c.user.setOpenPlayer(false)
             ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             delay(3_000)
-            if (tap("Stations") && tap("Radio map")) {
+            if (tap("Radio") && tap("Map")) {
                 for (s in listOf(10, 20, 30)) {
                     delay(10_000); screenshot("40_map_dark_${s}s")
                     log("  map alive at ${s}s ready=${com.israeliradio.app.ui.MapStatus.ready} shown=${com.israeliradio.app.ui.MapStatus.shown} crashes=${com.israeliradio.app.ui.MapStatus.renderCrashes} last=${com.israeliradio.app.ui.MapStatus.lastError}")
@@ -575,18 +574,18 @@ class DeviceCheckTest {
         }
         if (reach("Israeli Hits")) { delay(6_000); screenshot("22c_collection"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         c.user.setOpenPlayer(false)
-        tapText("Stations"); delay(6_000)
+        tapText("Radio"); delay(6_000)
         screenshot("23_browse")
         swipeUp(); delay(3_000); screenshot("24_browse_genres")
         if (reach("Oldies")) { delay(8_000); screenshot("24c_genre_oldies"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         swipeUp(); delay(3_000); screenshot("24b_browse_more")
-        tapText("Settings"); delay(2_500)
+        tapText("Home"); delay(800); tapText("Settings"); delay(2_500)
         screenshot("27_settings_top")
         if (tapText("Equalizer")) { delay(2_500); screenshot("28_equalizer"); sh("input keyevent KEYCODE_BACK"); delay(1_500) }
         swipeUp(); delay(1_500); screenshot("27b_settings_middle")
         swipeUp(); delay(1_500); screenshot("27c_settings_end")
         if (reach("Customize Home")) { delay(1_500); screenshot("29b_settings_home"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
-        if (reach("Android Auto")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (reach("Cars")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (reach("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         repeat(6) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
         if (reach("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
@@ -599,7 +598,7 @@ class DeviceCheckTest {
         /** Opens the full player by tapping the mini player (left of its play/pause button). */
         fun openPlayer(): Boolean {
             // On Home the large "now playing" card takes the place of the small bar: use another tab.
-            dev.wait(Until.findObject(By.text("Stations")), 2_000)?.let { o -> runCatching { o.click() }; Thread.sleep(1_500) }
+            dev.wait(Until.findObject(By.text("Radio")), 2_000)?.let { o -> runCatching { o.click() }; Thread.sleep(1_500) }
             val btn = dev.wait(Until.findObject(By.descContains("Pause")), 3_000)
                 ?: dev.wait(Until.findObject(By.descContains("השהיה")), 1_000)
                 ?: dev.wait(Until.findObject(By.descContains("Play")), 1_000)
@@ -608,15 +607,8 @@ class DeviceCheckTest {
             return true
         }
         fun front() = ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        /** Scrolls the full player down until the Music insights card is on screen. */
-        suspend fun toInsights() {
-            repeat(6) {
-                if (dev.hasObject(By.textContains("Music insights")) || dev.hasObject(By.textContains("תובנות מוזיקה"))) {
-                    sh("input swipe ${w / 2} ${(h * 0.6).toInt()} ${w / 2} ${(h * 0.35).toInt()} 400"); delay(1_000); return
-                }
-                sh("input swipe ${w / 2} ${(h * 0.75).toInt()} ${w / 2} ${(h * 0.3).toInt()} 400"); delay(900)
-            }
-        }
+        /** The player's Insights tab. */
+        suspend fun toInsights() { (dev.wait(Until.findObject(By.text("Insights")), 1_500) ?: dev.wait(Until.findObject(By.text("תובנות")), 1_000))?.let { o -> runCatching { o.click() }; delay(1_200) } ?: log("  (no Insights tab)") }
         tapText("Home"); delay(2_000)
         c.user.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.MUSIC_WHEEL)
         // A music-only station (Galgalatz sometimes airs talk shows).
@@ -670,7 +662,7 @@ class DeviceCheckTest {
 
         // Hebrew (chosen the way a user does), large text, narrow screen: nothing cut off or reversed.
         front(); delay(2_000)
-        tapText("Settings"); delay(1_500)
+        tapText("Home"); delay(800); tapText("Settings"); delay(1_500)
         // Settings keeps its scroll position: go back to the top first.
         repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
         repeat(3) { if (!dev.hasObject(By.text("Language"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
@@ -688,7 +680,7 @@ class DeviceCheckTest {
         sh("input keyevent KEYCODE_BACK"); delay(1_000)
         sh("settings put system font_scale 1.0"); sh("wm size reset"); sh("wm density 420")
         delay(2_000); front(); delay(2_000)
-        tapText("הגדרות"); delay(1_500)
+        tapText("בית"); delay(800); tapText("הגדרות"); delay(1_500)
         repeat(3) { if (!dev.hasObject(By.text("שפה"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.4).toInt()} 400"); delay(700) } }
         if (tapText("שפה")) { delay(1_200); tapText("English"); delay(5_000) }
         c.user.setAppLanguage("")

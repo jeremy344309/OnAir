@@ -7,6 +7,7 @@ import com.israeliradio.app.songinfo.RawSong
 import com.israeliradio.app.songinfo.SongEnricher
 import com.israeliradio.app.songinfo.SongHistory
 import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.songinfo.hasCredits
 import com.israeliradio.app.songinfo.hasHebrew
 import com.israeliradio.app.songinfo.parseStreamTitle
 import com.israeliradio.app.songinfo.sameSong
@@ -72,6 +73,11 @@ class NowPlayingTracker(
     /** The song as named by the station itself (feed or stream title), and since when. */
     private var stationRaw: RawSong? = null
     private var stationSince: Instant = Instant.EPOCH
+    /** When the station last began a song of its own: what Shazam heard before that is over. */
+    private var lastSongAt: Instant = Instant.EPOCH
+    private val gap = SongGap()
+    /** Radio stations whose stream titles come as "Title - Artist" (learned from lookups). */
+    var swapped: SwappedStations? = null
     /** The last song the station itself named (with details), to recognise it if Shazam hears it too. */
     private var lastStationSong: SongInfo? = null
     private var lastStationRaw: RawSong? = null
@@ -131,7 +137,7 @@ class NowPlayingTracker(
         if (station?.id != st.id) {
             program = null; host = null; programImage = null; nextProgram = null
             song = null; songRaw = null; icyRaw = null; sourceHasSongs = false; last = null
-            stationRaw = null; stationSince = Instant.EPOCH; lastStationSong = null; lastStationRaw = null
+            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
             enrichJob?.cancel()
             idJob?.cancel(); idJob = null
             identifier?.reset()
@@ -143,6 +149,7 @@ class NowPlayingTracker(
         job?.cancel()
         station = st
         job = scope.launch { loop(st) }
+        startLateLookups()
         val ident = identifier
         if (ident != null && idJob?.isActive != true) {
             idJob = scope.launch { ident.run(st.id, { idWanted() }, playing, { idMode() != SongIdMode.OFF }) { applySong(st) } }
@@ -159,7 +166,7 @@ class NowPlayingTracker(
         if (!same) {
             program = null; host = null; programImage = null; nextProgram = null
             song = null; songRaw = null; icyRaw = null; sourceHasSongs = false; last = null
-            stationRaw = null; stationSince = Instant.EPOCH; lastStationSong = null; lastStationRaw = null
+            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
             enrichJob?.cancel(); idJob?.cancel(); idJob = null
             identifier?.reset()
             newsCheck = false; newsSince = Instant.EPOCH; manualAt = Instant.EPOCH
@@ -266,6 +273,8 @@ class NowPlayingTracker(
         job = null
         idJob?.cancel()
         idJob = null
+        lateJob?.cancel()
+        lateJob = null
         newsCheck = false
     }
 
@@ -287,9 +296,12 @@ class NowPlayingTracker(
     /** Called with each stream title from the audio stream (ICY metadata). */
     fun onStreamTitle(raw: String?) {
         val st = station ?: return
-        icyRaw = parseStreamTitle(raw, st.searchKeys())
+        icyRaw = parseStreamTitle(raw, st.searchKeys())?.let { if (swapped?.contains(st.id) == true) it.flipped() else it }
         if (!sourceHasSongs) updateStationSong(st, icyRaw)
     }
+
+    /** When Kan's current song is due to end. */
+    private var kanEnd: Instant? = null
 
     private fun kanChannel(st: Station): String? = st.kanSongChannel()
 
@@ -300,6 +312,8 @@ class NowPlayingTracker(
             var poll = 300_000L
             var raw: RawSong? = null
             var hasSongSource = false
+            // The song is known to be over (its time is up, or the feed went on to something else).
+            var over = false
 
             val live = runCatching { schedules.live(st, fresh) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
             fresh = false
@@ -313,6 +327,7 @@ class NowPlayingTracker(
                 nextProgram = live.nextTitle
                 val seg = live.currentSong(now)
                 raw = seg?.desc?.let { parseStreamTitle(it) }
+                over = seg == null && live.movedOn(now)
                 val wasChecking = newsCheck
                 newsCheck = false
                 if (seg != null && raw != null && seg.end == null && seg.start != null) {
@@ -320,7 +335,7 @@ class NowPlayingTracker(
                     // item is posted, even through the news. End it once it must be over.
                     val dur = song?.takeIf { it.key == raw!!.key }?.durationMs
                     val limit = java.time.Duration.ofMillis((dur ?: 6 * 60_000L) + 45_000L)
-                    if (now.isAfter(seg.start.plus(limit))) raw = null
+                    if (now.isAfter(seg.start.plus(limit))) { raw = null; over = true }
                     // News is read on the hour: if the song began before the hour, check the
                     // audio (Shazam) during the first minutes; two misses = it's not that song.
                     val hour = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
@@ -329,7 +344,7 @@ class NowPlayingTracker(
                         newsCheck = true
                         newsSince = hour
                         if (!wasChecking) identifier.poke()
-                        if (identifier.missesSince(hour) >= 2) raw = null
+                        if (identifier.missesSince(hour) >= 2) { raw = null; over = true }
                     }
                 }
                 // Fill "recently played" with songs the feed already lists.
@@ -340,6 +355,9 @@ class NowPlayingTracker(
                     }
                 }
                 poll = if (hasSongSource) 20_000L else 90_000L
+            } else if (st.live != null && sourceHasSongs) {
+                hasSongSource = true // the feed didn't answer this time
+                poll = 20_000L
             } else if (st.schedule != null) {
                 val p = runCatching { schedules.currentProgram(st, now) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                 val next = runCatching { schedules.nextProgram(st, now)?.title }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
@@ -354,8 +372,14 @@ class NowPlayingTracker(
                 if (kt != null) {
                     hasSongSource = true
                     raw = RawSong(kt.artists.joinToString(", "), kt.title)
+                    kanEnd = kt.endTime
                     kt.program?.let { program = it }
                     kt.programImage?.let { programImage = it }
+                }
+                else if (sourceHasSongs) {
+                    // One empty answer in the middle of a song: Kan still names its songs.
+                    hasSongSource = true
+                    over = kanEnd?.let { now.isAfter(it.plusSeconds(20)) } == true
                 }
                 // Ask again shortly after the current song is due to end.
                 val untilEnd = kt?.endTime?.let { java.time.Duration.between(now, it).toMillis() + 6_000L }
@@ -368,16 +392,23 @@ class NowPlayingTracker(
                 if (rt != null) {
                     hasSongSource = true
                     raw = rt.takeIf { it.artist.isNotEmpty() }
-                }
+                    over = raw == null // the feed says "talk"
+                } else if (sourceHasSongs) hasSongSource = true
                 poll = minOf(poll, 20_000L)
             }
+
+            // Songs only Shazam names end by the clock: look often enough to notice.
+            if (!hasSongSource && identifier != null && idMode() != SongIdMode.OFF) poll = minOf(poll, 60_000L)
 
             // A loop that was replaced (station change, tap to re-check) must not overwrite the new one's state.
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             sourceHasSongs = hasSongSource
-            updateStationSong(st, if (hasSongSource) raw else icyRaw)
+            val length = song?.takeIf { it.key == stationRaw?.key }?.durationMs
+            val held = if (hasSongSource) gap.next(raw, stationRaw, stationSince, length, over, now) else icyRaw
+            updateStationSong(st, held)
             publish(st)
-            delay(poll)
+            // While a gap is being bridged, look again soon enough to end it on time.
+            delay(if (gap.bridging) minOf(poll, 20_000L) else poll)
         }
     }
 
@@ -391,6 +422,7 @@ class NowPlayingTracker(
         if (raw?.key != stationRaw?.key) {
             stationRaw = raw
             stationSince = Instant.now()
+            if (raw != null) lastSongAt = stationSince
             if (raw?.key != hiddenKey) hiddenKey = null
             // Double-check mode: listen to the new song once a full clip of it has played.
             if (raw != null && idMode() == SongIdMode.ALWAYS) identifier?.poke()
@@ -404,7 +436,9 @@ class NowPlayingTracker(
         val mode = idMode()
         val id = identifier?.current?.takeIf { it.stationId == st.id && mode != SongIdMode.OFF }
         val useId = id != null && (
-            stationRaw == null ||
+            // The station names nothing now: what Shazam heard counts only while it can still be playing.
+            (stationRaw == null && (st.kind == com.israeliradio.app.data.LocalFiles.KIND ||
+                shazamStillOn(id.at, id.match.offsetSec, lastSongAt, Instant.now(), song?.takeIf { it.identifiedBy == "shazam" && songRaw?.key == shazamSong(id).first.key }?.durationMs))) ||
                 // The station's song was hidden during talk: what Shazam hears since then wins.
                 (hiddenKey != null && stationRaw?.key == hiddenKey && id.at.isAfter(hiddenAt)) ||
                 (mode == SongIdMode.ALWAYS && id.at.isAfter(stationSince)) ||
@@ -514,7 +548,7 @@ class NowPlayingTracker(
         enrichJob = scope.launch {
             val me = coroutineContext[Job]
             runCatching {
-                enricher.enrich(raw, base, israeli = st.builtIn || st.countryCode == "IL" || (st.kind == com.israeliradio.app.data.LocalFiles.KIND && hasHebrew(raw.artist + raw.title)), fresh = fresh) { found ->
+                enricher.enrich(raw, base, israeli = israeliSong(st, raw), fresh = fresh) { found ->
                     val info = found.copy(identifiedBy = base?.identifiedBy)
                     // A replaced lookup (e.g. by a tap to re-check) keeps quiet.
                     if (me?.isActive == true && songRaw?.key == raw.key && station?.id == st.id) {
@@ -525,6 +559,53 @@ class NowPlayingTracker(
                         if (matchTitle != null) identifier?.setDuration(matchTitle, info.durationMs)
                         if (info.complete && base == null) maybeHebrewCheck(st, raw, info)
                     }
+                }
+            }.onSuccess { info ->
+                if (me?.isActive != true) return@onSuccess
+                if (st.kind == null && base == null && raw == icyRaw && !sourceHasSongs && checkSwapped(st, raw, info)) return@onSuccess
+                if (info.partial) enricher.lookAgainLater(raw, st.id, israeliSong(st, raw))
+            }
+        }
+    }
+
+    private fun israeliSong(st: Station, raw: RawSong) = st.builtIn || st.countryCode == "IL" || (st.kind == com.israeliradio.app.data.LocalFiles.KIND && hasHebrew(raw.artist + raw.title))
+
+    /**
+     * Some stations send "Title - Artist". When a stream title is found nowhere as it is but fits
+     * a real song the other way round, it is turned around, for this station's next songs too.
+     */
+    private suspend fun checkSwapped(st: Station, raw: RawSong, info: SongInfo): Boolean {
+        val store = swapped ?: return false
+        val foundNothing = info.album == null && info.appleId == null && info.mbRecording == null && !info.hasCredits
+        if (!foundNothing || hasHebrew(raw.artist + raw.title)) return false
+        if (!enricher.fitsSwapped(raw)) return false
+        if (station?.id != st.id || songRaw?.key != raw.key) return false
+        val now = store.toggle(st.id)
+        com.israeliradio.app.Diag.log("song", "${st.id}: titles are ${if (now) "\"title - artist\"" else "\"artist - title\""}, turned around")
+        icyRaw = raw.flipped()
+        history.remove(st.id, raw.key)
+        updateStationSong(st, icyRaw)
+        return true
+    }
+
+    private var lateJob: Job? = null
+
+    /** Songs whose writers couldn't be looked up (a site was busy): asked for again while the radio plays. */
+    private fun startLateLookups() {
+        if (lateJob?.isActive == true) return
+        lateJob = scope.launch {
+            while (isActive) {
+                delay(LATE_EVERY_MS)
+                if (!playing()) continue
+                // The song playing now comes first; its own lookup is left alone while it runs.
+                if (enrichJob?.isActive == true) continue
+                val (stationId, info) = runCatching { enricher.lookAgain() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: continue
+                history.update(stationId, info)
+                val shown = song
+                if (station?.id == stationId && shown != null && shown.key == info.key) {
+                    song = info.copy(identifiedBy = shown.identifiedBy)
+                    if (lastStationRaw?.key == info.key) lastStationSong = song
+                    station?.let { publish(it) }
                 }
             }
         }
@@ -545,6 +626,8 @@ class NowPlayingTracker(
         com.israeliradio.app.Diag.log("song", "Hebrew check: listening once to ${raw.artist} – ${raw.title}")
         identifier.requestNow()
     }
+
+    private companion object { const val LATE_EVERY_MS = 40_000L }
 
     private fun publish(st: Station) {
         val source = when {

@@ -1,6 +1,9 @@
 package com.israeliradio.app
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
@@ -65,6 +68,7 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
             kotlinx.coroutines.flow.combine(container.localFiles.files, container.user.musicInsightsSaved) { _, on -> on }.collect { on -> if (!on) container.fileScanner.stop(); runCatching { container.fileScanner.schedule() } }
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
+        container.tvGuide.start()
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -94,7 +98,10 @@ class AppContainer(context: Context) {
             kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Diag.log("error", "background task failed: $e") },
     )
     private val ScheduleBrowserUa = com.israeliradio.app.schedule.ScheduleRepository.BROWSER_UA
+    /** For stream servers and stations' sites. */
     val userAgent = "OnAir/${BuildConfig.VERSION_NAME} (Android)"
+    /** For databases that ask apps to say who they are and how to reach them (MusicBrainz's form). */
+    val contactAgent = "OnAir/${BuildConfig.VERSION_NAME} ( ${BuildConfig.PROJECT_URL} )"
     /** Set by the playback service; exposed for diagnostics. */
     @Volatile var songIdentifier: com.israeliradio.app.songid.SongIdentifier? = null
     /** Live stream details of the current station (from the playback service). */
@@ -112,7 +119,7 @@ class AppContainer(context: Context) {
             val req = chain.request()
             val host = req.url.host
             if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org"))) {
-                chain.proceed(req.newBuilder().header("User-Agent", "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})").build())
+                chain.proceed(req.newBuilder().header("User-Agent", contactAgent).build())
             } else chain.proceed(req)
         }
         // Remembers how each website answered (shown in the diagnostic report).
@@ -134,7 +141,7 @@ class AppContainer(context: Context) {
 
     val catalog: StationCatalog = StationCatalog.load(context)
     val registry = StationRegistry(catalog.stations)
-    val radioBrowser = RadioBrowserClient(http, userAgent)
+    val radioBrowser = RadioBrowserClient(http, contactAgent)
     val tuneIn = com.israeliradio.app.data.TuneInClient(http, ScheduleBrowserUa)
     val directory = StationDirectory(catalog, radioBrowser, registry, tuneIn)
     val resolver = com.israeliradio.app.playback.StreamResolver(http, tuneIn)
@@ -143,13 +150,13 @@ class AppContainer(context: Context) {
     val user = UserRepository(context.applicationContext, catalog, registry, appScope)
     val schedules = ScheduleRepository(http)
     val logos = StationLogos(context.applicationContext)
-    val songs = SongEnricher(context.applicationContext, http, "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
+    val songs = SongEnricher(context.applicationContext, http, contactAgent)
     val history = SongHistory(file = java.io.File(context.filesDir, "song_history.json"))
     val definitions = com.israeliradio.app.songinfo.MusicDefinitions(http)
     val people = com.israeliradio.app.songinfo.PeopleLookup(context.applicationContext, http).also { p ->
         songs.hebrewName = { name -> p.hebrewName(name) }
         songs.hebrewNames = { name -> p.hebrewNames(name) }
-        songs.performerInfo = { name -> p.lookup(name, performer = true) }
+        songs.performerInfo = { name, hint -> p.lookup(name, performer = true, hint = hint) }
     }
     private val countryShapes by lazy {
         runCatching {
@@ -164,8 +171,8 @@ class AppContainer(context: Context) {
         com.israeliradio.app.data.ListStore(java.io.File(context.filesDir, "lists")), appScope, tuneIn,
     )
     val updates = com.israeliradio.app.data.Updates(context.applicationContext, http)
-    val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, podcasts) }
-    val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, userAgent)
+    val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, podcasts, tvChannels) }
+    val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, contactAgent)
     val recorder = com.israeliradio.app.playback.StreamRecorder(context.applicationContext, http, userAgent, appScope)
     /** The stream link playing right now: station id → link (used by the recorder). */
     val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
@@ -175,11 +182,45 @@ class AppContainer(context: Context) {
 
     /** Loudness and lyrics tags of the file playing (published by the player service). */
     val fileExtras = MutableStateFlow<com.israeliradio.app.data.FileExtras?>(null)
-    val lyrics = com.israeliradio.app.lyrics.LyricsRepository(http, java.io.File(context.filesDir, "lyrics"), "OnAir/${BuildConfig.VERSION_NAME} (${BuildConfig.PROJECT_URL})")
+    val lyrics = com.israeliradio.app.lyrics.LyricsRepository(http, java.io.File(context.filesDir, "lyrics"), contactAgent)
     val listening = com.israeliradio.app.data.ListeningLog(java.io.File(context.filesDir, "listening.jsonl"))
     /** What your files sound like ("Sounds like this"). */
     val soundPrints = com.israeliradio.app.data.SoundPrints(java.io.File(context.filesDir, "sound_prints.bin"))
     val fileScanner: com.israeliradio.app.data.FileScanner by lazy { com.israeliradio.app.data.FileScanner(context.applicationContext, localFiles, soundPrints, { user.musicInsightsSaved.first() }) { music } }
+
+    // ---- live TV
+
+    /** For TV links only. It has no part in the diagnostic report's list of websites: the links are private. */
+    private val tvHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
+    }
+    /** The app runs on a TV (box): its own screens for the remote control. */
+    val isTvBox: Boolean by lazy { com.israeliradio.app.tv.isTelevision(context) }
+    val tvChannels = com.israeliradio.app.tv.TvRepository(context.applicationContext, tvHttp, appScope)
+    val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
+    private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
+        e.pauseRadio = { pausePlayer?.invoke() }
+        // Only the sound plays: the notification and the lock screen say what's on.
+        appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            e.state.map { it.channel?.id.takeIf { _ -> it.soundOnly } }.distinctUntilChanged().collectLatest { id ->
+                while (id != null) {
+                    val now = System.currentTimeMillis()
+                    e.setProgram(runCatching { tvGuide.programs(now, now + 1, listOf(id))[id]?.firstOrNull()?.title }.getOrNull())
+                    kotlinx.coroutines.delay(30_000)
+                }
+            }
+        }
+    } }
+    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp) }
+    val tv: com.israeliradio.app.tv.TvEngine by tvEngine
+    /** Set by the radio's player while it runs. */
+    @Volatile var pausePlayer: (() -> Unit)? = null
+    @Volatile var radioWantsToPlay: (() -> Boolean)? = null
+    fun isRadioPlaying(): Boolean = radioWantsToPlay?.invoke() == true
+    /** Sends numbered lines to the car radio; false when nothing is playing. */
+    @Volatile var testCarDisplay: (() -> Boolean)? = null
+    /** The radio starts: a TV channel that is on stops. */
+    fun stopTvForRadio() { if (tvEngine.isInitialized()) tv.stopForRadio() }
 
     /** Which speaker, headphones or car the sound goes to. */
     val outputs by lazy { com.israeliradio.app.playback.OutputWatcher(context.applicationContext) }

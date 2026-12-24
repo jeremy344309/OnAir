@@ -86,6 +86,12 @@ class ListeningLog(private val file: File) {
 
     suspend fun clear() = lock.withLock { loaded().clear(); withContext(Dispatchers.IO) { file.delete() }; _version.value++ }
 
+    /** When each of these artists was last heard (in this app). */
+    suspend fun lastHeard(artists: List<FollowedArtist>): Map<FollowedArtist, Long> {
+        val all = lock.withLock { loaded().toList() }
+        return withContext(Dispatchers.Default) { artists.mapNotNull { a -> all.lastOrNull { a.plays(it.artist) }?.let { a to it.at } }.toMap() }
+    }
+
     suspend fun summary(p: ListeningPeriod, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): ListeningSummary {
         val all = lock.withLock { loaded().toList() }
         return withContext(Dispatchers.Default) { summarize(all, p, today, zone) }
