@@ -282,7 +282,7 @@ internal fun GuideGrid(
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp).height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
                             val on = remote?.active == true && remote.row == id
                             Box(Modifier.width(names).fillMaxHeight().clip(RoundedCornerShape(10.dp)).then(if (remote == null) Modifier.clickable { onRow(id) } else if (on && remote.item == null) Modifier.background(MaterialTheme.colorScheme.primary) else Modifier).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(name, style = MaterialTheme.typography.titleSmall.byContent(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(name, color = if (on && remote.item == null) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.Unspecified, style = MaterialTheme.typography.titleSmall.byContent(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             val list = items[id]
                             when {
