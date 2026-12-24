@@ -1029,7 +1029,7 @@ class PlaybackService : MediaLibraryService() {
         val st = currentStation()
         // The plain song title (the player's own title has the year added while in the car).
         val np = tracker.current?.takeIf { it.stationId == st?.id }
-        val title = np?.song?.let { it.displayTitle(songHebrew(it)) } ?: np?.program ?: player.mediaMetadata.title?.toString()
+        val title = np?.song?.let { it.displayTitle(songHebrew(it)) } ?: np?.program ?: (player.mediaMetadata.displayTitle ?: player.mediaMetadata.title)?.toString()
         WidgetBridge.publish(this, st?.id, st?.displayName(isHebrewUi(this)), title?.takeIf { it != st?.displayName(isHebrewUi(this)) }, player.playWhenReady)
     }
 

@@ -132,7 +132,10 @@ fun BoxMain(vm: PlayerViewModel) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (watching && st.channel != null) { BoxWatch(keys) { watching = false }; return@Box }
         if (radio && player.station != null) { BoxRadioPlayer(vm, player) { radio = false }; return@Box }
-        LaunchedEffect(enter) { if (enter > 0 || section == BoxSection.HOME) for (i in 0 until 25) { if (inContent) break; runCatching { content.requestFocus() }; delay(90) } }
+        LaunchedEffect(enter) {
+            // (These two put the remote where it belongs themselves; this is only for when they have nothing to show.)
+            if (section == BoxSection.TV || section == BoxSection.GUIDE) delay(1_000)
+            if (enter > 0 || section == BoxSection.HOME) for (i in 0 until 25) { if (inContent) break; runCatching { content.requestFocus() }; delay(90) } }
         Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 27.dp)) {
             Column(Modifier.width(172.dp).fillMaxHeight().padding(end = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
