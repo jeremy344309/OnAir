@@ -61,7 +61,7 @@ enum class BoxMode(val label: Int) { FAVORITES(R.string.tab_favorites), COUNTRY(
 class BoxPlace(mode: BoxMode? = null, first: String? = null, second: String? = null, channel: String? = null) {
     /** null: not chosen yet (favorites when there are any, else the last way of listing). */
     var mode by mutableStateOf(mode)
-    /** The country (or category) and the category (or country) inside it. "sports/Soccer" is a part of a category. */
+    /** The country (or category) and the category (or country) inside it. A part of a category goes behind it. */
     var first by mutableStateOf(first); var second by mutableStateOf(second)
     var channel by mutableStateOf(channel)
     /** The page itself shows the channel being watched: the menu needn't. */
@@ -70,9 +70,11 @@ class BoxPlace(mode: BoxMode? = null, first: String? = null, second: String? = n
 }
 @Composable fun rememberBoxPlace(): BoxPlace = rememberSaveable(saver = BoxPlace.Saver) { BoxPlace() }
 
-/** Categories with their parts under them: "sports", "sports/Soccer". */
-private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + "/" + it.key, it.count) } }
-private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore('/'), category?.substringAfter('/', "")?.ifEmpty { null })
+/** Between a category and a part of it in a key. (Names in a list can hold any ordinary sign: "24/7".) */
+private const val PART = '\u001F'
+/** Categories with their parts under them: "sports", then its "Soccer". */
+private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + PART + it.key, it.count) } }
+private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore(PART), category?.substringAfter(PART, "")?.ifEmpty { null })
 
 /** The TV section: how to list the channels on top, then country, category and channels beside each other (or the guide). */
 @Composable
@@ -80,6 +82,8 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
     val c = LocalContext.current.container; val repo = c.tvChannels
     val all by repo.all.collectAsStateWithLifecycle(); val channels by repo.channels.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
     var hold by remember { mutableStateOf<TvChannel?>(null) }; var filtering by remember { mutableStateOf(false) }
+    val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
+    if (all.isEmpty() && (!loaded || lists.isNotEmpty())) { LoadingBox(); return }
     if (all.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
@@ -118,17 +122,17 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     val start = remember(b, byCategory) { b.shown.firstOrNull { it.id == watched }?.let { if (byCategory) TvBrowse.categoryOf(it) else TvBrowse.countryOf(it) } }
     val first = place.first?.takeIf { x -> firsts.any { it.key == x } } ?: start ?: firsts.firstOrNull()?.key
     val inside = remember(b, first, byCategory) {
-        val p = firsts.firstOrNull { it.key == first?.substringBefore('/') } ?: return@remember emptyList<Place>()
-        if (byCategory) { val l = listOf3(b, null, first); if ('/' in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside)
+        val p = firsts.firstOrNull { it.key == first?.substringBefore(PART) } ?: return@remember emptyList<Place>()
+        if (byCategory) { val l = listOf3(b, null, first); if (PART in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside)
     }
     val second = place.second?.takeIf { x -> inside.any { it.key == x } }
     val list = remember(b, first, second, byCategory) { if (byCategory) listOf3(b, second, first) else listOf3(b, first, second) }
     if (firsts.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
-    val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }
+    val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
     val state = remember(first, second, byCategory) { LazyListState((list.indexOfFirst { it.id == watched } - 1).coerceAtLeast(0)) }
     // The first time: on the channel you were on, else on the first country.
-    LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.isSuccess) { ready = true; return@LaunchedEffect } } }
+    LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.getOrDefault(false)) { ready = true; return@LaunchedEffect } } }
     // Hiding a channel takes its row away: the remote goes back to the list, not to nowhere.
     val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
     LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
@@ -141,9 +145,9 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
         }
         if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 128.dp else 150.dp)) {
             ColumnTitle(if (byCategory) R.string.country_word else R.string.category_word)
-            LazyColumn(Modifier.fillMaxHeight().focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                item(key = "*") { BoxPlaceRow(Place("*", list.size.takeIf { second == null } ?: inside.filter { '/' !in it.key }.sumOf { it.count }), !byCategory, own, second == null, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
-                items(inside, key = { it.key }) { p -> BoxPlaceRow(p, !byCategory, own, p.key == second, onFocus = { if (ready) place.second = p.key }) { runCatching { listFocus.requestFocus() } } }
+            LazyColumn(Modifier.fillMaxHeight().focusRestorer(insideFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                item(key = "*") { BoxPlaceRow(Place("*", list.size.takeIf { second == null } ?: inside.filter { PART !in it.key }.sumOf { it.count }), !byCategory, own, second == null, if (second == null) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
+                items(inside, key = { it.key }) { p -> BoxPlaceRow(p, !byCategory, own, p.key == second, if (p.key == second) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = p.key }) { runCatching { listFocus.requestFocus() } } }
             }
         }
         Column(Modifier.weight(1f)) {
@@ -158,7 +162,7 @@ private fun ColumnTitle(text: Int) = Text(stringResource(text), style = Material
 
 @Composable
 private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, selected: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
-    val part = p.key.substringAfter('/', "")
+    val part = p.key.substringAfter(PART, "")
     BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
         Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (p.key == "*") stringResource(R.string.all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -215,9 +219,12 @@ private fun BoxFavorites(place: BoxPlace, list: List<TvChannel>, onHold: (TvChan
     val state = remember { LazyListState((list.indexOfFirst { it.id == target } - 1).coerceAtLeast(0)) }
     var stand by remember { mutableStateOf<TvChannel?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { place.showsPicture = true; onDispose { place.showsPicture = false } }
-    LaunchedEffect(Unit) { repeat(10) { delay(70); if (runCatching { focus.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(10) { delay(70); if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
+    // A favorite taken away takes its row along: the remote goes back to the list.
+    val listFocus = remember { FocusRequester() }; val count = list.size; var before by remember { mutableIntStateOf(count) }
+    LaunchedEffect(count) { if (count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(.62f)) { BoxChannelColumn(list, state, target, focus, onStand = { stand = it; place.channel = it.id }, onHold = onHold, onPlay = onPlay) }
+        Column(Modifier.weight(.62f)) { BoxChannelColumn(list, state, target, focus, Modifier.focusRequester(listFocus), onStand = { stand = it; place.channel = it.id }, onHold = onHold, onPlay = onPlay) }
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(.38f).fillMaxHeight()) {
             if (st.channel != null) { TvPicture(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)), forceFit = true); Spacer(Modifier.height(12.dp)) }

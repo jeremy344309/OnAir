@@ -74,7 +74,7 @@ object PlaylistImport {
     }
 
     /** A TV channel list has guide ids or names its guide; a radio list doesn't. */
-    fun looksLikeTv(text: String): Boolean = Regex("(?i)(url-tvg|x-tvg-url)=\"[^\"]+\"").containsMatchIn(text) || Regex("(?i)tvg-id=\"[^\"]+\"").findAll(text).take(3).count() >= 3
+    fun looksLikeTv(text: String): Boolean = !text.contains("radio=\"true\"", true) && (Regex("(?i)(url-tvg|x-tvg-url)=\"[^\"]+\"").containsMatchIn(text) || Regex("(?i)tvg-id=\"[^\"]+\"").findAll(text).take(3).count() >= 3)
 
     fun station(name: String?, url: String): Station = Station(
         id = "custom:" + MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(16),

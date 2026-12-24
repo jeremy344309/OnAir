@@ -62,6 +62,9 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     private val prefsFile = File(context.filesDir, "tv_prefs.json")
     private val lock = Mutex()
     private val ready = CompletableDeferred<Unit>()
+    private val _loaded = MutableStateFlow(false)
+    /** The lists were read (right after an update that takes a moment): only now "no channels" means none. */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     private val _lists = MutableStateFlow<List<TvList>>(emptyList())
     val lists: StateFlow<List<TvList>> = _lists.asStateFlow()
@@ -96,11 +99,15 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
                 _lists.value = now.lists
             }
             if (beforeFile.exists()) _before.value = beforeFile.lastModified()
+            _loaded.value = true
             ready.complete(Unit)
         }
     }
 
     suspend fun awaitLoaded() = ready.await()
+
+    /** A list that was read and waits for your word, by the place that asked for it: turning the phone doesn't lose it. */
+    val looked = MutableStateFlow<Pair<String, ListPreview>?>(null)
 
     private fun <T> read(f: File, s: KSerializer<T>): T? {
         if (!f.exists()) return null
@@ -147,7 +154,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** Downloads a playlist added from a link again, to see what changed. */
     suspend fun previewUpdate(id: String): ListPreview? {
         val l = _lists.value.firstOrNull { it.id == id } ?: return null
-        return preview(download(l.url ?: return null), l.name, l.url)
+        return preview(download(l.url ?: return null), l.name, l.url, l.id)
     }
 
     private fun nameOf(url: String) = runCatching { java.net.URI(url) }.getOrNull()?.let { u ->
@@ -171,13 +178,14 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     /** The one way in for a playlist's text, wherever it came from: what it holds and what it would change. Throws when it is no use. */
-    suspend fun preview(text: String, name: String, url: String?): ListPreview {
+    suspend fun preview(text: String, name: String, url: String?, of: String? = null): ListPreview {
         ready.await()
         return withContext(Dispatchers.Default) {
             if (M3uReader.isOneStream(text)) {
                 if (url == null) throw ListProblem(ListProblem.Kind.ONE_STREAM)
-                val one = M3uReader.channels(listOf(RawChannel(name, url, null, null, null, null)))
-                return@withContext ListPreview(name, url, one, emptyList(), 0, emptyList(), null, oneStream = true)
+                // (Named after its website: the end of such a link is often a private key.)
+                val site = TvGuide.hostOf(url).takeIf { it != "?" } ?: "TV"
+                return@withContext ListPreview(site, url, M3uReader.channels(listOf(RawChannel(site, url, null, null, null, null))), emptyList(), 0, emptyList(), null, oneStream = true)
             }
             val raw = M3uReader.parse(text)
             if (raw.channels.isEmpty()) throw ListProblem(if (text.contains("#EXTINF", true) || text.contains("#EXTM3U", true)) ListProblem.Kind.NO_CHANNELS else ListProblem.Kind.NOT_A_LIST)
@@ -186,10 +194,17 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val said = HashMap<String, TvFacts.RawPlace>()
             val plain = M3uReader.channels(raw.channels) { id, e -> said[id] = TvFacts.RawPlace(e.country, e.language) }
             val channels = placed(plain) { said[it.id] ?: TvFacts.RawPlace(null, null) }
-            val same = ChannelLists.replacedBy(_lists.value, channels, name, url)
-            val change = if (same.isEmpty()) null else same.flatMap { it.channels }.let { old -> ChannelLists.difference(old, ChannelLists.carry(old, channels, emptySet(), same[0].id).channels) }
+            val same = _lists.value.filter { it.id == of }.ifEmpty { ChannelLists.replacedBy(_lists.value, channels, name, url) }
+            val change = if (same.isEmpty()) null else ChannelLists.carry(same.map { it.channels }, channels, emptySet(), same[0].id).let { ChannelLists.difference(same.flatMap { l -> l.channels }, it.channels, it.renamed.keys) }
             ListPreview(name, url, channels, raw.guides, raw.skipped, same, change)
         }
+    }
+
+    /** One broadcast under the name you gave it. */
+    fun named(p: ListPreview, name: String): ListPreview {
+        if (!p.oneStream || name.isBlank()) return p
+        val c = M3uReader.channels(listOf(RawChannel(name.trim(), p.url!!, null, null, null, null)))
+        return ListPreview(name.trim(), p.url, c, p.guides, p.skipped, p.replaces, p.change, true)
     }
 
     /** Saves a list that was looked at: in the place of the ones it is a new copy of ([update]), or beside them. */
@@ -205,7 +220,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val id = old.firstOrNull()?.id ?: ("l" + System.currentTimeMillis().toString(36))
             val channels = withContext(Dispatchers.Default) {
                 if (old.isEmpty()) ChannelLists.unique(p.channels, taken, id)
-                else ChannelLists.carry(old.flatMap { it.channels }, p.channels, taken, id).also { renamed = it.renamed }.channels
+                else ChannelLists.carry(old.map { it.channels }, p.channels, taken, id).also { renamed = it.renamed }.channels
             }
             val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides)
             val at = old.firstOrNull()?.let { o -> lists.indexOfFirst { it.id == o.id } } ?: lists.size
@@ -222,10 +237,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
     /** Saves new lists (and choices, when ids moved), keeping what was there for one step back. Inside the lock. */
     private suspend fun change(next: List<TvList>, prefs: TvPrefs) {
-        if (_lists.value.isNotEmpty()) {
-            write(beforeFile, Before.serializer(), Before(_lists.value, _prefs.value.takeIf { it != prefs }))
-            _before.value = System.currentTimeMillis()
-        }
+        write(beforeFile, Before.serializer(), Before(_lists.value, _prefs.value.takeIf { it != prefs }))
+        _before.value = System.currentTimeMillis()
         write(listFile, TvLists.serializer(), TvLists(next, TvLists.NOW)); _lists.value = next
         if (prefs != _prefs.value) { write(prefsFile, TvPrefs.serializer(), prefs); _prefs.value = prefs }
     }

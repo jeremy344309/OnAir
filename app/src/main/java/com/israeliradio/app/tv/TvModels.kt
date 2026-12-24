@@ -95,6 +95,8 @@ data class ChannelMemory(
     val size: PictureSize = PictureSize.FIT,
     /** Picture height really seen last time (1080, 720 …). */
     val seenHeight: Int? = null,
+    /** The same for each of its links, by their place in the list ("0": the main one). */
+    val seenBy: Map<String, Int> = emptyMap(),
     /** The guide channel picked by hand ("" = none). */
     val guideId: String? = null,
     /** Your own word on where the channel belongs, over the list's. */

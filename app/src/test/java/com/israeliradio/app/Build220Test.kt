@@ -36,6 +36,7 @@ import com.israeliradio.app.ui.placeCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,11 +163,11 @@ https://a.example/4.m3u8
     @Test fun anUpdateKeepsFavorites() {
         val old = listOf(ch("tv:1", "Harbor One | הנמל", guide = "h", number = 11), ch("tv:2@B", "Kite Kids", guide = "k"), ch("tv:3", "Gone TV"), ch("tv:4", "News 5", guide = "n5"), ch("tv:5", "Kite Kids", guide = "k2"))
         val new = listOf(ch("x1", "Kite Kids", guide = "k2"), ch("x2", "Kite Kids", guide = "k"), ch("x3", "Harbor One | הנמל", guide = "h", number = 12), ch("x4", "News Five", guide = "N5"), ch("x5", "Brand New"), ch("x6", "Harbor One (Backup)", guide = "h", backupOf = "x3", group = "Israel - General - Backups"))
-        val c = ChannelLists.carry(old, new, setOf("tv:9"), "L")
+        val c = ChannelLists.carry(listOf(old), new, setOf("tv:9"), "L")
         assertEquals(listOf("tv:5", "tv:2@B", "tv:1", "tv:4", "x5", "x6"), c.channels.map { it.id }); assertEquals("tv:1", c.channels[5].backupOf)
         val d = ChannelLists.difference(old, c.channels); assertEquals(4, d.kept); assertEquals(listOf("x5"), d.added.map { it.id }); assertEquals(listOf("tv:3"), d.gone.map { it.id })
         // A new channel never gets the id of one that is gone, nor of one in another list.
-        assertEquals("tv:3@L", ChannelLists.carry(old, listOf(ch("tv:3", "Something else")), emptySet(), "L").channels[0].id); assertEquals("tv:9@L", ChannelLists.unique(listOf(ch("tv:9")), setOf("tv:9"), "L")[0].id)
+        assertEquals("tv:3@L", ChannelLists.carry(listOf(old), listOf(ch("tv:3", "Something else")), emptySet(), "L").channels[0].id); assertEquals("tv:9@L", ChannelLists.unique(listOf(ch("tv:9")), setOf("tv:9"), "L")[0].id)
     }
 
     @Test fun oneNewListForTwoOldOnes() {
@@ -177,10 +178,16 @@ https://a.example/4.m3u8
         assertEquals(listOf("C"), ChannelLists.replacedBy(listOf(a, link), new, "x", "https://l.example/x.m3u").map { it.id })
         assertTrue(ChannelLists.replacedBy(listOf(a), listOf(ch("z", "Quite another")), "TV", null).isEmpty())
         // What was chosen for the second copy of a channel goes over to the one that stays.
-        val c = ChannelLists.carry(a.channels + b.channels, new, emptySet(), "A")
+        val c = ChannelLists.carry(listOf(a.channels, b.channels), new, emptySet(), "A")
         assertEquals("a3", c.renamed["a3@B"]); assertEquals("b1", c.channels[10].id)
-        val p = ChannelLists.renamed(TvPrefs(favorites = listOf("a3@B", "a1", "a3"), hidden = setOf("a3@B"), channels = mapOf("a3@B" to ChannelMemory(country = "FR")), last = "a3@B"), c.renamed)
-        assertEquals(listOf("a3", "a1"), p.favorites); assertEquals(setOf("a3"), p.hidden); assertEquals("FR", p.channels["a3"]!!.country); assertEquals("a3", p.last)
+        val p = ChannelLists.renamed(TvPrefs(favorites = listOf("a3@B", "a1", "a3"), hidden = setOf("a3@B", "a7"), channels = mapOf("a3@B" to ChannelMemory(country = "FR")), last = "a3@B"), c.renamed)
+        assertEquals(listOf("a3", "a1"), p.favorites); assertEquals(setOf("a7"), p.hidden) // only its second copy was hidden: it stays in sight
+        assertEquals(setOf("a3"), ChannelLists.renamed(TvPrefs(hidden = setOf("a3@B", "a3")), c.renamed).hidden); assertTrue(ChannelLists.renamed(TvPrefs(hidden = setOf("a3")), c.renamed).hidden.isEmpty())
+        // And the second copy isn't called "gone".
+        assertEquals(emptyList<String>(), ChannelLists.difference(a.channels + b.channels, c.channels, c.renamed.keys).gone.map { it.id })
+        // Two channels of one name inside one list: nothing moves from the one that is gone to the other.
+        val two = listOf(ch("u1", "News 24").copy(country = "IL"), ch("u2", "News 24").copy(country = "US")); assertTrue(ChannelLists.carry(listOf(two), listOf(ch("v", "News 24").copy(country = "IL")), emptySet(), "A").renamed.isEmpty())
+       ; assertEquals("FR", p.channels["a3"]!!.country); assertEquals("a3", p.last)
     }
 
     @Test fun oneBroadcastIsNoList() {
@@ -360,5 +367,23 @@ https://a.example/4.m3u8
         runBlocking { com.israeliradio.app.tv.ChannelTest(okhttp3.OkHttpClient()).run(names.map { TvChannel(it, name = it, sources = listOf(TvSource("$base/$it"))) to 0 }) { r -> got[r.channel.id] = if (r.ok) "ok" else r.why!!.name } }
         server.close()
         assertEquals(mapOf("good.m3u8" to "ok", "b.ts" to "ok", "moved.m3u8" to "ok", "page.m3u8" to "WEB_PAGE", "no.m3u8" to "REFUSED", "empty.m3u8" to "NO_BROADCAST", "pagepieces.m3u8" to "WEB_PAGE", "nothing.m3u8" to "NOT_THERE"), got.toMap())
+    }
+
+    @Test fun numbersAreSearchedInNamesToo() {
+        val l = listOf(ch("a", "Two", number = 240), ch("b", "One", number = 24), ch("c", "News 24"), ch("d", "Kite"))
+        assertEquals(listOf("b", "a", "c"), TvBrowse.search(l, "24").map { it.id })
+    }
+
+    @Test fun manyBackupsAreMatchedQuickly() {
+        val e = (0 until 4_000).map { com.israeliradio.app.tv.RawChannel("Row $it", "https://a.example/$it", null, it, null, null) } + (0 until 2_000).map { com.israeliradio.app.tv.RawChannel("Row $it backup", "https://b.example/$it", null, null, null, "Backups") }
+        val t = System.currentTimeMillis(); val c = M3uReader.channels(e)
+        assertEquals(2, c[1_999].sources.size); assertTrue("${System.currentTimeMillis() - t} ms", System.currentTimeMillis() - t < 5_000)
+    }
+
+    @Test fun stoppedWorkIsNoFailure() = runBlocking {
+        // Cancelled work ends at once and as "cancelled", never as an ordinary failure.
+        var ended: Throwable? = null
+        val j = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { try { com.israeliradio.app.tv.withCalls { c -> while (true) { c.check(); Thread.sleep(5) } } } catch (x: Throwable) { ended = x; throw x } }
+        kotlinx.coroutines.delay(100); j.cancel(); j.join(); assertTrue(ended is kotlinx.coroutines.CancellationException)
     }
 }

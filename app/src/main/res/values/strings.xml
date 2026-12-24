@@ -807,8 +807,8 @@
     <string name="check_channels">Check channels</string>
     <string name="checked_fmt">%1$d of %2$d answered, %3$s</string>
     <string name="live_thumbnails">Pictures of what is on</string>
-    <string name="live_thumbnails_desc">In the channel lists, renewed every few minutes. Only on Wi-Fi, and only for channels on the screen.</string>
-    <string name="live_thumbnails_desc_box">In the channel lists, renewed every few minutes. They rest while a channel plays.</string>
+    <string name="live_thumbnails_desc">In the channel lists, renewed every few minutes. Only on Wi-Fi, and only for channels on the screen. If your service allows few connections at a time and channels stop on another device, turn this off.</string>
+    <string name="live_thumbnails_desc_box">In the channel lists, renewed every few minutes. They rest while a channel plays. If your service allows few connections at a time and channels stop on another device, turn this off.</string>
     <string name="show_tv_tab">Show the TV tab</string>
     <string name="show_tv_tab_desc">Bring it back in Settings, Home and tabs</string>
     <string name="add_list">Add a list</string>
@@ -825,7 +825,7 @@
     <string name="list_add_choice">Add as another list</string>
     <string name="list_add_desc">Your list stays; channels that are in both appear twice</string>
     <string name="list_undo_note">You can undo this in Channel lists.</string>
-    <string name="test_channels_long">Opens every link for a moment, on your own connection, and lists the ones that don\'t answer. It takes a few minutes and goes on if you leave this page.</string>
+    <string name="test_channels_long">Opens every link for a moment, on your own connection, and lists the ones that don\'t answer. It takes a few minutes and goes on if you leave this page. A channel that is playing stops first, and opening one ends the check: some services allow one connection at a time.</string>
     <string name="test_mobile_fmt">You are on mobile data. This can use about %d MB.</string>
     <string name="test_start">Check all channels</string>
     <string name="test_retry_failed">Try the failed ones again</string>
@@ -884,4 +884,7 @@
         <item quantity="one">%d no longer in it:</item>
         <item quantity="other">%d no longer in it:</item>
     </plurals>
+    <string name="last_seen_fmt">Last time: %1$s</string>
+    <string name="channel_name">Channel name</string>
+    <string name="test_offline">There is no internet, so the check stopped. Nothing was changed.</string>
 </resources>

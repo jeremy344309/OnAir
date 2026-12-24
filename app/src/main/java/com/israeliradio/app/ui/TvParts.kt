@@ -149,24 +149,29 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
         if (link != null) AsyncImage(
             model = ImageRequest.Builder(LocalContext.current).data(link).size(160).allowHardware(false).build(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(size * .08f),
             onSuccess = { r -> if (!lightLogos.containsKey(link)) lightLogos[link] = runCatching { mostlyLight(r.result.image.toBitmap()) }.getOrDefault(false); seen = true },
-            onError = { deadLogos += link; at = links.indexOf(link) + 1 },
+            onError = { r ->
+                // Gone or no picture: never asked again. No internet just now: only passed over this time.
+                val e = r.result.throwable
+                if (e is coil3.network.HttpException && e.response.code in 400..499 || e !is java.io.IOException && e !is coil3.network.HttpException) deadLogos += link
+                at = links.indexOf(link) + 1
+            },
         )
     }
 }
 
 /** What a channel showed a few minutes ago, or its logo until there is a picture. Asks for one only while it is in sight. */
 @Composable
-fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp) {
+fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, /** false (Home): shows a picture of the last hour when there is one, but fetches none */ fetch: Boolean = true) {
     val thumbs = LocalContext.current.container.tvThumbs
     val all by thumbs.pictures.collectAsStateWithLifecycle()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
-    val t = all[c.id]
+    if (fetch) androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
+    val minute = rememberNow(60_000); val t = all[c.id]?.takeIf { fetch || minute - it.at < 60 * 60_000L }
     Box(modifier.clip(RoundedCornerShape(corner)).background(tileColor(c.id)), contentAlignment = Alignment.Center) {
         if (t == null) ChannelLogo(c, 40.dp)
         else {
             AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(t.file).memoryCacheKey(t.file.name + t.at).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            val old = ((rememberNow(60_000) - t.at) / 60_000).toInt()
+            val old = ((minute - t.at) / 60_000).toInt()
             if (old > 15) CappedText(1f) { Text(stringResource(R.string.min_ago_fmt, old), color = Color.White, fontSize = 10.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .62f)).padding(horizontal = 5.dp, vertical = 1.dp)) }
         }
     }
@@ -214,10 +219,10 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
 /** A channel as a card: its picture, the programme, the channel. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, fetch: Boolean = true, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_options) else null, onLongClick = onMore, onClick = onClick)) {
         Box {
-            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp)
+            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, fetch)
             if (p != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .35f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(p.progress(now)).background(MaterialTheme.colorScheme.primary)) }
         }
         val name = c.displayName(isHebrew())

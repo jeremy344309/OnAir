@@ -97,6 +97,7 @@ class Build220DeviceTest {
         s.shot("01_home"); for (t in listOf("Home", "Radio", "TV", "My media")) s.seen(t, 2_000); s.must(s.gone("Guide") && s.gone("Library"), "four tabs")
         s.tap("TV"); s.seen("From a file"); s.shot("02_tv_empty")
         s.must(runCatching { c.tvChannels.add("<html><body>404</body></html>", "x", null) }.isFailure && c.tvChannels.lists.value.isEmpty(), "a web page isn't taken for a list")
+        c.tvChannels.previewLink("${server.base}/main.m3u8?key=secret").let { p -> s.must(p.oneStream && p.name == "127.0.0.1" && p.channels[0].name == "127.0.0.1", "a single broadcast is named after its website, never after its link (${p.name})") }
         s.tap("From a link"); s.type("${server.base}/list.m3u"); s.tap("Add")
         s.seen("In this list", 15_000); s.seen("13 channels"); s.shot("03_preview"); s.must(c.tvChannels.lists.value.isEmpty(), "nothing is saved before you say so"); s.tap("Add")
         s.must(until(15_000) { c.tvChannels.channels.value.size == 13 }, "13 channels (${c.tvChannels.channels.value.size})"); s.must(channel("North One").sources.size == 2, "the backup became its second link")

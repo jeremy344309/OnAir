@@ -481,7 +481,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("Home order=${u.homeOrder.value} hidden=${u.homeHidden.value}")
         appendLine("Tabs: tv=${u.tvTab.value} · open player=${u.openPlayer.value}")
         appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value} writers=${u.carWriters.value} · Latin text for ${u.latinDevices.value.size} devices, ${u.carLine.value}, ${u.carLetters.value} letters")
-        appendLine("TV: lists=${c.tvChannels.lists.value.size} channels=${c.tvChannels.channels.value.size} with a schedule now=${c.tvGuide.current.value.count { it.value.first != null }} thumbnails made=${c.tvThumbs.totals().first} (${c.tvThumbs.totals().second / 1024} KB) lyrics lookup=${u.lyricsLookup.value}")
+        appendLine("TV: lists=${c.tvChannels.lists.value.size} channels=${c.tvChannels.channels.value.size} with a schedule now=${runCatching { c.tvGuide.nowNext(System.currentTimeMillis()).count { it.value.first != null } }.getOrDefault(-1)} thumbnails made=${c.tvThumbs.totals().first} (${c.tvThumbs.totals().second / 1024} KB) lyrics lookup=${u.lyricsLookup.value}")
         appendLine("Recorder: ${if (c.recorder.state.value != null) "recording" else "idle"}")
     }
 

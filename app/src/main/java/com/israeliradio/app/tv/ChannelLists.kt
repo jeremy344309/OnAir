@@ -39,7 +39,8 @@ object ChannelLists {
      * never gets the id of one that is gone.
      * @param taken ids of the lists that stay
      */
-    fun carry(old: List<TvChannel>, new: List<TvChannel>, taken: Set<String>, listId: String): Carried {
+    fun carry(replaced: List<List<TvChannel>>, new: List<TvChannel>, taken: Set<String>, listId: String): Carried {
+        val old = replaced.flatten(); val inList = replaced.flatMapIndexed { n, l -> l.map { n } }
         val name = { c: TvChannel -> normalizeName(c.name) }
         val spare = { c: TvChannel -> if (c.backupOf != null || TvPlaces.isBackupGroup(c.group)) "b" else "m" }
         val keys: List<(TvChannel) -> String?> = listOf(
@@ -51,7 +52,7 @@ object ChannelLists {
             { c -> c.guideId?.let { spare(c) + "|g|" + it.lowercase() } },
             { c -> spare(c) + "|h|" + normalizeName(c.names.first()) },
         )
-        val from = arrayOfNulls<TvChannel>(new.size); val gone = LinkedHashSet(old.indices.toList())
+        val from = arrayOfNulls<TvChannel>(new.size); val fromList = IntArray(new.size) { -1 }; val gone = LinkedHashSet(old.indices.toList())
         for ((level, k) in keys.withIndex()) {
             val open = HashMap<String, ArrayDeque<Int>>()
             for (i in gone) k(old[i])?.let { open.getOrPut(it) { ArrayDeque() }.addLast(i) }
@@ -61,7 +62,7 @@ object ChannelLists {
                 // (These two say less: only when there is no doubt on either side.)
                 if (level >= 4 && (l.size != 1 || asks[key] != 1)) continue
                 val at = l.removeFirstOrNull() ?: continue
-                from[i] = old[at]; gone -= at
+                from[i] = old[at]; fromList[i] = inList[at]; gone -= at
             }
         }
         val used = HashSet(taken); old.forEach { used += it.id }
@@ -72,8 +73,11 @@ object ChannelLists {
             c.copy(id = id)
         }.map { c -> c.copy(backupOf = c.backupOf?.let { to[it] ?: it }) }
         // The same channel in two of the lists that are replaced: what was chosen for the second copy goes over to the first.
-        val kept = HashMap<String, String>(); out.forEachIndexed { i, c -> if (from[i] != null) kept.putIfAbsent(spare(new[i]) + name(new[i]), c.id) }
-        val renamed = gone.mapNotNull { i -> kept[spare(old[i]) + name(old[i])]?.let { old[i].id to it } }.toMap()
+        // (Two channels of one name inside one list are two channels: nothing moves between them.)
+        val kept = HashMap<String, ArrayList<Int>>(); out.indices.forEach { i -> if (from[i] != null) kept.getOrPut(spare(new[i]) + name(new[i])) { ArrayList() } += i }
+        val renamed = gone.mapNotNull { i ->
+            kept[spare(old[i]) + name(old[i])]?.firstOrNull { k -> fromList[k] != inList[i] && (old[i].country == null || out[k].country == null || old[i].country == out[k].country) }?.let { old[i].id to out[it].id }
+        }.toMap()
         return Carried(out, renamed)
     }
 
@@ -83,8 +87,11 @@ object ChannelLists {
         fun List<String>.now() = map { to[it] ?: it }.distinct()
         val memory = LinkedHashMap(p.channels)
         for ((a, b) in to) memory.remove(a)?.let { memory.putIfAbsent(b, it) }
+        // A second copy was often hidden because it was one too many: the channel is hidden only when every copy was.
+        val copies = to.entries.groupBy({ it.value }, { it.key })
+        val hidden = p.hidden.filter { it !in to && it !in copies } + copies.filter { (b, l) -> b in p.hidden && l.all { it in p.hidden } }.keys
         return p.copy(
-            favorites = p.favorites.now(), recent = p.recent.now(), hidden = p.hidden.map { to[it] ?: it }.toSet(), order = p.order.now(),
+            favorites = p.favorites.now(), recent = p.recent.now(), hidden = hidden.toSet(), order = p.order.now(),
             channels = memory, last = p.last?.let { to[it] ?: it }, silent = p.silent.map { to[it] ?: it }.toSet(),
         )
     }
@@ -92,10 +99,11 @@ object ChannelLists {
     /** What a new copy of a list would change. */
     class Difference(val kept: Int, val added: List<TvChannel>, val gone: List<TvChannel>)
 
-    fun difference(old: List<TvChannel>, new: List<TvChannel>): Difference {
+    /** @param twins second copies of channels that stay: those aren't gone */
+    fun difference(old: List<TvChannel>, new: List<TvChannel>, twins: Set<String> = emptySet()): Difference {
         val was = old.filter { it.backupOf == null }.associateBy { it.id }; val now = new.filter { it.backupOf == null }
         val ids = now.map { it.id }.toSet()
-        return Difference(now.count { it.id in was }, now.filter { it.id !in was }, was.values.filter { it.id !in ids })
+        return Difference(now.count { it.id in was }, now.filter { it.id !in was }, was.values.filter { it.id !in ids && it.id !in twins })
     }
 
     /** How many of [old]'s channels are (by name) in [new], 0..1. */

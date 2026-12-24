@@ -81,11 +81,11 @@ fun AddListButtons() {
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<ListResult?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    var preview by remember { mutableStateOf<ListPreview?>(null) }
+    val looked by c.tvChannels.looked.collectAsStateWithLifecycle()
     // Read first, shown, and saved only when you say how.
     fun add(work: suspend () -> ListPreview) {
         busy = true; done = null; problem = null
-        scope.launch { try { preview = work() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = problemText(e) } finally { busy = false } }
+        scope.launch { try { c.tvChannels.looked.value = "add" to work() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = problemText(e) } finally { busy = false } }
     }
     var asked by remember { mutableStateOf(0L) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -111,22 +111,23 @@ fun AddListButtons() {
         }
         problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp)) }
     }
-    preview?.let { p -> PreviewDialog(p, onClose = { preview = null }) { update -> preview = null; busy = true; c.appScope.launch { val r = runCatching { c.tvChannels.apply(p, update) }; withContext(Dispatchers.Main) { r.onSuccess { done = it }.onFailure { problem = R.string.list_not_saved }; busy = false } } } }
+    looked?.takeIf { it.first == "add" }?.second?.let { p -> PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; busy = true; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; withContext(Dispatchers.Main) { r.onSuccess { done = it }.onFailure { problem = R.string.list_not_saved }; busy = false } } } }
     if (link) TextDialog(stringResource(R.string.from_link), "", stringResource(R.string.link_hint), KeyboardType.Uri, stringResource(R.string.add_word), { link = false }) { t -> add { c.tvChannels.previewLink(t) } }
 }
 
 /** What a list holds and what it would change, before anything is saved. */
 @Composable
-fun PreviewDialog(p: ListPreview, onClose: () -> Unit, onApply: (update: Boolean) -> Unit) {
-    val he = isHebrew()
+fun PreviewDialog(p: ListPreview, onClose: () -> Unit, onApply: (ListPreview, update: Boolean) -> Unit) {
+    val he = isHebrew(); val repo = LocalContext.current.container.tvChannels
     val same = p.replaces.isNotEmpty()
     var update by remember(p) { mutableStateOf(same) }
+    var name by rememberSaveable { mutableStateOf(p.name) }
     @Composable fun names(l: List<TvChannel>) = l.take(4).joinToString(", ") { own(it.displayName(he)) } + if (l.size > 4) "…" else ""
     AlertDialog(
         onDismissRequest = onClose, title = { Text(stringResource(if (p.oneStream) R.string.one_channel_title else R.string.list_found_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (p.oneStream) { Text(stringResource(R.string.one_channel_text)); return@Column }
+                if (p.oneStream) { Text(stringResource(R.string.one_channel_text)); OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.channel_name)) }, modifier = Modifier.fillMaxWidth()); return@Column }
                 Text(pluralStringResource(R.plurals.channels_n, p.main, p.main) + (if (p.backups > 0) ", " + pluralStringResource(R.plurals.backups_n, p.backups, p.backups) else "") + (if (p.guides.isNotEmpty()) ", " + pluralStringResource(R.plurals.guides_n, p.guides.size, p.guides.size) else ""), style = MaterialTheme.typography.titleMedium)
                 if (p.skipped > 0) Text(pluralStringResource(R.plurals.lines_skipped, p.skipped, p.skipped), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (same) {
@@ -144,7 +145,7 @@ fun PreviewDialog(p: ListPreview, onClose: () -> Unit, onApply: (update: Boolean
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onApply(same && update) }, modifier = if (same) Modifier else Modifier.boxFirst()) { Text(stringResource(if (p.oneStream) R.string.add_channel else if (same && update) R.string.update_word else R.string.add_word)) } },
+        confirmButton = { TextButton(onClick = { onApply(repo.named(p, name), same && update) }, modifier = if (same) Modifier else Modifier.boxFirst()) { Text(stringResource(if (p.oneStream) R.string.add_channel else if (same && update) R.string.update_word else R.string.add_word)) } },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -170,7 +171,7 @@ internal fun TextDialog(title: String, start: String, hint: String, type: Keyboa
 /** Everything about TV: five pages, each named for what is on it. */
 @Composable
 fun TvSettingsScreen(isBox: Boolean, onBack: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf("") }
+    var page by rememberSaveable { mutableStateOf("") }; var came by rememberSaveable { mutableStateOf("") }
     val up = { page = when (page) { "names" -> "order"; "terms" -> "watching"; else -> "" } }
     BackHandler { if (page.isEmpty()) onBack() else up() }
     when (page) {
@@ -181,7 +182,7 @@ fun TvSettingsScreen(isBox: Boolean, onBack: () -> Unit) {
         "watching" -> Page(stringResource(R.string.watching), up) { WatchingPage(isBox) { page = "terms" } }
         "test" -> Page(stringResource(R.string.check_channels), up, scroll = false) { TestPage() }
         "terms" -> Page(stringResource(R.string.terms_title), up, reading = true) { AllTerms() }
-        else -> Page(stringResource(R.string.tv_settings), onBack) { TvSettingsRoot { page = it } }
+        else -> Page(stringResource(R.string.tv_settings), onBack) { TvSettingsRoot(came) { page = it; came = it } }
     }
 }
 
@@ -195,24 +196,24 @@ private fun Page(title: String, onBack: () -> Unit, scroll: Boolean = true, read
 }
 
 @Composable
-private fun TvSettingsRoot(open: (String) -> Unit) {
+private fun TvSettingsRoot(came: String, open: (String) -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
     val version by c.tvGuide.version.collectAsStateWithLifecycle(); val run by c.tvTest.state.collectAsStateWithLifecycle()
     val guides by produceState<List<GuideStatus>>(emptyList(), version) { value = withContext(Dispatchers.IO) { runCatching { c.tvGuide.status() }.getOrDefault(emptyList()) } }
-    val n = lists.sumOf { l -> l.channels.count { it.backupOf == null } }
+    val n = lists.sumOf { l -> l.channels.count { it.backupOf == null } }; val hidden = remember(lists, prefs.hidden) { lists.sumOf { l -> l.channels.count { it.id in prefs.hidden } } }
     SettingsGroup(null) {
-        SettingsRow(stringResource(R.string.channel_lists), if (lists.isEmpty()) stringResource(R.string.no_lists_yet) else pluralStringResource(R.plurals.lists_n, lists.size, lists.size) + ", " + pluralStringResource(R.plurals.channels_n, n, n) + ". " + stringResource(R.string.channel_lists_desc), R.drawable.ic_list, chevron = true) { open("lists") }
+        Box(Modifier.boxFirst(came == "lists" || came.isEmpty())) { SettingsRow(stringResource(R.string.channel_lists), if (lists.isEmpty()) stringResource(R.string.no_lists_yet) else pluralStringResource(R.plurals.lists_n, lists.size, lists.size) + ", " + pluralStringResource(R.plurals.channels_n, n, n) + ". " + stringResource(R.string.channel_lists_desc), R.drawable.ic_list, chevron = true) { open("lists") } }
         if (lists.isNotEmpty()) {
-            SettingsRow(stringResource(R.string.arrange_channels), stringResource(R.string.arrange_channels_desc) + if (prefs.hidden.isNotEmpty()) " " + pluralStringResource(R.plurals.hidden_n, prefs.hidden.size, prefs.hidden.size) else "", R.drawable.ic_swap_vert, chevron = true) { open("order") }
+            Box(Modifier.boxFirst(came == "order")) { SettingsRow(stringResource(R.string.arrange_channels), stringResource(R.string.arrange_channels_desc) + if (hidden > 0) " " + pluralStringResource(R.plurals.hidden_n, hidden, hidden) else "", R.drawable.ic_swap_vert, chevron = true) { open("order") } }
             val at = guides.filter { it.programs > 0 }.maxOfOrNull { it.updatedAt }
-            SettingsRow(stringResource(R.string.tv_guide), if (guides.isEmpty()) stringResource(R.string.no_guides_short) else pluralStringResource(R.plurals.guides_n, guides.size, guides.size) + (if (at != null) ", " + stringResource(R.string.updated_fmt, whenText(at)) else ""), R.drawable.ic_guide, chevron = true) { open("guide") }
-            SettingsRow(stringResource(R.string.watching), stringResource(if (LocalBox.current) R.string.watching_desc_box else R.string.watching_desc), R.drawable.ic_tv, chevron = true) { open("watching") }
-            SettingsRow(stringResource(R.string.check_channels), when {
+            Box(Modifier.boxFirst(came == "guide")) { SettingsRow(stringResource(R.string.tv_guide), if (guides.isEmpty()) stringResource(R.string.no_guides_short) else pluralStringResource(R.plurals.guides_n, guides.size, guides.size) + (if (at != null) ", " + stringResource(R.string.updated_fmt, whenText(at)) else ""), R.drawable.ic_guide, chevron = true) { open("guide") } }
+            Box(Modifier.boxFirst(came == "watching")) { SettingsRow(stringResource(R.string.watching), stringResource(if (LocalBox.current) R.string.watching_desc_box else R.string.watching_desc), R.drawable.ic_tv, chevron = true) { open("watching") } }
+            Box(Modifier.boxFirst(came == "test")) { SettingsRow(stringResource(R.string.check_channels), when {
                 run.running -> stringResource(R.string.testing_fmt, run.done, run.total)
                 prefs.checkedAt > 0 -> stringResource(R.string.checked_fmt, (prefs.checkedCount - prefs.silent.size).coerceAtLeast(0), prefs.checkedCount, whenText(prefs.checkedAt))
                 else -> stringResource(R.string.test_channels_desc)
-            }, R.drawable.sym_check, chevron = true) { open("test") }
+            }, R.drawable.sym_check, chevron = true) { open("test") } }
         }
     }
     if (lists.isEmpty()) Column(Modifier.padding(16.dp)) { AddListButtons() }
@@ -254,7 +255,7 @@ private fun ListRow(l: TvList) {
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<Int?>(null) }
     var removing by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<ListPreview?>(null) }
+    val looked by c.tvChannels.looked.collectAsStateWithLifecycle()
     val n = l.channels.count { it.backupOf == null }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(l.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -263,12 +264,12 @@ private fun ListRow(l: TvList) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (l.url != null) OutlinedButton(enabled = !busy, onClick = {
                 busy = true; note = null
-                scope.launch { note = try { preview = c.tvChannels.previewUpdate(l.id); null } catch (e: CancellationException) { throw e } catch (e: Exception) { problemText(e) }; busy = false }
+                scope.launch { note = try { c.tvChannels.previewUpdate(l.id)?.let { c.tvChannels.looked.value = l.id to it }; null } catch (e: CancellationException) { throw e } catch (e: Exception) { problemText(e) }; busy = false }
             }) { Text(stringResource(R.string.update_from_link)) }
             TextButton(onClick = { removing = true }) { Text(stringResource(R.string.remove)) }
         }
     }
-    preview?.let { p -> PreviewDialog(p, onClose = { preview = null }) { update -> preview = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(p, update) }; withContext(Dispatchers.Main) { note = if (r.isSuccess) R.string.list_updated else R.string.list_not_saved } } } }
+    looked?.takeIf { it.first == l.id }?.second?.let { p -> PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; withContext(Dispatchers.Main) { note = if (r.isSuccess) R.string.list_updated else R.string.list_not_saved } } } }
     if (removing) AlertDialog(
         onDismissRequest = { removing = false }, text = { Text(stringResource(R.string.remove_list_confirm, l.name)) },
         confirmButton = { TextButton(onClick = { removing = false; c.appScope.launch { c.tvChannels.remove(l.id) } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
@@ -378,11 +379,12 @@ private fun TestPage() {
                 SettingsButtons { OutlinedButton(onClick = { c.tvTest.cancel() }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.cancel)) } }
             } else {
                 if (run.finishedAt > 0) SettingsNote(if (run.bad.isEmpty()) stringResource(R.string.test_all_ok_fmt, run.total) else stringResource(R.string.test_bad_fmt, run.bad.size, run.total))
+                else if (run.offline) SettingsNote(stringResource(R.string.test_offline))
                 else if (run.cancelled) SettingsNote(stringResource(R.string.test_cancelled))
                 else if (prefs.checkedAt > 0) SettingsNote(stringResource(R.string.checked_fmt, (prefs.checkedCount - prefs.silent.size).coerceAtLeast(0), prefs.checkedCount, whenText(prefs.checkedAt)))
                 SettingsButtons {
-                    Button(onClick = { c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
-                    if (run.bad.isNotEmpty()) OutlinedButton(onClick = { c.tvTest.retryFailed() }) { Text(stringResource(R.string.test_retry_failed)) }
+                    Button(onClick = { c.tv.stop(); c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
+                    if (run.bad.isNotEmpty()) OutlinedButton(onClick = { c.tv.stop(); c.tvTest.retryFailed() }) { Text(stringResource(R.string.test_retry_failed)) }
                 }
             }
         }

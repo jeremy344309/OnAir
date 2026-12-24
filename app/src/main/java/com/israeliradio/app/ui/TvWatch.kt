@@ -587,8 +587,10 @@ internal fun heightOptions(st: TvState): List<ChoiceOption<Int?>> = listOf(Choic
 
 @Composable
 internal fun sourceOptions(st: TvState): List<ChoiceOption<Int>> = st.channel?.sources.orEmpty().mapIndexed { i, s ->
-    ChoiceOption(i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name })
+    ChoiceOption(i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name }, st.channel?.let { c -> seen(c.id)[i.toString()] }?.let { stringResource(R.string.last_seen_fmt, ltr("${it}p")) })
 }
+/** The height of the picture each of a channel's links showed last time. */
+@Composable private fun seen(id: String): Map<String, Int> = LocalContext.current.container.tvChannels.prefs.collectAsStateWithLifecycle().value.channels[id]?.seenBy.orEmpty()
 
 /** Which of the guides' channels is this one, picked by hand. */
 @OptIn(ExperimentalMaterial3Api::class)

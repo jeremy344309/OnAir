@@ -203,7 +203,7 @@ class AppContainer(context: Context) {
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
-        appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id }.distinctUntilChanged().collectLatest { id -> if (id != null) tvThumbs.channelOpened() else tvThumbs.channelClosed() } }
+        appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id }.distinctUntilChanged().collectLatest { id -> if (id != null) { tvTest.cancel(); tvThumbs.channelOpened(e.state.value.channel) } else tvThumbs.channelClosed() } }
         // Only the sound plays: the notification and the lock screen say what's on.
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             e.state.map { it.channel?.id.takeIf { _ -> it.soundOnly } }.distinctUntilChanged().collectLatest { id ->
@@ -215,9 +215,11 @@ class AppContainer(context: Context) {
             }
         }
     } }
-    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope) }
+    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope) {
+        runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } }.getOrDefault(true)
+    } }
     /** Small pictures of what is on. */
-    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) }
+    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running } }
     val tv: com.israeliradio.app.tv.TvEngine by tvEngine
     /** Set by the radio's player while it runs. */
     @Volatile var pausePlayer: (() -> Unit)? = null

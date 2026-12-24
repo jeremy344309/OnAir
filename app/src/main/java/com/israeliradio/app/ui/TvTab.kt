@@ -85,6 +85,7 @@ fun rememberTvNav() = TvNav(rememberSaveable { mutableStateOf(false) }, remember
 @Composable
 fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?) {
     val c = LocalContext.current.container; val tv = c.tv; val repo = c.tvChannels
+    val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
     val all by repo.all.collectAsStateWithLifecycle()
     val channels by repo.channels.collectAsStateWithLifecycle()
     val st by tv.state.collectAsStateWithLifecycle()
@@ -94,14 +95,15 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var filtering by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { repo.awaitLoaded(); val p = repo.prefs.value; if (p.startOnLast && tv.state.value.channel == null && !c.isRadioPlaying()) repo.find(p.last)?.let { tv.play(it); watching = true } }
-    if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); NoChannelsYet(onSettings) }; return }
+    if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.
     val play: (TvChannel, List<TvChannel>) -> Unit = { ch, from ->
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
-        searching = false; watching = true
+        watching = true // (the search stays as it is, for the way back)
     }
+    val toGuide = { watching = false; searching = false; place = ""; guide = true }
     val picture = remember { movableContentOf<Modifier> { m -> TvPicture(m) } }
     val channel = st.channel
     val holder = rememberSaveableStateHolder()
@@ -111,10 +113,10 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         val nowNext = rememberNowNext()
         if (full) {
             val list = remember(channels, tv.zapList) { val m = channels.associateBy { it.id }; tv.zapList.mapNotNull { m[it] }.ifEmpty { channels } }
-            FullScreenTv(st, nowNext[channel.id], list, nowNext, picture, onExit = { onFull(false) }, onPlay = { play(it, list) }, onGuide = { watching = false; guide = true }, onMini = onMini, onMore = { options = true })
+            FullScreenTv(st, nowNext[channel.id], list, nowNext, picture, onExit = { onFull(false) }, onPlay = { play(it, list) }, onGuide = { onFull(false); toGuide() }, onMini = onMini, onMore = { options = true })
         } else {
             BackHandler { watching = false }
-            WatchPage(st, picture, onBack = { watching = false }, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = { watching = false; place = ""; guide = true }, onPlay = play)
+            WatchPage(st, picture, onBack = { watching = false }, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
         }
         if (options) WatchOptions(st) { options = false }
     } else {
@@ -379,7 +381,7 @@ fun OnTvNow(onAll: () -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     if (channels.isEmpty()) return
     val list = remember(channels, prefs.favorites, prefs.recent) { homeChannels(channels, prefs.favorites, prefs.recent) }
     RowHeader(stringResource(R.string.on_tv_now), action = stringResource(R.string.all_channels), onAction = onAll)
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp) { onPlay(ch, list) } } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp, fetch = false) { onPlay(ch, list) } } }
 }
 
 /** Favorites, else what was watched lately, else the first ones. */

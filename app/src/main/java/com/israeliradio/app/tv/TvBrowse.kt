@@ -61,8 +61,9 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
         /** Channels whose number or name (in either language) fits what was typed. */
         fun search(channels: List<TvChannel>, q: String): List<TvChannel> {
             val t = q.trim(); if (t.isEmpty()) return emptyList()
-            t.toIntOrNull()?.let { n -> channels.filter { it.number?.toString()?.startsWith(n.toString()) == true }.takeIf { it.isNotEmpty() }?.let { return it } }
-            return channels.filter { it.name.contains(t, true) }.sortedBy { c -> c.names.minOf { n -> n.indexOf(t, ignoreCase = true).let { if (it < 0) 99 else it } } }
+            // "24": channel 24 and those from 240 on, then every channel with 24 in its name.
+            val numbers = t.toIntOrNull()?.let { n -> channels.filter { it.number?.toString()?.startsWith(n.toString()) == true }.sortedBy { it.number != n } }.orEmpty()
+            return (numbers + channels.filter { it.name.contains(t, true) }.sortedBy { c -> c.names.minOf { n -> n.indexOf(t, ignoreCase = true).let { if (it < 0) 99 else it } } }).distinctBy { it.id }
         }
     }
 }

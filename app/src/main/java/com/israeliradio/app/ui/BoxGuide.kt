@@ -97,7 +97,7 @@ fun BoxGuide(tv: Boolean, compact: Boolean, channels: List<TvChannel>, onTv: (Tv
     var held by remember { mutableStateOf(false) }; var down by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val grid = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(6) { delay(70); if (runCatching { grid.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(6) { delay(70); if (runCatching { grid.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     val floor = if (whenAt == GuideWhen.NOW) now else from
     fun channel() = byId[rows.getOrNull(r)?.first]
 

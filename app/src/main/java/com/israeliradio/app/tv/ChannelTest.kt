@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
@@ -27,14 +26,16 @@ data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, 
 }
 
 /** "Check channels": opens every link just far enough to see that the broadcast comes, on your own connection. */
-class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null) {
+class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null, private val online: () -> Boolean = { true }) {
     private val http = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
     /** A check that runs or has run: what was asked for stays the same while it lasts. */
-    data class Run(val total: Int = 0, val done: Int = 0, val running: Boolean = false, val bad: List<LinkResult> = emptyList(), val finishedAt: Long = 0, val cancelled: Boolean = false)
+    data class Run(val total: Int = 0, val done: Int = 0, val running: Boolean = false, val bad: List<LinkResult> = emptyList(), val finishedAt: Long = 0, val cancelled: Boolean = false, /** the internet went away: nothing was concluded */ val offline: Boolean = false)
     private val _run = MutableStateFlow(Run())
     val state: StateFlow<Run> = _run.asStateFlow()
     private var job: Job? = null
+    /** Which run the state belongs to: a stopped one has nothing more to say. */
+    @Volatile private var number = 0
 
     /** Checks every link of [channels]; the channels where none answers are remembered for the filter. */
     fun start(channels: List<TvChannel>) = begin(channels.flatMap { c -> c.sources.indices.map { c to it } }, emptyList(), channels.map { it.id }.toSet(), channels.size)
@@ -42,16 +43,22 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     /** Only the links that failed last time. */
     fun retryFailed() { val bad = _run.value.bad; if (bad.isNotEmpty()) begin(bad.map { it.channel to it.source }, bad, bad.map { it.channel.id }.toSet(), null) }
 
-    fun cancel() { job?.cancel(); job = null; _run.update { it.copy(running = false, cancelled = it.running) } }
+    fun cancel() { if (job?.isActive != true) return; number++; job?.cancel(); job = null; _run.update { it.copy(running = false, cancelled = it.running) } }
 
     private fun begin(links: List<Pair<TvChannel, Int>>, before: List<LinkResult>, about: Set<String>, checked: Int?) {
         val sc = scope ?: return
-        job?.cancel()
+        job?.cancel(); val me = ++number
         _run.value = Run(links.size, 0, true)
         job = sc.launch {
             val all = ConcurrentHashMap<String, Boolean>()
             val results = ArrayList<LinkResult>()
-            run(links) { r -> synchronized(results) { results += r }; _run.update { s -> s.copy(done = s.done + 1, bad = if (r.ok) s.bad else s.bad + r) }; if (r.ok) all[r.channel.id] = true }
+            run(links) { r ->
+                if (me != number) return@run
+                // (Without internet every link looks dead: the check ends there and says so.)
+                if (!r.ok && !online()) { number++; _run.update { it.copy(running = false, offline = true) }; Diag.log("tv", "channel check stopped: no internet"); throw kotlinx.coroutines.CancellationException("offline") }
+                synchronized(results) { results += r }; _run.update { s -> s.copy(done = s.done + 1, bad = if (r.ok) s.bad else s.bad + r) }; if (r.ok) all[r.channel.id] = true
+            }
+            if (me != number) return@launch
             val now = System.currentTimeMillis()
             _run.update { it.copy(running = false, finishedAt = now) }
             // Silent: no link of it answered (on a second try, a link that was fine the first time counts too).
@@ -62,11 +69,11 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
         }
     }
 
-    /** Eight links at a time, never more than two of one website. */
+    /** Eight links at a time, but one after the other on the same website: some services allow a single connection, and a second one would make good channels look dead. */
     suspend fun run(links: List<Pair<TvChannel, Int>>, onDone: (LinkResult) -> Unit) = coroutineScope {
         val gate = Semaphore(8); val sites = ConcurrentHashMap<String, Semaphore>()
         links.map { (c, i) -> async(Dispatchers.IO) {
-            sites.getOrPut(TvGuide.hostOf(c.sources[i].url)) { Semaphore(2) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
+            sites.getOrPut(TvGuide.hostOf(c.sources[i].url)) { Semaphore(1) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
         } }.awaitAll()
         Unit
     }
@@ -102,9 +109,9 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
         class Bad(val why: LinkResult.Why) : Answer
     }
 
-    private suspend fun fetch(url: String, s: TvSource): Answer = runInterruptible(Dispatchers.IO) {
+    private suspend fun fetch(url: String, s: TvSource): Answer = withCalls { calls ->
         val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) } }.build()
-        http.newCall(req).execute().use { r ->
+        calls.add(http.newCall(req)).execute().use { r ->
             if (!r.isSuccessful) return@use Answer.Bad(if (r.code == 401 || r.code == 403 || r.code == 451) LinkResult.Why.REFUSED else LinkResult.Why.NOT_THERE)
             val src = r.body?.source() ?: return@use Answer.Bad(LinkResult.Why.NO_BROADCAST)
             src.request(4 * 1024)

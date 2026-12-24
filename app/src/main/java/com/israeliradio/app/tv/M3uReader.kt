@@ -107,11 +107,12 @@ object M3uReader {
         fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special)
         val (spare, main) = entries.partition { TvPlaces.isBackupGroup(it.group) }
         val channels = main.map { e -> TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false))) }.toMutableList()
+        val byGuide = HashMap<String, Int>(); val byName = HashMap<String, Int>()
+        channels.forEachIndexed { i, c -> c.guideId?.let { byGuide.putIfAbsent(it.lowercase(), i) }; plainNames(c.name).forEach { byName.putIfAbsent(it, i) } }
         val extra = ArrayList<TvChannel>()
         for (e in spare) {
             val key = plainNames(e.name)
-            val i = channels.indexOfFirst { c -> e.guideId != null && e.guideId.equals(c.guideId, true) }.takeIf { it >= 0 }
-                ?: channels.indexOfFirst { c -> plainNames(c.name).any { it.isNotEmpty() && it in key } }
+            val i = e.guideId?.let { byGuide[it.lowercase()] } ?: key.mapNotNull { byName[it] }.minOrNull() ?: -1
             val sub = SUBTITLES.containsMatchIn(e.name)
             val own = TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false)), backupOf = channels.getOrNull(i)?.id)
             extra += own

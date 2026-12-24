@@ -201,6 +201,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
     val c = LocalContext.current.container; val repo = c.tvChannels
     val channels by repo.channels.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
     val st by c.tv.state.collectAsStateWithLifecycle(); val user by vm.user.collectAsStateWithLifecycle(); val favNow by vm.favoritesNow.collectAsStateWithLifecycle()
+    val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
     val nowNext = rememberNowNext(); val now = rememberNow(); val hebrew = isHebrew()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(user.favorites) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { runCatching { vm.refreshFavoritesNow(user.favorites) }; delay(60_000) } } }
@@ -235,7 +236,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
             }
         }
         item(key = "update") { BoxUpdate(vm) }
-        if (channels.isEmpty()) item(key = "notv") { BoxCard(onTv, Modifier.fillMaxWidth()) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text(stringResource(R.string.box_add_tv), style = MaterialTheme.typography.titleMedium) } } }
+        if (channels.isEmpty() && (!loaded || lists.isNotEmpty())) Unit else if (channels.isEmpty()) item(key = "notv") { BoxCard(onTv, Modifier.fillMaxWidth()) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text(stringResource(R.string.box_add_tv), style = MaterialTheme.typography.titleMedium) } } }
         else item(key = "ontv") {
             Text(stringResource(R.string.on_tv_now), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
             val list = remember(channels, prefs.favorites, prefs.recent) { homeChannels(channels, prefs.favorites, prefs.recent) }
@@ -244,7 +245,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
                     val p = nowNext[ch.id]?.first
                     BoxCard({ c.tv.zapList = list.map { it.id }; onWatch(ch) }, Modifier.width(196.dp), onHold = { hold = ch }) { focused ->
                         Column(Modifier.padding(8.dp)) {
-                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false)
                             Text(p?.title ?: ch.displayName(hebrew), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) ProgressLine(p.progress(now), Modifier.fillMaxWidth().padding(top = 5.dp), color = if (focused) androidx.compose.material3.LocalContentColor.current else MaterialTheme.colorScheme.primary)

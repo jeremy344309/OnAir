@@ -129,15 +129,10 @@ fun stepText(s: Step?): String = stringResource(when (s) {
     Step.GIVE_UP -> R.string.step_give_up; Step.WAIT_FOR_INTERNET -> R.string.step_no_internet
 })
 
-/** What's on now and next on every channel, renewed as time passes and when the guide changes. */
+/** What's on now and next on every channel, renewed as time passes and when the guide changes: one query for every page. */
 @Composable
 fun rememberNowNext(): Map<String, Pair<TvProgram?, TvProgram?>> {
-    val guide = LocalContext.current.container.tvGuide
-    val version by guide.version.collectAsStateWithLifecycle()
-    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val m by produceState(emptyMap<String, Pair<TvProgram?, TvProgram?>>(), version) {
-        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { value = runCatching { guide.nowNext(System.currentTimeMillis()) }.getOrDefault(value); delay(30_000) } }
-    }
+    val m by LocalContext.current.container.tvGuide.current.collectAsStateWithLifecycle()
     return m
 }
 

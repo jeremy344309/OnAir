@@ -346,7 +346,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         Diag.log("tv", "${label(s.channel)}: the app was left")
         pausedAt = now(); awayAt = pausedAt
         // Nobody sees it: nothing loads, nothing ticks, nothing is tried again, and a headset's button goes to the radio.
-        ticker?.cancel(); stepJob?.cancel(); waitForInternet(false); wake.release()
+        ticker?.cancel(); stepJob?.cancel(); soundJob?.cancel(); waitForInternet(false); wake.release()
         exo?.let { it.playWhenReady = false; it.stop() }
         session?.release(); session = null
     }
@@ -392,7 +392,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val step = recovery.trouble(why, now(), online(), lower != null)
         report.trouble(why, detail, step)
         _state.update { it.copy(step = step) }
-        freeze.reset(); bufferingSince = 0
+        // (Often it just goes on loading, without a new start: the time counts from here again.)
+        freeze.reset(); bufferingSince = if (step == Step.GIVE_UP || step == Step.WAIT_FOR_INTERNET) 0 else now()
         if (s.soundOnly && step != Step.GIVE_UP) wake.hold(if (step == Step.WAIT_FOR_INTERNET) 120_000 else 45_000)
         stepJob = scope.launch {
             when (step) {
@@ -695,7 +696,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (p.isPlaying && !s.soundOnly && h > 0 && s.chosenHeight == null) {
             // (The same size all the time: a picture that has just changed starts counting again.)
             if (h != steadyHeight) { steadyHeight = h; steadyPicture = 0 }
-            if (++steadyPicture == 8 && repo.memory(s.channel.id).seenHeight != h) repo.remember(s.channel.id) { it.copy(seenHeight = h) }
+            if (++steadyPicture == 8 && repo.memory(s.channel.id).seenBy[s.source.toString()] != h) repo.remember(s.channel.id) { it.copy(seenHeight = h, seenBy = it.seenBy + (s.source.toString() to h)) }
         } else steadyPicture = 0
     }
 
