@@ -72,7 +72,7 @@ class Build210BoxTest {
             }
             s.step("radio") {
                 section("Radio"); s.shot("25_radio"); somewhere("radio"); s.key(DOWN, 4); somewhere("radio, down"); s.shot("26_radio_down")
-                withContext(Dispatchers.Main) { c.tv.stop() }; section("Home"); delay(800); s.key(DOWN, 2); delay(400); s.log("on: ${s.focused()}"); s.key(OK); delay(9_000); s.shot("27_radio_player"); somewhere("radio player")
+                withContext(Dispatchers.Main) { c.tv.stop() }; section("Home"); delay(800); for (i in 0 until 6) { if ("Galgalatz" in s.focused() || "Kan " in s.focused()) break; s.key(DOWN) }; delay(400); s.log("on: ${s.focused()}"); s.key(OK); delay(9_000); s.shot("27_radio_player"); somewhere("radio player")
                 val names = LinkedHashSet<String>(); names += s.focused(); s.key(RIGHT); repeat(5) { names += s.focused(); s.key(RIGHT) }; repeat(3) { s.key(DOWN); names += s.focused() }; s.log("player: $names")
                 s.shot("28_radio_player_moved"); s.key(BACK); delay(1_000); somewhere("after the player"); s.shot("29_after_player")
             }

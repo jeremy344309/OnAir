@@ -299,7 +299,7 @@ class Build209DeviceTest {
         play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); player { repeatMode = Player.REPEAT_MODE_ONE }; delay(2_500)
         openPlayer(); tap("Song"); reach("Follow artist", 3); val f = find("Follow artist", 1_000)
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
-        back(); tabs(); tap("Library"); delay(800); tap("Followed artists"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
+        back(); tabs(); tap("Library"); delay(800); tap("Artists you follow"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
     }
 
     private suspend fun listening() {
