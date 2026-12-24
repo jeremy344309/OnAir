@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android's own backup (Android 11 and older): keep favorites, settings, podcasts and saved songs;
+<!-- Android's own backup (Android 11 and older): keep favorites, settings and saved songs;
      leave out logs and anything that is just a downloaded copy. -->
 <full-backup-content>
         <exclude domain="file" path="diag.log" />
+        <exclude domain="file" path="diag_play.log" />
+        <exclude domain="file" path="positions.json" />
         <exclude domain="file" path="crashes.log" />
         <exclude domain="file" path="people_cache_v6.json" />
         <exclude domain="file" path="lists/" />

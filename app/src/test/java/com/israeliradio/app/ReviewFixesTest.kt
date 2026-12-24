@@ -1,7 +1,7 @@
 package com.israeliradio.app
 
 import com.israeliradio.app.data.Backup
-import com.israeliradio.app.data.EpisodeProgress
+import com.israeliradio.app.data.PlayPosition
 import com.israeliradio.app.data.PlaylistImport
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.data.StationCatalog
@@ -83,7 +83,8 @@ class ReviewFixesTest {
         assertEquals(104, Updates.versionCodeOf("2.0.4"))
         assertEquals(50, Updates.versionCodeOf("1.0.50"))
         assertEquals(110, Updates.versionCodeOf("2.1.0")); assertEquals(113, Updates.versionCodeOf("2.1.3"))
-        assertNull(Updates.versionCodeOf("2.2.0"))
+        assertEquals(111, Updates.versionCodeOf("2.2.0")); assertEquals(114, Updates.versionCodeOf("2.2.3"))
+        assertNull(Updates.versionCodeOf("2.3.0"))
         assertNull(Updates.versionCodeOf("2.0.7.extra"))
         assertNull(Updates.versionCodeOf("2.0-dev"))
         assertEquals(215, Updates.codeFromNotes("Install: …\n\nChanges: x\n\nversionCode: 215\n"))
@@ -160,16 +161,18 @@ class ReviewFixesTest {
         assertTrue(refused(doc("""{"k":"state_json","t":"s","v":"{\"favorites\":[{}]}"}""")))
         assertTrue(refused(doc("""{"k":"state_json","t":"s","v":"not json"}""")))
         assertTrue(refused(doc("""{"k":"home_hidden","t":"ss","v":[1,2]}""")))
-        assertTrue(refused("""{"app":"OnAir","format":1,"settings":[],"podcasts":[1]}"""))
+        // The part older versions kept about podcasts is passed over, whatever is in it.
+        assertFalse(refused("""{"app":"OnAir","format":1,"settings":[],"podcasts":[1]}"""))
+        assertFalse(refused("""{"app":"OnAir","format":1,"settings":[{"k":"tab_podcasts","t":"b","v":true},{"k":"home_order","t":"s","v":"PODCASTS,FAVORITES"}],"podcasts":{"subscriptions":[],"speed":1.5}}"""))
     }
 
     @Test
     fun shortItemsAreNotFinishedAtTheStart() {
-        assertFalse(EpisodeProgress(positionMs = 0, durationMs = 20_000).finished)
-        assertFalse(EpisodeProgress(positionMs = 15_000, durationMs = 45_000).finished)
-        assertTrue(EpisodeProgress(positionMs = 43_000, durationMs = 45_000).finished)
-        assertTrue(EpisodeProgress(positionMs = 3_580_000, durationMs = 3_600_000).finished)
-        assertFalse(EpisodeProgress(positionMs = 3_500_000, durationMs = 3_600_000).finished)
+        assertFalse(PlayPosition(positionMs = 0, durationMs = 20_000).finished)
+        assertFalse(PlayPosition(positionMs = 15_000, durationMs = 45_000).finished)
+        assertTrue(PlayPosition(positionMs = 43_000, durationMs = 45_000).finished)
+        assertTrue(PlayPosition(positionMs = 3_580_000, durationMs = 3_600_000).finished)
+        assertFalse(PlayPosition(positionMs = 3_500_000, durationMs = 3_600_000).finished)
     }
 
     @Test

@@ -211,8 +211,8 @@ fun FullPlayer(
     val station = player.station ?: return
     val isFile = station.kind == LocalFiles.KIND
     if (station.isOnDemand && !isFile) {
-        // Podcast episode or recording: its own player (seek bar, skip, speed).
-        Box(Modifier.verticalScroll(rememberScrollState())) { EpisodePlayer(vm, player, station) }
+        // A recording: its own player (seek bar, skip, speed).
+        Box(Modifier.verticalScroll(rememberScrollState())) { RecordingPlayer(vm, player, station) }
         return
     }
     val np = now?.takeIf { it.stationId == station.id }

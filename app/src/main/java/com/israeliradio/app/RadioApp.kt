@@ -69,6 +69,7 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         container.tvGuide.start()
+        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone() } }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -171,8 +172,9 @@ class AppContainer(context: Context) {
         com.israeliradio.app.data.ListStore(java.io.File(context.filesDir, "lists")), appScope, tuneIn,
     )
     val updates = com.israeliradio.app.data.Updates(context.applicationContext, http)
-    val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, podcasts, tvChannels) }
-    val podcasts = com.israeliradio.app.data.PodcastRepository(context.applicationContext, http, contactAgent)
+    val backup by lazy { com.israeliradio.app.data.Backup(context.applicationContext, user, tvChannels) }
+    /** Where you stopped in your files and recordings. */
+    val positions = com.israeliradio.app.data.Positions(context.filesDir, appScope)
     val recorder = com.israeliradio.app.playback.StreamRecorder(context.applicationContext, http, userAgent, appScope)
     /** The stream link playing right now: station id → link (used by the recorder). */
     val playingUri = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
@@ -200,6 +202,8 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }
+        e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
+        appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id }.distinctUntilChanged().collectLatest { id -> if (id != null) tvThumbs.channelOpened() else tvThumbs.channelClosed() } }
         // Only the sound plays: the notification and the lock screen say what's on.
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             e.state.map { it.channel?.id.takeIf { _ -> it.soundOnly } }.distinctUntilChanged().collectLatest { id ->
@@ -211,7 +215,9 @@ class AppContainer(context: Context) {
             }
         }
     } }
-    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp) }
+    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope) }
+    /** Small pictures of what is on. */
+    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) }
     val tv: com.israeliradio.app.tv.TvEngine by tvEngine
     /** Set by the radio's player while it runs. */
     @Volatile var pausePlayer: (() -> Unit)? = null

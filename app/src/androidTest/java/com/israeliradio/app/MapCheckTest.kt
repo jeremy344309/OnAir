@@ -37,11 +37,6 @@ class MapCheckTest {
     fun mapCheck() = runBlocking {
         MapStatus.diag = true
         log("WebView: ${android.webkit.WebView.getCurrentWebViewPackage()?.let { it.packageName + " " + it.versionName }}")
-        for (cc in listOf("il", "us")) {
-            val t = System.currentTimeMillis()
-            val r = runCatching { (ctx as RadioApp).container.podcasts.top(cc) }
-            log("podcasts top $cc: ${r.getOrNull()?.size} in ${System.currentTimeMillis() - t} ms ${r.getOrNull()?.take(3)?.joinToString { it.title }} ${r.exceptionOrNull() ?: ""}")
-        }
         // The station list for the map (this is what crashed the app on the phone): time it.
         val app = ctx as RadioApp
         val t0 = System.currentTimeMillis()

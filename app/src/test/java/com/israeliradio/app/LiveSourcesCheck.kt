@@ -121,9 +121,7 @@ class LiveSourcesCheck {
             val text = get("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=Billy%20Joel&language=en&format=json")
             if (!text.contains("Q")) error("unexpected answer") else "ok"
         }
-        // Podcasts, map, updates, online station list.
-        check("Apple podcast charts (new)") { get("https://rss.applemarketingtools.com/api/v2/il/podcasts/top/10/podcasts.json").let { if ("results" in it) "ok" else error("unexpected answer") } }
-        check("Apple podcast charts (old)") { get("https://itunes.apple.com/il/rss/toppodcasts/limit=10/json").let { if ("feed" in it) "ok" else error("unexpected answer") } }
+        // Map, updates, online station list.
         check("Map tiles (OpenFreeMap)") { get("https://tiles.openfreemap.org/styles/liberty").let { if ("sources" in it) "ok" else error("unexpected answer") } }
         check("App updates (GitHub releases)") { get("https://api.github.com/repos/jeremy344309/OnAir/releases/latest").let { if ("OnAir.apk" in it) "ok" else error("no OnAir.apk in the latest release") } }
         check("Online station list") {

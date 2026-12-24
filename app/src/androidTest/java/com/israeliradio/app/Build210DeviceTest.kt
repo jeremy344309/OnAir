@@ -185,8 +185,8 @@ class Build210DeviceTest {
     }
 
     private suspend fun library() {
-        s.front(); s.tap("Library"); delay(800); s.shot("33_library")
-        for (t in listOf("Saved songs", "Artists you follow", "My listening", "Recordings", "My files", "Podcasts")) { s.tap(t); delay(1_200); s.shot("34_" + t.replace(' ', '_')); s.back(); s.seen("Songs you saved from the radio", 2_000) }
+        s.front(); s.tap("My media"); delay(800); s.shot("33_library")
+        for (t in listOf("Saved songs", "Artists you follow", "My listening", "Recordings", "My files")) { s.tap(t); delay(1_200); s.shot("34_" + t.replace(' ', '_')); s.back(); s.seen("Songs you saved from the radio", 2_000) }
         s.tap("Radio"); delay(1_500); s.shot("35_radio"); s.seen("Map")
     }
 

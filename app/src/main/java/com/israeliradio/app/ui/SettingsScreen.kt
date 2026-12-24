@@ -214,18 +214,14 @@ private fun SettingsRoot(
 /** Tabs and the order of the sections on Home. */
 @Composable
 private fun HomeLayoutPage(vm: PlayerViewModel) {
-    val podsOn by vm.podcastsTab.collectAsStateWithLifecycle()
-    val guideOn by vm.guideTab.collectAsStateWithLifecycle()
     val tvOn by vm.tvTab.collectAsStateWithLifecycle()
     val hidden by vm.homeHidden.collectAsStateWithLifecycle()
     val order by vm.homeOrder.collectAsStateWithLifecycle()
     SettingsGroup(stringResource(R.string.tabs_title)) {
-        SettingsSwitch(stringResource(R.string.tab_podcasts), stringResource(R.string.tab_podcasts_desc), R.drawable.ic_podcast, podsOn) { vm.setPodcastsTab(it) }
         SettingsSwitch(stringResource(R.string.tab_tv), stringResource(R.string.tab_tv_desc), R.drawable.ic_tv, tvOn) { vm.setSwitch("tab_tv", it) }
-        SettingsSwitch(stringResource(R.string.tab_guide), stringResource(R.string.tab_guide_desc), R.drawable.ic_guide, guideOn) { vm.setSwitch("tab_guide", it) }
     }
     val labels = mapOf(
-        HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.ON_TV to R.string.on_tv_now, HomeSection.FAVORITES to R.string.tab_favorites, HomeSection.PODCASTS to R.string.home_podcasts,
+        HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.ON_TV to R.string.on_tv_now, HomeSection.FAVORITES to R.string.tab_favorites,
         HomeSection.RECENT to R.string.recent_stations, HomeSection.MY_STREAMS to R.string.my_streams, HomeSection.TIME_OF_DAY to R.string.home_time_of_day,
         HomeSection.TRENDING to R.string.trending, HomeSection.FOR_YOU to R.string.for_you, HomeSection.COLLECTIONS to R.string.collections,
     )
@@ -390,7 +386,7 @@ private fun UpdatesRow(vm: PlayerViewModel) {
     }
 }
 
-/** Back up to a file / restore from a file (favorites, settings, saved songs, podcasts). */
+/** Back up to a file / restore from a file (favorites, settings, saved songs, TV choices). */
 @Composable
 private fun BackupSection(vm: PlayerViewModel) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -402,13 +398,14 @@ private fun BackupSection(vm: PlayerViewModel) {
     val tvLists by vm.tvLists.collectAsStateWithLifecycle()
     val failed = stringResource(R.string.backup_failed_fmt)
     val saved = stringResource(R.string.backup_saved)
+    val tooBig = stringResource(R.string.backup_too_big)
     val restored = stringResource(R.string.backup_restored)
     val save = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            message = runCatching { vm.writeBackup(uri, withTv) }.fold({ saved }, { failed.format(it.message ?: "?") })
+            message = runCatching { vm.writeBackup(uri, withTv) }.fold({ saved }, { if (it is com.israeliradio.app.data.Backup.TooBig) tooBig else failed.format(it.message ?: "?") })
             busy = false
         }
     }
@@ -441,7 +438,11 @@ private fun BackupSection(vm: PlayerViewModel) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.backup_confirm_title)) },
-            text = { Text(stringResource(R.string.backup_confirm_fmt, c.createdAt.replace('T', ' '), c.favorites, c.myStations, c.savedSongs, c.podcastCount) + (if (c.tvChannels > 0) "\n" + androidx.compose.ui.res.pluralStringResource(R.plurals.channels_n, c.tvChannels, c.tvChannels) else "")) },
+            text = { Text(
+                // Every part that will be replaced is named, and the one that won't.
+                stringResource(R.string.backup_confirm_fmt, c.createdAt.replace('T', ' '), c.favorites, c.myStations, c.savedSongs) + (if (c.hasTv) " " + stringResource(R.string.backup_confirm_tv) else "") +
+                    (if (c.hasTvLists) " " + stringResource(R.string.backup_confirm_lists_fmt, androidx.compose.ui.res.pluralStringResource(R.plurals.channels_n, c.tvChannels, c.tvChannels)) else if (tvLists.isNotEmpty()) " " + stringResource(R.string.backup_confirm_no_lists) else ""),
+            ) },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null

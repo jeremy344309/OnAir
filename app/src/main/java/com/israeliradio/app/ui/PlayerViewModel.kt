@@ -283,19 +283,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         play(st)
     }
 
-    /** Reads an .m3u / .pls file and adds its stations to "My streams". Returns (found, newly added). */
-    suspend fun importPlaylist(uri: android.net.Uri): Pair<Int, Int> {
+    /** What came of adding a station file, as the text to show. */
+    sealed interface Imported { class Done(val found: Int, val added: Int) : Imported; class Problem(val text: Int) : Imported }
+
+    /** Reads an .m3u / .pls file and adds its stations to "My streams"; a file that is too big is refused, never cut. */
+    suspend fun importPlaylist(uri: android.net.Uri): Imported {
         val ctx = getApplication<Application>()
-        val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            ctx.contentResolver.openInputStream(uri)?.use { s ->
-                val buf = java.io.ByteArrayOutputStream(); val chunk = ByteArray(64 * 1024); var total = 0
-                while (total < 2_000_000) { val n = s.read(chunk); if (n < 0) break; buf.write(chunk, 0, n); total += n }
-                buf.toByteArray().toString(Charsets.UTF_8)
-            }
-        } ?: return 0 to 0
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { ctx.contentResolver.openInputStream(uri)?.use { s -> com.israeliradio.app.data.PlaylistImport.readAll(s) } }
+        }.getOrElse { return Imported.Problem(if (it is com.israeliradio.app.data.PlaylistImport.TooBig) R.string.import_too_big else R.string.import_unreadable) } ?: return Imported.Problem(R.string.import_unreadable)
+        val text = bytes.toString(Charsets.UTF_8)
+        if (com.israeliradio.app.data.PlaylistImport.looksLikeTv(text)) return Imported.Problem(R.string.import_is_tv)
         val entries = com.israeliradio.app.data.PlaylistImport.parse(text)
-        val added = c.user.addMyStreams(entries.map { com.israeliradio.app.data.PlaylistImport.station(it.name, it.url) })
-        return entries.size to added
+        if (entries.isEmpty()) return Imported.Problem(R.string.import_none)
+        return Imported.Done(entries.size, c.user.addMyStreams(entries.map { com.israeliradio.app.data.PlaylistImport.station(it.name, it.url) }))
     }
 
     fun removeMyStream(id: String) = viewModelScope.launch { c.user.removeMyStream(id) }
@@ -304,8 +305,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val homeOrder: StateFlow<List<com.israeliradio.app.data.HomeSection>> = c.user.homeOrder
     fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
     fun resetHome() = viewModelScope.launch { c.user.resetHome() }
-    val podcastsTab: StateFlow<Boolean> = c.user.podcastsTab
-    val guideTab: StateFlow<Boolean> = c.user.guideTab
     val tvTab: StateFlow<Boolean> = c.user.tvTab
     val tvLists get() = c.tvChannels.lists
     val lyricsLookup: StateFlow<Boolean> = c.user.lyricsLookup
@@ -320,27 +319,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setCarLetters(n: Int) = viewModelScope.launch { c.user.setCarLetters(n) }
     /** False when no station is playing. */
     fun testCarDisplay(): Boolean = c.testCarDisplay?.invoke() == true
-    fun setPodcastsTab(on: Boolean) = viewModelScope.launch { c.user.setPodcastsTab(on) }
 
-    // ---------------------------------------------------------- podcasts
-    val podcastState: StateFlow<com.israeliradio.app.data.PodcastState> = c.podcasts.state
-    suspend fun topPodcasts(country: String) = c.podcasts.top(country)
-    suspend fun searchPodcasts(q: String) = c.podcasts.search(q)
-    suspend fun podcastFeed(p: com.israeliradio.app.data.Podcast, force: Boolean = false) = c.podcasts.feed(p, force)
-    suspend fun episodeFor(mediaId: String) = if (mediaId.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(mediaId) else null
-    @Suppress("UNUSED_PARAMETER")
-    fun continueListening(state: com.israeliradio.app.data.PodcastState) = c.podcasts.continueListening()
-    fun toggleSubscription(p: com.israeliradio.app.data.Podcast) = viewModelScope.launch { c.podcasts.toggleSubscription(p) }
-    fun playEpisode(e: com.israeliradio.app.data.Episode) {
-        viewModelScope.launch { c.podcasts.started(e) }
-        play(e.toStation())
-    }
+    // ---------------------------------------------------------- your files and recordings
+    val speed: StateFlow<Float> = c.positions.speed
     private val speeds = listOf(0.8f, 1f, 1.2f, 1.5f, 1.75f, 2f)
     fun nextSpeed() = viewModelScope.launch {
-        val cur = c.podcasts.state.value.speed
+        val cur = c.positions.speed.value
         val next = speeds.firstOrNull { it > cur + 0.01f } ?: speeds.first()
-        c.podcasts.setSpeed(next)
-        withController { mc -> if (mc.currentMediaItem?.mediaId?.startsWith(com.israeliradio.app.data.Episode.PREFIX) == true) mc.setPlaybackSpeed(next) }
+        c.positions.setSpeed(next)
+        withController { mc -> if (mc.currentMediaItem?.mediaId?.startsWith(com.israeliradio.app.data.Positions.RECORDING) == true) mc.setPlaybackSpeed(next) }
     }
     fun seekBy(ms: Long) = withController { mc -> mc.seekTo((mc.currentPosition + ms).coerceIn(0, mc.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     fun seekTo(ms: Long) = withController { mc -> mc.seekTo(ms.coerceAtLeast(0)) }
@@ -399,13 +386,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays these files in this order, starting with [first]. */
     fun playFiles(files: List<com.israeliradio.app.data.LocalFile>, first: com.israeliradio.app.data.LocalFile? = null) {
-        val list = files.take(200)
-        if (list.isEmpty()) return
+        if (files.isEmpty()) return
+        // (A long list is queued around the tapped file, never from its beginning.)
+        val at = first?.let { f -> files.indexOfFirst { it.id == f.id } } ?: 0
+        val list = if (at < 0) listOf(first!!) else com.israeliradio.app.data.LocalFiles.window(files.size, at).let { files.slice(it) }
         list.forEach { c.registry.remember(it.toStation()) }
         if (c.user.openPlayer.value || c.isTvBox) openPlayerAsks.trySend(Unit)
         val start = first?.let { f -> list.indexOfFirst { it.id == f.id } }?.coerceAtLeast(0) ?: 0
         withController { mc ->
-            mc.setMediaItems(list.map { MediaItem.Builder().setMediaId(it.id).build() }, start, androidx.media3.common.C.TIME_UNSET)
+            // (Marked as the exact selection: one file alone would otherwise bring its whole folder.)
+            val exact = MediaItem.RequestMetadata.Builder().setExtras(android.os.Bundle().apply { putBoolean(com.israeliradio.app.playback.MediaIds.EXACT, true) }).build()
+            mc.setMediaItems(list.map { MediaItem.Builder().setMediaId(it.id).setRequestMetadata(exact).build() }, start, androidx.media3.common.C.TIME_UNSET)
             mc.prepare(); mc.play()
         }
     }
@@ -480,19 +471,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** A snapshot of settings and what's playing, for the diagnostic report. */
     private suspend fun details(): String = buildString {
         val u = c.user
-        appendLine("Playing: ${controller?.currentMediaItem?.mediaId ?: "-"} (playing=${controller?.isPlaying})")
-        appendLine("Now playing: ${c.nowPlaying.value?.let { if (it.stationId.startsWith(com.israeliradio.app.data.LocalFiles.PREFIX)) "a file of yours" else it.toString() }}")
+        appendLine("Playing: ${controller?.currentMediaItem?.mediaId?.let { if (com.israeliradio.app.data.Positions.isOwn(it)) "a file of yours" else it } ?: "-"} (playing=${controller?.isPlaying})")
+        appendLine("Now playing: ${c.nowPlaying.value?.let { if (com.israeliradio.app.data.Positions.isOwn(it.stationId)) "a file of yours" else it.toString() }}")
         appendLine("Stream: ${c.streamInfo.value}")
         appendLine("Favorites: ${u.current().favorites.joinToString { it.id }}")
         appendLine("My streams: ${u.current().myStreams.size} · Recents: ${u.current().recents.size}")
         appendLine("Quality=${u.quality.value} leveler=${u.leveler.value} eq=${u.eqOutputs.value[c.outputs.output.value.key] ?: u.eq.value} (output: ${c.outputs.output.value.kind}, own settings for ${u.eqOutputs.value.size})")
         appendLine("Song language=${u.songLanguage.value} song ID=${u.songIdMode.value} photos=${u.peoplePhotos.value} years=${u.peopleYears.value}")
         appendLine("Home order=${u.homeOrder.value} hidden=${u.homeHidden.value}")
-        appendLine("Tabs: podcasts=${u.podcastsTab.value} tv=${u.tvTab.value} guide=${u.guideTab.value} · open player=${u.openPlayer.value}")
+        appendLine("Tabs: tv=${u.tvTab.value} · open player=${u.openPlayer.value}")
         appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value} writers=${u.carWriters.value} · Latin text for ${u.latinDevices.value.size} devices, ${u.carLine.value}, ${u.carLetters.value} letters")
-        appendLine("TV: lists=${c.tvChannels.lists.value.size} channels=${c.tvChannels.channels.value.size} lyrics lookup=${u.lyricsLookup.value}")
-        appendLine("Podcasts: following=${c.podcasts.state.value.subscriptions.size} speed=${c.podcasts.state.value.speed}")
-        appendLine("Recorder: ${c.recorder.state.value}")
+        appendLine("TV: lists=${c.tvChannels.lists.value.size} channels=${c.tvChannels.channels.value.size} with a schedule now=${c.tvGuide.current.value.count { it.value.first != null }} thumbnails made=${c.tvThumbs.totals().first} (${c.tvThumbs.totals().second / 1024} KB) lyrics lookup=${u.lyricsLookup.value}")
+        appendLine("Recorder: ${if (c.recorder.state.value != null) "recording" else "idle"}")
     }
 
     suspend fun buildReport(): java.io.File = com.israeliradio.app.Diag.buildReport(getApplication(), runCatching { details() }.getOrElse { "(error: $it)" })

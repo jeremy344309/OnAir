@@ -359,41 +359,6 @@ class DeviceCheckTest {
         c.user.forgetEq("speaker")
         parsed.forEach { e -> c.user.removeMyStream(com.israeliradio.app.data.PlaylistImport.station(e.name, e.url).id) }
 
-        log("== build 2: podcasts")
-        val topIl = runCatching { c.podcasts.top("il") }
-        log("top il: " + (topIl.getOrNull()?.let { l -> "${l.size} | " + l.take(5).joinToString(" ; ") { it.title + " [" + (it.feedUrl != null) + "]" } } ?: "FAIL ${topIl.exceptionOrNull()}"))
-        val topUs = runCatching { c.podcasts.top("us") }
-        log("top us: " + (topUs.getOrNull()?.let { l -> "${l.size} | " + l.take(5).joinToString(" ; ") { it.title } } ?: "FAIL ${topUs.exceptionOrNull()}"))
-        val podFound = runCatching { c.podcasts.search("כאן") }
-        log("search כאן: " + (podFound.getOrNull()?.let { l -> "${l.size} | " + l.take(4).joinToString(" ; ") { it.title } } ?: "FAIL ${podFound.exceptionOrNull()}"))
-        val show = topIl.getOrNull()?.firstOrNull() ?: topUs.getOrNull()?.firstOrNull()
-        if (show != null) {
-            val feed = runCatching { c.podcasts.feed(show) }
-            log("feed ${show.title}: " + (feed.getOrNull()?.let { f -> "${f.episodes.size} episodes | first=${f.episodes.firstOrNull()?.let { it.title + " / " + it.durationSec + "s / " + it.audioUrl.take(60) }}" } ?: "FAIL ${feed.exceptionOrNull()}"))
-            c.podcasts.toggleSubscription(show)
-            feed.getOrNull()?.episodes?.firstOrNull()?.let { ep ->
-                c.podcasts.started(ep)
-                c.registry.remember(ep.toStation())
-                withContext(Dispatchers.Main) { controller.setMediaItem(MediaItem.Builder().setMediaId(ep.toStation().id).build()); controller.prepare(); controller.play() }
-                delay(15_000)
-                val p1 = withContext(Dispatchers.Main) { Triple(controller.isPlaying, controller.currentPosition, controller.duration) }
-                withContext(Dispatchers.Main) { controller.seekForward() }
-                delay(3_000)
-                val p2 = withContext(Dispatchers.Main) { controller.currentPosition }
-                log("episode play: playing=${p1.first} pos=${p1.second} dur=${p1.third} afterForward=$p2 speed=${withContext(Dispatchers.Main) { controller.playbackParameters.speed }}")
-                withContext(Dispatchers.Main) { controller.pause() }
-                delay(1_500)
-                log("saved progress: ${c.podcasts.progress(ep.toStation().id)}")
-                ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-                delay(2_000)
-                val dev = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-                val dm = ctx.resources.displayMetrics
-                dev.click(dm.widthPixels / 3, (dm.heightPixels * 0.875).toInt()); delay(3_000)
-                screenshot("30_episode_player")
-                dev.pressBack(); delay(1_200)
-            }
-        }
-
         log("== build 2: recorder")
         for (id in listOf("galgalatz", "kan_bet")) {
             val st = c.catalog.byId(id)!!
@@ -436,8 +401,7 @@ class DeviceCheckTest {
             fun scrollTo(text: String) = runCatching {
                 androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView(text)
             }.getOrDefault(false)
-            if (tap("Library")) { delay(2_000); tap("Podcasts"); delay(8_000); screenshot("31_podcasts") }
-            if (tap("N12")) { delay(6_000); screenshot("32_show_page"); tap("Back"); delay(800); tap("Back") }
+            if (tap("My media")) { delay(2_000); screenshot("31_my_media") }
             delay(1_000); front(); delay(1_500)
             if (tap("Radio")) {
                 delay(2_000)
@@ -458,7 +422,7 @@ class DeviceCheckTest {
                 if (tap("My files")) { delay(3_000); screenshot("34b_my_files"); tap("Back") }
             }
             front(); delay(1_000)
-            if (tap("Home")) { delay(4_000); screenshot("35_home_with_podcasts") }
+            if (tap("Home")) { delay(4_000); screenshot("35_home_rows") }
             if (tap("Settings")) {
                 delay(1_500)
                 scrollTo("Restore default Home layout")

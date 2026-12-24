@@ -55,13 +55,18 @@ object M3uReader {
                         number = (a["tvg-chno"] ?: a["channel-number"] ?: a["ch-number"])?.trim()?.substringBefore('.')?.toIntOrNull()?.takeIf { it in 0..99_999 },
                         logo = a["tvg-logo"]?.trim()?.takeIf(::isWeb), group = (a["group-title"]?.trim()?.ifEmpty { null } ?: group)?.substringBefore(';'),
                         userAgent = agent ?: a["user-agent"] ?: a["http-user-agent"], referrer = referrer ?: a["referrer"] ?: a["http-referrer"],
+                        country = a["tvg-country"]?.trim()?.ifEmpty { null }, language = a["tvg-language"]?.trim()?.ifEmpty { null },
                     )
                     clear()
                 }
             }
         }
+        if (name != null) skipped++ // the last entry had no link
         return RawList(out, guides.toList(), skipped)
     }
+
+    /** The playlist of one broadcast (its pieces or its qualities), not a list of channels. */
+    fun isOneStream(text: String) = text.contains("#EXT-X-TARGETDURATION", true) || text.contains("#EXT-X-STREAM-INF", true) || text.contains("#EXT-X-MEDIA-SEQUENCE", true)
 
     private fun isWeb(u: String) = (u.startsWith("http://", true) || u.startsWith("https://", true)) && u.length > 10 && ' ' !in u
 
@@ -81,7 +86,6 @@ object M3uReader {
 
     // ---------------------------------------------------------------- channels out of entries
 
-    private val BACKUP_GROUP = Regex("(?i)\\bback-?ups?\\b|גיבוי|\\bspare\\b")
     private val BACKUP_NAME = Regex("(?i)\\s*[(\\[]?\\b(back-?up|spare|alt(ernative)?)\\b\\s*\\d*[)\\]]?|\\s*[(\\[]?גיבוי\\s*\\d*[)\\]]?")
     private val SUBTITLES = Regex("(?i)\\bwith subtitles\\b|\\bsubtitles\\b|\\bsubbed\\b|עם כתוביות|כתוביות")
 
@@ -89,7 +93,7 @@ object M3uReader {
      * Channels from a playlist's entries. Entries of a "backups" group become further sources of the
      * main channel they share a guide id (or name) with; they stay in the list, marked, so they can be shown.
      */
-    fun channels(entries: List<RawChannel>): List<TvChannel> {
+    fun channels(entries: List<RawChannel>, onId: (String, RawChannel) -> Unit = { _, _ -> }): List<TvChannel> {
         val used = HashSet<String>()
         fun idOf(e: RawChannel): String {
             val base = "tv:" + hash(normalizeName(e.name).ifEmpty { e.guideId ?: e.url })
@@ -97,10 +101,11 @@ object M3uReader {
             var id = base; var n = 2
             if (id in used && e.number != null) id = "$base-${e.number}"
             while (!used.add(id)) id = "$base-x${n++}"
+            onId(id, e)
             return id
         }
         fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special)
-        val (spare, main) = entries.partition { it.group != null && BACKUP_GROUP.containsMatchIn(it.group) }
+        val (spare, main) = entries.partition { TvPlaces.isBackupGroup(it.group) }
         val channels = main.map { e -> TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false))) }.toMutableList()
         val extra = ArrayList<TvChannel>()
         for (e in spare) {

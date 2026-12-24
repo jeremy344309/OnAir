@@ -103,12 +103,14 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
             FilledTonalButton(onClick = { pick.tryLaunch(ctx, null) }) { Text(stringResource(R.string.my_files_add_short)) }
             FilledTonalButton(onClick = { vm.inApp { lib.rescan() } }, enabled = !scanning) { Text(stringResource(R.string.my_files_scan_again)) }
         }
+        val limited by lib.limited.collectAsStateWithLifecycle()
+        if (limited) Text(stringResource(R.string.scan_limit_fmt, com.israeliradio.app.data.LocalFiles.MAX_FILES), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
         if (lost.isNotEmpty() && !scanning) LostFilesNotice(lost.size, onChoose = { pick.tryLaunch(ctx, null) }, onRemove = { vm.inApp { lib.removeLost() } })
         val q = query.trim()
-        val shownFolders = files.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val shownFolders = remember(files) { lib.byFolder(files) }
         val list: List<LocalFile> = when {
             q.isNotEmpty() -> files.filter { it.name.contains(q, true) || it.folder.contains(q, true) }
-            folder != null -> files.filter { it.folder == folder }
+            folder != null -> files.filter { it.folderKey == folder }
             shownFolders.size <= 1 -> files
             else -> emptyList()
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -117,9 +119,9 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                 NavRow(stringResource(R.string.files_by_sound), iconRes = R.drawable.sym_mood, subtitle = stringResource(R.string.files_by_sound_desc)) { bySound = true }
             }
             if (q.isEmpty() && folder == null && shownFolders.size > 1) {
-                items(shownFolders, key = { "f:$it" }) { f ->
-                    val n = files.count { it.folder == f }
-                    NavRow(f.ifEmpty { stringResource(R.string.my_files) }.substringAfterLast('/'), iconRes = R.drawable.sym_folder,
+                items(shownFolders, key = { "f:" + it.first }) { (f, name, l) ->
+                    val n = l.size
+                    NavRow(name, iconRes = R.drawable.sym_folder,
                         subtitle = stringResource(R.string.my_files_count_fmt, n)) { folder = f }
                 }
             }

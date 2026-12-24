@@ -188,7 +188,8 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                 sink ?: open(base, ext, mime).also { s -> sink = s; if (mine()) _state.value = _state.value?.copy(fileName = s.name) }
             }
             try {
-                val hls = url.substringBefore('?').endsWith(".m3u8", true)
+                // (Some links to HLS don't end in .m3u8: what comes back tells.)
+                val hls = url.substringBefore('?').endsWith(".m3u8", true) || withContext(Dispatchers.IO) { isPlaylist(url) }
                 if (hls) recordHls(url, timeUp, added, sinkFor) { skipped++ } else recordContinuous(url, timeUp, added, sinkFor)
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException && mine()) {
@@ -199,7 +200,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                 // "Saved" only for a file that really holds something.
                 val written = sink != null && (_state.value?.takeIf { mine() }?.bytes ?: 1L) > 0
                 val ok = sink?.finish() == true
-                com.israeliradio.app.Diag.log("record", "stopped $base: " + when {
+                com.israeliradio.app.Diag.log("record", "stopped: " + when {
                     sink == null -> "nothing recorded"
                     !ok -> "couldn't finish the file"
                     skipped > 0 -> "saved, $skipped part(s) missing"
@@ -231,6 +232,17 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         try { return call.execute().use(block) } finally { if (activeCall === call) activeCall = null }
     }
 
+    /** The link leads to something the recorder can't save as sound (a web page, an unknown kind of file). */
+    class NotSound : IOException("This station sends something that can't be recorded")
+
+    private fun isPlaylist(url: String): Boolean = runCatching {
+        http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
+            if (!r.isSuccessful) return false
+            val s = r.body?.source() ?: return false
+            s.request(64); String(s.buffer.clone().readByteArray(minOf(s.buffer.size, 64L)), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U")
+        }
+    }.getOrDefault(false)
+
     private suspend fun recordContinuous(url: String, timeUp: () -> Boolean, added: (Int) -> Unit, sinkFor: (String, String) -> Sink) {
         var failures = 0
         val me = currentCoroutineContext()[Job]
@@ -242,14 +254,12 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                 cancellable(call) { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     val type = r.header("Content-Type").orEmpty().lowercase()
-                    val (ext, mime) = when {
-                        "aac" in type || "mp4a" in type -> "aac" to "audio/aac"
-                        "ogg" in type -> "ogg" to "audio/ogg"
-                        "flac" in type -> "flac" to "audio/flac"
-                        else -> "mp3" to "audio/mpeg"
-                    }
+                    val input = java.io.BufferedInputStream(r.body?.byteStream() ?: throw IOException("empty"), 32 * 1024)
+                    input.mark(8 * 1024); val head = ByteArray(4 * 1024); var h = 0
+                    while (h < head.size) { val n = input.read(head, h, head.size - h); if (n < 0) break; h += n }
+                    input.reset()
+                    val (ext, mime) = soundKind(type, head.copyOf(h)) ?: throw NotSound()
                     val sink = sinkFor(ext, mime)
-                    val input = r.body?.byteStream() ?: throw IOException("empty")
                     val buf = ByteArray(32 * 1024)
                     var got = 0L
                     while (me?.isActive != false && !timeUp()) {
@@ -263,7 +273,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                     // A server that answers and then closes at once counts as a failure.
                     if (got < 64_000) failures++
                 }
-            } catch (e: IOException) {
+            } catch (e: NotSound) { throw e } catch (e: IOException) {
                 if (me?.isActive == false) return
                 if (++failures > 10) throw e
                 com.israeliradio.app.Diag.log("record", "stream dropped ($e), reconnecting")
@@ -432,6 +442,27 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     }
 
     companion object {
+        /** File ending and type for what a station sends: by its first bytes, then by what the server says. Null: not sound. */
+        fun soundKind(type: String, head: ByteArray): Pair<String, String>? {
+            fun b(i: Int) = head.getOrNull(i)?.toInt()?.and(0xFF) ?: -1
+            val text = String(head, 0, minOf(head.size, 400), Charsets.ISO_8859_1).trimStart()
+            if (text.startsWith("<") || type.startsWith("text/html") || text.startsWith("#EXTM3U")) return null
+            val aac = "aac" to "audio/aac"; val mp3 = "mp3" to "audio/mpeg"
+            // A stream joined in the middle starts anywhere: look for two frames of a kind, one after the other.
+            for (i in 0 until minOf(head.size - 7, 2_000)) if (b(i) == 0xFF) {
+                if (b(i + 1) and 0xF6 == 0xF0) { val n = (b(i + 3) and 3 shl 11) or (b(i + 4) shl 3) or (b(i + 5) shr 5); if (n > 7 && b(i + n) == 0xFF && b(i + n + 1) and 0xF6 == 0xF0) return aac }
+            }
+            return when {
+                text.startsWith("OggS") || "ogg" in type || "opus" in type -> "ogg" to "audio/ogg"
+                text.startsWith("fLaC") || "flac" in type -> "flac" to "audio/flac"
+                "aac" in type || "mp4a" in type -> aac
+                text.startsWith("ID3") || "mpeg" in type || "mp3" in type -> mp3
+                // Nothing said: MP3 frames, or it isn't known what this is.
+                (0 until minOf(head.size - 4, 2_000)).any { i -> b(i) == 0xFF && b(i + 1) and 0xE0 == 0xE0 && b(i + 1) and 0x06 != 0 && b(i + 2) and 0xF0 !in listOf(0x00, 0xF0) && b(i + 2) and 0x0C != 0x0C } -> mp3
+                else -> null
+            }
+        }
+
         const val FOLDER = "Music/OnAir/"
         /** Where recordings went before the app was renamed (still listed). */
         const val OLD_FOLDER = "Music/Israeli Radio/"

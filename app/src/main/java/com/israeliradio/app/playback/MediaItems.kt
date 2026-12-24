@@ -23,8 +23,8 @@ object MediaIds {
     const val MY_STREAMS = "browse/mine"
     const val LANGUAGES = "browse/languages"
     const val LANGUAGE_PREFIX = "lang/"
-    const val PODCASTS = "browse/podcasts"
-    const val PODCAST_PREFIX = "pod/"
+    /** Marks a queue that is to be played as it is, without the rest of a folder. */
+    const val EXACT = "com.israeliradio.app.EXACT"
     const val COUNTRY_PREFIX = "country/"
     const val TAG_PREFIX = "tag/"
     const val MY_FILES = "browse/files"
@@ -141,14 +141,14 @@ fun stationItem(
         if (station.tags.isNotEmpty()) add(station.tags.take(2).joinToString(", "))
     }.joinToString(" ")
     if (station.isOnDemand) {
-        // Podcast episode or recording: show the episode and the podcast's name.
+        // A file or recording: its own name, and the folder or station it is from.
         val m = MediaMetadata.Builder()
             .setTitle(name).setDisplayTitle(name)
             .setArtist(station.show).setSubtitle(station.show ?: album)
             .setAlbumTitle(station.show)
             .setArtworkUri(ArtworkProvider.artworkUri(context, station))
             .setIsBrowsable(false).setIsPlayable(true)
-            .setMediaType(if (station.kind == "episode") MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .build()
         val ob = MediaItem.Builder().setMediaId(station.id).setMediaMetadata(m)
         if (uri != null) ob.setUri(uri)

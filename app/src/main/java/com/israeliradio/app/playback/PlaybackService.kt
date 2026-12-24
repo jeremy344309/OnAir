@@ -100,7 +100,10 @@ class PlaybackService : MediaLibraryService() {
     private var lastInfoKey: String? = null
     private var lastCarKbps: Int? = null
     private var progressTick = 0
-    /** The episode/recording playing (id, position, length), so its spot is kept when you switch away. */
+    /** How each station plays, for the diagnostic log. */
+    private val playReport = PlayReport()
+    private var fileNoted: String? = null
+    /** The file or recording playing (id, position, length), so its spot is kept when you switch away. */
     private val meter = ListeningMeter { h -> c.appScope.launch { runCatching { c.listening.add(h) } } }
     private var lastOnDemand: Triple<String, Long, Long>? = null
     private var lastLoggedSong: String? = null
@@ -112,14 +115,14 @@ class PlaybackService : MediaLibraryService() {
     /** Buffering right after jumping back to live isn't a dropout. */
     private var ignoreRebufferUntil = 0L
 
-    /** Remembers where you are in a podcast episode or recording. */
+    /** Remembers where you are in a file or recording. */
     private fun saveProgress() {
         val st = currentStation() ?: return
         if (!st.isOnDemand) return
         val pos = player.currentPosition
         val dur = player.duration.takeIf { it > 0 } ?: ((st.durationSec ?: 0) * 1000L)
         if (pos < 1_000) return
-        c.appScope.launch { c.podcasts.saveProgress(st.id, pos, dur) }
+        c.appScope.launch { c.positions.save(st.id, pos, dur) }
     }
 
     override fun onCreate() {
@@ -189,6 +192,8 @@ class PlaybackService : MediaLibraryService() {
                     val wanted = player.isPlaying || c.streamInfo.subscriptionCount.value > 0 || inCar
                     val info = if (wanted) cur?.takeIf { !it.isOnDemand }?.let { buildStreamInfo(it) } else c.streamInfo.value?.takeIf { it.stationId == cur?.id }
                     c.streamInfo.value = info
+                    playReport.tick(android.os.SystemClock.elapsedRealtime(), info, cur?.name.orEmpty(), player.isPlaying)
+                    if (cur?.kind == com.israeliradio.app.data.LocalFiles.KIND && player.isPlaying && fileNoted != cur.id) monitor.audioFormat?.let { f -> fileNoted = cur.id; com.israeliradio.app.Diag.log("play", "a file of yours: ${StreamMonitor.formatName(f, null)} ${f.sampleRate} Hz ${f.channelCount}ch ${(f.averageBitrate.takeIf { it > 0 } ?: f.bitrate).takeIf { it > 0 }?.let { "${it / 1000} kbps" } ?: ""}") }
                     // The car's subtitle shows the bitrate: refresh it once the stream reports it.
                     if (inCar && info?.kbps != lastCarKbps) { lastCarKbps = info?.kbps; tracker.current?.let { applyNowPlaying(it) }; notifyInfo(force = true) }
                 }
@@ -286,6 +291,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         runCatching { meter.finish() }
+        runCatching { playReport.leave() }
         alive = false
         com.israeliradio.app.Diag.event(this, "player closed")
         idleJob?.cancel()
@@ -404,7 +410,7 @@ class PlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            // Podcasts often declare a wrong length: playing past it is not "stuck".
+            // Files can declare a wrong length: playing past it is not "stuck".
             .setStuckPlayingNotEndingTimeoutMs(Int.MAX_VALUE)
             .setSeekBackIncrementMs(15_000)
             .setSeekForwardIncrementMs(30_000)
@@ -617,7 +623,22 @@ class PlaybackService : MediaLibraryService() {
         // Rebuild stream lists; restart the current station if its first choice changed.
         val st = currentStation()
         streams.clear()
-        if (st != null && player.playWhenReady) {
+        // The other favorites in the queue take the new choice's links too: Next plays what was asked for.
+        for (i in 0 until player.mediaItemCount) if (i != player.currentMediaItemIndex) {
+            val it = player.getMediaItemAt(i); val x = c.registry[it.mediaId] ?: continue
+            if (x.isOnDemand || x.streams.isEmpty()) continue
+            val now = queued(x)
+            if (now.localConfiguration?.uri != it.localConfiguration?.uri) player.replaceMediaItem(i, now)
+        }
+        // Paused: the change is made when it plays again.
+        qualityWaits = st?.id?.takeIf { !player.playWhenReady && !st.isOnDemand }
+        if (st != null && player.playWhenReady) retune(st)
+    }
+    private var qualityWaits: String? = null
+
+    /** Moves the station to its first choice of links, if that is another stream than the one it has. */
+    private fun retune(st: Station) {
+        run {
             val s = streamState(st)
             val currentUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
             val first = s.candidates.firstOrNull()
@@ -626,7 +647,7 @@ class PlaybackService : MediaLibraryService() {
             // on some stations an ad).
             if (currentUri != null && first != null && first != currentUri) scope.launch {
                 val resolved = runCatching { resolver.resolve(first) }.getOrNull()
-                if (resolved != null && resolved != currentUri && currentStation()?.id == st.id) switchStream(st, 0)
+                if (resolved != null && resolved != currentUri && currentStation()?.id == st.id) switchStream(st, 0, failover = false)
             }
         }
     }
@@ -656,7 +677,7 @@ class PlaybackService : MediaLibraryService() {
     /** The link of a file of yours (null for anything else). */
     private fun fileLink(st: Station?): String? = st?.takeIf { it.kind == com.israeliradio.app.data.LocalFiles.KIND }?.streams?.firstOrNull()
 
-    /** Radio stations and your own files have songs to follow; podcasts and recordings don't. */
+    /** Radio stations and your own files have songs to follow; recordings don't. */
     private fun followSongs(st: Station) = !st.isOnDemand || st.kind == com.israeliradio.app.data.LocalFiles.KIND
 
     private fun trackSongs(st: Station) {
@@ -767,11 +788,11 @@ class PlaybackService : MediaLibraryService() {
 
     /** The item the lines belong to: they never go onto another one. */
     private var carItem: String? = null
-    /** A podcast's or a recording's own title and artist, while plain letters stand in for them. */
+    /** A recording's own title and artist, while plain letters stand in for them. */
     private class OwnNames(val id: String, val title: CharSequence?, val artist: CharSequence?, val display: CharSequence?, val subtitle: CharSequence?)
     private var ownNames: OwnNames? = null
 
-    /** Podcasts and recordings on a car radio without Hebrew: the same lines as a song's, made from their name and show. */
+    /** Recordings on a car radio without Hebrew: the same lines as a song's, made from their name and show. */
     private fun onDemandCarText() {
         val st = currentStation() ?: return
         if (followSongs(st) || carTest) return
@@ -1047,9 +1068,9 @@ class PlaybackService : MediaLibraryService() {
                     return
                 }
             }
-            // Save where you were in the episode you just left.
+            // Save where you were in the file you just left.
             lastOnDemand?.takeIf { it.first != mediaItem?.mediaId }?.let { (id, pos, dur) ->
-                if (pos > 1_000) c.appScope.launch { c.podcasts.saveProgress(id, pos, dur) }
+                if (pos > 1_000) c.appScope.launch { c.positions.save(id, pos, dur) }
                 lastOnDemand = null
             }
             lastItemId = mediaItem?.mediaId
@@ -1058,7 +1079,7 @@ class PlaybackService : MediaLibraryService() {
             currentUri = mediaItem?.localConfiguration?.uri?.toString()
             com.israeliradio.app.Diag.log("play", mediaItem?.mediaId?.let { id ->
                 // Your own files' names stay out of diagnostic reports.
-                if (id.startsWith("local:")) "a file of yours (#${id.hashCode().toUInt().toString(16)})"
+                if (com.israeliradio.app.data.Positions.isOwn(id)) "a file of yours (#${id.hashCode().toUInt().toString(16)})"
                 else "$id ${com.israeliradio.app.Diag.safeUrl(mediaItem.localConfiguration?.uri?.toString())}"
             } ?: "nothing")
             rebuffers.clear(); wasReady = false
@@ -1084,9 +1105,8 @@ class PlaybackService : MediaLibraryService() {
                 if (player.shuffleModeEnabled) player.shuffleModeEnabled = false
                 if (player.repeatMode != Player.REPEAT_MODE_OFF) player.repeatMode = Player.REPEAT_MODE_OFF
             }
-            // Podcasts play at your chosen speed; radio always at normal speed.
-            player.setPlaybackSpeed(if (st?.kind == "episode") c.podcasts.state.value.speed else 1f)
-            if (st?.kind == "episode") c.appScope.launch { c.podcasts.findEpisode(st.id)?.let { c.podcasts.started(it) } }
+            // Recordings play at your chosen speed; radio and music always at normal speed.
+            player.setPlaybackSpeed(if (st?.kind == "recording") c.positions.speed.value else 1f)
             if (st != null && player.playWhenReady && followSongs(st)) trackSongs(st) else tracker.stop()
             lastCarKbps = null
             notifyInfo()
@@ -1097,7 +1117,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             isPlayingNow = isPlaying
             if (isPlaying) { fadeIn(); onDemandCarText() }
-            // Live radio and your own files are analysed; podcasts (mostly talk) and recordings are not.
+            // Live radio and your own files are analysed; recordings are not.
             runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
             if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
@@ -1118,6 +1138,7 @@ class PlaybackService : MediaLibraryService() {
                 if (st?.isOnDemand != true && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L) player.seekToDefaultPosition()
                 pausedAt = 0
                 if (st != null && followSongs(st)) trackSongs(st)
+                if (qualityWaits != null) { if (st != null && st.id == qualityWaits) retune(st); qualityWaits = null }
                 if (player.playerError != null) retryNow()
                 idleJob?.cancel()
                 com.israeliradio.app.Diag.event(this@PlaybackService, "playing ${st?.id ?: ""}")
@@ -1150,7 +1171,7 @@ class PlaybackService : MediaLibraryService() {
                 Player.STATE_ENDED -> currentStation()?.let { st ->
                     if (st.isOnDemand) {
                         val d = player.duration.takeIf { it > 0 } ?: 0L
-                        c.appScope.launch { c.podcasts.saveProgress(st.id, d, d) }
+                        c.appScope.launch { c.positions.save(st.id, d, d) }
                         lastOnDemand = null
                     } else if (player.playWhenReady) {
                         onLiveEnded(st)
@@ -1215,7 +1236,7 @@ class PlaybackService : MediaLibraryService() {
         val st = currentStation()
         @Suppress("DEPRECATION")
         if (st?.isOnDemand == true) {
-            // Podcasts and recordings: back 15 s / forward 30 s (also in the car).
+            // Files and recordings: back 15 s / forward 30 s (also in the car).
             session.setCustomLayout(
                 ImmutableList.of(
                     CommandButton.Builder().setDisplayName(getString(R.string.back_15)).setIconResId(R.drawable.ic_replay)
@@ -1245,23 +1266,6 @@ class PlaybackService : MediaLibraryService() {
             )
             parentId == MediaIds.NOW_INFO -> nowInfoItems()
             parentId == MediaIds.MY_STREAMS -> stations(userState().myStreams)
-            parentId == MediaIds.PODCASTS -> {
-                c.podcasts.awaitLoaded()
-                val cont = c.podcasts.continueListening().take(10).map { stationItem(this, it.toStation()) }
-                val subs = c.podcasts.state.value.subscriptions.map {
-                    browsableItem(MediaIds.PODCAST_PREFIX + it.id, it.title, it.author, it.artwork?.let { a -> ArtworkProvider.remoteUri(this, a) })
-                }
-                cont + subs
-            }
-            parentId.startsWith(MediaIds.PODCAST_PREFIX) -> {
-                c.podcasts.awaitLoaded()
-                val id = parentId.removePrefix(MediaIds.PODCAST_PREFIX)
-                val p = c.podcasts.state.value.subscriptions.firstOrNull { it.id == id }
-                if (p == null) emptyList() else c.podcasts.feed(p).episodes.take(60).map { e ->
-                    c.registry.remember(e.toStation())
-                    stationItem(this, e.toStation())
-                }
-            }
             parentId == MediaIds.FAVORITES -> stations(userState().favorites)
             parentId == MediaIds.RECENT -> stations(userState().recents)
             parentId == MediaIds.ISRAEL -> stations(c.directory.israel())
@@ -1269,7 +1273,6 @@ class PlaybackService : MediaLibraryService() {
                 browsableItem(MediaIds.ISRAEL, "${flagEmoji("IL")} " + getString(R.string.israel)),
                 browsableItem(MediaIds.USA, "${flagEmoji("US")} " + getString(R.string.usa)),
                 if (userState().myStreams.isNotEmpty()) browsableItem(MediaIds.MY_STREAMS, getString(R.string.my_streams)) else null,
-                if (c.user.podcastsTab.value) browsableItem(MediaIds.PODCASTS, getString(R.string.tab_podcasts)) else null,
                 if (c.localFiles.load().let { c.localFiles.files.value.isNotEmpty() }) browsableItem(MediaIds.MY_FILES, getString(R.string.my_files)) else null,
                 browsableItem(MediaIds.CATEGORIES, getString(R.string.genres)),
                 browsableItem(MediaIds.COUNTRIES, getString(R.string.countries)),
@@ -1278,14 +1281,14 @@ class PlaybackService : MediaLibraryService() {
             parentId == MediaIds.MY_FILES -> {
                 c.localFiles.load()
                 val all = c.localFiles.files.value
-                val folders = all.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+                val folders = c.localFiles.byFolder(all)
                 if (folders.size <= 1) all.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).take(300).map { stationItem(this, it.toStation().also { s -> c.registry.remember(s) }) }
-                else folders.take(200).map { f -> browsableItem(MediaIds.FILE_FOLDER_PREFIX + f, f.ifEmpty { getString(R.string.my_files) }.substringAfterLast('/')) }
+                else folders.take(200).map { (key, name, _) -> browsableItem(MediaIds.FILE_FOLDER_PREFIX + key, name) }
             }
             parentId.startsWith(MediaIds.FILE_FOLDER_PREFIX) -> {
                 c.localFiles.load()
                 val f = parentId.removePrefix(MediaIds.FILE_FOLDER_PREFIX)
-                c.localFiles.files.value.filter { it.folder == f }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).take(300)
+                c.localFiles.files.value.filter { it.folderKey == f }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).take(300)
                     .map { stationItem(this, it.toStation().also { s -> c.registry.remember(s) }) }
             }
             parentId == MediaIds.CATEGORIES -> GENRES.map { browsableItem(MediaIds.TAG_PREFIX + it.id, "${it.emoji} ${it.label(he)}") }
@@ -1309,7 +1312,6 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun resolveStation(id: String): Station? =
         c.registry[id]
-            ?: (if (id.startsWith(com.israeliradio.app.data.Episode.PREFIX)) c.podcasts.findEpisode(id)?.toStation()?.also { c.registry.remember(it) } else null)
             ?: (if (id.startsWith("rec:")) ownRecording(id) else null)
             ?: (if (id.startsWith(com.israeliradio.app.data.LocalFiles.PREFIX)) { c.localFiles.load(); c.localFiles.byId(id)?.toStation()?.also { c.registry.remember(it) } } else null)
             ?: userState().let { s -> (s.favorites + s.recents + s.myStreams).firstOrNull { it.id == id } }
@@ -1325,18 +1327,18 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun playlistFor(st: Station): MediaSession.MediaItemsWithStartPosition {
         if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) {
             // A file of yours: its whole folder is queued (next/previous), starting where you left off.
-            c.localFiles.load(); c.podcasts.awaitLoaded()
+            c.localFiles.load(); c.positions.awaitLoaded()
             val lf = c.localFiles.byId(st.id)
             val list = lf?.let { c.localFiles.sameFolder(it) }?.takeIf { it.isNotEmpty() } ?: listOfNotNull(lf)
             val items = (list.ifEmpty { null }?.map { it.toStation() } ?: listOf(st)).onEach { c.registry.remember(it) }
             val idx = items.indexOfFirst { it.id == st.id }.coerceAtLeast(0)
-            val start = c.podcasts.progress(st.id)?.takeIf { !it.finished }?.positionMs ?: 0L
+            val start = c.positions.startOf(st.id)
             return MediaSession.MediaItemsWithStartPosition(items.map { stationItem(this, it, it.streams.firstOrNull() ?: "") }, idx, start)
         }
         if (st.isOnDemand) {
             // Pick up where you left off (unless you finished it).
-            c.podcasts.awaitLoaded()
-            val start = c.podcasts.progress(st.id)?.takeIf { !it.finished }?.positionMs ?: 0L
+            c.positions.awaitLoaded()
+            val start = c.positions.startOf(st.id)
             c.registry.remember(st)
             return MediaSession.MediaItemsWithStartPosition(listOf(stationItem(this, st, st.streams.first())), 0, start)
         }
@@ -1500,12 +1502,16 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            if (mediaItems.size == 1) {
+            val exact = mediaItems.firstOrNull()?.requestMetadata?.extras?.getBoolean(MediaIds.EXACT) == true
+            if (mediaItems.size == 1 && !exact) {
                 val st = stationForRequest(mediaItems[0]) ?: throw IllegalArgumentException("Unknown station")
                 playlistFor(st)
             } else {
+                // (A file that is gone drops out: the start is found again by its id, not by its place.)
+                val wanted = mediaItems.getOrNull(startIndex)?.mediaId
                 val items = mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }
-                MediaSession.MediaItemsWithStartPosition(items, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), C.TIME_UNSET)
+                val at = items.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+                MediaSession.MediaItemsWithStartPosition(items, at, C.TIME_UNSET)
             }
         }
 

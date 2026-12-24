@@ -26,6 +26,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
  */
 object Diag {
     private lateinit var file: File
+    /** What was played, in a file of its own: the many lines about songs can't push it out. */
+    private lateinit var playFile: File
+    private val PLAY_TAGS = setOf("tv", "play", "stream", "sound", "sum", "life", "app")
     private lateinit var crashFile: File
     private val pending = ConcurrentLinkedQueue<String>()
     private val time = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")
@@ -35,6 +38,7 @@ object Diag {
 
     fun init(context: Context) {
         file = File(context.filesDir, "diag.log")
+        playFile = File(context.filesDir, "diag_play.log")
         crashFile = File(context.filesDir, "crashes.log")
         enabled = context.getSharedPreferences("diag", Context.MODE_PRIVATE).getBoolean("on", true)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -55,8 +59,8 @@ object Diag {
         if (prefs.getInt("scrubbed", 0) < SCRUB_VERSION) writer.execute {
             runCatching {
                 synchronized(this) {
-                    if (file.exists()) { val tmp = File(file.path + ".tmp"); tmp.writeText(scrubAll(file.readText())); if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) } }
-                    if (crashFile.exists()) crashFile.writeText(scrubAll(crashFile.readText()))
+                    if (file.exists()) { val tmp = File(file.path + ".tmp"); tmp.writeText(clean(file.readText())); if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) } }
+                    if (crashFile.exists()) crashFile.writeText(clean(crashFile.readText()))
                 }
                 prefs.edit().putInt("scrubbed", SCRUB_VERSION).apply()
             }
@@ -64,7 +68,7 @@ object Diag {
     }
 
     /** Raise when [scrubAll] learns something new: the stored log is cleaned once more. */
-    private const val SCRUB_VERSION = 1
+    private const val SCRUB_VERSION = 2
 
     /** Every line of a stored log through the privacy rules. */
     private val webLink = Regex("(?i)\\b(https?|rtsp|rtmp)://([^/\\s\"'?#@]+@)?([^/\\s\"'?#]+)[^\\s\"')]*")
@@ -72,11 +76,15 @@ object Diag {
     fun hostsOnly(text: String): String = webLink.replace(text) { it.groupValues[1] + "://" + it.groupValues[3] + "/…" }
 
     fun scrubAll(text: String): String = text.lineSequence().joinToString("\n") { scrub(it) }
+    // Links written the way they go inside another link.
+    private val packedLink = Regex("(?i)\\bhttps?%3A%2F%2F\\S+")
+    /** The rule for everything that is kept or shared: no file of yours by name, and of a link only its website. */
+    fun clean(text: String): String = packedLink.replace(hostsOnly(scrubAll(text)), "(a link)")
 
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
         context.getSharedPreferences("diag", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
-        if (!on) runCatching { file.delete(); crashFile.delete(); pending.clear(); sources.clear(); context.getSharedPreferences("life", Context.MODE_PRIVATE).edit().clear().apply() }
+        if (!on) runCatching { file.delete(); playFile.delete(); crashFile.delete(); pending.clear(); sources.clear(); context.getSharedPreferences("life", Context.MODE_PRIVATE).edit().clear().apply() }
     }
 
     /** Last good answer and last problem per website the app talked to (for the report). */
@@ -107,12 +115,11 @@ object Diag {
     /** Tests only: also hand each line here (no file needed). */
     @Volatile var echo: ((String) -> Unit)? = null
 
-    /** A stream link for the log: without its query string or login (they can hold private keys). */
+    /** A stream link for the log: the website only (a path or a query can hold private keys). */
     fun safeUrl(url: String?): String = url?.let {
         // Your own files (content:// and file:// paths carry folder and file names): never in a report.
         if (it.startsWith("content:") || it.startsWith("file:")) return "a file of yours"
-        runCatching { java.net.URI(it).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":" + u.port else ""}${u.rawPath ?: ""}" } }.getOrNull()
-            ?: it.substringBefore('?')
+        runCatching { java.net.URI(it).let { u -> "${u.scheme}://${u.host}/…" } }.getOrNull() ?: clean(it)
     } ?: "-"
 
     // A link in its usual written-out form has no spaces; one that isn't can hold a name with spaces.
@@ -123,10 +130,10 @@ object Diag {
         else fileLinks.replace(message) { "a file of yours (#${it.value.hashCode().toUInt().toString(16)})" }
 
     fun log(tag: String, message0: String) {
-        val message = scrub(message0)
+        val message = if ("://" in message0 || "%3A%2F" in message0 || "%3a%2f" in message0) clean(message0) else message0
         echo?.invoke("[$tag] $message")
         if (!enabled || !::file.isInitialized) return
-        pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(600)}")
+        pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(if (tag == "tv") 1_600 else 600)}")
         // Write to disk within about a second, off the calling thread, so a crash loses little.
         if (scheduled.compareAndSet(false, true)) writer.schedule({ scheduled.set(false); flush() }, 800, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
@@ -140,18 +147,27 @@ object Diag {
     fun flush() {
         if (!::file.isInitialized || pending.isEmpty()) return
         runCatching {
-            val sb = StringBuilder()
-            while (true) sb.append(pending.poll() ?: break).append('\n')
-            file.appendText(sb.toString())
-            if (file.length() > MAX_BYTES) {
-                // Keep the newest two-thirds, counted in bytes (Hebrew letters take two), from the
-                // start of a line. A line break is one byte that never occurs inside a letter.
-                val bytes = file.readBytes()
-                var from = (bytes.size - (MAX_BYTES * 2 / 3).toInt()).coerceAtLeast(0)
-                while (from < bytes.size && bytes[from] != '\n'.code.toByte()) from++
-                file.writeBytes(bytes.copyOfRange((from + 1).coerceAtMost(bytes.size), bytes.size))
-            }
+            val rest = StringBuilder(); val play = StringBuilder()
+            while (true) { val l = pending.poll() ?: break; (if (l.substringAfter('[', "").substringBefore(']') in PLAY_TAGS) play else rest).append(l).append('\n') }
+            for ((f, t) in listOf(file to rest, playFile to play)) if (t.isNotEmpty()) { f.appendText(t.toString()); shorten(f) }
         }
+    }
+
+    private fun shorten(f: File) {
+        if (f.length() <= MAX_BYTES) return
+        // Keep the newest two-thirds, counted in bytes (Hebrew letters take two), from the
+        // start of a line. A line break is one byte that never occurs inside a letter.
+        val bytes = f.readBytes()
+        var from = (bytes.size - (MAX_BYTES * 2 / 3).toInt()).coerceAtLeast(0)
+        while (from < bytes.size && bytes[from] != '\n'.code.toByte()) from++
+        f.writeBytes(bytes.copyOfRange((from + 1).coerceAtMost(bytes.size), bytes.size))
+    }
+
+    /** The last summary of each channel and station, the newest first. */
+    fun played(lines: Sequence<String>, most: Int = 40): List<String> {
+        val last = LinkedHashMap<String, String>()
+        for (l in lines) { val t = l.substringAfter(" [sum] ", "").ifEmpty { null } ?: continue; val name = t.substringBefore(" | "); last.remove(name); last[name] = l.substringBefore(" [sum] ") + "  " + t }
+        return last.values.toList().takeLast(most).reversed()
     }
 
     /** Builds the report file: app and phone details, recent crashes, the log, and the app's recent system log. */
@@ -166,20 +182,24 @@ object Diag {
             w.appendLine("App ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             w.appendLine("Created ${LocalDateTime.now()} · time zone ${ZoneId.systemDefault()}")
             w.appendLine()
-            w.appendLine("== Settings and state"); w.appendLine(details)
-            w.appendLine("Notifications: " + runCatching { com.israeliradio.app.playback.PlaybackNotifications.describe(context) }.getOrElse { "?" })
+            w.appendLine("== Channels and stations played (the last summary of each, newest first)")
+            w.appendLine(runCatching { playFile.useLines { played(it) } }.getOrDefault(emptyList()).joinToString("\n") { clean(it) }.ifEmpty { "(none yet)" }); w.appendLine()
+            w.appendLine("== Settings and state"); w.appendLine(clean(details))
+            w.appendLine(clean("Notifications: " + runCatching { com.israeliradio.app.playback.PlaybackNotifications.describe(context) }.getOrElse { "?" }))
             w.appendLine()
             w.appendLine("== Websites and services (since the app started)")
-            w.appendLine(sourcesText()); w.appendLine()
+            w.appendLine(clean(sourcesText())); w.appendLine()
             w.appendLine("== Recent app exits (from Android)")
-            w.appendLine(exitReasons(context)); w.appendLine()
+            w.appendLine(clean(exitReasons(context))); w.appendLine()
             w.appendLine("== Crashes recorded by the app")
-            w.appendLine(if (crashFile.exists()) scrubAll(crashFile.readText().takeLast(60_000)) else "(none)"); w.appendLine()
+            w.appendLine(if (crashFile.exists()) clean(crashFile.readText().takeLast(60_000)) else "(none)"); w.appendLine()
+            w.appendLine("== What was played: TV, radio, sound (newest last)")
+            w.appendLine(if (playFile.exists()) clean(playFile.readText()) else "(empty)"); w.appendLine()
             w.appendLine("== Log (newest last)")
-            w.appendLine(if (file.exists()) scrubAll(file.readText()) else "(empty — the log is off or new)"); w.appendLine()
+            w.appendLine(if (file.exists()) clean(file.readText()) else "(empty — the log is off or new)"); w.appendLine()
             w.appendLine("== System log for this app (since it last started)")
             // (Android's own lines can hold whole links, and a link can hold a key: only the website stays.)
-            w.appendLine(hostsOnly(scrubAll(logcat())))
+            w.appendLine(clean(logcat()))
         }
         out
     }
@@ -264,6 +284,9 @@ object Diag {
         val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "3000", "--pid=${android.os.Process.myPid()}"))
         p.inputStream.bufferedReader().readText().takeLast(400_000)
     }.getOrElse { "(unavailable: $it)" }
+
+    /** Tests only: the stored lines, both files. */
+    fun stored(): String { flush(); return (if (playFile.exists()) playFile.readText() else "") + (if (file.exists()) file.readText() else "") }
 
     /** Copies the report to Downloads (Android 10+). Returns where it went. */
     suspend fun saveToDownloads(context: Context, report: File): Uri? = withContext(Dispatchers.IO) {

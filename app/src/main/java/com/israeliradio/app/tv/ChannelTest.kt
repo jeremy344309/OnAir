@@ -1,64 +1,117 @@
 package com.israeliradio.app.tv
 
+import com.israeliradio.app.Diag
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** One link that was tried. [ok] means a piece of the broadcast really arrived. */
-data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean)
+data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, val why: Why? = null) {
+    /** Why not, for the list of failed links. */
+    enum class Why { REFUSED, WEB_PAGE, NOT_THERE, NO_BROADCAST }
+}
 
-/** "Test all channels": opens every link just far enough to see that the broadcast comes, on your own connection. */
-class ChannelTest(http: OkHttpClient) {
-    private val http = http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
+/** "Check channels": opens every link just far enough to see that the broadcast comes, on your own connection. */
+class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null) {
+    private val http = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
-    suspend fun run(channels: List<TvChannel>, onDone: (LinkResult) -> Unit) = coroutineScope {
-        val gate = Semaphore(4)
-        channels.flatMap { c -> c.sources.indices.map { c to it } }.map { (c, i) -> async { gate.withPermit { onDone(LinkResult(c, i, works(c.sources[i]))) } } }.awaitAll()
-        Unit
-    }
+    /** A check that runs or has run: what was asked for stays the same while it lasts. */
+    data class Run(val total: Int = 0, val done: Int = 0, val running: Boolean = false, val bad: List<LinkResult> = emptyList(), val finishedAt: Long = 0, val cancelled: Boolean = false)
+    private val _run = MutableStateFlow(Run())
+    val state: StateFlow<Run> = _run.asStateFlow()
+    private var job: Job? = null
 
-    private suspend fun works(s: TvSource): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            var url = s.url
-            // The link, one of its versions, then one piece of it.
-            repeat(4) {
-                val (text, bytes) = fetch(url, s) ?: return@runCatching false
-                if (text == null) return@runCatching bytes > 0
-                url = nextLink(text, url) ?: return@runCatching false
-            }
-            false
-        }.getOrDefault(false)
-    }
+    /** Checks every link of [channels]; the channels where none answers are remembered for the filter. */
+    fun start(channels: List<TvChannel>) = begin(channels.flatMap { c -> c.sources.indices.map { c to it } }, emptyList(), channels.map { it.id }.toSet(), channels.size)
 
-    /** A playlist's text, or (null, bytes) for anything else; null when it isn't there. */
-    private fun fetch(url: String, s: TvSource): Pair<String?, Int>? {
-        val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) } }.build()
-        return http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) return null
-            val src = r.body?.source() ?: return null
-            src.request(64 * 1024)
-            val head = src.buffer.clone().readByteArray(minOf(src.buffer.size, 512 * 1024))
-            if (String(head, 0, minOf(head.size, 64), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U")) {
-                src.request(1024 * 1024); String(src.buffer.clone().readByteArray(minOf(src.buffer.size, 1024 * 1024)), Charsets.UTF_8) to head.size
-            } else null to head.size
+    /** Only the links that failed last time. */
+    fun retryFailed() { val bad = _run.value.bad; if (bad.isNotEmpty()) begin(bad.map { it.channel to it.source }, bad, bad.map { it.channel.id }.toSet(), null) }
+
+    fun cancel() { job?.cancel(); job = null; _run.update { it.copy(running = false, cancelled = it.running) } }
+
+    private fun begin(links: List<Pair<TvChannel, Int>>, before: List<LinkResult>, about: Set<String>, checked: Int?) {
+        val sc = scope ?: return
+        job?.cancel()
+        _run.value = Run(links.size, 0, true)
+        job = sc.launch {
+            val all = ConcurrentHashMap<String, Boolean>()
+            val results = ArrayList<LinkResult>()
+            run(links) { r -> synchronized(results) { results += r }; _run.update { s -> s.copy(done = s.done + 1, bad = if (r.ok) s.bad else s.bad + r) }; if (r.ok) all[r.channel.id] = true }
+            val now = System.currentTimeMillis()
+            _run.update { it.copy(running = false, finishedAt = now) }
+            // Silent: no link of it answered (on a second try, a link that was fine the first time counts too).
+            val badLinks = before.groupBy { it.channel.id }
+            val silent = about.filter { id -> all[id] != true && (checked != null || badLinks[id].orEmpty().let { b -> b.isNotEmpty() && b.size >= b[0].channel.sources.size }) }.toSet()
+            repo?.edit { p -> p.copy(checkedAt = now, checkedCount = checked ?: p.checkedCount, silent = p.silent - about + silent) }
+            Diag.log("tv", "channel check: ${results.count { it.ok }} of ${links.size} links answered; refused ${results.count { it.why == LinkResult.Why.REFUSED }}, web page ${results.count { it.why == LinkResult.Why.WEB_PAGE }}, not there ${results.count { it.why == LinkResult.Why.NOT_THERE }}, no broadcast ${results.count { it.why == LinkResult.Why.NO_BROADCAST }}")
         }
     }
 
-    companion object {
-        /** From an HLS playlist: its first version, or else its newest piece. */
-        fun nextLink(playlist: String, base: String): String? {
-            val lines = playlist.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-            val master = lines.any { it.startsWith("#EXT-X-STREAM-INF") }
-            val link = (if (master) lines.firstOrNull { !it.startsWith("#") } else lines.lastOrNull { !it.startsWith("#") }) ?: return null
-            return runCatching { URI(base).resolve(link.replace(" ", "%20")).toString() }.getOrNull()
+    /** Eight links at a time, never more than two of one website. */
+    suspend fun run(links: List<Pair<TvChannel, Int>>, onDone: (LinkResult) -> Unit) = coroutineScope {
+        val gate = Semaphore(8); val sites = ConcurrentHashMap<String, Semaphore>()
+        links.map { (c, i) -> async(Dispatchers.IO) {
+            sites.getOrPut(TvGuide.hostOf(c.sources[i].url)) { Semaphore(2) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
+        } }.awaitAll()
+        Unit
+    }
+
+    /** Null when the broadcast came. */
+    private suspend fun check(s: TvSource): LinkResult.Why? = try {
+        when (val a = fetch(s.url, s)) {
+            is Answer.Bad -> a.why
+            is Answer.Data -> null
+            is Answer.Playlist -> if (HlsText.isMaster(a.text)) {
+                // One broken version doesn't make a channel silent: the next ones are tried as well.
+                val v = HlsText.versions(a.text, a.url).distinctBy { it.url }.sortedBy { it.bandwidth }
+                var why: LinkResult.Why? = LinkResult.Why.NO_BROADCAST
+                for (x in v.take(3)) { why = piece(fetch(x.url, s), s); if (why == null) break }
+                why
+            } else piece(a, s)
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { LinkResult.Why.NOT_THERE }
+
+    private suspend fun piece(a: Answer, s: TvSource): LinkResult.Why? = when (a) {
+        is Answer.Bad -> a.why
+        is Answer.Data -> null
+        is Answer.Playlist -> HlsText.media(a.text, a.url).pieces.lastOrNull()?.part?.url?.let { u -> when (val d = fetch(u, s)) { is Answer.Data -> null; is Answer.Bad -> d.why; is Answer.Playlist -> LinkResult.Why.NO_BROADCAST } } ?: LinkResult.Why.NO_BROADCAST
+    }
+
+    private sealed interface Answer {
+        /** [url]: where it really came from, after any forwarding (the links in it start from there). */
+        class Playlist(val text: String, val url: String) : Answer
+        object Data : Answer
+        class Bad(val why: LinkResult.Why) : Answer
+    }
+
+    private suspend fun fetch(url: String, s: TvSource): Answer = runInterruptible(Dispatchers.IO) {
+        val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) } }.build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) return@use Answer.Bad(if (r.code == 401 || r.code == 403 || r.code == 451) LinkResult.Why.REFUSED else LinkResult.Why.NOT_THERE)
+            val src = r.body?.source() ?: return@use Answer.Bad(LinkResult.Why.NO_BROADCAST)
+            src.request(4 * 1024)
+            val head = String(src.buffer.clone().readByteArray(minOf(src.buffer.size, 4 * 1024L)), Charsets.UTF_8)
+            when {
+                head.isEmpty() -> Answer.Bad(LinkResult.Why.NO_BROADCAST)
+                HlsText.isPlaylist(head) -> { src.request(1024 * 1024); Answer.Playlist(String(src.buffer.clone().readByteArray(minOf(src.buffer.size, 1024 * 1024L)), Charsets.UTF_8), r.request.url.toString()) }
+                HlsText.isWebPage(head, r.header("Content-Type")) -> Answer.Bad(LinkResult.Why.WEB_PAGE)
+                else -> Answer.Data
+            }
         }
     }
 }

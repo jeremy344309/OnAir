@@ -1,0 +1,245 @@
+package com.israeliradio.app.ui
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.R
+import com.israeliradio.app.container
+import com.israeliradio.app.tv.Place
+import com.israeliradio.app.tv.TvBrowse
+import com.israeliradio.app.tv.TvChannel
+import com.israeliradio.app.tv.TvProgram
+import kotlinx.coroutines.delay
+
+enum class BoxMode(val label: Int) { FAVORITES(R.string.tab_favorites), COUNTRY(R.string.by_country), CATEGORY(R.string.by_category), GUIDE(R.string.tab_guide) }
+
+/** Where the remote is in the TV pages: kept above them, so Back from watching leads to the same channel. */
+@Stable
+class BoxPlace(mode: BoxMode? = null, first: String? = null, second: String? = null, channel: String? = null) {
+    /** null: not chosen yet (favorites when there are any, else the last way of listing). */
+    var mode by mutableStateOf(mode)
+    /** The country (or category) and the category (or country) inside it. "sports/Soccer" is a part of a category. */
+    var first by mutableStateOf(first); var second by mutableStateOf(second)
+    var channel by mutableStateOf(channel)
+    /** The page itself shows the channel being watched: the menu needn't. */
+    var showsPicture by mutableStateOf(false)
+    companion object { val Saver = listSaver<BoxPlace, String?>(save = { listOf(it.mode?.name, it.first, it.second, it.channel) }, restore = { l -> BoxPlace(l[0]?.let { n -> BoxMode.entries.firstOrNull { it.name == n } }, l[1], l[2], l[3]) }) }
+}
+@Composable fun rememberBoxPlace(): BoxPlace = rememberSaveable(saver = BoxPlace.Saver) { BoxPlace() }
+
+/** Categories with their parts under them: "sports", "sports/Soccer". */
+private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + "/" + it.key, it.count) } }
+private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore('/'), category?.substringAfter('/', "")?.ifEmpty { null })
+
+/** The TV section: how to list the channels on top, then country, category and channels beside each other (or the guide). */
+@Composable
+fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit) {
+    val c = LocalContext.current.container; val repo = c.tvChannels
+    val all by repo.all.collectAsStateWithLifecycle(); val channels by repo.channels.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
+    var hold by remember { mutableStateOf<TvChannel?>(null) }; var filtering by remember { mutableStateOf(false) }
+    if (all.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp))
+            AddListButtons()
+        }
+        return
+    }
+    val favorites = remember(channels, prefs.favorites) { val m = channels.associateBy { it.id }; prefs.favorites.mapNotNull { m[it] } }
+    val mode = place.mode ?: if (favorites.isNotEmpty()) BoxMode.FAVORITES else if (prefs.byCategory) BoxMode.CATEGORY else BoxMode.COUNTRY
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.tab_tv), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
+            for (m in BoxMode.entries) BoxChip(stringResource(m.label), m == mode) { place.mode = m; if (m == BoxMode.COUNTRY || m == BoxMode.CATEGORY) { if (m != mode) { place.first = null; place.second = null }; repo.edit { it.copy(byCategory = m == BoxMode.CATEGORY) } } }
+            BoxChip(filterText(prefs.filter), prefs.filter.active) { filtering = true }
+        }
+        when (mode) {
+            BoxMode.GUIDE -> { val b = rememberBrowse(); BoxGuide(tv = true, compact = false, channels = b.shown, onTv = { place.channel = it.id; onWatch(it, b.shown) }, onRadio = {}, onHold = { hold = it }) }
+            BoxMode.FAVORITES -> BoxFavorites(place, favorites, { hold = it }) { onWatch(it, favorites) }
+            else -> BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
+        }
+    }
+    hold?.let { BoxChannelMenu(it, mode == BoxMode.FAVORITES) { hold = null } }
+    if (filtering) FilterSheet(place = true) { filtering = false }
+}
+
+/** Country, category, channels (or category, country, channels). Left and right go from one to the next. */
+@Composable
+internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, onHold: (TvChannel) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+    val c = LocalContext.current.container
+    val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
+    val b = rememberBrowse(); val own = prefs.groupNames
+    val watched = st.channel?.id ?: place.channel ?: prefs.last
+    val firsts = remember(b, byCategory) { if (byCategory) withParts(b, null, b.categories) else b.countries }
+    // Opens where the channel being watched (or stood on last) is.
+    val start = remember(b, byCategory) { b.shown.firstOrNull { it.id == watched }?.let { if (byCategory) TvBrowse.categoryOf(it) else TvBrowse.countryOf(it) } }
+    val first = place.first?.takeIf { x -> firsts.any { it.key == x } } ?: start ?: firsts.firstOrNull()?.key
+    val inside = remember(b, first, byCategory) {
+        val p = firsts.firstOrNull { it.key == first?.substringBefore('/') } ?: return@remember emptyList<Place>()
+        if (byCategory) { val l = listOf3(b, null, first); if ('/' in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside)
+    }
+    val second = place.second?.takeIf { x -> inside.any { it.key == x } }
+    val list = remember(b, first, second, byCategory) { if (byCategory) listOf3(b, second, first) else listOf3(b, first, second) }
+    if (firsts.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
+    val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }
+    var ready by remember { mutableStateOf(false) }
+    val state = remember(first, second, byCategory) { LazyListState((list.indexOfFirst { it.id == watched } - 1).coerceAtLeast(0)) }
+    // The first time: on the channel you were on, else on the first country.
+    LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.isSuccess) { ready = true; return@LaunchedEffect } } }
+    // Hiding a channel takes its row away: the remote goes back to the list, not to nowhere.
+    val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
+    LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
+    Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(if (compact) 142.dp else 176.dp)) {
+            ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
+            LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
+            }
+        }
+        if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 128.dp else 150.dp)) {
+            ColumnTitle(if (byCategory) R.string.country_word else R.string.category_word)
+            LazyColumn(Modifier.fillMaxHeight().focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                item(key = "*") { BoxPlaceRow(Place("*", list.size.takeIf { second == null } ?: inside.filter { '/' !in it.key }.sumOf { it.count }), !byCategory, own, second == null, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
+                items(inside, key = { it.key }) { p -> BoxPlaceRow(p, !byCategory, own, p.key == second, onFocus = { if (ready) place.second = p.key }) { runCatching { listFocus.requestFocus() } } }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            ColumnTitle(R.string.channels_word)
+            BoxChannelColumn(list, state, watched, channelFocus, Modifier.focusRequester(listFocus), pictures = !compact, onStand = { place.channel = it.id }, onHold = onHold) { ch -> place.channel = ch.id; if (place.first == null) place.first = first; onPlay(ch, list) }
+        }
+    }
+}
+
+@Composable
+private fun ColumnTitle(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 12.dp, bottom = 5.dp))
+
+@Composable
+private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, selected: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    val part = p.key.substringAfter('/', "")
+    BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
+        Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (p.key == "*") stringResource(R.string.all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(p.count.toString(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** The channels: one on each line, with its picture. The line with [target] is where the remote comes in. */
+@Composable
+internal fun BoxChannelColumn(list: List<TvChannel>, state: LazyListState, target: String?, targetFocus: FocusRequester, modifier: Modifier = Modifier, pictures: Boolean = true, onStand: (TvChannel) -> Unit, onHold: (TvChannel) -> Unit, onPlay: (TvChannel) -> Unit) {
+    val c = LocalContext.current.container
+    val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
+    val nowNext = rememberNowNext(); val now = rememberNow()
+    if (list.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
+    val at = target?.takeIf { x -> list.any { it.id == x } } ?: list[0].id
+    LazyColumn(modifier.fillMaxHeight().focusRestorer(targetFocus).focusGroup(), state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(list, key = { it.id }) { ch ->
+            BoxCard({ onPlay(ch) }, Modifier.fillMaxWidth().then(if (ch.id == at) Modifier.focusRequester(targetFocus) else Modifier), onHold = { onHold(ch) }, selected = ch.id == st.channel?.id, plain = true, onFocus = { onStand(ch) }) { focused ->
+                BoxChannelLine(ch, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, focused, pictures)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Boolean, focused: Boolean, picture: Boolean) {
+    val fg = LocalContentColor.current; val name = ch.displayName(isHebrew())
+    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (picture) ChannelPicture(ch, Modifier.size(96.dp, 54.dp)) else ChannelLogo(ch, 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (picture) { ChannelLogo(ch, 20.dp); Spacer(Modifier.width(8.dp)) }
+                Text(listOfNotNull(ch.number?.toString(), name).joinToString("  "), style = MaterialTheme.typography.labelLarge.byContent(), color = fg.copy(alpha = .85f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(14.dp))
+            }
+            Text(p?.title ?: stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (p != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProgressLine(p.progress(now), Modifier.weight(1f), color = if (focused) fg else MaterialTheme.colorScheme.primary, track = fg.copy(alpha = .25f)); Spacer(Modifier.width(10.dp))
+                Text(minutesLeft(p, now), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .85f), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Your favorites, and beside them what the one the remote is on shows now and next. */
+@Composable
+private fun BoxFavorites(place: BoxPlace, list: List<TvChannel>, onHold: (TvChannel) -> Unit, onPlay: (TvChannel) -> Unit) {
+    val c = LocalContext.current.container
+    val st by c.tv.state.collectAsStateWithLifecycle()
+    if (list.isEmpty()) { MessageBox(stringResource(R.string.box_no_favorites)); return }
+    val target = st.channel?.id ?: place.channel; val focus = remember { FocusRequester() }
+    val state = remember { LazyListState((list.indexOfFirst { it.id == target } - 1).coerceAtLeast(0)) }
+    var stand by remember { mutableStateOf<TvChannel?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { place.showsPicture = true; onDispose { place.showsPicture = false } }
+    LaunchedEffect(Unit) { repeat(10) { delay(70); if (runCatching { focus.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(.62f)) { BoxChannelColumn(list, state, target, focus, onStand = { stand = it; place.channel = it.id }, onHold = onHold, onPlay = onPlay) }
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(.38f).fillMaxHeight()) {
+            if (st.channel != null) { TvPicture(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)), forceFit = true); Spacer(Modifier.height(12.dp)) }
+            (stand ?: st.channel)?.let { BoxDetails(it, short = st.channel != null) }
+        }
+    }
+}
+
+@Composable
+private fun BoxDetails(ch: TvChannel, short: Boolean) {
+    val c = LocalContext.current.container
+    val version by c.tvGuide.version.collectAsStateWithLifecycle(); val now = rememberNow()
+    val list by produceState(emptyList<TvProgram>(), ch.id, version) { delay(180); val t = System.currentTimeMillis(); value = runCatching { c.tvGuide.programs(t, t + 14 * 3600_000L, listOf(ch.id))[ch.id] }.getOrNull().orEmpty() }
+    val on = list.firstOrNull { it.on(now) }
+    Text(on?.title ?: ch.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    on?.let { Text(ltr(clockTime(it.start) + " – " + clockTime(it.end)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    on?.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = if (short) 3 else 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
+    Spacer(Modifier.height(10.dp))
+    for (p in list.filter { it.start > now }.take(4)) Row(Modifier.padding(vertical = 3.dp)) {
+        Text(clockTime(p.start), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 62.dp)); Spacer(Modifier.width(8.dp))
+        Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.box_hint_list), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

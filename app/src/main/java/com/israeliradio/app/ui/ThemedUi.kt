@@ -233,7 +233,7 @@ fun NowPlayingHero(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    // Who's on air; without a host, how far the song or episode is, or the sound itself.
+                    // Who's on air; without a host, how far the song is, or the sound itself.
                     val sameName = host != null && player.title != null && com.israeliradio.app.songinfo.sameShowAndHost(player.title, host)
                     when {
                         host != null -> HostChip(vm, host, programImage, onCard, nameShown = !sameName)
@@ -280,7 +280,7 @@ private fun HostChip(vm: PlayerViewModel, host: String, programImage: String?, o
     }
 }
 
-/** How far your file, episode or recording is, on Home's card. */
+/** How far your file or recording is, on Home's card. */
 @Composable
 private fun HeroProgress(vm: PlayerViewModel, station: Station, accent: Color, on: Color) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle

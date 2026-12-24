@@ -13,7 +13,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +33,7 @@ data class GuideStatus(val key: String, val host: String, val updatedAt: Long, v
  * The TV guide: downloads the guides your channel list names, keeps only your channels'
  * programmes in a small database, and answers "what's on" from there.
  */
+@kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class TvGuide(private val context: Context, private val repo: TvRepository, private val http: OkHttpClient, private val scope: CoroutineScope) {
     private val db = Db(context)
     private val one = Mutex()
@@ -211,25 +216,33 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
 
     // ---------------------------------------------------------------- questions
 
-    /** Programmes between two times, for these channels (channel id → its programmes, in order). */
+    /**
+     * Programmes between two times, for these channels (channel id → its programmes, in order).
+     * Which guide speaks for a channel is decided in one place ([chooseGuide]): the one that has
+     * something on now (or at the beginning of the time asked about) comes before a surer one that hasn't.
+     */
     suspend fun programs(from: Long, to: Long, ids: Collection<String>? = null): Map<String, List<TvProgram>> = withContext(Dispatchers.IO) {
-        val out = HashMap<String, Pair<String, ArrayList<TvProgram>>>()
-        val filter = ids?.let { l -> if (l.isEmpty()) return@withContext emptyMap() else " AND l.c IN (" + l.joinToString(",") { "?" } + ")" }.orEmpty()
-        val args = arrayOf(from.toString(), to.toString()) + ids.orEmpty()
+        val at = System.currentTimeMillis().coerceIn(from, maxOf(from, to - 1))
+        if (ids != null && ids.isEmpty()) return@withContext emptyMap()
+        // (Few channels are asked for by name; for many, everything is read and the rest left out: a query takes only so many names.)
+        val few = ids?.takeIf { it.size <= 400 }; val many = if (ids != null && few == null) ids.toHashSet() else null
+        val filter = few?.let { l -> " AND l.c IN (" + l.joinToString(",") { "?" } + ")" }.orEmpty()
+        val rows = HashMap<String, ArrayList<GuideRows>>()
         db.readableDatabase.rawQuery(
-            "SELECT l.c, l.g, p.s, p.e, p.t, p.d FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?$filter ORDER BY l.c, l.rank, l.g, p.s", args,
+            "SELECT l.c, l.g, l.rank, p.s, p.e, p.t, p.d FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?$filter ORDER BY l.c, l.rank, l.g, p.s",
+            arrayOf(minOf(from, at).toString(), to.toString()) + few.orEmpty(),
         ).use { c ->
+            var id = ""; var g = ""; var list = ArrayList<TvProgram>()
             while (c.moveToNext()) {
-                val id = c.getString(0); val g = c.getString(1)
-                // One guide per channel: the surest one that has anything to say about this time.
-                val slot = out.getOrPut(id) { g to ArrayList() }
-                if (slot.first != g) continue
-                val s = c.getLong(2); val last = slot.second.lastOrNull()
-                if (last != null && s < last.end) { if (s <= last.start) continue; slot.second[slot.second.lastIndex] = last.copy(end = s) }
-                slot.second += TvProgram(id, s, c.getLong(3), c.getString(4), c.getString(5))
+                val i = c.getString(0); val k = c.getString(1)
+                if (many != null && i !in many) continue
+                if (i != id || k != g) { id = i; g = k; list = ArrayList(); rows.getOrPut(i) { ArrayList(1) } += GuideRows(k, c.getInt(2), list) }
+                val s = c.getLong(3); val last = list.lastOrNull()
+                if (last != null && s < last.end) { if (s <= last.start) continue; list[list.lastIndex] = last.copy(end = s) }
+                list += TvProgram(i, s, c.getLong(4), c.getString(5), c.getString(6))
             }
         }
-        out.mapValues { it.value.second }
+        rows.mapNotNull { (id, l) -> chooseGuide(l, at)?.let { id to it.programs } }.toMap()
     }
 
     /** What is on now and what comes next on every channel. */
@@ -238,13 +251,32 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         on to l.firstOrNull { it.start > now }
     }
 
-    /** Programmes whose title has [q] in it, from now on. */
+    /** [nowNext], kept fresh once for every page that shows it, and only while one does. */
+    val current: StateFlow<Map<String, Pair<TvProgram?, TvProgram?>>> = version.transformLatest { while (true) { runCatching { nowNext(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(30_000) } }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Channels that any guide has programmes for in the next day. */
+    val covered: StateFlow<Set<String>> = version.mapLatest { withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        runCatching {
+            db.readableDatabase.rawQuery("SELECT DISTINCT l.c FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?", arrayOf(now.toString(), (now + 24 * 3600_000L).toString()))
+                .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        }.getOrDefault(emptySet())
+    } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Which guide a channel's schedule comes from and how it was found (0 picked by hand, 1 by its id, 2 by its name); null: none. */
+    suspend fun sourceOf(id: String): Pair<String, Int>? = withContext(Dispatchers.IO) {
+        runCatching { db.readableDatabase.rawQuery("SELECT u.host, l.rank FROM link l JOIN guide u ON u.g = l.g WHERE l.c = ? ORDER BY l.rank, l.g LIMIT 1", arrayOf(id)).use { if (it.moveToFirst()) (it.getString(0) ?: "?") to it.getInt(1) else null } }.getOrNull()
+    }
+
+    /** Programmes whose title has [q] in it, from now on, on channels that aren't hidden. */
     suspend fun search(q: String, limit: Int = 60): List<TvProgram> = withContext(Dispatchers.IO) {
         val like = "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val shown = repo.channels.value.mapTo(HashSet()) { it.id }
         db.readableDatabase.rawQuery(
-            "SELECT l.c, p.s, p.e, p.t, p.d FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.t LIKE ? ESCAPE '\\' AND p.e > ? ORDER BY p.s LIMIT $limit",
+            "SELECT l.c, p.s, p.e, p.t, p.d FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.t LIKE ? ESCAPE '\\' AND p.e > ? ORDER BY p.s",
             arrayOf(like, System.currentTimeMillis().toString()),
-        ).use { c -> buildList { while (c.moveToNext()) add(TvProgram(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4))) } }.distinctBy { it.channel to it.start }
+        ).use { c -> takeShown(shown, limit) { if (c.moveToNext()) TvProgram(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4)) else null } }
     }
 
     /** Guide channels to pick from by hand: (id, name). */
@@ -287,6 +319,12 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     }
 
     companion object {
+        /** The first [limit] programmes on the [shown] channels: what is on hidden ones takes no one's place. */
+        fun takeShown(shown: Set<String>, limit: Int, next: () -> TvProgram?): List<TvProgram> {
+            val out = ArrayList<TvProgram>(); val seen = HashSet<Pair<String, Long>>()
+            while (out.size < limit) { val p = next() ?: break; if (p.channel in shown && seen.add(p.channel to p.start)) out += p }
+            return out
+        }
         fun keyOf(link: String): String = M3uReader.hash(link)
         fun hostOf(link: String): String = runCatching { java.net.URI(link).host }.getOrNull()?.removePrefix("www.") ?: "?"
     }
