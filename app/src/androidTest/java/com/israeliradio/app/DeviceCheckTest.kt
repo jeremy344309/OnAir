@@ -405,7 +405,7 @@ class DeviceCheckTest {
             delay(1_000); front(); delay(1_500)
             if (tap("Radio")) {
                 delay(2_000)
-                if (tap("Map")) {
+                if (tap("Radio map")) {
                     delay(20_000); screenshot("33_radio_map")
                     log("  light map ready=${com.israeliradio.app.ui.MapStatus.ready} shown=${com.israeliradio.app.ui.MapStatus.shown} last=${com.israeliradio.app.ui.MapStatus.lastError}")
                     // Tap the middle of the map: a bubble zooms in, a dot opens its station card.
@@ -416,7 +416,7 @@ class DeviceCheckTest {
                 }
             }
             front(); delay(1_000)
-            if (tap("Library")) {
+            if (tap("My media")) {
                 delay(1_500)
                 if (tap("Recordings")) { delay(3_000); screenshot("34_recordings"); tap("Back") }
                 if (tap("My files")) { delay(3_000); screenshot("34b_my_files"); tap("Back") }
@@ -463,7 +463,7 @@ class DeviceCheckTest {
             c.user.setOpenPlayer(false)
             ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             delay(3_000)
-            if (tap("Radio") && tap("Map")) {
+            if (tap("Radio") && tap("Radio map")) {
                 for (s in listOf(10, 20, 30)) {
                     delay(10_000); screenshot("40_map_dark_${s}s")
                     log("  map alive at ${s}s ready=${com.israeliradio.app.ui.MapStatus.ready} shown=${com.israeliradio.app.ui.MapStatus.shown} crashes=${com.israeliradio.app.ui.MapStatus.renderCrashes} last=${com.israeliradio.app.ui.MapStatus.lastError}")

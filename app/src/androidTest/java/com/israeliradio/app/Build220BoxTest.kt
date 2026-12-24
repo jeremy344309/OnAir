@@ -51,7 +51,7 @@ class Build220BoxTest {
             s.step("first start") {
                 s.shot("01_first"); somewhere("home"); section("TV"); s.shot("02_no_channels"); s.seen("From a link"); s.must(s.gone("Guide"), "no guide in the menu any more")
                 // The list goes in with the remote and the on-screen keyboard's text.
-                to("From a link", DOWN, 4); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
+                to("From a link", RIGHT, 3); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
                 if (s.find("In this list", 6_000) == null) { s.log("typing by remote: on \"${s.focused()}\""); for (k in listOf(BACK, DOWN, RIGHT, RIGHT)) { if (s.focused() == "Add") break; s.key(k) }; if (s.focused() == "Add") s.key(OK) }
                 if (s.seen("In this list", 10_000)) { s.shot("04_preview"); for (i in 0 until 6) { if (s.focused() == "Add") break; s.key(if (i % 2 == 0) DOWN else RIGHT) }; on("Add", "preview"); s.key(OK) }
                 if (!until(10_000) { c.tvChannels.channels.value.size == 13 }) { s.problem("the list didn't go in with the remote (${c.tvChannels.channels.value.size})"); s.key(BACK, 2); c.tvChannels.add(server.list(), "Test", null) }
