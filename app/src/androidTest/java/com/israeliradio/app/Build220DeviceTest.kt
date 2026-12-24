@@ -152,6 +152,16 @@ class Build220DeviceTest {
     }
 
     private suspend fun bestSound() {
+        // Sounds for different pictures are told apart; the same channel listed again on a second server stays one.
+        fun marks(second: String) = (com.israeliradio.app.tv.SoundGroups.createPlaylistParser().parse(android.net.Uri.parse("https://tv.example.com/a.m3u8"), """#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Main",URI="a.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",NAME="Main",URI="b.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.64001f,mp4a.40.2",AUDIO="a"
+v1.m3u8
+#EXT-X-STREAM-INF:$second,CODECS="avc1.64001f,mp4a.40.2",AUDIO="b"
+v2.m3u8
+""".byteInputStream()) as androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist).audios.map { it.format.customData }
+        marks("BANDWIDTH=2000000,RESOLUTION=960x540").let { s.must(it == listOf("a", "b"), "two sounds are two: $it") }; marks("BANDWIDTH=900000,RESOLUTION=640x360").let { s.must(it.distinct().size == 1, "a spare stays a spare: $it") }
         main { c.tv.play(channel("Sound Garden")) }; opens("Sound Garden Hall")
         suspend fun group() = main { c.tv.player.value?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }?.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).customData?.toString() } } }
         s.must(until(30_000) { group() == "full" }, "the fuller sound is taken although the thin one comes first: ${group()}"); delay(12_000)

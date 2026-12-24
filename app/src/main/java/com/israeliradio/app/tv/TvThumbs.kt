@@ -58,7 +58,8 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
     private var made = 0; private var failed = 0; private var bytes = 0L; private var toldAt = 0L
 
     /** Set while a channel is opening or playing. The box has decoders for one picture at a time; a phone goes on once the channel plays. */
-    fun channelOpened(c: TvChannel?) { playingSince = SystemClock.elapsedRealtime(); playingAt = c?.sources?.firstOrNull()?.url?.let(TvGuide::hostOf); stopWork() }
+    /** @param source the link that plays: its website is left in peace */
+    fun channelOpened(c: TvChannel?, source: Int) { playingSince = SystemClock.elapsedRealtime(); playingAt = c?.sources?.getOrNull(source)?.url?.let(TvGuide::hostOf); stopWork() }
     fun channelClosed() { playingSince = 0L; playingAt = null }
 
     /** A channel came into sight (main thread). */
@@ -90,9 +91,10 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                         if (at == playingAt || at in busyAt.values || left(at, t)) continue
                         busyAt[id] = at
                         busy[id] = launch {
+                            val fine = online()
                             try {
                                 val f = make(c)
-                                if (f != null) { made++; _pictures.update { it + (id to Thumb(f, System.currentTimeMillis())) } } else if (online()) { failed++; failedAt[id] = SystemClock.elapsedRealtime() } else delay(5_000)
+                                if (f != null) { made++; _pictures.update { it + (id to Thumb(f, System.currentTimeMillis())) } } else if (!fine || online()) { failed++; failedAt[id] = SystemClock.elapsedRealtime() } else delay(5_000)
                             } finally { if (busy[id] == coroutineContext[Job]) { busy.remove(id); busyAt.remove(id) } }
                         }
                     }

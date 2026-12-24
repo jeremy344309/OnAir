@@ -401,8 +401,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 // (A picture that stands still has no error to clear: prepare alone would do nothing.)
                 Step.RETRY -> { delay(800); if (p.playbackState != Player.STATE_IDLE) p.seekToDefaultPosition(); p.prepare() }
                 Step.REJOIN -> { p.seekToDefaultPosition(); p.prepare() }
-                // (Perhaps it was the chosen sound that broke: the player picks for itself again.)
-                Step.RELOAD -> { delay(1_000); if (!soundPicked) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build(); load(p) }
+                // (When it was the chosen sound that didn't come, the player picks for itself again; else the choice stays.)
+                Step.RELOAD -> { delay(1_000); if (soundFailed && !soundPicked) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build(); load(p) }
                 Step.LOWER -> {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoSize(Int.MAX_VALUE, lower ?: Int.MAX_VALUE).build()
                     _state.update { it.copy(chosenHeight = null) }
@@ -523,7 +523,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** What the pieces of each version weigh, by its playlist's link (only kept while the channel is open). */
     private var weighed: Map<String, Int> = emptyMap()
 
-    private fun newLink() { soundPicked = false; soundDone = false; soundJob?.cancel(); weighed = emptyMap(); offers = emptyList<TvLog.Picture>() to emptyList() }
+    /** The sound's own pieces failed to load since the channel was opened. */
+    private var soundFailed = false
+    private fun newLink() { soundPicked = false; soundDone = false; soundFailed = false; soundJob?.cancel(); weighed = emptyMap(); offers = emptyList<TvLog.Picture>() to emptyList() }
 
     private fun soundVersions(tracks: Tracks, playlist: androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist?): List<SoundVersion> = buildList {
         tracks.groups.forEachIndexed { gi, g ->
@@ -747,6 +749,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         override fun onVideoDecoderInitialized(e: AnalyticsListener.EventTime, name: String, atMs: Long, durationMs: Long) { decoder = name }
         override fun onDroppedVideoFrames(e: AnalyticsListener.EventTime, n: Int, elapsedMs: Long) { dropped += n }
         override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) bandwidth = estimate }
+        override fun onLoadError(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData, x: java.io.IOException, wasCanceled: Boolean) { if (m.trackType == C.TRACK_TYPE_AUDIO && !wasCanceled) soundFailed = true }
         override fun onLoadCompleted(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData) {
             if (m.dataType != C.DATA_TYPE_MEDIA || m.mediaEndTimeMs == C.TIME_UNSET) return
             val ms = m.mediaEndTimeMs - m.mediaStartTimeMs

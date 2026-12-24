@@ -23,7 +23,13 @@ object SoundGroups : HlsPlaylistParserFactory {
     internal fun marked(p: HlsMultivariantPlaylist): HlsMultivariantPlaylist {
         // (With "content steering" the twins really are one sound at several addresses.)
         if (p.contentSteeringInfo != null || p.audios.map { it.groupId }.distinct().size < 2) return p
-        val audios = p.audios.map { r -> HlsMultivariantPlaylist.Rendition(r.url, r.format.buildUpon().setCustomData(r.groupId).build(), r.groupId, r.name, r.stableRenditionId) }
+        // Groups that go with exactly the same pictures are spares of each other (the whole channel listed
+        // again on a second server): those keep one mark, so the player can move from one to the other.
+        val pictures = p.variants.groupBy({ it.audioGroupId }, { v -> v.format.run { listOf(width, height, bitrate, codecs) } }).mapValues { it.value.toSet() }
+        val mark = HashMap<String, String>()
+        for (g in p.audios.map { it.groupId }.distinct()) mark[g] = pictures[g]?.let { own -> mark.keys.firstOrNull { pictures[it] == own }?.let { mark[it] } } ?: g
+        if (mark.values.distinct().size < 2) return p
+        val audios = p.audios.map { r -> HlsMultivariantPlaylist.Rendition(r.url, r.format.buildUpon().setCustomData(mark[r.groupId]).build(), r.groupId, r.name, r.stableRenditionId) }
         return HlsMultivariantPlaylist(p.baseUri, p.tags, p.variants, p.videos, audios, p.subtitles, p.closedCaptions, p.muxedAudioFormat, p.muxedCaptionFormats, p.hasIndependentSegments, p.variableDefinitions, p.sessionKeyDrmInitData, p.contentSteeringInfo)
     }
 }

@@ -263,7 +263,8 @@ private fun ListRow(l: TvList) {
         Text(pluralStringResource(R.plurals.channels_n, n, n) + " · " + stringResource(if (l.url != null) R.string.list_from_link else R.string.list_from_file) + " · " + whenText(l.updatedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = if (it == R.string.list_updated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (l.url != null) OutlinedButton(enabled = !busy, onClick = {
+            // (A single broadcast has nothing to update.)
+            if (l.url != null && l.channels.singleOrNull()?.sources?.firstOrNull()?.url != l.url) OutlinedButton(enabled = !busy, onClick = {
                 busy = true; note = null
                 scope.launch { note = try { c.tvChannels.previewUpdate(l.id)?.let { c.tvChannels.looked.value = l.id to it }; null } catch (e: CancellationException) { throw e } catch (e: Exception) { problemText(e) }; busy = false }
             }) { Text(stringResource(R.string.update_from_link)) }

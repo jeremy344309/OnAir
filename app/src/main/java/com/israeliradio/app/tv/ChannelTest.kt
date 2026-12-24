@@ -26,7 +26,7 @@ data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, 
 }
 
 /** "Check channels": opens every link just far enough to see that the broadcast comes, on your own connection. */
-class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null, private val online: () -> Boolean = { true }) {
+class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null, /** null: no network; else whether Android has found the internet behind it */ private val network: () -> Boolean? = { true }) {
     private val http = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
     /** A check that runs or has run: what was asked for stays the same while it lasts. */
@@ -48,6 +48,8 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     private fun begin(links: List<Pair<TvChannel, Int>>, before: List<LinkResult>, about: Set<String>, checked: Int?) {
         val sc = scope ?: return
         job?.cancel(); val me = ++number
+        // (Some networks never let Android confirm that they work: only one that was fine and isn't any more counts as lost.)
+        val fine = network(); val lost = { val n = network(); n == null || fine == true && n == false }
         _run.value = Run(links.size, 0, true)
         job = sc.launch {
             val all = ConcurrentHashMap<String, Boolean>()
@@ -55,7 +57,7 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
             run(links) { r ->
                 if (me != number) return@run
                 // (Without internet every link looks dead: the check ends there and says so.)
-                if (!r.ok && !online()) { number++; _run.update { it.copy(running = false, offline = true) }; Diag.log("tv", "channel check stopped: no internet"); throw kotlinx.coroutines.CancellationException("offline") }
+                if (!r.ok && lost()) { number++; _run.update { it.copy(running = false, offline = true) }; Diag.log("tv", "channel check stopped: no internet"); throw kotlinx.coroutines.CancellationException("offline") }
                 synchronized(results) { results += r }; _run.update { s -> s.copy(done = s.done + 1, bad = if (r.ok) s.bad else s.bad + r) }; if (r.ok) all[r.channel.id] = true
             }
             if (me != number) return@launch

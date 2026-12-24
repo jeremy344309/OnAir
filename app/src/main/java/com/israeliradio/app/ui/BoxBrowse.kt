@@ -131,15 +131,16 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
     val state = remember(first, second, byCategory) { LazyListState((list.indexOfFirst { it.id == watched } - 1).coerceAtLeast(0)) }
+    val firstState = remember(byCategory) { LazyListState((firsts.indexOfFirst { it.key == first } - 3).coerceAtLeast(0)) }
     // The first time: on the channel you were on, else on the first country.
-    LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.getOrDefault(false)) { ready = true; return@LaunchedEffect } } }
+    LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.getOrDefault(false)) { ready = true; return@LaunchedEffect } }; ready = true }
     // Hiding a channel takes its row away: the remote goes back to the list, not to nowhere.
     val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
     LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.width(if (compact) 142.dp else 176.dp)) {
             ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
-            LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), firstState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
             }
         }
