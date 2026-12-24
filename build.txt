@@ -1,0 +1,80 @@
+> Task :app:preDebugAndroidTestBuild SKIPPED
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:processDebugAndroidTestNavigationResources
+> Task :app:compileDebugAndroidTestNavigationResources
+> Task :app:generateDebugAndroidTestResValues
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:processDebugAndroidTestResources
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:mergeLibDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/data/CountryPages.kt:39:68 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/data/FileTags.kt:27:87 'val id: Long' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/data/StationNames.kt:33:44 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/data/StationNames.kt:55:60 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/ArtworkProvider.kt:107:78 'val id: Long' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/Equalizer.kt:159:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/Leveler.kt:104:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/NowPlayingTracker.kt:452:24 Condition is always 'true'.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/NowPlayingTracker.kt:462:22 Condition is always 'true'.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/PlaybackService.kt:395:22 'fun setEnableAudioTrackPlaybackParams(p0: Boolean): DefaultAudioSink.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/playback/PlaybackService.kt:1307:26 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/songid/AudioTap.kt:174:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/songinfo/SongEnricher.kt:684:29 Condition is always 'true'.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BoxTv.kt:421:67 'static fun getDisplay(p0: View): Display?' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BrowseScreen.kt:94:12 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BrowseScreen.kt:94:54 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BrowseScreen.kt:95:14 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BrowseScreen.kt:98:5 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/BrowseScreen.kt:102:58 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/PageLanguage.kt:30:55 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/StationInfoSheet.kt:65:5 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/ui/StationInfoSheet.kt:65:52 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OnAir/OnAir/app/src/main/java/com/israeliradio/app/widget/RadioWidget.kt:89:40 The corresponding parameter in the supertype 'GlanceAppWidget' is named 'context'. This may cause problems when calling this function with named arguments.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJavaResource
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+> Task :app:assembleDebugAndroidTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798126543270.json
+
+BUILD SUCCESSFUL in 3m 36s
+70 actionable tasks: 70 executed

@@ -1,0 +1,287 @@
+WebView: com.google.android.webview 113.0.5672.136
+podcasts top il: 50 in 5510 ms אחד ביום, הקרנף - עם יואב רבינוביץ׳, בוקר חדש - טל ברמן, תם אהרון, אביה פרחי 
+podcasts top us: 49 in 6594 ms The Daily, Crime Junkie, The Joe Rogan Experience 
+geoStations: 2764 stations in 6080 ms 
+20,000 name checks: 2679 ms
+map_DAY_15 pixels: (540,1170)=#dbd6d5, (270,780)=#a8d3ea, (810,1560)=#a8d3ea, (40,300)=#f0e9fb, (115,300)=#f0e9fb
+map_DAY_25 pixels: (540,1170)=#dbd6d5, (270,780)=#a8d3ea, (810,1560)=#a8d3ea, (40,300)=#f0e9fb, (115,300)=#f0e9fb
+map_DAY_zoom0 pixels: (540,1170)=#626670, (270,780)=#a8d3ea, (810,1560)=#f6f4ee, (40,300)=#f0e9fb, (115,300)=#f0e9fb
+map_DAY_zoom2 pixels: (540,1170)=#bd6070, (270,780)=#a8d3ea, (810,1560)=#f4f1ea, (40,300)=#f0e9fb, (115,300)=#f0e9fb
+map_DAY_zoom4 pixels: (540,1170)=#a8d3ea, (270,780)=#a8d3ea, (810,1560)=#a8d3ea, (40,300)=#f0e9fb, (115,300)=#f0e9fb
+again=1 DAY: ready=true shown=2764 crashes=0
+  step: +0.0s page started
+  step: +0.1s worker 3700d89e-e585-4499-aab0-3ba4c22c6208
+  step: +0.1s map created
+  request tiles.openfreemap.org/styles/dark
+  HTTP 404: appassets.androidplatform.net/favicon.ico
+  step: +0.4s style loaded
+  request tiles.openfreemap.org/planet
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.json
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.png
+  step: +0.6s first frame
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/1.pbf
+  step: +1.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/0-255.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/768-1023.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1024-1279.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1280-1535.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1536-1791.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2304-2559.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2816-3071.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3328-3583.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3584-3839.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4096-4351.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4608-4863.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4864-5119.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5888-6143.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/8192-8447.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/11520-11775.pbf
+  step: +2.4s loaded
+  step: +2.7s idle (all drawn)
+  diag: features drawn 53 {"place_country_major":13,"place_country_minor":18,"boundary_country_z0-4":5,"boundary_state":4,"landcover_glacier":1,"water":12}
+  diag: layers 51 sources ne2_shaded,openmaptiles,stations
+  diag: canvas 824x1184 css 412x592 dpr 2.625 webgl2=true renderer=Android Emulator OpenGL ES Translator (Google SwiftShader) clusters=0 points=0 tiles=true zoom=1.30
+  diag: center pixel 0,0,0,0
+  step: +3.1s colours on screen 1
+  nothing was drawn: loading the map again
+  step: +0.0s page started
+  step: +0.1s worker 49d7ff34-406b-42de-8b59-5ed0a6aea7fb
+  step: +0.1s map created
+  request tiles.openfreemap.org/styles/dark
+  step: +0.2s style loaded
+  request tiles.openfreemap.org/planet
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.json
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.png
+  step: +0.3s first frame
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/1.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/0-255.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/768-1023.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1024-1279.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1280-1535.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1536-1791.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2304-2559.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2816-3071.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3328-3583.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3584-3839.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4096-4351.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4608-4863.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4864-5119.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5888-6143.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/8192-8447.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/11520-11775.pbf
+  step: +1.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  step: +1.9s loaded
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/0-255.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:1a62a959-f6d9-470e-b3ff-613318262b19
+  HTTP 404: appassets.androidplatform.net/logo/rb:720feb78-4dec-4c6a-879f-f7cfa7e50c2c
+  HTTP 404: appassets.androidplatform.net/logo/rb:82e7a00e-54ec-45ea-8ae7-8a2b459084c2
+  HTTP 404: appassets.androidplatform.net/logo/rb:a2ae6e7e-e193-4f95-b25d-1fa4e5a7d632
+  HTTP 404: appassets.androidplatform.net/logo/rb:97887f52-540f-409e-a625-967e4698d829
+  step: +4.1s idle (all drawn)
+  diag: features drawn 102 {"labels":1,"points":1,"count":23,"clusters":24,"place_country_major":13,"place_country_minor":18,"boundary_country_z0-4":5,"boundary_state":4,"landcover_glacier":1,"water":12}
+  diag: layers 51 sources ne2_shaded,openmaptiles,stations
+  diag: canvas 824x1184 css 412x592 dpr 2.625 webgl2=true renderer=Android Emulator OpenGL ES Translator (Google SwiftShader) clusters=24 points=1 tiles=true zoom=1.30
+  diag: center pixel 244,241,234,255
+  step: +4.5s colours on screen 25
+  step: +6.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +10.1s data events loading=12 done=39
+  step: +11.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +16.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +20.1s data events loading=12 done=39
+  step: +21.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/2/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/1/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/2/2.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/1/2.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:03f9278b-9e47-41a6-9caa-2a291dceeb04
+  HTTP 404: appassets.androidplatform.net/logo/rb:53f8aadb-cb61-4132-9240-dac5b76e0095
+  HTTP 404: appassets.androidplatform.net/logo/rb:2e54641f-9bab-4dcd-b56c-a66c71fbc3ff
+  HTTP 404: appassets.androidplatform.net/logo/rb:2b1ad85e-2a5b-4c83-9a98-62e84d188cd8
+  HTTP 404: appassets.androidplatform.net/logo/rb:fd8ba2ac-ba58-4b9f-a165-f055395ba073
+  HTTP 404: appassets.androidplatform.net/logo/rb:524e3c06-fba4-4707-a5ab-b31738837ff2
+  HTTP 404: appassets.androidplatform.net/logo/rb:06e7c564-07c9-421e-a16f-c7b5c3a0f0db
+  HTTP 404: appassets.androidplatform.net/logo/rb:336f18d8-6a0d-4422-9e70-785648d6c61f
+  HTTP 404: appassets.androidplatform.net/logo/rb:1befb879-5c9c-454d-ac99-95710bd739ca
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/256-511.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3840-4095.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/6144-6399.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/7168-7423.pbf
+  console warning: Image "circle-11" could not be loaded. Please make sure you have added the image with map.addImage() or a "sprite" property in your style. You can provide missing images by listening for the "styleimagemissing" map event. @maplibre-gl.js:42
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5120-5375.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5376-5631.pbf
+  step: +26.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  HTTP 404: appassets.androidplatform.net/logo/rb:d22c25aa-3e35-40d3-8f0b-71aa137c3394
+  request tiles.openfreemap.org/planet/20261220_080001_pt/3/4/2.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/3/4/3.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:0f35d49a-3e12-4936-a8e7-a3ae7698ea58
+  HTTP 404: appassets.androidplatform.net/logo/rb:d35feeb6-8fee-4904-8154-07da8df64857
+  HTTP 404: appassets.androidplatform.net/logo/rb:fd9794c2-c26b-4274-aa7a-ac4e56fcc21e
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/512-767.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1792-2047.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:d52c33e2-fb2d-46e6-ad38-8eee3c7b6bd0
+  HTTP 404: appassets.androidplatform.net/logo/rb:9850c239-fce3-4c0d-aa7e-b58592dd0d13
+  step: +30.1s data events loading=24 done=88
+  step: +31.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/8/6.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/9/6.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/8/5.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/9/5.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/1536-1791.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/8192-8447.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/256-511.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/512-767.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/1024-1279.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:a2c020ae-97b4-4466-9d23-b594d6412e25
+  HTTP 404: appassets.androidplatform.net/logo/rb:8fd71912-47d5-49ec-b587-067cdd656218
+  HTTP 404: appassets.androidplatform.net/logo/rb:1c8bd5a0-3cd3-4596-bb0a-47a777cbf0dd
+  HTTP 404: appassets.androidplatform.net/logo/rb:2c82c815-59af-4eb3-80b6-43e4ad80bea2
+  HTTP 404: appassets.androidplatform.net/logo/rb:6dee7a97-1edf-41ba-b6a8-66851be209b0
+  HTTP 404: appassets.androidplatform.net/logo/rb:3604e9ba-45c0-4963-85d4-22dfc4f62e44
+  HTTP 404: appassets.androidplatform.net/logo/rb:ee24e264-06fd-46cb-8f92-798aadde0aef
+  step: +36.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  HTTP 404: appassets.androidplatform.net/logo/rb:f06e4139-30ae-4e08-beeb-0f48202ab149
+  HTTP 404: appassets.androidplatform.net/logo/rb:e1480c4f-467f-44ec-8b57-653abdfc7c7e
+  HTTP 404: appassets.androidplatform.net/logo/rb:4cd636d5-3068-43d6-8d90-c471ef02c461
+  HTTP 404: appassets.androidplatform.net/logo/rb:93d79144-d3a0-453b-8445-558828e70156
+  HTTP 404: appassets.androidplatform.net/logo/rb:a978a096-5b89-4212-a751-b825e50ee6c1
+  step: +40.1s data events loading=32 done=125
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/17/12.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/18/12.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/17/13.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/18/13.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/7680-7935.pbf
+  step: +41.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  HTTP 404: appassets.androidplatform.net/logo/rb:8bbeb6fd-33be-46fe-9750-cafdb05e8b70
+  step: +46.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +50.1s data events loading=42 done=141
+  step: +51.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+map_NIGHT_15 pixels: (540,1170)=#3c4351, (270,780)=#1b3f66, (810,1560)=#1b3f66, (40,300)=#2e2754, (115,300)=#2f2855
+map_NIGHT_25 pixels: (540,1170)=#3c4351, (270,780)=#1b3f66, (810,1560)=#1b3f66, (40,300)=#2e2754, (115,300)=#2f2855
+map_NIGHT_zoom0 pixels: (540,1170)=#b7bcc4, (270,780)=#1b3f66, (810,1560)=#212833, (40,300)=#2e2754, (115,300)=#2f2855
+map_NIGHT_zoom2 pixels: (540,1170)=#9f5461, (270,780)=#1b3f66, (810,1560)=#232a35, (40,300)=#2e2754, (115,300)=#2f2855
+map_NIGHT_zoom4 pixels: (540,1170)=#1b3f66, (270,780)=#1b3f66, (810,1560)=#1b3f66, (40,300)=#2e2754, (115,300)=#2f2855
+again=0 NIGHT: ready=true shown=2764 crashes=0
+  step: +0.0s page started
+  step: +0.1s worker 861a0312-59d5-4b7b-865d-b194ade79e4c
+  step: +0.1s map created
+  request tiles.openfreemap.org/styles/dark
+  HTTP 404: appassets.androidplatform.net/favicon.ico
+  step: +0.2s style loaded
+  request tiles.openfreemap.org/planet
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.json
+  request tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.png
+  step: +0.6s first frame
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/1/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/0.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/1/0/1.pbf
+  step: +1.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/0-255.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/768-1023.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1024-1279.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1280-1535.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1536-1791.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2304-2559.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/2816-3071.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3328-3583.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3584-3839.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4096-4351.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4608-4863.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/4864-5119.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5888-6143.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/8192-8447.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/11520-11775.pbf
+  step: +2.6s loaded
+  step: +3.0s idle (all drawn)
+  diag: features drawn 53 {"place_country_major":13,"place_country_minor":18,"boundary_country_z0-4":5,"boundary_state":4,"landcover_glacier":1,"water":12}
+  diag: layers 51 sources ne2_shaded,openmaptiles,stations
+  diag: canvas 824x1184 css 412x592 dpr 2.625 webgl2=true renderer=Android Emulator OpenGL ES Translator (Google SwiftShader) clusters=0 points=0 tiles=true zoom=1.30
+  diag: center pixel 35,42,53,255
+  step: +3.4s colours on screen 22
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/0-255.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:1a62a959-f6d9-470e-b3ff-613318262b19
+  HTTP 404: appassets.androidplatform.net/logo/rb:720feb78-4dec-4c6a-879f-f7cfa7e50c2c
+  HTTP 404: appassets.androidplatform.net/logo/rb:97887f52-540f-409e-a625-967e4698d829
+  HTTP 404: appassets.androidplatform.net/logo/rb:82e7a00e-54ec-45ea-8ae7-8a2b459084c2
+  HTTP 404: appassets.androidplatform.net/logo/rb:a2ae6e7e-e193-4f95-b25d-1fa4e5a7d632
+  step: +6.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +10.1s data events loading=12 done=38
+  step: +11.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +16.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +20.1s data events loading=12 done=38
+  step: +21.1s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/2/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/1/1.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/2/2.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/2/1/2.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:03f9278b-9e47-41a6-9caa-2a291dceeb04
+  HTTP 404: appassets.androidplatform.net/logo/rb:d22c25aa-3e35-40d3-8f0b-71aa137c3394
+  HTTP 404: appassets.androidplatform.net/logo/rb:53f8aadb-cb61-4132-9240-dac5b76e0095
+  HTTP 404: appassets.androidplatform.net/logo/rb:2e54641f-9bab-4dcd-b56c-a66c71fbc3ff
+  HTTP 404: appassets.androidplatform.net/logo/rb:2b1ad85e-2a5b-4c83-9a98-62e84d188cd8
+  HTTP 404: appassets.androidplatform.net/logo/rb:fd8ba2ac-ba58-4b9f-a165-f055395ba073
+  HTTP 404: appassets.androidplatform.net/logo/rb:524e3c06-fba4-4707-a5ab-b31738837ff2
+  HTTP 404: appassets.androidplatform.net/logo/rb:06e7c564-07c9-421e-a16f-c7b5c3a0f0db
+  HTTP 404: appassets.androidplatform.net/logo/rb:336f18d8-6a0d-4422-9e70-785648d6c61f
+  HTTP 404: appassets.androidplatform.net/logo/rb:1befb879-5c9c-454d-ac99-95710bd739ca
+  step: +26.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=false styleLoaded=false tiles=false
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/256-511.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/3840-4095.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/6144-6399.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/7168-7423.pbf
+  console warning: Image "circle-11" could not be loaded. Please make sure you have added the image with map.addImage() or a "sprite" property in your style. You can provide missing images by listening for the "styleimagemissing" map event. @maplibre-gl.js:42
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5120-5375.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/5376-5631.pbf
+  step: +30.1s data events loading=20 done=64
+  step: +31.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/3/4/3.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/3/4/2.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:0f35d49a-3e12-4936-a8e7-a3ae7698ea58
+  HTTP 404: appassets.androidplatform.net/logo/rb:d35feeb6-8fee-4904-8154-07da8df64857
+  HTTP 404: appassets.androidplatform.net/logo/rb:fd9794c2-c26b-4274-aa7a-ac4e56fcc21e
+  HTTP 404: appassets.androidplatform.net/logo/rb:d52c33e2-fb2d-46e6-ad38-8eee3c7b6bd0
+  HTTP 404: appassets.androidplatform.net/logo/rb:9850c239-fce3-4c0d-aa7e-b58592dd0d13
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/512-767.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/1792-2047.pbf
+  step: +36.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/8/6.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/9/6.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/8/5.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/4/9/5.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/1536-1791.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/8192-8447.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:2c82c815-59af-4eb3-80b6-43e4ad80bea2
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/256-511.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:a2c020ae-97b4-4466-9d23-b594d6412e25
+  HTTP 404: appassets.androidplatform.net/logo/rb:8fd71912-47d5-49ec-b587-067cdd656218
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/512-767.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Bold/1024-1279.pbf
+  HTTP 404: appassets.androidplatform.net/logo/rb:1c8bd5a0-3cd3-4596-bb0a-47a777cbf0dd
+  HTTP 404: appassets.androidplatform.net/logo/rb:6dee7a97-1edf-41ba-b6a8-66851be209b0
+  HTTP 404: appassets.androidplatform.net/logo/rb:8bbeb6fd-33be-46fe-9750-cafdb05e8b70
+  HTTP 404: appassets.androidplatform.net/logo/rb:e1480c4f-467f-44ec-8b57-653abdfc7c7e
+  HTTP 404: appassets.androidplatform.net/logo/rb:f06e4139-30ae-4e08-beeb-0f48202ab149
+  HTTP 404: appassets.androidplatform.net/logo/rb:3604e9ba-45c0-4963-85d4-22dfc4f62e44
+  HTTP 404: appassets.androidplatform.net/logo/rb:ee24e264-06fd-46cb-8f92-798aadde0aef
+  HTTP 404: appassets.androidplatform.net/logo/rb:4cd636d5-3068-43d6-8d90-c471ef02c461
+  HTTP 404: appassets.androidplatform.net/logo/rb:93d79144-d3a0-453b-8445-558828e70156
+  HTTP 404: appassets.androidplatform.net/logo/rb:a978a096-5b89-4212-a751-b825e50ee6c1
+  step: +40.1s data events loading=32 done=123
+  step: +41.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/17/12.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/18/12.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/17/13.pbf
+  request tiles.openfreemap.org/planet/20261220_080001_pt/5/18/13.pbf
+  request tiles.openfreemap.org/fonts/Noto Sans Regular/7680-7935.pbf
+  step: +46.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +50.1s data events loading=40 done=137
+  request tiles.openfreemap.org/planet/20261220_080001_pt/6/35/25.pbf
+  step: +51.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+  step: +56.2s size canvas 824x1184 css 412x592 box 412x592 win 412x592 loaded=true styleLoaded=true tiles=true
+== done
