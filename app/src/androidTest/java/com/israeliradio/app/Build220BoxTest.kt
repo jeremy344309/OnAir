@@ -102,7 +102,7 @@ class Build220BoxTest {
             s.step("settings") {
                 section("Settings"); s.shot("40_settings"); somewhere("settings"); s.must(s.gone("Cars"), "no car settings on a TV box")
                 var i = 0; while (i++ < 25 && "guide and how it plays" !in s.focused()) s.key(DOWN); on("guide and how it plays", "settings"); s.key(OK); delay(1_200); s.shot("41_tv_settings"); somewhere("TV settings")
-                for (p in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) { s.key(UP, 5); to(p, DOWN, 6); s.key(OK); delay(1_200); s.shot("42_" + p.replace(' ', '_')); somewhere(p); s.key(DOWN, 4); somewhere("$p, down"); s.key(BACK); delay(700); on(p, "back from $p") }
+                for (p in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) { s.key(UP, 5); to(p, DOWN, 6); s.key(OK); delay(1_200); s.shot("42_" + p.replace(' ', '_')); somewhere(p); s.key(DOWN, 4); somewhere("$p, down"); if (p != "Arrange channels") { s.key(DOWN, 6); val at = s.focused(); s.key(DOWN); s.must(at.isNotBlank() && s.focused() == at, "$p: down stays at the end of the page ($at)") }; s.key(BACK); delay(700); on(p, "back from $p") }
                 s.key(BACK); delay(600); somewhere("back in settings")
             }
             s.step("hebrew") {

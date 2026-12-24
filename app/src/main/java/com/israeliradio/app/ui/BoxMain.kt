@@ -50,6 +50,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -127,6 +129,7 @@ fun BoxMain(vm: PlayerViewModel) {
     LaunchedEffect(number.digits) { if (number.digits.isNotEmpty()) { delay(1_800); val n = number.digits.toIntOrNull(); number.digits = ""; if (n != null) TvRepository.byNumber(channels, n)?.let(watch) } }
 
     val menu = remember { FocusRequester() }; val selected = remember { FocusRequester() }; val content = remember { FocusRequester() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var onMenu by remember { mutableStateOf(false) }; var inContent by remember { mutableStateOf(false) }
     var enter by remember { mutableIntStateOf(0) }
     // First of all handlers: everything inside a page closes before this one is asked.
@@ -166,7 +169,12 @@ fun BoxMain(vm: PlayerViewModel) {
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inContent = it.hasFocus }.focusRequester(content).focusRestorer()
-                // At the end of a page, down stays there: only left leads to the menu.
+                // At the end of a page, down stays there: only left leads to the menu. (Answered here in every
+                // case, or Android would look for the next thing on the whole screen by itself.)
+                .onKeyEvent { e ->
+                    val dir = when (e.nativeKeyEvent.keyCode) { KeyEvent.KEYCODE_DPAD_DOWN -> androidx.compose.ui.focus.FocusDirection.Down; KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up; else -> null }
+                    if (dir == null || e.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) false else { focus.moveFocus(dir); true }
+                }
                 .focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down || requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up) cancelFocusChange() } }.focusGroup()) {
                 androidx.compose.runtime.key(section) {
                     when (section) {
