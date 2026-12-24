@@ -92,8 +92,9 @@ fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
             modifier = Modifier.fillMaxSize(),
         )
         if (st.soundOnly) Column(Modifier.fillMaxSize().background(Color(0xFF101114)), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(painterResource(R.drawable.sym_volume_up), null, Modifier.size(48.dp), tint = Color.White.copy(alpha = .8f))
-            Text(stringResource(R.string.sound_only), color = Color.White, style = MaterialTheme.typography.titleMedium)
+            // In a small picture the sign alone; else the words, below the pause button.
+            if (forceFit) Icon(painterResource(R.drawable.sym_volume_up), stringResource(R.string.sound_only), Modifier.size(24.dp), tint = Color.White.copy(alpha = .8f))
+            else Text(stringResource(R.string.sound_only), color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 92.dp))
         }
     }
 }

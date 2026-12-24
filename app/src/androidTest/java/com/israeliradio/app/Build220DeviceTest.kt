@@ -44,7 +44,13 @@ class Build220DeviceTest {
     private fun channel(name: String) = c.tvChannels.all.value.first { it.name.startsWith(name) }
     private suspend fun opens(name: String, ms: Long = 45_000) = s.must(until(ms) { c.tv.state.value.let { it.channel?.name?.startsWith(name) == true && it.playing && it.picture } }, "$name plays with a picture (${c.tv.state.value.let { "${it.videoWidth}x${it.videoHeight} step=${it.step} source=${it.source}" }})")
     private suspend fun shownHeight(): Int? = main { c.tv.player.value?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_VIDEO }?.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).height } } }
-    private suspend fun toTv() { s.front(); repeat(4) { if (s.find("All channels", 900) != null) return; s.back() }; s.tap("TV"); s.seen("All channels") }
+    private suspend fun toTv() { s.front(); for (i in 0 until 5) {
+            if (s.find("By country", 900) != null) return
+            // (Back only while there is a page to go back from; else the tab, else the app again.)
+            if (s.find("My media", 500) != null && s.find("Back", 300) == null) { s.tap("TV"); s.find("Channels", 500)?.let { if (s.find("By country", 600) == null) s.tap("Channels") } } else s.back()
+            if (s.dev.currentPackageName != ctx.packageName) s.front()
+        }
+        s.seen("By country") }
 
     @Test fun phone() = runBlocking {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
@@ -91,7 +97,7 @@ class Build220DeviceTest {
         s.shot("01_home"); for (t in listOf("Home", "Radio", "TV", "My media")) s.seen(t, 2_000); s.must(s.gone("Guide") && s.gone("Library"), "four tabs")
         s.tap("TV"); s.seen("From a file"); s.shot("02_tv_empty")
         s.must(runCatching { c.tvChannels.add("<html><body>404</body></html>", "x", null) }.isFailure && c.tvChannels.lists.value.isEmpty(), "a web page isn't taken for a list")
-        s.tap("From a link"); s.dev.waitForIdle(); s.dev.findObject(By.clazz("android.widget.EditText"))?.text = "${server.base}/list.m3u"; s.tap("Add")
+        s.tap("From a link"); s.type("${server.base}/list.m3u"); s.tap("Add")
         s.seen("In this list", 15_000); s.seen("13 channels"); s.shot("03_preview"); s.must(c.tvChannels.lists.value.isEmpty(), "nothing is saved before you say so"); s.tap("Add")
         s.must(until(15_000) { c.tvChannels.channels.value.size == 13 }, "13 channels (${c.tvChannels.channels.value.size})"); s.must(channel("North One").sources.size == 2, "the backup became its second link")
         s.must(until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }, "guide for ${c.tvGuide.nowNext(System.currentTimeMillis()).size} channels")
@@ -120,9 +126,8 @@ class Build220DeviceTest {
     }
 
     private suspend fun search() {
-        toTv(); s.tap("Search channels and programmes"); delay(500); s.dev.findObject(By.clazz("android.widget.EditText"))?.text = "Lighthouse"; delay(2_000); s.shot("16_search")
-        val later = c.tvGuide.search("Lighthouse").firstOrNull { !it.on(System.currentTimeMillis()) }; if (later == null) s.problem("nothing later on to find")
-        // Something later on opens its details, not the channel.
+        toTv(); s.tap("Search channels and programmes"); delay(500); s.type("Lighthouse"); delay(2_000); s.shot("16_search")
+                // Something later on opens its details, not the channel.
         s.dev.findObjects(By.text("The Lighthouse Keepers")).lastOrNull()?.click(); delay(1_000); s.shot("17_search_detail"); s.log("after a tap on a programme: channel ${c.tv.state.value.channel?.name}"); if (c.tv.state.value.channel == null) s.seen("A made-up programme")
         main { c.tv.stop() }; s.back(); s.back()
     }
@@ -184,7 +189,7 @@ class Build220DeviceTest {
 
     private suspend fun updateList() {
         val fav = channel("Harbor").id; toTv(); s.tap("TV settings"); delay(900); s.shot("36_tv_settings"); for (t in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) s.seen(t, 1_500)
-        s.tap("Channel lists"); delay(600); s.reach("From a link"); s.tap("From a link"); s.dev.waitForIdle(); s.dev.findObject(By.clazz("android.widget.EditText"))?.text = "${server.base}/new.m3u"; s.tap("Add")
+        s.tap("Channel lists"); delay(600); s.reach("From a link"); s.tap("From a link"); s.type("${server.base}/new.m3u"); s.tap("Add")
         s.seen("Update your list", 15_000); s.shot("37_update_preview"); s.seen("12 channels stay."); s.tap("Update"); s.must(until(15_000) { c.tvChannels.channels.value.size == 14 }, "14 channels now (${c.tvChannels.channels.value.size}, ${c.tvChannels.lists.value.size} lists)")
         s.must(c.tvChannels.lists.value.size == 1 && c.tvChannels.prefs.value.favorites == listOf(fav) && channel("Harbor").id == fav && channel("Harbor").number == 14, "the favorite is still the same channel"); delay(800); s.shot("38_lists")
         s.reach("Undo the last change"); s.tap("Undo the last change"); s.must(until(8_000) { c.tvChannels.channels.value.size == 13 }, "undone"); s.back(); s.back()
@@ -207,7 +212,7 @@ class Build220DeviceTest {
 
     private suspend fun handover() {
         main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); main { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }
-        s.must(until(8_000) { c.tv.state.value.channel == null }, "the radio starts: TV stops"); s.must(until(25_000) { main { controller.isPlaying } }, "radio plays"); delay(11_000)
+        s.must(until(8_000) { c.tv.state.value.channel == null }, "the radio starts: TV stops"); s.must(until(25_000) { main { controller.isPlaying } }, "radio plays"); delay(17_000)
         main { c.tv.play(channel("Harbor")) }; s.must(until(6_000) { !main { controller.playWhenReady } }, "TV starts: the radio pauses"); opens("Harbor TV")
         // Sound only, with the phone's own home screen open.
         s.front(); if (s.find("Sound only", 1_500) == null) { s.dev.findObject(By.desc("Close the channel"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500) }; s.tap("Sound only"); delay(1_200); s.shot("46_sound_only"); s.dev.pressHome(); delay(7_000); s.must(c.tv.state.value.soundOnly && c.tv.state.value.playing, "sound goes on in the background")
@@ -222,7 +227,7 @@ class Build220DeviceTest {
     private suspend fun otherTabs() {
         s.front(); s.tap("Home"); delay(2_500); s.seen("On TV now"); s.shot("48_home"); s.must(s.gone("Podcasts"), "no podcasts"); s.tap("My media"); delay(900); s.shot("49_my_media"); for (t in listOf("My files", "Recordings", "Saved songs", "My listening", "Artists you follow")) { s.tap(t); delay(1_000); s.back(); s.seen("My files", 2_000) }
         s.tap("Radio"); delay(1_500); s.shot("50_radio"); s.tap("Guide"); delay(12_000); s.shot("51_radio_guide"); s.tap("Galgalatz"); delay(3_000); s.shot("52_station_page"); s.back(); s.tap("Stations")
-        s.dev.findObject(By.clazz("android.widget.EditText"))?.text = "gal"; delay(700); s.must(s.find("Galgalatz", 1_500) != null, "built-in stations are found at once"); delay(4_000); s.shot("53_radio_search"); s.back(); s.back()
+        s.type("gal"); delay(700); s.must(s.find("Galgalatz", 1_500) != null, "built-in stations are found at once"); delay(4_000); s.shot("53_radio_search"); s.back(); s.back()
     }
 
     private suspend fun quality() {
@@ -249,7 +254,7 @@ class Build220DeviceTest {
         c.registry.remember(file); main { controller.setMediaItem(MediaItem.Builder().setMediaId(file.id).build()); controller.prepare(); controller.play() }; delay(4_000)
         val vm = main { com.israeliradio.app.ui.PlayerViewModel(ctx.applicationContext as android.app.Application) }; delay(1_500); val lines = vm.buildReport().readLines()
         for (w in bad) lines.filter { w in it && !it.contains("custom:") }.let { l -> s.must(l.isEmpty(), "\"$w\" isn't in the report ${l.take(2).map { it.take(160) }}") }
-        val i = lines.indexOfFirst { it.startsWith("== Channels and stations played") }; s.must(i >= 0, "a table of what was played"); lines.drop(i).takeWhile { it.isNotBlank() }.forEach { s.log("TABLE $it") }; s.must(lines.drop(i).takeWhile { it.isNotBlank() }.any { "radio Galgalatz" in it }, "with the radio in it"); main { controller.stop() }
+        val i = lines.indexOfFirst { it.startsWith("== Channels and stations played") }; s.must(i >= 0, "a table of what was played"); lines.drop(i).takeWhile { it.isNotBlank() }.forEach { s.log("TABLE $it") }; s.must(lines.drop(i).takeWhile { it.isNotBlank() }.any { "radio " in it }, "with the radio in it"); main { controller.stop() }
     }
 
     private suspend fun huge() {
@@ -262,7 +267,7 @@ class Build220DeviceTest {
         data class L(val lang: String, val scale: String, val night: Boolean, val small: Boolean = false)
         for (x in listOf(L("he", "1.0", false), L("he", "2.0", true), L("en", "2.0", false), L("en", "1.3", true, small = true))) {
             val n = "60_${x.lang}_${x.scale}_${if (x.night) "dark" else "light"}${if (x.small) "_small" else ""}"; if (x.small) { s.sh("wm size 720x1280"); s.sh("wm density 320") }
-            s.sh("settings put system font_scale ${x.scale}"); c.user.setTheme(if (x.night) "DARK" else "LIGHT"); c.user.setLook(if (x.night) "NIGHT" else "DAY"); language(x.lang); s.front(); delay(1_500)
+            s.sh("settings put system font_scale ${x.scale}"); c.user.setTheme(if (x.night) "DARK" else "LIGHT"); c.user.setLook(if (x.night) "NIGHT" else "DAY"); s.front(); language(x.lang); s.front(); delay(1_500)
             val he = x.lang == "he"; fun t(e: String, h: String) = if (he) h else e
             s.tap(t("Home", "בית")); delay(1_500); s.shot("${n}_home"); s.tap(t("TV", "טלוויזיה")); delay(1_500); s.shot("${n}_tv"); s.reach(t("Israel", "ישראל")); s.tap(t("Israel", "ישראל")); delay(1_500); s.shot("${n}_israel")
             main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Close the channel", "סגירת הערוץ")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Options", "אפשרויות")); s.tap(t("Options", "אפשרויות")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()

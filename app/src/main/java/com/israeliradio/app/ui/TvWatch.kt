@@ -224,7 +224,7 @@ private fun ComingUp(ch: TvChannel, onGuide: () -> Unit) {
         }
         for (p in next) Row(Modifier.padding(horizontal = 20.dp, vertical = 7.dp)) {
             Text(clockTime(p.start), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 64.dp)); Spacer(Modifier.width(12.dp))
-            Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(p.title, style = MaterialTheme.typography.bodyMedium.besideTime(), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -445,9 +445,9 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
         "source" -> { ChoiceDialog(stringResource(R.string.t_source), sourceOptions(st), st.source, back) { tv.useSource(it) }; return }
         "schedule" -> { GuidePicker(ch, back); return }
         "place" -> { PlaceSheet(ch, back); return }
-        "details" -> { ModalBottomSheet(onDismissRequest = back) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { page = "" }; TvInfoPanel(info, st.soundOnly) } }; return }
+        "details" -> { ModalBottomSheet(onDismissRequest = back, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { page = "" }; TvInfoPanel(info, st.soundOnly) } }; return }
     }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.options_for_fmt, own(ch.displayName(isHebrew()))), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             val auto = info?.height?.let { stringResource(R.string.quality_auto_now_fmt, ltr("${it}p")) } ?: stringResource(R.string.quality_auto)
@@ -488,7 +488,7 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
     var page by remember { mutableStateOf("") }
     when (page) { "guide" -> { GuidePicker(c, onClose); return }; "place" -> { PlaceSheet(repo.find(c.id) ?: c, onClose); return } }
     val fav = c.id in prefs.favorites
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             Text(c.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(c.id); onClose() }
@@ -511,7 +511,7 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
     var ask by remember { mutableStateOf("") }
     val locale = LocalConfiguration.current.locales[0]; val auto = stringResource(R.string.as_in_list)
     fun set(country: String? = own?.country, category: String? = own?.category, language: String? = own?.language) = repo.place(c.id, country, category, language)
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text(now.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.place_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
@@ -546,7 +546,7 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
 @Composable
 internal fun TracksSheet(st: TvState, subtitles: Boolean? = null, onClose: () -> Unit) {
     val tv = LocalContext.current.container.tv
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             if (subtitles != false) SettingsGroup(stringResource(R.string.subtitles_word)) {
                 if (st.subtitles.isEmpty()) SettingsNote(stringResource(R.string.no_subtitles))
@@ -600,7 +600,7 @@ internal fun GuidePicker(c: TvChannel, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val found by produceState(emptyList<Pair<String, String>>(), q) { delay(200); value = runCatching { con.tvGuide.guideChannels(q.trim()) }.getOrDefault(emptyList()) }
     val pick: (String?) -> Unit = { con.tvGuide.pick(c.id, it); onClose() }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.85f), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Text(stringResource(R.string.schedule_for_fmt, c.displayName(isHebrew())), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))

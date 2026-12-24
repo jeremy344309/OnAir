@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -53,7 +54,6 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** One station's programmes for a day: the station's own page in the Guide, and the player's Schedule tab. */
 @Composable
@@ -87,7 +87,6 @@ fun StationSchedule(station: Station, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday: Boolean) {
-    val fmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val showIsrael = zone.rules.getOffset(now) != ISRAEL.rules.getOffset(now)
     val listState = rememberLazyListState()
     val currentIndex = list.indexOfFirst { it.contains(now) }
@@ -104,16 +103,16 @@ private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday
                     .background(if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Column(Modifier.width(72.dp)) {
+                Column(Modifier.widthIn(min = 78.dp).padding(end = 8.dp)) {
                     Text(
-                        p.start.atZone(zone).format(fmt),
+                        clockTime(p.start.toEpochMilli(), zone),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (past && !current) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
                     if (showIsrael) {
                         Text(
-                            stringResource(R.string.israel_time_fmt, p.start.atZone(ISRAEL).format(fmt)),
+                            stringResource(R.string.israel_time_fmt, ltr(clockTime(p.start.toEpochMilli(), ISRAEL))),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -58,11 +58,11 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
     private fun sounds() = """
         #EXTM3U
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="thin",NAME="Main",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/bipbop_4x3/gear0/prog_index.m3u8"
-        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="full",NAME="Main",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/bipbop_adv_example_ts/a1/prog_index.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="full",NAME="Main",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/img_bipbop_adv_example_ts/a1/prog_index.m3u8"
         #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.64001f,mp4a.40.2",AUDIO="thin"
-        $APPLE/bipbop_adv_example_ts/v3/prog_index.m3u8
+        $APPLE/img_bipbop_adv_example_ts/v3/prog_index.m3u8
         #EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=960x540,CODECS="avc1.640020,mp4a.40.2",AUDIO="full"
-        $APPLE/bipbop_adv_example_ts/v5/prog_index.m3u8
+        $APPLE/img_bipbop_adv_example_ts/v5/prog_index.m3u8
     """.trimIndent()
 
     /** [newer]: the same list some weeks later. The links hold words no report may show. */

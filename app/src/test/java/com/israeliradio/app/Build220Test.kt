@@ -334,4 +334,31 @@ https://a.example/4.m3u8
         assertEquals("N5", initials("News 5")); assertEquals("H1", initials("Harbor 1 HD")); assertEquals("K", initials("Kite")); assertEquals("24", initials("24")); assertEquals("TV", initials("  ")); assertEquals("כש", initials("כל שישי"))
         assertEquals("UK", placeCode("GB")); assertEquals("IL", placeCode("IL"))
     }
+
+    // ---------------------------------------------------------------- the channel check, against a small server here
+
+    @Test fun channelCheckKnowsAliveFromDead() {
+        val server = java.net.ServerSocket(0); val base = "http://127.0.0.1:${server.localPort}"
+        fun list(vararg l: String) = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n" + l.joinToString("") { "#EXTINF:6,\n$it\n" }
+        kotlin.concurrent.thread(isDaemon = true) { while (true) { val c = runCatching { server.accept() }.getOrNull() ?: break; kotlin.concurrent.thread(isDaemon = true) { runCatching { c.use {
+            val r = c.getInputStream().bufferedReader(); val path = r.readLine().split(' ')[1]; while (!r.readLine().isNullOrEmpty()) Unit
+            fun send(code: String, type: String, body: String, more: String = "") = c.getOutputStream().write("HTTP/1.1 $code\r\nContent-Type: $type\r\n${more}Content-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
+            when (path) {
+                "/good.m3u8", "/deep/live.m3u8" -> send("200 OK", "application/x-mpegurl", list("a.ts", "b.ts"))
+                "/b.ts", "/deep/b.ts" -> send("200 OK", "video/mp2t", "G".repeat(5_000))
+                "/moved.m3u8" -> send("302 Found", "text/plain", "", "Location: /deep/index.m3u8\r\n")
+                "/deep/index.m3u8" -> send("200 OK", "application/x-mpegurl", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\ngone.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\nlive.m3u8\n")
+                "/page.m3u8" -> send("200 OK", "text/html", "<html>sign in</html>")
+                "/no.m3u8" -> send("403 Forbidden", "text/plain", "")
+                "/empty.m3u8" -> send("200 OK", "application/x-mpegurl", "#EXTM3U\n")
+                "/pagepieces.m3u8" -> send("200 OK", "application/x-mpegurl", list("page.m3u8"))
+                else -> send("404 Not Found", "text/plain", "")
+            }
+        } } } } }
+        val names = listOf("good.m3u8", "b.ts", "moved.m3u8", "page.m3u8", "no.m3u8", "empty.m3u8", "pagepieces.m3u8", "nothing.m3u8")
+        val got = java.util.concurrent.ConcurrentHashMap<String, String>()
+        runBlocking { com.israeliradio.app.tv.ChannelTest(okhttp3.OkHttpClient()).run(names.map { TvChannel(it, name = it, sources = listOf(TvSource("$base/$it"))) to 0 }) { r -> got[r.channel.id] = if (r.ok) "ok" else r.why!!.name } }
+        server.close()
+        assertEquals(mapOf("good.m3u8" to "ok", "b.ts" to "ok", "moved.m3u8" to "ok", "page.m3u8" to "WEB_PAGE", "no.m3u8" to "REFUSED", "empty.m3u8" to "NO_BROADCAST", "pagepieces.m3u8" to "WEB_PAGE", "nothing.m3u8" to "NOT_THERE"), got.toMap())
+    }
 }

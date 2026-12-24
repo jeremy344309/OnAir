@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -399,7 +400,8 @@ private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, zone: Zo
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     val fg = if (here) c.onPrimary else if (on) c.onPrimaryContainer else c.onSurface
-                    Column {
+                    // (Only a sliver of it is left on the screen: a letter or two would say nothing.)
+                    Column(Modifier.layout { m, cons -> if (cons.maxWidth < 26.dp.roundToPx()) layout(0, 0) {} else m.measure(cons).let { layout(it.width, it.height) { it.placeRelative(0, 0) } } }) {
                         Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = fg)
                         Text(left ?: clockTime(p.start, zone), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = fg.copy(alpha = .8f), modifier = Modifier.padding(top = 3.dp))
                     }
@@ -434,7 +436,7 @@ internal fun DayPicker(zone: ZoneId, now: Long, day: LocalDate, onDismiss: () ->
 @Composable
 fun ProgramSheet(p: GuideItem, channel: String, zone: ZoneId, now: Long, onPlay: () -> Unit, onClose: () -> Unit) {
     val local = ZoneId.systemDefault()
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text((if (p.typical) "~ " else "") + p.title, style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold)
             Text(channel, style = MaterialTheme.typography.titleMedium.byContent(), color = MaterialTheme.colorScheme.primary)

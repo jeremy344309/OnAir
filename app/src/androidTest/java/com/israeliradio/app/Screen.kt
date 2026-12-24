@@ -35,6 +35,11 @@ class Screen(private val ctx: Context, private val tag: String) {
         repeat(2) { val o = find(text, ms); if (o != null && runCatching { o.click() }.isSuccess) { dev.waitForIdle(1_500); return true } }
         problem("\"$text\" not on screen"); return false
     }
+    /** Writes into the one text field on the screen (it may still be on its way there). */
+    fun type(text: String): Boolean {
+        repeat(4) { fresh(); val o = one(By.clazz("android.widget.EditText"), 3_000); if (o != null && runCatching { o.text = text; Thread.sleep(400); fresh(); one(By.clazz("android.widget.EditText"), 1_000)?.text == text }.getOrDefault(false)) { dev.waitForIdle(1_000); return true } }
+        problem("couldn't type \"$text\""); return false
+    }
     fun hold(text: String): Boolean { val o = find(text) ?: run { problem("\"$text\" not on screen"); return false }; val b = o.visibleBounds; dev.swipe(b.centerX(), b.centerY(), b.centerX(), b.centerY(), 160); Thread.sleep(800); return true }
     fun seen(text: String, ms: Long = 5_000) = must(find(text, ms) != null, "shows \"$text\"")
     fun up(px: Float = .45f) { dev.swipe(w / 2, (h * .75f).toInt(), w / 2, (h * (.75f - px)).toInt(), 25); Thread.sleep(700) }

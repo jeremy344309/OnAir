@@ -155,6 +155,7 @@ fun filterText(f: TvFilter): String {
 }
 
 /** The first page: your favorites, then every country or category. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
@@ -177,8 +178,9 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
             }
         }
         item(key = "all") {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.all_channels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp))
+            // (With large text the button goes to a line of its own.)
+            FlowRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.all_channels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 12.dp))
                 FilterButton(onClick = onFilter)
             }
         }
@@ -281,13 +283,14 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onMore: (TvChannel,
     val channels = remember(b, place) { when { place.startsWith("c:") -> b.list(place.substring(2), null); place.startsWith("k:") -> b.list(null, place.substring(2)); else -> b.shown } }
     val byId = remember(channels) { channels.associateBy { it.id } }
     val found = remember(q, channels) { TvBrowse.search(channels, q) }
-    val programs by produceState(emptyList<TvProgram>(), q, byId) { value = if (q.trim().length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(q.trim(), 120) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(60) } }
+    var looked by remember { mutableStateOf("") }
+    val programs by produceState(emptyList<TvProgram>(), q, byId) { value = if (q.trim().length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(q.trim(), 120) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(60) }; looked = q }
     var detail by remember { mutableStateOf<TvProgram?>(null) }
     val where = if (place.startsWith("c:")) placeName(place.substring(2)) else if (place.startsWith("k:")) categoryName(place.substring(2), prefs.groupNames) else null
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (where != null) stringResource(R.string.search_in_fmt, where) else stringResource(R.string.search_word), onClose) { if (prefs.filter.active) FilterButton(Modifier.padding(end = 12.dp)) { c.tvChannels.edit { it.copy(filter = TvFilter()) } } }
         SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 16.dp))
-        if (q.trim().length >= 2 && found.isEmpty() && programs.isEmpty()) MessageBox(stringResource(R.string.no_results))
+        if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
             channelRows(found, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, found) }
             itemsIndexed(programs, key = { _, p -> "p:${p.channel}:${p.start}" }) { _, p -> byId[p.channel]?.let { ch -> ProgramRow(p, ch, now) { if (p.on(now)) onPlay(ch, channels) else detail = p } } }
@@ -314,7 +317,7 @@ private fun ProgramRow(p: TvProgram, ch: TvChannel, now: Long, onClick: () -> Un
 @Composable
 fun FilterSheet(place: Boolean = true, onClose: () -> Unit) {
     if (LocalBox.current) { androidx.compose.ui.window.Dialog(onDismissRequest = onClose) { androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) { FilterBody(place, onClose) } } }
-    else ModalBottomSheet(onDismissRequest = onClose) { FilterBody(place, onClose) }
+    else ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { FilterBody(place, onClose) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

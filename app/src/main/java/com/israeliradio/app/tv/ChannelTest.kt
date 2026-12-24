@@ -89,7 +89,10 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     private suspend fun piece(a: Answer, s: TvSource): LinkResult.Why? = when (a) {
         is Answer.Bad -> a.why
         is Answer.Data -> null
-        is Answer.Playlist -> HlsText.media(a.text, a.url).pieces.lastOrNull()?.part?.url?.let { u -> when (val d = fetch(u, s)) { is Answer.Data -> null; is Answer.Bad -> d.why; is Answer.Playlist -> LinkResult.Why.NO_BROADCAST } } ?: LinkResult.Why.NO_BROADCAST
+        is Answer.Playlist -> when (val u = HlsText.media(a.text, a.url).pieces.lastOrNull()?.part?.url) {
+            null -> LinkResult.Why.NO_BROADCAST
+            else -> when (val d = fetch(u, s)) { is Answer.Data -> null; is Answer.Bad -> d.why; is Answer.Playlist -> LinkResult.Why.NO_BROADCAST }
+        }
     }
 
     private sealed interface Answer {

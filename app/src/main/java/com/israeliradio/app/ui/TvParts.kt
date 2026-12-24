@@ -145,7 +145,7 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
     var seen by remember(link) { mutableStateOf(link != null && lightLogos.containsKey(link)) }
     val name = c.displayName(isHebrew())
     Box(modifier.size(size).clip(RoundedCornerShape(corner)).background(if (seen) (if (lightLogos[link] == true) Color(0xFF23262E) else Color(0xFFF3F4F8)) else tileColor(c.id)), contentAlignment = Alignment.Center) {
-        if (!seen) Text(remember(name) { initials(name) }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * .42f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+        if (!seen) Text(remember(name) { initials(name) }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * .42f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, lineHeight = (size.value * .5f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
         if (link != null) AsyncImage(
             model = ImageRequest.Builder(LocalContext.current).data(link).size(160).allowHardware(false).build(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(size * .08f),
             onSuccess = { r -> if (!lightLogos.containsKey(link)) lightLogos[link] = runCatching { mostlyLight(r.result.image.toBitmap()) }.getOrDefault(false); seen = true },
@@ -284,11 +284,11 @@ fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = 
 fun RowScope.BigButton(icon: Int, label: String, on: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) cs.primaryContainer else cs.surfaceContainerHigh).clickable(role = Role.Button, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) cs.primaryContainer else cs.surfaceContainerHigh).clickable(role = Role.Button, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 2.dp, vertical = 10.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
         val fg = if (on) cs.onPrimaryContainer else cs.onSurface
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = fg); Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        CappedText(1.3f) { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
 }

@@ -238,7 +238,7 @@ private fun BoxDetails(ch: TvChannel, short: Boolean) {
     Spacer(Modifier.height(10.dp))
     for (p in list.filter { it.start > now }.take(4)) Row(Modifier.padding(vertical = 3.dp)) {
         Text(clockTime(p.start), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 62.dp)); Spacer(Modifier.width(8.dp))
-        Text(p.title, style = MaterialTheme.typography.bodyMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(p.title, style = MaterialTheme.typography.bodyMedium.besideTime(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.box_hint_list), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
