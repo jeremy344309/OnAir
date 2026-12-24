@@ -299,7 +299,7 @@ class Build209DeviceTest {
         play(ctx.container.localFiles.files.value.first { it.name.startsWith("one") }.id); player { repeatMode = Player.REPEAT_MODE_ONE }; delay(2_500)
         openPlayer(); tap("Song"); reach("Follow artist", 3); val f = find("Follow artist", 1_000)
         if (f == null) problem("no Follow button at the artist") else { f.click(); delay(1_200); must(ctx.container.user.state.value.artists.size == 1, "artist followed"); shot("12_followed") }
-        back(); tabs(); tap("Library"); delay(800); tap("Artists you follow"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
+        back(); tabs(); tap("Library"); tap("Library"); delay(800); tap("Artists you follow"); delay(1_000); shot("12b_artists"); seen("OnAir Test Band"); back()
     }
 
     private suspend fun listening() {
@@ -307,7 +307,7 @@ class Build209DeviceTest {
         until(20_000) { ctx.container.listening.summary(ListeningPeriod.ALL).songs.isNotEmpty() }
         val s = ctx.container.listening.summary(ListeningPeriod.ALL)
         must(s.songs.any { it.item.title == "First Test Song" }, "My listening counted: ${s.songs.map { it.item.title + "×" + it.times }} ${s.seconds} s, styles=${s.styles.map { it.item }}, moods=${s.moods.map { it.item }}")
-        tabs(); tap("Library"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); find("This month")?.click(); delay(800); dev.swipe(w - 60, find("This month")!!.visibleBounds.centerY(), 80, find("This month")!!.visibleBounds.centerY(), 20); delay(700); tap("All"); delay(600); back()
+        tabs(); tap("Library"); tap("Library"); delay(800); tap("My listening"); delay(1_500); shot("13_listening"); seen("Top songs"); up(); shot("13b_listening"); down(); find("This month")?.click(); delay(800); dev.swipe(w - 60, find("This month")!!.visibleBounds.centerY(), 80, find("This month")!!.visibleBounds.centerY(), 20); delay(700); tap("All"); delay(600); back()
     }
 
     private suspend fun looks() {

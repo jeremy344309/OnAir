@@ -96,6 +96,7 @@ fun MainScreen(vm: PlayerViewModel) {
     }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTvSettings by rememberSaveable { mutableStateOf(false) }
+    val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
     var guideTv by rememberSaveable { mutableStateOf(false) }
     var heroOnScreen by remember { mutableStateOf(false) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
@@ -169,6 +170,8 @@ fun MainScreen(vm: PlayerViewModel) {
                     // Tapping Home closes Settings.
                     if (t == Tab.FAVORITES || t != tab) showSettings = false
                     if (t == Tab.TV) showTvSettings = false
+                    // Tapping Library while in it goes back to its list.
+                    if (t == Tab.LIBRARY && tab == t) libraryPage.value = null
                     tab = t
                 }
             }
@@ -180,7 +183,7 @@ fun MainScreen(vm: PlayerViewModel) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSettings) SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false })
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, podcastsOn, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; tab = Tab.TV }, onPlayTv = playTv, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it }, onHeroBounds = { heroRect = it })
-                Tab.LIBRARY -> LibraryScreen(vm, player, podcastsOn)
+                Tab.LIBRARY -> LibraryScreen(vm, player, podcastsOn, libraryPage)
                 Tab.BROWSE -> BrowseScreen(vm, player, favoriteIds, user.myStreams)
                 Tab.TV -> if (showTvSettings) TvSettingsScreen(isBox = false) { showTvSettings = false }
                     else TvTab(fullTv.on, fullTv.set, onSettings = { showTvSettings = true }, onGuide = { guideTv = true; tab = Tab.GUIDE }.takeIf { guideOn }, onMini = { vm.askPip() }.takeIf { vm.canPip })

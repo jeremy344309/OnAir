@@ -43,8 +43,8 @@ enum class LibraryPage(val title: Int, val about: Int, val icon: Int) {
 
 /** The Library tab: a plain list of what's in it; each opens its own page. */
 @Composable
-fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean, pages: List<LibraryPage> = LibraryPage.entries) {
-    var open by rememberSaveable { mutableStateOf<LibraryPage?>(null) }
+fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, podcastsOn: Boolean, state: androidx.compose.runtime.MutableState<LibraryPage?> = rememberSaveable { mutableStateOf(null) }) {
+    var open by state; val pages = LibraryPage.entries
     val user by vm.user.collectAsStateWithLifecycle()
     // Each page keeps its place (open folder, search, open show) when you come back to it.
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
