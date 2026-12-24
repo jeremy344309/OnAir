@@ -64,7 +64,7 @@ class Build220BoxTest {
                 s.must(c.tv.zapList.size == 6, "CH+ stays in this list (${c.tv.zapList.size})")
             }
             s.step("watching") {
-                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.seen("min left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "Stream details" in it } && names.any { "Subtitles" in it }, "every button of the bar can be reached")
+                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "Stream details" in it } && names.any { "Subtitles" in it }, "every button of the bar can be reached")
                 s.key(BACK); delay(500); s.must(s.gone("Channels"), "Back hides the bar"); val id = c.tv.state.value.channel?.id
                 s.key(UP); delay(1_500); s.must(c.tv.state.value.channel?.id != id, "up changes the channel"); s.shot("11_zap"); s.key(DOWN); delay(1_000); s.must(c.tv.state.value.channel?.id == id, "down changes back")
                 s.key(KeyEvent.KEYCODE_2); s.key(KeyEvent.KEYCODE_1); s.shot("12_number"); delay(2_600); s.must(c.tv.state.value.channel?.number == 21, "typing 2 1 opens channel 21 (${c.tv.state.value.channel?.number})")
@@ -72,7 +72,7 @@ class Build220BoxTest {
                 s.key(LEFT); delay(1_300); on("Kite Kids", "list over the picture"); s.shot("14_list_over"); s.key(LEFT); delay(500); somewhere("categories over the picture"); s.key(LEFT); delay(500); on("Israel", "countries over the picture"); s.shot("15_countries_over"); s.key(BACK); delay(600); s.must(s.gone("Country"), "Back closes the list")
                 until(20_000) { c.tv.state.value.playing }
                 s.sh("input keyevent 165"); delay(1_500); s.shot("16_info"); s.key(DOWN, 3); somewhere("stream details"); s.shot("17_info_down"); s.key(BACK); delay(400)
-                s.sh("input keyevent 172"); delay(2_500); s.shot("18_guide_over"); s.key(RIGHT, 2); s.key(UP); delay(500); s.shot("19_guide_moved"); s.key(BACK); delay(500)
+                s.key(OK); delay(500); s.key(RIGHT, 2); on("Guide", "bar"); s.key(OK); delay(2_500); s.shot("18_guide_over"); s.key(RIGHT, 2); s.key(UP); delay(500); s.shot("19_guide_moved"); s.must(c.tv.state.value.channel?.number == 21, "the arrows move in the guide, not between channels"); s.key(BACK); delay(500)
                 s.key(OK); delay(500); s.key(RIGHT, 5); s.key(OK); delay(900); s.shot("20_dialog"); somewhere("a choice"); s.key(BACK); delay(500); s.key(BACK); delay(400)
                 s.key(BACK); delay(1_800); s.shot("21_left"); s.must(c.tv.state.value.channel != null, "Back leaves the full screen, the picture goes on in the menu"); on("Kite Kids", "Back leads to the channel you watched")
             }
@@ -87,7 +87,7 @@ class Build220BoxTest {
                 s.key(UP, 2); to("Any language", RIGHT, 6); s.key(OK); delay(1_000); s.shot("27_filter"); somewhere("the filter"); s.key(DOWN, 2); s.key(BACK); delay(700); somewhere("after the filter")
             }
             s.step("guide") {
-                s.sh("input keyevent 172"); delay(3_000); s.shot("28_guide"); s.key(DOWN); s.key(RIGHT, 3); delay(600); s.shot("29_guide_right"); s.key(LEFT, 5); delay(400); s.must(s.focused() in MENU, "left from now is the menu (${s.focused()})"); s.key(RIGHT); s.key(UP, 14); delay(300); somewhere("above the grid"); s.shot("30_guide_chips")
+                section("TV"); s.key(UP, 9); to("Guide", RIGHT, 5); s.key(OK); delay(3_000); s.shot("28_guide"); s.key(DOWN); s.key(RIGHT, 3); delay(600); s.shot("29_guide_right"); s.key(LEFT, 5); delay(400); s.must(s.focused() in MENU, "left from now is the menu (${s.focused()})"); s.key(RIGHT); s.key(UP, 14); delay(300); somewhere("above the grid"); s.shot("30_guide_chips")
             }
             s.step("radio") {
                 section("Radio"); s.shot("31_radio"); somewhere("radio"); s.key(DOWN, 4); somewhere("radio, down"); s.shot("32_radio_down")
@@ -107,7 +107,7 @@ class Build220BoxTest {
             }
             s.step("hebrew") {
                 s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("he")) }; delay(4_000); s.shot("43_he"); somewhere("hebrew")
-                s.sh("input keyevent 172"); delay(3_000); s.shot("44_he_guide"); s.key(LEFT, 2); delay(500); s.shot("45_he_guide_left"); s.key(UP, 14); for (k in 0 until 6) { if ("מדינה" in s.focused()) break; s.key(RIGHT) }; s.log("he chips: ${s.focused()}"); s.key(OK); delay(1_500); s.shot("46_he_columns")
+                c.tvChannels.edit { it }; for (i in 0 until 5) { if (s.focused() in HE_MENU) break; s.key(BACK); delay(300) }; HE_MENU.indexOf(s.focused()).let { at -> if (at >= 0) s.key(if (at > 2) UP else DOWN, kotlin.math.abs(at - 2)) }; s.key(OK); delay(1_800); s.key(UP, 9); for (k in 0 until 6) { if (s.focused() == "לוח") break; s.key(LEFT) }; s.key(OK); delay(3_000); s.shot("44_he_guide"); s.key(LEFT, 2); delay(500); s.shot("45_he_guide_left"); s.key(UP, 14); for (k in 0 until 6) { if ("מדינה" in s.focused()) break; s.key(RIGHT) }; s.log("he chips: ${s.focused()}"); s.key(OK); delay(1_500); s.shot("46_he_columns")
                 withContext(Dispatchers.Main) { c.tv.play(c.tvChannels.channels.value.first()) }; delay(1_000)
                 s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; delay(4_000)
             }
@@ -124,5 +124,5 @@ class Build220BoxTest {
         }
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
-    private companion object { val MENU = listOf("Home", "Radio", "TV", "My media", "Search", "Settings") }
+    private companion object { val HE_MENU = listOf("בית", "רדיו", "טלוויזיה", "המדיה שלי", "חיפוש", "הגדרות"); val MENU = listOf("Home", "Radio", "TV", "My media", "Search", "Settings") }
 }

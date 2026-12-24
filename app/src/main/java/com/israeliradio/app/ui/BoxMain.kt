@@ -165,7 +165,9 @@ fun BoxMain(vm: PlayerViewModel) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inContent = it.hasFocus }.focusRequester(content).focusRestorer().focusGroup()) {
+            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inContent = it.hasFocus }.focusRequester(content).focusRestorer()
+                // At the end of a page, down stays there: only left leads to the menu.
+                .focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down || requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up) cancelFocusChange() } }.focusGroup()) {
                 androidx.compose.runtime.key(section) {
                     when (section) {
                         BoxSection.HOME -> BoxHome(vm, player, onWatch = watch, onRadio = { vm.play(it) }, onTv = { section = BoxSection.TV; enter++ }, onRadioPlayer = { radio = true })

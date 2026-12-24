@@ -177,6 +177,15 @@ fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.
     }
 }
 
+/** A sheet from below, open in full; on a TV box a window in the middle (a sheet there starts on its handle, which a remote can't use). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun TvSheet(onClose: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    if (LocalBox.current) androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) { Column(Modifier.padding(top = 20.dp), content = content) }
+    } else androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), content = content)
+}
+
 /** How far a programme is. */
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.primary, track: Color = LocalContentColor.current.copy(alpha = .2f)) {

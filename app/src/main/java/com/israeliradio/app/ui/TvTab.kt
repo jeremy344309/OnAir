@@ -318,8 +318,7 @@ private fun ProgramRow(p: TvProgram, ch: TvChannel, now: Long, onClick: () -> Un
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilterSheet(place: Boolean = true, onClose: () -> Unit) {
-    if (LocalBox.current) { androidx.compose.ui.window.Dialog(onDismissRequest = onClose) { androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) { FilterBody(place, onClose) } } }
-    else ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { FilterBody(place, onClose) }
+    TvSheet(onClose) { FilterBody(place, onClose) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -333,7 +332,7 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
     val languages = remember(channels, first) { TvBrowse.languages(channels, first) }
     val n = remember(channels, f, covered, prefs.silent, prefs.guideCountry, prefs.guideCategory, place) { val b = TvBrowse(channels, f, covered, prefs.silent); if (place) b.shown.size else b.list(prefs.guideCountry, prefs.guideCategory).size }
     // The button with the number stays in sight; the choices scroll above it.
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (LocalBox.current) 20.dp else 0.dp, bottom = 24.dp)) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         Text(stringResource(R.string.filter_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         // The guide has no pages for countries and categories: they are chosen here.
         if (!place) {

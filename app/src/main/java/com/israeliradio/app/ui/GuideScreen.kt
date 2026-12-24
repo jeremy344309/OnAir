@@ -436,7 +436,7 @@ internal fun DayPicker(zone: ZoneId, now: Long, day: LocalDate, onDismiss: () ->
 @Composable
 fun ProgramSheet(p: GuideItem, channel: String, zone: ZoneId, now: Long, onPlay: () -> Unit, onClose: () -> Unit) {
     val local = ZoneId.systemDefault()
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    TvSheet(onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text((if (p.typical) "~ " else "") + p.title, style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold)
             Text(channel, style = MaterialTheme.typography.titleMedium.byContent(), color = MaterialTheme.colorScheme.primary)
