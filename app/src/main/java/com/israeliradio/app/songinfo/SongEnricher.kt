@@ -44,7 +44,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     /** Hebrew names of the credited artists that could be found (some may be missing). */
     var hebrewNames: (suspend (String) -> List<Pair<String, String?>>)? = null
     /** A performer's Wikipedia/Wikidata entry (set by the app). */
-    var performerInfo: (suspend (String) -> PersonInfo?)? = null
+    var performerInfo: (suspend (String, SongHint) -> PersonInfo?)? = null
 
     private val cache = LinkedHashMap<String, SongInfo>(256, 0.75f, true)
     private val cacheLock = Mutex()
@@ -85,8 +85,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
                 return if (gate != null) gate.run { fetch(req) } else fetch(req)
             } catch (e: HttpStatus) {
                 if (e.code != 503 || e.retryAfterMs != null || attempt >= retries) throw e
-                attempt++
-                kotlinx.coroutines.delay(1500L + kotlin.random.Random.nextLong(1500L))
+                attempt++ // the gate waits out the site's pause before the next try
             }
         }
     }
@@ -163,9 +162,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         !c.complete -> true
         // A site failed last time: what's missing is looked up again, at most once a day.
         c.partial && now - c.checkedAt > 24 * 3600_000L -> true
-        // Writers found by 2.0.4's looser matching on a Hebrew song: checked once more.
-        c.hasCredits -> c.rules < RULES && c.inHebrew && c.creditSource == null
+        // Found by an older version's rules (first years were often wrong): checked once more.
         c.rules < RULES -> true
+        c.hasCredits -> false
         else -> now - c.checkedAt > RECHECK_MS
     }
 
@@ -205,7 +204,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         loadCache()
         if (fresh) artistTitles.clear()
         val now = System.currentTimeMillis()
-        val known = cacheLock.withLock { cache[raw.key] }
+        // A year found by older rules isn't mixed into the new answer (it returns only if nothing else is found).
+        val stored = cacheLock.withLock { cache[raw.key] }
+        val known = if (stored != null && stored.rules in 1 until RULES) stored.copy(year = null, albumYear = null) else stored
         if (known != null && !fresh && !needsLookup(known, now)) {
             // Details from the recognition (e.g. Shazam's cover or IDs) fill any gaps, and are kept.
             val merged = if (base == null) known else known.fillFrom(base)
@@ -238,7 +239,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         }
 
         // 1) Who sings it (Hebrew/English names, Wikidata ID) — first, so every search can use both names.
-        val perf = step("performer") { performers(raw.artist) } ?: Performers(listOf(raw.artist to null))
+        val perf = step("performer") { performers(raw.artist, SongHint(info.inHebrew, base?.year)) } ?: Performers(listOf(raw.artist to null))
         info = info.copy(israeliArtist = info.israeliArtist || perf.parts.any { it.second?.israeli == true })
         info = info.copy(
             artistHe = info.artistHe ?: perf.he?.takeIf { inHebrewWorld(raw, info, israeli) },
@@ -260,11 +261,17 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         val heArtist = info.artistHe ?: names.firstOrNull(::hasHebrew)
         val hebrewSide = heTitle != null || hasHebrew(raw.artist)
 
+        val years = Years(start = perf.parts.firstOrNull()?.second?.let(::firstPossibleYear))
+        years.store(base?.year)
+        if (yearChecked[raw.key] != false) years.database(known?.year) else years.store(known?.year)
+
         // 3) Album art, album, year: Apple (Israeli store for Hebrew songs), then Deezer.
         val catalog = step("catalog") { catalogLookup(raw, info, heTitle, heArtist, names, hebrewSide, israeli) }
             ?: step("deezer") { deezerLookup(RawSong(heArtist?.takeIf { heTitle != null } ?: raw.artist, heTitle ?: raw.title), names) }
         if (catalog != null) {
             info = withCatalog(info, catalog, raw)
+            years.store(catalog.year)
+            info = info.copy(year = years.best())
             onUpdate(info)
         }
         // A store album name without spaces ("לאזכרתיכמהיופיישבי"): the spaced name from another source.
@@ -288,7 +295,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         }
         if (!done()) step("musicbrainz") { musicBrainz(RawSong(raw.artist, heTitle ?: raw.title), names, info.isrc, facts) }?.let { found += it }
         if (!done() && !hebrewSide && !info.inHebrew) step("wikipedia-en") { englishWikipedia(raw, names) }?.let { found += it }
-        val year = listOfNotNull(info.year, facts.year).minOrNull()
+        found.forEach { years.database(it.credits.year) }
+        years.database(facts.year)
+        val year = years.best()
         if (!done() && heTitle != null && (year == null || year <= 1980)) step("zemereshet") { zemereshet(heTitle, names) }?.let { found += it }
 
         val credits = pickCredits(found)
@@ -306,9 +315,10 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         spacelessAlbum?.let { d -> if (info.album == null) info = info.copy(album = respace(d, listOf(release?.title))) }
         val noAlbum = info.album == null
         info = info.copy(
-            year = listOfNotNull(info.year, found.mapNotNull { it.credits.year }.minOrNull(), facts.year).minOrNull(),
+            year = years.best(),
             album = info.album ?: release?.title ?: found.firstNotNullOfOrNull { it.credits.album },
-            albumYear = info.albumYear ?: release?.year?.takeIf { noAlbum },
+            // The album can't be older than the song: a store date that was thrown out goes here too.
+            albumYear = info.albumYear?.takeIf { a -> years.best().let { it == null || a >= it } } ?: release?.year?.takeIf { noAlbum },
             isSingle = if (noAlbum && release != null) release.kind == "Single" else info.isSingle,
             artistHe = info.artistHe ?: found.firstNotNullOfOrNull { it.credits.artistName?.takeIf(::hasHebrew) }?.takeIf { inHebrewWorld(raw, info, israeli) },
             wikidataId = info.wikidataId ?: facts.qid,
@@ -329,7 +339,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         }
 
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        if (fresh && known != null) info = info.fillFrom(known, preferOwn = true)
+        if (known != null) info = info.fillFrom(known, preferOwn = true)
+        if (info.year == null) info = info.copy(year = stored?.year?.takeIf { years.possible(it) })
         info = info.copy(complete = true, rules = RULES, checkedAt = System.currentTimeMillis(), partial = troubled)
         onUpdate(info)
         com.israeliradio.app.Diag.log(
@@ -339,8 +350,119 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         )
         // A lookup that failed (offline, site busy) is not "nothing found": save it unfinished so
         // the next time this song plays the missing parts are looked up again.
-        saveCache(if (troubled && !info.hasCredits) info.copy(complete = false) else info, preferNew = fresh)
+        yearChecked[raw.key] = years.fromDatabase
+        if (failedSteps.size > 400) { failedSteps.clear(); yearChecked.clear() }
+        failedSteps[raw.key] = tried.filter { it.contains("(") && !it.endsWith("(error)") }.map { it.substringBefore('(') }.toSet()
+        saveCache(if (troubled && !info.hasCredits) info.copy(complete = false) else info, preferNew = true)
         return info
+    }
+
+    // ------------------------------------------------------------ first year
+
+    /**
+     * The song's first year out of what several sources say. Stores often carry a made-up or an
+     * early compilation's date, so a store's year that no other source is near, more than three
+     * years before the rest, is dropped; so is a year in which the performer couldn't have recorded.
+     */
+    class Years(private val start: Int? = null) {
+        private val stores = mutableListOf<Int>()
+        private val databases = mutableListOf<Int>()
+        fun store(y: Int?) { if (y != null && sane(y)) stores += y }
+        fun database(y: Int?) { if (y != null && sane(y)) databases += y }
+        val fromDatabase: Boolean get() = databases.isNotEmpty()
+        private fun sane(y: Int) = y in 1880..java.time.LocalDate.now().year + 1
+        fun possible(y: Int) = start == null || y >= start
+
+        fun best(): Int? {
+            val all = (stores.distinct().map { it to false } + databases.map { it to true }).sortedBy { it.first }
+            // Clearly before the performer's time: never. A little early: only when nothing else is known.
+            var left = all.filter { start == null || it.first >= start - 5 }
+            left = left.filter { possible(it.first) }.ifEmpty { left }
+            while (left.size > 1) {
+                val (y, database) = left.first()
+                val next = left[1].first
+                if (database || next - y <= 3) break
+                left = left.drop(1)
+            }
+            return left.firstOrNull()?.first
+        }
+    }
+
+    private fun firstPossibleYear(p: PersonInfo): Int? {
+        val from = p.born?.take(4)?.toIntOrNull() ?: return null
+        return if (p.isGroup) from else from + 14
+    }
+
+    // ------------------------------------------------------------ looked up again later
+
+    /** Which steps failed in a song's last lookup (a busy or unreachable site). */
+    private val failedSteps = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    /** Whether a song's year came from a music database (true) or only from a store (false). */
+    private val yearChecked = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private class Later(val raw: RawSong, val stationId: String, val israeli: Boolean, var tries: Int, var at: Long)
+    private val later = LinkedHashMap<String, Later>()
+
+    /** A site was busy while [raw] was looked up: it is asked again in a minute or two (see [lookAgain]). */
+    fun lookAgainLater(raw: RawSong, stationId: String, israeli: Boolean) {
+        synchronized(later) {
+            if (later.containsKey(raw.key)) return
+            later[raw.key] = Later(raw, stationId, israeli, 0, System.currentTimeMillis() + 45_000L)
+            while (later.size > 20) later.remove(later.keys.first())
+        }
+    }
+
+    /**
+     * Looks up one waiting song again: only MusicBrainz when nothing else had failed. At most
+     * [LATER_TRIES] times per song. Returns its station and new details when something was found.
+     */
+    suspend fun lookAgain(): Pair<String, SongInfo>? {
+        val now = System.currentTimeMillis()
+        val l = synchronized(later) { later.values.firstOrNull { it.at <= now } } ?: return null
+        if (Gates.musicBrainz.pauseUntil > now) return null
+        fun drop() = synchronized(later) { later.remove(l.raw.key) }
+        l.tries++
+        l.at = now + 120_000L * l.tries
+        val known = cached(l.raw)
+        if (known == null || !known.partial) { drop(); return null }
+        if (failedSteps[l.raw.key].orEmpty() != setOf("musicbrainz")) {
+            val info = enrich(l.raw, null, l.israeli) {}
+            if (!info.partial || l.tries >= LATER_TRIES) drop()
+            return if (info != known) l.stationId to info else null
+        }
+        val facts = Facts()
+        val names = listOfNotNull(l.raw.artist, known.artistHe, known.artistEn).distinct()
+        val found = try {
+            musicBrainz(RawSong(l.raw.artist, known.titleHe ?: l.raw.title), names, known.isrc, facts)
+        } catch (e: java.io.IOException) {
+            if (l.tries >= LATER_TRIES) drop()
+            return null
+        }
+        drop()
+        val years = Years().apply { if (yearChecked[l.raw.key] == true) database(known.year) else store(known.year); found?.forEach { database(it.credits.year) }; database(facts.year) }
+        val credits = found?.firstOrNull()?.credits
+        val release = facts.release
+        val info = known.copy(
+            year = years.best(),
+            albumYear = known.albumYear?.takeIf { a -> years.best().let { it == null || a >= it } },
+            lyricists = if (known.hasCredits || credits == null) known.lyricists else credits.lyricists,
+            composers = if (known.hasCredits || credits == null) known.composers else credits.composers,
+            writers = if (known.hasCredits || credits == null) known.writers else credits.writers,
+            creditSource = if (known.hasCredits || credits == null) known.creditSource else "musicbrainz",
+            album = known.album ?: release?.title, mbRecording = known.mbRecording ?: facts.recording, mbRelease = known.mbRelease ?: release?.id,
+            complete = true, partial = false, rules = RULES, checkedAt = System.currentTimeMillis(),
+        )
+        saveCache(info, preferNew = true)
+        com.israeliradio.app.Diag.log("song", "asked MusicBrainz again (try ${l.tries}): ${l.raw.artist} – ${l.raw.title}: ${if (info.hasCredits) "writers known" else "no writers"}, year ${info.year ?: "-"}")
+        return if (info.copy(checkedAt = known.checkedAt, partial = known.partial, complete = known.complete) != known) l.stationId to info else null
+    }
+
+    /** The stream title is found the other way round ("Title - Artist") in the store's catalog. */
+    suspend fun fitsSwapped(raw: RawSong): Boolean {
+        val f = raw.flipped()
+        return try {
+            val url = api("https://itunes.apple.com/search", "term" to "${f.artist} ${normalizeTitle(f.title)}", "entity" to "song", "limit" to "15", "country" to "US")
+            ITunesParser.parse(get(url), f)?.let { swapFits(raw, it.artist, it.title) } == true
+        } catch (e: java.io.IOException) { false }
     }
 
     private fun start(raw: RawSong) = SongInfo(
@@ -356,10 +478,10 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     private fun inHebrewWorld(raw: RawSong, info: SongInfo, israeli: Boolean) =
         info.inHebrew || hasHebrew(raw.artist) || (israeli && info.israeliArtist)
 
-    private suspend fun performers(artist: String): Performers {
+    private suspend fun performers(artist: String, hint: SongHint): Performers {
         val f = performerInfo ?: return Performers(listOf(artist to null))
         val parts = PeopleLookup.splitArtists(artist).ifEmpty { listOf(artist) }.take(3)
-        return Performers(parts.map { it to f(it) })
+        return Performers(parts.map { it to f(it, hint) })
     }
 
     private fun withCatalog(info: SongInfo, catalog: CatalogMatch, raw: RawSong): SongInfo {
@@ -865,7 +987,14 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     companion object {
         const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         /** Bump when the lookup rules change: songs saved without writers are looked up again. */
-        const val RULES = 7
+        const val RULES = 8
+        /** How often a song is asked about again while the radio plays. */
+        const val LATER_TRIES = 4
+
+        /** [artist] and [title] (from a catalog) are exactly [raw] turned around, and not also [raw] as it is. */
+        fun swapFits(raw: RawSong, artist: String, title: String): Boolean =
+            artistsMatch(raw.title, artist) && sameTitle(raw.artist, title) && !(artistsMatch(raw.artist, artist) && sameTitle(raw.title, title))
+
         private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
         /** A song without writers is looked up again after a week. */
         const val RECHECK_MS = 7L * 24 * 3600_000

@@ -59,9 +59,12 @@ class FileScanner(private val context: Context, private val files: LocalFiles, p
         )
     }
 
+    /** Your files without the ones known not to open. */
+    private fun readable() = files.lost.value.let { lost -> files.files.value.filter { it.id !in lost } }
+
     suspend fun refreshCounts(): Progress {
         files.load()
-        val all = files.files.value
+        val all = readable()
         return Progress(all.size - prints.missing(all).size, all.size, _progress.value.running).also { _progress.value = it }
     }
 
@@ -71,23 +74,24 @@ class FileScanner(private val context: Context, private val files: LocalFiles, p
         running = kotlin.coroutines.coroutineContext[Job]
         try {
             files.load()
-            val all = files.files.value
+            val all = readable()
             val todo = prints.missing(all)
             var done = all.size - todo.size
             _progress.value = Progress(done, all.size, todo.isNotEmpty())
-            var fresh = 0; var failed = 0; var skipped = 0
+            var fresh = 0; var failed = 0; val lost = HashSet<String>()
             for (f in todo) {
                 val r = try { music().sample(f.uri) } catch (e: CancellationException) { throw e } catch (e: Throwable) { null }
                 if (r == null && music().unavailable) return false
-                // Not readable right now (the memory card is out, the folder was removed): another time.
-                if (r == null && !opens(f.uri)) { skipped++; continue }
+                // Can't be opened (its folder's access was lost, or it was moved): shown so in My files, not tried again.
+                if (r == null && !opens(f.uri)) { lost += f.id; continue }
                 // A file that can't be read is noted (with an empty description) so it isn't tried forever.
                 prints.put(if (r != null) print(f, r.first, r.second) else SoundPrint(f.id, SoundPrints.stampOf(f), ByteArray(0), 0f, .5f, 0f, -1, false, "").also { failed++ })
                 done++; fresh++
                 _progress.value = Progress(done, all.size, true)
                 if (fresh % 10 == 0) prints.save(emptySet())
             }
-            Diag.log("music", "listened to $fresh of your files ($failed unreadable, $skipped not there)")
+            files.markLost(lost)
+            if (fresh > 0 || lost.isNotEmpty()) Diag.log("music", "listened to $fresh of your files ($failed unreadable, ${lost.size} can't be opened)")
             return true
         } finally {
             running = null
@@ -105,7 +109,7 @@ class FileScanner(private val context: Context, private val files: LocalFiles, p
     suspend fun schedule() {
         files.load()
         val js = context.getSystemService(JobScheduler::class.java) ?: return
-        if (!enabled() || prints.missing(files.files.value).isEmpty()) { js.cancel(JOB); return }
+        if (!enabled() || prints.missing(readable()).isEmpty()) { js.cancel(JOB); return }
         if (js.getPendingJob(JOB) != null) return
         js.schedule(JobInfo.Builder(JOB, ComponentName(context, FileScanService::class.java)).setRequiresCharging(true).setMinimumLatency(5 * 60_000L).build())
     }

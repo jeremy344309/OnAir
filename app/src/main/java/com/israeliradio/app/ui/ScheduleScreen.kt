@@ -55,57 +55,20 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** One station's programmes for a day: the station's own page in the Guide, and the player's Schedule tab. */
 @Composable
-fun ScheduleScreen(vm: PlayerViewModel, player: PlayerUi, favorites: List<Station>, selectedId: String?, onSelect: (String) -> Unit) {
+fun StationSchedule(station: Station, modifier: Modifier = Modifier) {
     val c = LocalContext.current.container
-    val hebrew = isHebrew()
-    val stations = remember(favorites) {
-        val withSchedule = c.catalog.withSchedule()
-        (favorites.filter { f -> withSchedule.any { it.id == f.id } } + withSchedule).distinctBy { it.id }
-    }
-    if (stations.isEmpty()) {
-        MessageBox(stringResource(R.string.schedule_none)); return
-    }
-    val station = stations.firstOrNull { it.id == selectedId }
-        ?: stations.firstOrNull { it.id == player.station?.id }
-        ?: stations.first()
-    var dayOffset by remember { mutableIntStateOf(0) }
+    var dayOffset by androidx.compose.runtime.saveable.rememberSaveable(station.id) { mutableIntStateOf(0) }
     val zone = remember { ZoneId.systemDefault() }
-
     // Ticks every 30 s so the "Now" highlight moves along.
     val now by produceState(Instant.now()) { while (true) { delay(30_000); value = Instant.now() } }
-
-    Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(stringResource(R.string.tab_schedule))
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(stations, key = { it.id }) { st ->
-                FilterChip(
-                    selected = st.id == station.id,
-                    onClick = { onSelect(st.id) },
-                    label = { Text(st.displayName(hebrew)) },
-                    leadingIcon = { StationLogo(st, 22.dp, corner = 6.dp) },
-                )
+    Column(modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            listOf(R.string.today, R.string.tomorrow).forEachIndexed { i, label ->
+                SegmentedButton(selected = dayOffset == i, onClick = { dayOffset = i }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                listOf(R.string.today, R.string.tomorrow).forEachIndexed { i, label ->
-                    SegmentedButton(
-                        selected = dayOffset == i,
-                        onClick = { dayOffset = i },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    ) { Text(stringResource(label)) }
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            AssistChip(
-                onClick = { vm.play(station) },
-                label = { Text(stringResource(R.string.play)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_play), null) },
-            )
-        }
-
         val date = LocalDate.now(zone).plusDays(dayOffset.toLong())
         val (state, retry) = rememberLoad(station.id, date) {
             c.schedules.programsForDay(station, date, zone).filterNot { ScheduleRepository.isShortItem(it) }
@@ -131,7 +94,7 @@ private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday
     LaunchedEffect(list) {
         if (isToday && currentIndex > 0) listState.scrollToItem((currentIndex - 1).coerceAtLeast(0))
     }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().boxScroll(listState), contentPadding = PaddingValues(bottom = 16.dp)) {
         itemsIndexed(list, key = { _, p -> p.start.toEpochMilli() }) { _, p ->
             val current = p.contains(now)
             val past = p.end?.isBefore(now) == true

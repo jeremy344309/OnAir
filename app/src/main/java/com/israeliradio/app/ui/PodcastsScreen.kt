@@ -23,6 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -98,7 +100,7 @@ private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(Forma
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true, onShowOpen: (Boolean) -> Unit = {}) {
+fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, onBack: () -> Unit) {
     val pods by vm.podcastState.collectAsStateWithLifecycle()
     // Kept across tab switches and rotation (the open show is saved as text).
     var showJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,7 +108,6 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true
     val open: (Podcast?) -> Unit = { v -> showJson = v?.let { kotlinx.serialization.json.Json.encodeToString(Podcast.serializer(), it) } }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    LaunchedEffect(show != null) { onShowOpen(show != null) }
     BackHandler(enabled = show != null || query.isNotEmpty()) { if (show != null) open(null) else query = "" }
 
     show?.let { p ->
@@ -114,18 +115,8 @@ fun PodcastsScreen(vm: PlayerViewModel, player: PlayerUi, topBar: Boolean = true
         return
     }
     Column(Modifier.fillMaxSize()) {
-        if (topBar) OnAirTopBar(stringResource(R.string.tab_podcasts))
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text(stringResource(R.string.podcasts_search_hint)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
-            shape = RoundedCornerShape(28.dp),
-        )
+        OnAirTopBar(stringResource(R.string.tab_podcasts), onBack)
+        SearchField(query, { query = it }, stringResource(R.string.podcasts_search_hint), Modifier.padding(horizontal = 16.dp)) { focus.clearFocus() }
         if (query.trim().length >= 2) {
             val q = query.trim()
             val (state, retry) = rememberLoad("podsearch", q) { delay(450); vm.searchPodcasts(q) }
@@ -228,8 +219,13 @@ private fun ShowPage(
     val (state, retry) = rememberLoad("feed", p.id, reload) { vm.podcastFeed(p, force = reload > 0) }
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(p.title, onBack) { IconButton(onClick = { reload++ }) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        OnAirTopBar(p.title, onBack)
+        // Pull down to look for new episodes (TalkBack: the list's own action).
+        val refreshLabel = stringResource(R.string.refresh)
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = reload > 0 && state is Load.Loading, onRefresh = { reload++ },
+            modifier = Modifier.fillMaxSize().semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(refreshLabel) { reload++; true }) },
+        ) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "head") {
                 val show = (state as? Load.Ready)?.value?.podcast ?: p
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +259,7 @@ private fun ShowPage(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
                 }
             }
-        }
+        } }
     }
 }
 

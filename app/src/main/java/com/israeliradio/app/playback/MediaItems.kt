@@ -88,6 +88,15 @@ fun infoItem(id: String, title: String, subtitle: String?, iconUri: Uri?, grid: 
         )
         .build()
 
+/** Kan's own stream servers, whose new pieces sometimes come late. */
+fun isKanStream(uri: String?): Boolean = uri != null && uri.contains("/kancdn-live/")
+
+/**
+ * How far behind the broadcast to play. 12 s is enough for most; Kan's streams ran dry at that
+ * distance within a minute of starting, so they get 28 s (the player keeps within what the stream offers).
+ */
+fun liveOffsetMs(uri: String): Long = if (isKanStream(uri)) 28_000L else 12_000L
+
 fun isHlsUrl(url: String): Boolean = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) || StreamResolver.isKnownHls(url)
 
 fun browsableItem(id: String, title: String, subtitle: String? = null, iconUri: Uri? = null, grid: Boolean = false): MediaItem {
@@ -161,7 +170,7 @@ fun stationItem(
     if (uri != null) {
         b.setUri(uri)
         if (isHlsUrl(uri)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-        b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(12_000).build())
+        b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(liveOffsetMs(uri)).build())
     }
     return b.build()
 }

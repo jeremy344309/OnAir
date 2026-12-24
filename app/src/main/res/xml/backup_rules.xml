@@ -4,7 +4,7 @@
 <full-backup-content>
         <exclude domain="file" path="diag.log" />
         <exclude domain="file" path="crashes.log" />
-        <exclude domain="file" path="people_cache_v5.json" />
+        <exclude domain="file" path="people_cache_v6.json" />
         <exclude domain="file" path="lists/" />
         <exclude domain="file" path="lyrics/" />
         <exclude domain="file" path="listening.jsonl" />

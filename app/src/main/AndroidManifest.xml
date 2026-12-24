@@ -12,7 +12,13 @@
     <!-- The recorder keeps running in the background as a "data sync" service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!-- Also for TV boxes: no touch screen needed. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
     <application
+        android:banner="@drawable/tv_banner"
         android:name=".RadioApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
@@ -33,10 +39,15 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:banner="@drawable/tv_banner"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 
@@ -49,6 +60,12 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- TV: keeps a channel's sound playing in the background. Not offered to other apps, so the car sees only the radio. -->
+        <service
+            android:name=".tv.TvService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".playback.RecordingService"

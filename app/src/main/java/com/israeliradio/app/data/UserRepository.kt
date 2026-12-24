@@ -51,11 +51,11 @@ data class FollowedArtist(val name: String, val nameHe: String? = null, val name
 }
 
 /** Sections of the Home tab that can be hidden in Settings (Favorites always shows). */
-enum class HomeSection { ARTISTS_ON, JUMP_BACK, FAVORITES, PODCASTS, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
+enum class HomeSection { ARTISTS_ON, JUMP_BACK, ON_TV, FAVORITES, PODCASTS, NOW_ON_FAVORITES, RECENT, MY_STREAMS, TIME_OF_DAY, TRENDING, FOR_YOU, COLLECTIONS }
 
 /** Home rows in their default order ("What's on now" is a switch for the favorites, not a row). */
 val DEFAULT_HOME_ORDER = listOf(
-    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.FAVORITES, HomeSection.PODCASTS, HomeSection.RECENT, HomeSection.MY_STREAMS,
+    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.ON_TV, HomeSection.FAVORITES, HomeSection.PODCASTS, HomeSection.RECENT, HomeSection.MY_STREAMS,
     HomeSection.TIME_OF_DAY, HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS,
 )
 
@@ -78,6 +78,7 @@ class UserRepository(
     private val registry: StationRegistry,
     scope: CoroutineScope,
 ) {
+    private val scope0 = scope
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val stateKey = stringPreferencesKey("state_json")
     private val qualityKey = stringPreferencesKey("quality")
@@ -98,7 +99,6 @@ class UserRepository(
     private val homeHiddenKey = stringSetPreferencesKey("home_hidden")
     private val homeOrderKey = stringPreferencesKey("home_order")
     private val podcastsTabKey = booleanPreferencesKey("tab_podcasts")
-    private val scheduleTabKey = booleanPreferencesKey("tab_schedule")
     private val carInfoKey = booleanPreferencesKey("car_info_tab")
     private val carQualityKey = booleanPreferencesKey("car_quality")
     private val carPhotosKey = booleanPreferencesKey("car_photos")
@@ -267,10 +267,7 @@ class UserRepository(
     /** Which tabs show at the bottom. */
     val podcastsTab: StateFlow<Boolean> = prefs.map { it[podcastsTabKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    val scheduleTab: StateFlow<Boolean> = prefs.map { it[scheduleTabKey] ?: true }
-        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
     suspend fun setPodcastsTab(on: Boolean) { context.userStore.edit { it[podcastsTabKey] = on } }
-    suspend fun setScheduleTab(on: Boolean) { context.userStore.edit { it[scheduleTabKey] = on } }
 
     /** Android Auto: "Song info" tab, quality in the subtitle, people photos inside the album art. */
     val carInfoTab: StateFlow<Boolean> = prefs.map { it[carInfoKey] ?: true }
@@ -282,6 +279,39 @@ class UserRepository(
     suspend fun setCarInfoTab(on: Boolean) { context.userStore.edit { it[carInfoKey] = on } }
     suspend fun setCarQuality(on: Boolean) { context.userStore.edit { it[carQualityKey] = on } }
     suspend fun setCarPhotos(on: Boolean) { context.userStore.edit { it[carPhotosKey] = on } }
+
+    // ---- new in 2.1
+
+    private fun switch(key: String, default: Boolean) = booleanPreferencesKey(key).let { k ->
+        prefs.map { it[k] ?: default }.distinctUntilChanged().stateIn(scope0, SharingStarted.Eagerly, default)
+    }
+    suspend fun setSwitch(key: String, on: Boolean) { context.userStore.edit { it[booleanPreferencesKey(key)] = on } }
+
+    /** The Guide and TV tabs (the old Schedule tab's setting isn't carried over: the Guide is new). */
+    val guideTab: StateFlow<Boolean> = switch("tab_guide", true)
+    val tvTab: StateFlow<Boolean> = switch("tab_tv", true)
+    /** Look for every song's lyrics while the player is open, so the Lyrics tab can say what there is. */
+    val lyricsLookup: StateFlow<Boolean> = switch("lyrics_lookup", true)
+    /** Android Auto: year and songwriters written on the picture. */
+    val carWriters: StateFlow<Boolean> = switch("car_writers", true)
+
+    private val carDevicesKey = stringSetPreferencesKey("latin_devices")
+    /** Bluetooth car radios that can't show Hebrew (their names stay on the phone). */
+    val latinDevices: StateFlow<Set<String>> = prefs.map { it[carDevicesKey].orEmpty() }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptySet())
+    suspend fun setLatinDevice(name: String, on: Boolean) { context.userStore.edit { p -> p[carDevicesKey] = if (on) p[carDevicesKey].orEmpty() + name else p[carDevicesKey].orEmpty() - name } }
+
+    private val carLineKey = stringPreferencesKey("car_line")
+    val carLine: StateFlow<com.israeliradio.app.playback.CarLineMode> = prefs
+        .map { p -> p[carLineKey]?.let { runCatching { com.israeliradio.app.playback.CarLineMode.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.playback.CarLineMode.ROTATE }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.playback.CarLineMode.ROTATE)
+    suspend fun setCarLine(m: com.israeliradio.app.playback.CarLineMode) { context.userStore.edit { it[carLineKey] = m.name } }
+
+    private val carWidthKey = stringPreferencesKey("car_letters")
+    /** How many letters fit on that radio's line. */
+    val carLetters: StateFlow<Int> = prefs.map { it[carWidthKey]?.toIntOrNull()?.coerceIn(8, 40) ?: 16 }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, 16)
+    suspend fun setCarLetters(n: Int) { context.userStore.edit { it[carWidthKey] = n.coerceIn(8, 40).toString() } }
 
     val eq: StateFlow<EqSettings> = prefs.map { p ->
         val gains = p[eqGainsKey]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 10 } ?: List(10) { 0f }
@@ -459,6 +489,8 @@ class UserRepository(
             "car_photos" to "b", "eq_on" to "b", "eq_outputs" to "s", "idle_stop" to "s",
             "music_insights" to "b", "theme" to "s", "app_lang" to "s",
             "look" to "s", "living_bg" to "b", "mood_bg" to "b",
+            "tab_guide" to "b", "tab_tv" to "b", "lyrics_lookup" to "b", "car_writers" to "b",
+            "latin_devices" to "ss", "car_line" to "s", "car_letters" to "s",
         )
         private val ENUMS: Map<String, Set<String>> = mapOf(
             "quality" to Quality.entries.map { it.name }.toSet(),

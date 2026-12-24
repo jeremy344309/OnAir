@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,9 +57,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
     val lib = vm.localFiles
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { lib.load() }
     val files by lib.files.collectAsStateWithLifecycle()
     val folders by lib.folders.collectAsStateWithLifecycle()
+    val lost by lib.lost.collectAsStateWithLifecycle()
     val scanning by lib.scanning.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,20 +90,20 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                 Spacer(Modifier.padding(Spacing.s))
                 Text(stringResource(R.string.my_files_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.padding(Spacing.s))
-                FilledTonalButton(onClick = { pick.launch(null) }) { Text(stringResource(R.string.my_files_add)) }
+                FilledTonalButton(onClick = { pick.tryLaunch(ctx, null) }) { Text(stringResource(R.string.my_files_add)) }
             }
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.my_files_search)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                shape = MaterialTheme.shapes.extraLarge,
-            )
-            IconButton(onClick = { pick.launch(null) }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.my_files_add)) }
-            IconButton(onClick = { vm.inApp { lib.rescan() } }, enabled = !scanning) { Icon(painterResource(R.drawable.sym_refresh), stringResource(R.string.refresh)) }
+            SearchField(query, { query = it }, stringResource(R.string.my_files_search), Modifier.weight(1f))
         }
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s),
+        ) {
+            FilledTonalButton(onClick = { pick.tryLaunch(ctx, null) }) { Text(stringResource(R.string.my_files_add_short)) }
+            FilledTonalButton(onClick = { vm.inApp { lib.rescan() } }, enabled = !scanning) { Text(stringResource(R.string.my_files_scan_again)) }
+        }
+        if (lost.isNotEmpty() && !scanning) LostFilesNotice(lost.size, onChoose = { pick.tryLaunch(ctx, null) }, onRemove = { vm.inApp { lib.removeLost() } })
         val q = query.trim()
         val shownFolders = files.map { it.folder }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
         val list: List<LocalFile> = when {
@@ -123,7 +126,7 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
             items(list, key = { it.uri }) { f ->
                 val current = player.station?.id == f.id
                 Row(
-                    Modifier.fillMaxWidth().clickable { vm.play(f.toStation()) }
+                    Modifier.fillMaxWidth().then(if (f.id in lost) Modifier.alpha(.45f) else Modifier).clickable { vm.play(f.toStation()) }
                         .background(if (current) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
                         .padding(horizontal = Spacing.l, vertical = Spacing.m),
                     verticalAlignment = Alignment.CenterVertically,
@@ -164,5 +167,22 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
             confirmButton = { TextButton(onClick = { removing = null; vm.inApp { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/** Some files can't be opened: says so, and offers the two things that help. */
+@Composable
+private fun LostFilesNotice(count: Int, onChoose: () -> Unit, onRemove: () -> Unit) {
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
+    ) {
+        Column(Modifier.padding(Spacing.l)) {
+            Text(androidx.compose.ui.res.pluralStringResource(R.plurals.my_files_lost, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
+                TextButton(onClick = onChoose) { Text(stringResource(R.string.my_files_choose_again)) }
+                TextButton(onClick = onRemove) { Text(stringResource(R.string.my_files_remove_lost)) }
+            }
+        }
     }
 }

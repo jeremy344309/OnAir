@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -63,26 +64,31 @@ fun SettingsScreen(
     visualizer: VisualizerStyle,
     peoplePhotos: Boolean,
     peopleYears: Boolean,
+    onTvSettings: (() -> Unit)? = null,
+    isBox: Boolean = false,
+    onBack: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf("") }
-    BackHandler(enabled = page.isNotEmpty()) { page = "" }
+    BackHandler { if (page.isEmpty()) onBack() else page = "" }
     when (page) {
         "home" -> SubPage(stringResource(R.string.customize_home), { page = "" }) { HomeLayoutPage(vm) }
         "theme" -> SubPage(stringResource(R.string.look_title), { page = "" }) { ThemePage(vm) }
-        "car" -> SubPage(stringResource(R.string.android_auto), { page = "" }) { CarPage(vm) }
+        "car" -> SubPage(stringResource(R.string.cars_title), { page = "" }) { CarPage(vm) }
         "data" -> SubPage(stringResource(R.string.backup_row), { page = "" }) { DataPage(vm) }
         "diag" -> SubPage(stringResource(R.string.diagnostics), { page = "" }) { DiagnosticsPage(vm) }
-        "about" -> SubPage(stringResource(R.string.about_onair), { page = "" }) { AboutPage() }
-        else -> SettingsRoot(vm, quality, songLanguage, levelerOn, songId, visualizer, peoplePhotos, peopleYears) { page = it }
+        "terms" -> SubPage(stringResource(R.string.terms_title), { page = "" }, reading = true) { AllTerms() }
+        "about" -> SubPage(stringResource(R.string.about_onair), { page = "" }, reading = true) { AboutPage() }
+        else -> SettingsRoot(vm, quality, songLanguage, levelerOn, songId, visualizer, peoplePhotos, peopleYears, onTvSettings, isBox, onBack) { page = it }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun SubPage(title: String, onBack: () -> Unit, reading: Boolean = false, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(title, onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) { content() }
+        val at = rememberScrollState()
+        Column(Modifier.fillMaxSize().then(if (reading) Modifier.boxScroll(at) else Modifier).verticalScroll(at).padding(bottom = Spacing.xxl)) { content() }
     }
 }
 
@@ -92,7 +98,7 @@ private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, VIZ, LANG }
 @Composable
 private fun SettingsRoot(
     vm: PlayerViewModel, quality: Quality, songLanguage: SongLanguage, levelerOn: Boolean, songId: SongIdMode,
-    visualizer: VisualizerStyle, peoplePhotos: Boolean, peopleYears: Boolean, open: (String) -> Unit,
+    visualizer: VisualizerStyle, peoplePhotos: Boolean, peopleYears: Boolean, onTvSettings: (() -> Unit)?, isBox: Boolean, onBack: () -> Unit, open: (String) -> Unit,
 ) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     var showEq by remember { mutableStateOf(false) }
@@ -115,16 +121,13 @@ private fun SettingsRoot(
         SongLanguage.BY_SONG -> R.string.song_lang_by_song; SongLanguage.AUTO -> R.string.song_lang_auto
         SongLanguage.HEBREW -> R.string.language_he; SongLanguage.ENGLISH -> R.string.language_en
     })
-    val vizOptions = listOf(
-        ChoiceOption(VisualizerStyle.BARS, stringResource(R.string.viz_bars)), ChoiceOption(VisualizerStyle.MIRROR, stringResource(R.string.viz_mirror)),
-        ChoiceOption(VisualizerStyle.WAVE, stringResource(R.string.viz_wave)), ChoiceOption(VisualizerStyle.RING, stringResource(R.string.viz_ring)),
-        ChoiceOption(VisualizerStyle.MUSIC_WHEEL, stringResource(R.string.viz_music_wheel)), ChoiceOption(VisualizerStyle.OFF, stringResource(R.string.viz_off)),
-    )
+    val vizOptions = vizOptions()
+    val lyricsLookup by vm.lyricsLookup.collectAsStateWithLifecycle()
     val langOptions = listOf(ChoiceOption("", stringResource(R.string.language_system)), ChoiceOption("iw", stringResource(R.string.language_he)), ChoiceOption("en", stringResource(R.string.language_en)))
     val langNow = when { currentLang.startsWith("iw") || currentLang.startsWith("he") -> "iw"; currentLang.startsWith("en") -> "en"; else -> "" }
 
-    Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
-        OnAirLargeTopBar(stringResource(R.string.tab_settings), scroll)
+    Column(Modifier.fillMaxSize().then(if (isBox) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection))) {
+        if (isBox) OnAirTopBar(stringResource(R.string.tab_settings)) else OnAirLargeTopBar(stringResource(R.string.tab_settings), scroll, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
             SettingsGroup(stringResource(R.string.set_playback)) {
                 SettingsRow(stringResource(R.string.quality_title), qualityLabel, R.drawable.ic_wifi) { ask = Ask.QUALITY }
@@ -153,23 +156,28 @@ private fun SettingsRoot(
                 ) { on ->
                     if (unavailable && music.unavailableReason != "low_memory") { vm.retryMusic(); vm.setMusicInsights(true) } else vm.setMusicInsights(on)
                 }
+                SettingsSwitch(stringResource(R.string.lyrics_lookup), stringResource(R.string.lyrics_lookup_desc), R.drawable.sym_lyrics, lyricsLookup) { vm.setSwitch("lyrics_lookup", it) }
                 SettingsRow(stringResource(R.string.viz_title), vizOptions.firstOrNull { it.value == visualizer }?.label, R.drawable.ic_graphic_eq) { ask = Ask.VIZ }
                 SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), R.drawable.sym_person, peoplePhotos) { vm.setPeoplePhotos(it) }
                 SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.people_years_desc), R.drawable.ic_history, peopleYears) { vm.setPeopleYears(it) }
             }
             SettingsGroup(stringResource(R.string.set_appearance)) {
                 SettingsRow(stringResource(R.string.language_title), langOptions.first { it.value == langNow }.label, R.drawable.sym_translate) { ask = Ask.LANG }
-                SettingsRow(stringResource(R.string.look_title), lookName(look), R.drawable.sym_palette, chevron = true) { open("theme") }
-                SettingsRow(stringResource(R.string.customize_home), null, R.drawable.ic_home, chevron = true) { open("home") }
+                if (!isBox) {
+                    SettingsRow(stringResource(R.string.look_title), lookName(look), R.drawable.sym_palette, chevron = true) { open("theme") }
+                    SettingsRow(stringResource(R.string.customize_home), null, R.drawable.ic_home, chevron = true) { open("home") }
+                }
             }
-            SettingsGroup(null) {
-                SettingsRow(stringResource(R.string.android_auto), stringResource(R.string.android_auto_desc), R.drawable.sym_directions_car, chevron = true) { open("car") }
+            if (onTvSettings != null || !isBox) SettingsGroup(null) {
+                if (onTvSettings != null) SettingsRow(stringResource(R.string.tab_tv), stringResource(R.string.tv_settings_desc), R.drawable.ic_tv, chevron = true) { onTvSettings() }
+                if (!isBox) SettingsRow(stringResource(R.string.cars_title), stringResource(R.string.cars_desc), R.drawable.sym_directions_car, chevron = true) { open("car") }
             }
             SettingsGroup(stringResource(R.string.set_data)) {
                 SettingsRow(stringResource(R.string.backup_row), stringResource(R.string.backup_row_desc), R.drawable.sym_backup, chevron = true) { open("data") }
             }
             SettingsGroup(stringResource(R.string.set_about_help)) {
                 UpdatesRow(vm)
+                SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
                 SettingsRow(stringResource(R.string.diagnostics), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
                 SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
             }
@@ -177,11 +185,7 @@ private fun SettingsRoot(
     }
 
     when (ask) {
-        Ask.QUALITY -> ChoiceDialog(stringResource(R.string.quality_title), listOf(
-            ChoiceOption(Quality.AUTO, stringResource(R.string.quality_auto), stringResource(R.string.quality_auto_desc)),
-            ChoiceOption(Quality.HIGH, stringResource(R.string.quality_high), stringResource(R.string.quality_high_desc)),
-            ChoiceOption(Quality.DATA_SAVER, stringResource(R.string.quality_saver), stringResource(R.string.quality_saver_desc)),
-        ), quality, { ask = null }) { vm.setQuality(it) }
+        Ask.QUALITY -> ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, { ask = null }) { vm.setQuality(it) }
         Ask.IDLE -> ChoiceDialog(stringResource(R.string.stop_after_pause),
             com.israeliradio.app.data.UserRepository.IDLE_CHOICES.map { m ->
                 ChoiceOption(m, if (m == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, m))
@@ -211,15 +215,17 @@ private fun SettingsRoot(
 @Composable
 private fun HomeLayoutPage(vm: PlayerViewModel) {
     val podsOn by vm.podcastsTab.collectAsStateWithLifecycle()
-    val schedOn by vm.scheduleTab.collectAsStateWithLifecycle()
+    val guideOn by vm.guideTab.collectAsStateWithLifecycle()
+    val tvOn by vm.tvTab.collectAsStateWithLifecycle()
     val hidden by vm.homeHidden.collectAsStateWithLifecycle()
     val order by vm.homeOrder.collectAsStateWithLifecycle()
     SettingsGroup(stringResource(R.string.tabs_title)) {
         SettingsSwitch(stringResource(R.string.tab_podcasts), stringResource(R.string.tab_podcasts_desc), R.drawable.ic_podcast, podsOn) { vm.setPodcastsTab(it) }
-        SettingsSwitch(stringResource(R.string.tab_schedule), stringResource(R.string.tab_schedule_desc), R.drawable.ic_schedule, schedOn) { vm.setScheduleTab(it) }
+        SettingsSwitch(stringResource(R.string.tab_tv), stringResource(R.string.tab_tv_desc), R.drawable.ic_tv, tvOn) { vm.setSwitch("tab_tv", it) }
+        SettingsSwitch(stringResource(R.string.tab_guide), stringResource(R.string.tab_guide_desc), R.drawable.ic_guide, guideOn) { vm.setSwitch("tab_guide", it) }
     }
     val labels = mapOf(
-        HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.FAVORITES to R.string.tab_favorites, HomeSection.PODCASTS to R.string.home_podcasts,
+        HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.ON_TV to R.string.on_tv_now, HomeSection.FAVORITES to R.string.tab_favorites, HomeSection.PODCASTS to R.string.home_podcasts,
         HomeSection.RECENT to R.string.recent_stations, HomeSection.MY_STREAMS to R.string.my_streams, HomeSection.TIME_OF_DAY to R.string.home_time_of_day,
         HomeSection.TRENDING to R.string.trending, HomeSection.FOR_YOU to R.string.for_you, HomeSection.COLLECTIONS to R.string.collections,
     )
@@ -243,12 +249,48 @@ private fun CarPage(vm: PlayerViewModel) {
     val carInfo by vm.carInfoTab.collectAsStateWithLifecycle()
     val carQ by vm.carQuality.collectAsStateWithLifecycle()
     val carP by vm.carPhotos.collectAsStateWithLifecycle()
-    SettingsGroup(null) {
+    val writers by vm.carWriters.collectAsStateWithLifecycle()
+    SettingsGroup(stringResource(R.string.android_auto)) {
         SettingsSwitch(stringResource(R.string.car_info_setting), stringResource(R.string.car_info_setting_desc), R.drawable.sym_info, carInfo) { vm.setCarInfoTab(it) }
         SettingsSwitch(stringResource(R.string.car_quality_setting), stringResource(R.string.car_quality_setting_desc), R.drawable.ic_wifi, carQ) { vm.setCarQuality(it) }
         SettingsSwitch(stringResource(R.string.car_photos_setting), stringResource(R.string.car_photos_setting_desc), R.drawable.sym_photo_library, carP) { vm.setCarPhotos(it) }
+        SettingsSwitch(stringResource(R.string.car_writers_setting), stringResource(R.string.car_writers_setting_desc), R.drawable.sym_edit, writers) { vm.setSwitch("car_writers", it) }
     }
+    OlderCarRadio(vm)
     SettingsGroup(stringResource(R.string.car_setup_title)) { SettingsNote(stringResource(R.string.car_steps)) }
+}
+
+/** A Bluetooth car radio without Hebrew letters: which device, what it shows, and how many letters fit. */
+@Composable
+private fun OlderCarRadio(vm: PlayerViewModel) {
+    val output by vm.audioOutput.collectAsStateWithLifecycle()
+    val marked by vm.latinDevices.collectAsStateWithLifecycle()
+    val mode by vm.carLine.collectAsStateWithLifecycle()
+    val letters by vm.carLetters.collectAsStateWithLifecycle()
+    var ask by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<Int?>(null) }
+    val connected = output.name?.takeIf { output.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH }
+    val modes = listOf(
+        ChoiceOption(com.israeliradio.app.playback.CarLineMode.ROTATE, stringResource(R.string.car_line_rotate), stringResource(R.string.car_line_rotate_desc)),
+        ChoiceOption(com.israeliradio.app.playback.CarLineMode.ARTIST_TITLE, stringResource(R.string.car_line_both), stringResource(R.string.car_line_both_desc)),
+        ChoiceOption(com.israeliradio.app.playback.CarLineMode.TITLE, stringResource(R.string.car_line_title), stringResource(R.string.car_line_title_desc)),
+    )
+    SettingsGroup(stringResource(R.string.old_car_title)) {
+        SettingsNote(stringResource(R.string.old_car_desc))
+        val devices = (listOfNotNull(connected) + marked).distinct()
+        if (connected == null) SettingsNote(stringResource(R.string.old_car_connect))
+        for (d in devices) SettingsSwitch(d, stringResource(if (d == connected) R.string.connected_now else R.string.not_connected), R.drawable.sym_directions_car, d in marked) { vm.setLatinDevice(d, it) }
+        if (marked.isNotEmpty()) {
+            SettingsRow(stringResource(R.string.car_line_mode), modes.first { it.value == mode }.label, R.drawable.sym_translate) { ask = "mode" }
+            SettingsRow(stringResource(R.string.car_letters), letters.toString(), R.drawable.sym_tag) { ask = "letters" }
+            SettingsButtons { OutlinedButton(onClick = { note = if (vm.testCarDisplay()) R.string.car_test_running else R.string.car_test_play_first }) { Text(stringResource(R.string.car_test)) } }
+            SettingsNote(stringResource(note ?: R.string.car_test_desc))
+        }
+    }
+    when (ask) {
+        "mode" -> ChoiceDialog(stringResource(R.string.car_line_mode), modes, mode, { ask = "" }) { vm.setCarLine(it) }
+        "letters" -> ChoiceDialog(stringResource(R.string.car_letters), (8..40 step 2).map { ChoiceOption(it, it.toString()) }, letters, { ask = "" }) { vm.setCarLetters(it) }
+    }
 }
 
 @Composable
@@ -355,6 +397,9 @@ private fun BackupSection(vm: PlayerViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<com.israeliradio.app.data.Backup.Contents?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var withTv by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val tvLists by vm.tvLists.collectAsStateWithLifecycle()
     val failed = stringResource(R.string.backup_failed_fmt)
     val saved = stringResource(R.string.backup_saved)
     val restored = stringResource(R.string.backup_restored)
@@ -363,7 +408,7 @@ private fun BackupSection(vm: PlayerViewModel) {
     ) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            message = runCatching { vm.writeBackup(uri) }.fold({ saved }, { failed.format(it.message ?: "?") })
+            message = runCatching { vm.writeBackup(uri, withTv) }.fold({ saved }, { failed.format(it.message ?: "?") })
             busy = false
         }
     }
@@ -378,11 +423,17 @@ private fun BackupSection(vm: PlayerViewModel) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(stringResource(R.string.backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (tvLists.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp).toggleable(withTv, role = androidx.compose.ui.semantics.Role.Checkbox) { withTv = it }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(withTv, null); Spacer(Modifier.width(12.dp))
+            Column { Text(stringResource(R.string.backup_tv_links)); Text(stringResource(R.string.backup_tv_links_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         Spacer(Modifier.height(8.dp))
         Row {
-            OutlinedButton(enabled = !busy, onClick = { save.launch("OnAir-backup-${java.time.LocalDate.now()}.json") }) { Text(stringResource(R.string.backup_save)) }
+            OutlinedButton(enabled = !busy, onClick = { save.tryLaunch(ctx, "OnAir-backup-${java.time.LocalDate.now()}.json") }) { Text(stringResource(R.string.backup_save)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(enabled = !busy, onClick = { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }) { Text(stringResource(R.string.backup_restore)) }
+            OutlinedButton(enabled = !busy, onClick = { open.tryLaunch(ctx, arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }) { Text(stringResource(R.string.backup_restore)) }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
     }
@@ -390,7 +441,7 @@ private fun BackupSection(vm: PlayerViewModel) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.backup_confirm_title)) },
-            text = { Text(stringResource(R.string.backup_confirm_fmt, c.createdAt.replace('T', ' '), c.favorites, c.myStations, c.savedSongs, c.podcastCount)) },
+            text = { Text(stringResource(R.string.backup_confirm_fmt, c.createdAt.replace('T', ' '), c.favorites, c.myStations, c.savedSongs, c.podcastCount) + (if (c.tvChannels > 0) "\n" + androidx.compose.ui.res.pluralStringResource(R.plurals.channels_n, c.tvChannels, c.tvChannels) else "")) },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null

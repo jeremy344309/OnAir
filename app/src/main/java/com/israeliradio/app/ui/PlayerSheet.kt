@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
  * shows it shrinking while the finger moves.
  */
 @Composable
-fun PlayerSheet(open: Boolean, from: () -> Rect?, onClose: () -> Unit, content: @Composable () -> Unit) {
+fun PlayerSheet(open: Boolean, from: () -> Rect?, onClose: () -> Unit, header: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     // 0 = small player, 1 = full screen.
     val grow = remember { Animatable(0f) }
     var present by remember { mutableStateOf(open) }
@@ -153,13 +153,13 @@ fun PlayerSheet(open: Boolean, from: () -> Rect?, onClose: () -> Unit, content: 
                         .graphicsLayer { alpha = ((grow.value - .15f) / .45f).coerceIn(0f, 1f) },
                 ) {
                     Box(
-                        Modifier.fillMaxWidth().height(44.dp).zIndex(1f).pointerInput(Unit) {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).zIndex(1f).pointerInput(Unit) {
                             var v = 0f
                             detectVerticalDragGestures(onDragStart = { v = 0f }, onDragEnd = { release(v * 60f) }, onDragCancel = { release(0f) }) { _, dy -> pulled = (pulled + dy).coerceAtLeast(0f); v = dy }
                         },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .4f)))
+                        if (header != null) header() else Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .4f)))
                         IconButton(onClick = { close() }, modifier = Modifier.align(Alignment.CenterStart)) {
                             Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.close_player))
                         }

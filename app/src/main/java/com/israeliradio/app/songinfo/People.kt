@@ -29,6 +29,12 @@ import kotlin.coroutines.coroutineContext
 // Compiled once (used for every name looked up).
 private val FIRST_ARTIST_SPLIT = Regex("\\s+(?:feat\\.?|ft\\.?|featuring|&|x|vs\\.?)\\s+|,\\s*", RegexOption.IGNORE_CASE)
 private val ARTIST_SPLIT = Regex("\\s*,\\s*|\\s*[,،]\\s*|\\s+(?:feat\\.?|ft\\.?|featuring|x|Feat\\.?)\\s+", RegexOption.IGNORE_CASE)
+/** "George Pajon, Jr." is one person: the comma belongs to the name. */
+private val NAME_SUFFIX = Regex(",\\s*(?=(?:Jr|Sr|II|III|IV)\\b\\.?)", RegexOption.IGNORE_CASE)
+/** A nickname in quotes inside a name: Adrian "IZES" Marshall. */
+private val NICKNAME = Regex("(?<=\\s)[\"“”״‘’'`][^\"“”״‘’'`]{1,30}[\"“”״‘’'`](?=\\s)")
+/** Folk songs' credits name a tradition, not a person ("עממי צפון אפריקאי"). */
+private val FOLK = Regex("^(?:עממי(?:ת)?|לחן עממי|מסורתי(?:ת)?|traditional|trad\\.?|folk\\s+(?:song|tune|melody)|folk(?=$|[,(]))(?=$|[\\s,.(])", RegexOption.IGNORE_CASE)
 private val QUALIFIER = Regex("\\s*\\([^)]*\\)\\s*$")
 
 /** What Wikipedia/Wikidata know about a performer or songwriter. Dates are "yyyy-MM-dd" or "yyyy". */
@@ -49,6 +55,22 @@ data class PersonInfo(
     /** Israeli (citizenship, or a band from Israel) according to Wikidata. */
     val israeli: Boolean = false,
 )
+
+/** What is known about the song a name is credited on: enough to tell a namesake band apart. */
+data class SongHint(val hebrew: Boolean, val year: Int? = null) {
+    /**
+     * A band of a one- or two-word name ("The Mothers") has many namesakes: on a Hebrew song it must
+     * be Israeli, and it must have existed when the song came out.
+     */
+    fun fits(p: PersonInfo): Boolean {
+        if (!p.isGroup || normalizeName(p.query).split(' ').count { it != "the" && it.isNotEmpty() } > 2) return true
+        if (hebrew && !p.israeli) return false
+        val from = p.born?.take(4)?.toIntOrNull(); val to = p.died?.take(4)?.toIntOrNull()
+        if (year != null && from != null && year < from - 1) return false
+        // (Songs keep coming out after a band ends: reissues, unreleased takes.)
+        return !(year != null && to != null && year > to + 25)
+    }
+}
 
 /** One card in the full player: a person (or band) and what they did on this song. */
 data class SongPerson(
@@ -85,7 +107,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(dir, "people_cache_v5.json") // new version: re-checks everyone (stricter one-word names)
+    private val file = File(dir, "people_cache_v6.json") // new version: re-checks everyone (stricter band and full names)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -159,7 +181,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true): List<SongPerson> {
         val list = mutableListOf<SongPerson>()
         fun add(name: String?, alt: String?, mark: (SongPerson) -> SongPerson) {
-            val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+            val n = name?.trim()?.let(::closed)?.takeIf { it.isNotEmpty() } ?: return
             val i = list.indexOfFirst { same(it.name, n) || (alt != null && same(it.name, alt)) }
             if (i >= 0) list[i] = mark(list[i]) else list += mark(SongPerson(n))
         }
@@ -169,7 +191,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         // ("Earth, Wind & Fire") is one act: the whole name is looked up first.
         var parts = splitArtists(artist)
         if (parts.size > 1 && artist.contains(',') && lookUp) {
-            val whole = runCatching { lookup(artist, artistAlt, performer = true) }.getOrNull()
+            val whole = runCatching { lookup(artist, artistAlt, performer = true, hint = SongHint(song.inHebrew, song.year)) }.getOrNull()
             if (whole?.found == true && whole.isGroup) parts = listOf(artist)
         }
         val altParts = splitArtists(artistAlt).takeIf { it.size == parts.size }
@@ -183,8 +205,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         // Everyone credited is kept (a whole Lyrics or Music row mustn't disappear); only the first
         // few are looked up, the rest show their names.
         if (!lookUp) return mergeSamePeople(list)
+        val hint = SongHint(song.inHebrew, song.year)
         return mergeSamePeople(list.mapIndexed { i, sp ->
-            if (i >= 8) sp else sp.copy(info = try { fits(lookup(sp.name, alts[sp.name], sp.performer), song.year, sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
+            if (i >= 8) sp else sp.copy(info = try { fits(lookup(sp.name, alts[sp.name], sp.performer, hint), song.year, sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
         })
     }
 
@@ -251,10 +274,15 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      * Finds one person/band. Different names are looked up at the same time; the same name
      * asked for twice at once is looked up only once. The cache is locked only briefly.
      */
-    suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false): PersonInfo? {
-        if (isGarbled(name) || name.isBlank()) return null
+    suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false, hint: SongHint? = null): PersonInfo? {
+        if (isGarbled(name) || name.isBlank() || isFolk(name)) return null
         val key = normalizeName(name)
-        return withKey(key) { lookupOne(name, alt, performer, key) }
+        val found = withKey(key) { lookupOne(name, alt, performer, key) } ?: return null
+        if (hint?.fits(found) == false) {
+            com.israeliradio.app.Diag.log("people", "$name: ${found.qid} is another band of that name, left out")
+            return null
+        }
+        return found
     }
 
     private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }
@@ -423,6 +451,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             // A one-word name must be what the person is called, not one of many other names listed for them.
             if (oneWord && human && listOfNotNull(e.label("he"), e.label("en"), (e["sitelinks"] as? JsonObject)?.let { (it["hewiki"] as? JsonObject)?.s("title") })
                     .none { nameMatches(q, it) || nameMatches(original, it) } && claims.strings("P742").none { normalizeName(it) == normalizeName(original) }) continue
+            // A short band name must be the band's own name, not one of its nicknames ("The Mothers").
+            if (group && normalizeName(original).split(' ').count { it != "the" } <= 2 &&
+                listOfNotNull(e.label("he"), e.label("en")).none { nameMatches(q, it) || nameMatches(original, it) }) continue
             // A host's name must be the person's full name (shows' texts can hold other names).
             if (hostOnly && labels.none { normalizeName(it.substringBefore(" (")) == normalizeName(original) }) continue
             val thumb = thumbs[qid]
@@ -620,10 +651,23 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
 
         fun splitArtists(s: String?): List<String> {
             if (s.isNullOrBlank()) return emptyList()
-            // ", The Creator" belongs to the name ("Tyler, The Creator").
-            return s.replace(Regex(",\\s*(?=The\\s)", RegexOption.IGNORE_CASE), "\u0001").split(ARTIST_SPLIT)
-                .map { it.replace('\u0001', ',').replace(",", ", ").replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.distinct()
+            // ", The Creator" and ", Jr." belong to the name.
+            return s.replace(NAME_SUFFIX, "\u0001").replace(Regex(",\\s*(?=The\\s)", RegexOption.IGNORE_CASE), "\u0001").split(ARTIST_SPLIT)
+                .map { it.replace('\u0001', ',').replace(",", ", ").replace(Regex("\\s+"), " ").trim() }.map(::closed).filter { it.isNotEmpty() }.distinct()
         }
+
+        /** A bracket the source forgot to close, closed: "אליאור אנטווי (בוי אצ'י" → "אליאור אנטווי (בוי אצ'י)". */
+        fun closed(s: String): String {
+            val open = s.count { it == '(' } - s.count { it == ')' }
+            return when {
+                open > 0 -> s.trimEnd().removeSuffix("(").trimEnd().let { if (it.count { c -> c == '(' } > it.count { c -> c == ')' }) "$it)" else it }
+                open < 0 -> s.replace(")", "").trim()
+                else -> s
+            }
+        }
+
+        /** A credit that is a tradition ("Traditional", "עממי תימני"), not someone to look up. */
+        fun isFolk(name: String): Boolean = FOLK.containsMatchIn(name.trim())
 
         /** "ג'יימי מילר (זמר)" → "ג'יימי מילר". */
         fun stripQualifier(s: String): String = s.replace(QUALIFIER, "").trim().ifEmpty { s }
@@ -634,20 +678,34 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             "זמר", "זמרת", "להקה", "מוזיקאי", "ראפר", "הרכב", "צמד", "יוצר", "יוצרת", "מלחין",
         )
 
+        /**
+         * The words both names share stand at the start of the longer one ("Talma Alyagon" in "Talma
+         * Alyagon Rose") or are its first and last word ("John Kennedy", "John Fitzgerald Kennedy").
+         * So the band Van Halen isn't Eddie Van Halen, nor Michael Anthony Anthony Michael Hall.
+         */
+        private fun sameOrder(a: List<String>, b: List<String>): Boolean {
+            val (short, long) = if (a.size <= b.size) a to b else b to a
+            if (long.take(short.size) == short) return true
+            if (long.filter { it in short } != short) return false
+            return (long.first() == short.first() && long.last() == short.last()) || (long - short.toSet()).all { it in DESCRIPTORS || it == "the" }
+        }
+
         fun nameMatches(query: String, label: String): Boolean {
-            val a = normalizeName(query); val b = normalizeName(label)
+            val a = normalizeName(query.replace(NICKNAME, " ")); val b = normalizeName(label.replace(NICKNAME, " "))
             if (a.isEmpty() || b.isEmpty()) return false
             if (a == b) return true
             // Initials don't count between full names ("John F. Kennedy"), but they do for a one-word
             // name: "Static" is not "Static-X".
             fun words(s: String) = s.split(" ").filter { it.isNotEmpty() }
             val full = minOf(words(a).count { it.length > 1 }, words(b).count { it.length > 1 }) >= 2
-            val qa = words(a).filter { it.length > 1 || !full }.toSet()
-            val qb = words(b).filter { it.length > 1 || !full }.toSet()
+            val la = words(a).filter { it.length > 1 || !full }
+            val lb = words(b).filter { it.length > 1 || !full }
+            val qa = la.toSet()
+            val qb = lb.toSet()
             // One-word names ("Eden") only match a label that adds a description ("Eden (singer)"), not another name.
             val extra = qb - qa
             val subset = qa.isNotEmpty() && qb.containsAll(qa) && (qa.size >= 2 || extra.all { it in DESCRIPTORS })
-            if (subset || (qb.size >= 2 && qa.containsAll(qb))) return true
+            if ((subset || (qb.size >= 2 && qa.containsAll(qb))) && sameOrder(la, lb)) return true
             if (hasHebrew(query) != hasHebrew(label)) {
                 val x = consonantSkeleton(query); val y = consonantSkeleton(label)
                 return x.length >= 3 && x == y

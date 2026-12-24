@@ -72,7 +72,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val he = isHebrew()
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.my_listening), onBack) {
-            if ((sum?.since ?: 0L) > 0) IconButton(onClick = { confirm = true }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.listening_clear)) }
+            if ((sum?.since ?: 0L) > 0) androidx.compose.material3.TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.clear_history)) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ListeningPeriod.entries.forEach { p ->
@@ -153,6 +153,7 @@ private fun Number(value: String, label: String, modifier: Modifier) {
 @Composable
 fun FollowedArtistsList(vm: PlayerViewModel, followed: List<FollowedArtist>, saved: List<SavedSong>) {
     val he = isHebrew()
+    val heard by produceState(emptyMap<FollowedArtist, Long>(), followed) { value = vm.lastHeard(followed) }
     val suggestions = remember(saved, followed) {
         saved.flatMap { s -> artistsOf(s.song) }.groupBy { com.israeliradio.app.songinfo.normalizeName(it.name) }.values.sortedByDescending { it.size }.map { it.first() }
             .filter { a -> followed.none { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) } }.take(24)
@@ -163,8 +164,11 @@ fun FollowedArtistsList(vm: PlayerViewModel, followed: List<FollowedArtist>, sav
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.sym_person), null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
-                Text(a.name(he), style = MaterialTheme.typography.bodyLarge.byContent(), modifier = Modifier.weight(1f))
-                IconButton(onClick = { vm.toggleArtist(a) }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.unfollow) + ": " + a.name(he)) }
+                Column(Modifier.weight(1f)) {
+                    Text(a.name(he), style = MaterialTheme.typography.bodyLarge.byContent())
+                    heard[a]?.let { Text(stringResource(R.string.last_heard_fmt, dayName(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                androidx.compose.material3.TextButton(onClick = { vm.toggleArtist(a) }) { Text(stringResource(R.string.unfollow)) }
             }
         }
         if (suggestions.isNotEmpty()) {

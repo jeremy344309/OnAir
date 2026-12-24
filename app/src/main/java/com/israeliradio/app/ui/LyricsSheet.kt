@@ -75,16 +75,8 @@ private enum class Follow { YES, LISTENING, NO }
  * player; stations: Shazam hears it, asked only while this page is open). Otherwise the words
  * stand still, or there's a link to a lyrics website.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LyricsSheet(vm: PlayerViewModel, song: SongInfo?, station: Station, playing: Boolean, hebrew: Boolean, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        PageLanguage(hebrew) { Column(Modifier.fillMaxWidth().fillMaxHeight(.94f)) { LyricsPage(vm, song, station, playing, hebrew) } }
-    }
-}
-
-@Composable
-private fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, playing: Boolean, hebrew: Boolean) {
+internal fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, playing: Boolean) {
     val ctx = LocalContext.current
     val isFile = station.kind == LocalFiles.KIND
     val key = (song?.key ?: "") + "|" + station.id
@@ -92,15 +84,6 @@ private fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, p
     // Looked up again once the song's length arrives (it decides whether the times fit).
     val result by produceState<Result<Lyrics?>?>(null, key, listOf(song?.durationMs, song?.titleHe, song?.titleEn), attempt) {
         value = try { Result.success(vm.lyrics(song, station)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        SongArt(song, station, 48.dp, corner = 10.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(song?.displayTitle(hebrew) ?: station.name, style = MaterialTheme.typography.titleMedium.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            song?.let { Text(it.displayArtist(hebrew), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-        if (song != null) TextButton(onClick = { openUrl(ctx, lyricsUrl(song)) }) { Text(stringResource(R.string.lyrics_web)) }
     }
     val r = result
     val words = r?.getOrNull()
@@ -113,10 +96,11 @@ private fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, p
         }
         words.instrumental -> MessageBox(stringResource(R.string.lyrics_instrumental))
         words.synced -> MovingWords(vm, song, station, words, playing, isFile, key)
-        else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        else -> { val scroll = rememberScrollState(); Column(Modifier.fillMaxSize().boxScroll(scroll).verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 16.dp)) {
             Text(words.plain.orEmpty(), style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.35f).byContent(), modifier = Modifier.fillMaxWidth())
             Source(words)
-        }
+            if (song != null) FilledTonalButton(onClick = { openUrl(ctx, lyricsUrl(song)) }, modifier = Modifier.padding(bottom = 24.dp)) { Text(stringResource(R.string.lyrics_search_web)) }
+        } }
     }
 }
 
@@ -180,6 +164,8 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
     val dragged by list.interactionSource.collectIsDraggedAsState()
     // Scrolling by hand stops the words from moving away; they pick up again after a few seconds.
     var hold by remember(key) { mutableStateOf(false) }
+    var moved by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(moved) { if (moved > 0) { delay(6_000); hold = false } }
     LaunchedEffect(dragged) { if (dragged) hold = true else if (hold) { delay(5_000); hold = false } }
     LaunchedEffect(line, hold) {
         if (line < 0 || hold) return@LaunchedEffect
@@ -192,14 +178,15 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
             stringResource(when (follow) { Follow.YES -> R.string.lyrics_following; Follow.LISTENING -> R.string.lyrics_finding; Follow.NO -> R.string.lyrics_not_following }),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
         )
-        if (follow == Follow.YES) {
-            IconButton(onClick = { nudge -= .5 }) { Icon(painterResource(R.drawable.ic_replay), stringResource(R.string.lyrics_later)) }
-            IconButton(onClick = { nudge += .5 }) { Icon(painterResource(R.drawable.ic_forward), stringResource(R.string.lyrics_earlier)) }
-        }
         if (follow == Follow.NO) TextButton(onClick = { round++ }) { Text(stringResource(R.string.retry)) }
     }
+    // Your own correction: each press moves the words by half a second.
+    if (follow == Follow.YES) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { nudge -= .5 }) { Text(stringResource(R.string.lyrics_early)) }
+        FilledTonalButton(onClick = { nudge += .5 }) { Text(stringResource(R.string.lyrics_late)) }
+    }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {
+        LazyColumn(Modifier.fillMaxSize().boxScroll(list) { hold = true; moved++ }, state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {
             itemsIndexed(words.lines, key = { i, _ -> i }) { i, l ->
                 WordLine(l.text.ifEmpty { "♪" }, i == line, sung = line >= 0 && i < line, still = line < 0, onClick = if (isFile) ({ vm.seekTo((l.at * 1000).toLong()); hold = false }) else null)
             }

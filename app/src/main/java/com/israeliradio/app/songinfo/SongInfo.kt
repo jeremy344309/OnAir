@@ -157,6 +157,7 @@ fun lyricsUrl(song: SongInfo): String {
 /** The artist and title as the station reported them. */
 data class RawSong(val artist: String, val title: String) {
     val key: String get() = songKey(artist, title)
+    fun flipped() = RawSong(title, artist)
 }
 
 private val junkWords = listOf("http", "www.", "powered by", "adswizz", "adw_ad", "station id", "spot block")

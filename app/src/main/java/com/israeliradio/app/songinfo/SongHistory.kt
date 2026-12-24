@@ -74,6 +74,17 @@ class SongHistory(private val max: Int = 30, private val file: java.io.File? = n
         scheduleSave()
     }
 
+    /** Takes out the newest entry of a song that turned out to be read wrong. */
+    fun remove(stationId: String, key: String) {
+        val gone = synchronized(lock) {
+            val list = byStation[stationId] ?: return
+            val i = list.indexOfFirst { it.song.key == key }
+            if (i >= 0) list.removeAt(i)
+            i >= 0
+        }
+        if (gone) { _version.update { it + 1 }; scheduleSave() }
+    }
+
     /** Replaces a song with a more detailed version of itself. */
     fun update(stationId: String, song: SongInfo) {
         var changed = false

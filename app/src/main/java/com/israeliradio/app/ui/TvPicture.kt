@@ -1,0 +1,152 @@
+package com.israeliradio.app.ui
+
+import android.content.Context
+import android.view.SurfaceView
+import android.view.ViewGroup
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.israeliradio.app.R
+import com.israeliradio.app.container
+import com.israeliradio.app.tv.PictureSize
+import com.israeliradio.app.tv.Step
+import com.israeliradio.app.tv.TvEngine
+import com.israeliradio.app.tv.TvProgram
+import com.israeliradio.app.tv.TvState
+import kotlinx.coroutines.delay
+
+/** The channel's picture (or a sign that only the sound plays). Nothing on it takes a touch: the screen around it does. */
+@OptIn(UnstableApi::class)
+@Composable
+fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
+    val tv = LocalContext.current.container.tv
+    val player by tv.player.collectAsStateWithLifecycle()
+    val st by tv.state.collectAsStateWithLifecycle()
+    val shown = player
+    LifecycleStartEffect(Unit) { tv.surfaceShown(true); onStopOrDispose { tv.surfaceShown(false) } }
+    // The screen stays on while a picture plays.
+    val view = LocalView.current
+    val awake = st.wantsToPlay && !st.soundOnly && !st.gaveUp
+    DisposableEffect(awake) { view.keepScreenOn = awake; onDispose { view.keepScreenOn = false } }
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { ctx: Context ->
+                PlayerView(ctx).apply {
+                    useController = false; isFocusable = false; isClickable = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    (videoSurfaceView as? SurfaceView)?.isFocusable = false
+                }
+            },
+            update = { v ->
+                if (v.player !== shown) v.player = shown
+                v.resizeMode = when (if (forceFit) PictureSize.FIT else st.size) {
+                    PictureSize.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT; PictureSize.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; PictureSize.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                }
+            },
+            onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (st.soundOnly) Column(Modifier.fillMaxSize().background(Color(0xFF101114)), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(painterResource(R.drawable.sym_volume_up), null, Modifier.size(48.dp), tint = Color.White.copy(alpha = .8f))
+            Text(stringResource(R.string.sound_only), color = Color.White, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** What is being tried when the picture stops, in plain words; and what you can do when nothing helped. */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons: Boolean = true) {
+    // A short wait needs no words.
+    var late by remember(st.channel?.id, st.step, st.buffering) { mutableStateOf(false) }
+    LaunchedEffect(st.channel?.id, st.step, st.buffering) { delay(if (st.step == null) 2_500 else 700); late = true }
+    if (st.channel == null || !st.wantsToPlay && !st.gaveUp) return
+    val waiting = st.buffering || st.step != null && !st.playing
+    if (!waiting && !st.gaveUp) return
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = if (late || st.gaveUp) .66f else 0f)).padding(horizontal = 20.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
+    ) {
+        if (!st.gaveUp) CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
+        if (st.gaveUp || late) Text(stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        if (st.gaveUp && buttons) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            Button(onClick = tv::retry, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.retry)) }
+            FilledTonalButton(onClick = { tv.zap(1) }) { Text(stringResource(R.string.next_channel)) }
+        }
+    }
+}
+
+@Composable
+fun stepText(s: Step?): String = stringResource(when (s) {
+    null -> R.string.tv_loading
+    Step.RETRY -> R.string.step_retry; Step.REJOIN -> R.string.step_rejoin; Step.RELOAD -> R.string.step_reload; Step.LOWER -> R.string.step_lower; Step.BACKUP -> R.string.step_backup
+    Step.GIVE_UP -> R.string.step_give_up; Step.WAIT_FOR_INTERNET -> R.string.step_no_internet
+})
+
+/** What's on now and next on every channel, renewed as time passes and when the guide changes. */
+@Composable
+fun rememberNowNext(): Map<String, Pair<TvProgram?, TvProgram?>> {
+    val guide = LocalContext.current.container.tvGuide
+    val version by guide.version.collectAsStateWithLifecycle()
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val m by produceState(emptyMap<String, Pair<TvProgram?, TvProgram?>>(), version) {
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { value = runCatching { guide.nowNext(System.currentTimeMillis()) }.getOrDefault(value); delay(30_000) } }
+    }
+    return m
+}
+
+/** A clock that ticks every few seconds, for "minutes left" and progress lines. */
+@Composable
+fun rememberNow(everyMs: Long = 15_000): Long {
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val t by produceState(System.currentTimeMillis()) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { value = System.currentTimeMillis(); delay(everyMs) } } }
+    return t
+}
+
+@Composable
+fun minutesLeft(p: TvProgram, now: Long): String = stringResource(R.string.min_left_fmt, p.minutesLeft(now))

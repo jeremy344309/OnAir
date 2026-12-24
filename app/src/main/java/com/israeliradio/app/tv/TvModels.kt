@@ -1,0 +1,125 @@
+package com.israeliradio.app.tv
+
+import com.israeliradio.app.songinfo.hasHebrew
+import kotlinx.serialization.Serializable
+
+/** One link of a channel. Links can hold private keys: they are never logged or shown. */
+@Serializable
+data class TvSource(
+    val url: String,
+    /** What sets this link apart, when the list says ("with subtitles"). */
+    val name: String? = null,
+    val userAgent: String? = null,
+    val referrer: String? = null,
+    /** A different version of the channel (burnt-in subtitles): used by itself only when nothing else works. */
+    val special: Boolean = false,
+) {
+    override fun toString() = "TvSource(…)"
+}
+
+/** One entry of a playlist file, as read. */
+data class RawChannel(
+    val name: String, val url: String, val guideId: String?, val number: Int?, val logo: String?, val group: String?,
+    val userAgent: String? = null, val referrer: String? = null,
+) {
+    override fun toString() = "RawChannel($number)"
+}
+
+/** A playlist as read: its channels, the guide links it names, and how many lines couldn't be used. */
+class RawList(val channels: List<RawChannel>, val guides: List<String>, val skipped: Int)
+
+@Serializable
+data class TvChannel(
+    /** Stays the same when the list is updated or added again. */
+    val id: String,
+    val number: Int? = null,
+    /** The name as the list gives it, often "English | עברית". */
+    val name: String,
+    val guideId: String? = null,
+    val logo: String? = null,
+    val group: String = "",
+    val sources: List<TvSource> = emptyList(),
+    /** A backup entry that was attached to its main channel (shown only when asked for). */
+    val backupOf: String? = null,
+) {
+    private val sides: List<String> get() = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+    /** The name in the app's language, when the list has both. */
+    fun displayName(hebrew: Boolean): String = sides.firstOrNull { hasHebrew(it) == hebrew } ?: sides.firstOrNull() ?: name
+    val names: List<String> get() = sides.ifEmpty { listOf(name) }
+}
+
+/** A playlist you added: from a file ([url] null) or a link. */
+@Serializable
+data class TvList(
+    val id: String,
+    val name: String,
+    val url: String? = null,
+    val updatedAt: Long = 0,
+    val channels: List<TvChannel> = emptyList(),
+    val guides: List<String> = emptyList(),
+) {
+    override fun toString() = "TvList(${channels.size})"
+}
+
+@Serializable
+data class TvLists(val lists: List<TvList> = emptyList())
+
+enum class PictureSize { FIT, FILL, STRETCH }
+
+/** What is remembered for one channel. */
+@Serializable
+data class ChannelMemory(
+    val audio: String? = null,
+    /** Subtitle language, "" = chosen off, null = never chosen. */
+    val subtitles: String? = null,
+    val size: PictureSize = PictureSize.FIT,
+    /** Picture height really seen last time (1080, 720 …). */
+    val seenHeight: Int? = null,
+    /** The guide channel picked by hand ("" = none). */
+    val guideId: String? = null,
+)
+
+/** Everything about TV that you chose. Holds no links, so it can go into a backup file. */
+@Serializable
+data class TvPrefs(
+    val favorites: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
+    val hidden: Set<String> = emptySet(),
+    val order: List<String> = emptyList(),
+    val groupNames: Map<String, String> = emptyMap(),
+    val channels: Map<String, ChannelMemory> = emptyMap(),
+    val last: String? = null,
+    val startOnLast: Boolean = false,
+    val showBackups: Boolean = false,
+    val matchRefresh: Boolean = false,
+    val guideOnMobile: Boolean = false,
+    /** Mini window by itself when you leave the app while watching. */
+    val autoPip: Boolean = true,
+    /** Highest picture height to use (null = automatic). */
+    val maxHeight: Int? = null,
+    /** Hours to shift each guide's times by (guide link's hash → hours). */
+    val guideShift: Map<String, Int> = emptyMap(),
+)
+
+/** One programme of the guide. Times in milliseconds since 1970. */
+data class TvProgram(val channel: String, val start: Long, val end: Long, val title: String, val text: String? = null) {
+    fun on(now: Long) = now in start until end
+    fun minutesLeft(now: Long): Int = ((end - now + 59_999) / 60_000).toInt().coerceAtLeast(0)
+    fun progress(now: Long): Float = if (end <= start) 0f else ((now - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+}
+
+/** A TV or TV box: no touch, a remote control. Test builds can be told to act like one. */
+fun isTelevision(c: android.content.Context): Boolean {
+    if (com.israeliradio.app.BuildConfig.DEBUG && c.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).getBoolean("force_tv", false)) return true
+    val ui = c.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+    return ui?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+}
+
+data class ScreenMode(val id: Int, val width: Int, val height: Int, val hz: Float)
+
+/** The screen mode of the same size whose rate is a multiple of the pictures' rate; null when the current one fits or none does. */
+fun fittingMode(current: ScreenMode, modes: List<ScreenMode>, fps: Float): Int? {
+    fun off(hz: Float): Float { val n = Math.round(hz / fps).coerceAtLeast(1); return kotlin.math.abs(hz - n * fps) / hz }
+    if (fps < 10 || off(current.hz) < .002f) return current.id
+    return modes.filter { it.width == current.width && it.height == current.height && off(it.hz) < .002f }.maxByOrNull { it.hz }?.id
+}

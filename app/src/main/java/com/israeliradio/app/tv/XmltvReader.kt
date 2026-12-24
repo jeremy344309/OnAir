@@ -1,0 +1,113 @@
+package com.israeliradio.app.tv
+
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
+import java.io.InputStream
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.util.zip.GZIPInputStream
+import javax.xml.parsers.SAXParserFactory
+
+/**
+ * Reads a TV guide (XMLTV, gzipped or not) as a stream: nothing but the piece being read is in
+ * memory, however large the file is.
+ */
+object XmltvReader {
+    /** Thrown inside the reader to stop early (cancelled). */
+    private class Stop : RuntimeException()
+
+    /**
+     * @param wanted called once, with every channel of the guide (id → names), before the first
+     *   programme; returns the ids whose programmes are wanted
+     * @param from programmes ending before this are left out
+     * @param until programmes starting after this are left out
+     * @param shiftMs added to every time
+     * @return the guide's channels
+     */
+    fun read(
+        input: InputStream, from: Long, until: Long, shiftMs: Long = 0, stop: () -> Boolean = { false },
+        wanted: (Map<String, List<String>>) -> Set<String>, onProgram: (TvProgram) -> Unit,
+    ): Map<String, List<String>> {
+        val channels = LinkedHashMap<String, MutableList<String>>()
+        var want: Set<String>? = null
+        val handler = object : DefaultHandler() {
+            val text = StringBuilder()
+            var channel: String? = null
+            var pid: String? = null; var start = 0L; var end = 0L
+            var title: String? = null; var titleRank = -1; var desc: String? = null; var descRank = -1
+            var rank = 0; var collecting = false; var count = 0
+
+            override fun startElement(uri: String?, local: String?, q: String?, a: Attributes) {
+                when (q?.ifEmpty { local } ?: local) {
+                    "channel" -> channel = a.getValue("id")?.trim()?.ifEmpty { null }?.also { channels.getOrPut(it) { ArrayList(2) } }
+                    "display-name" -> begin(0)
+                    "programme" -> {
+                        if (++count % 512 == 0 && stop()) throw Stop()
+                        val w = want ?: wanted(channels).also { want = it }
+                        val id = a.getValue("channel")?.trim()
+                        pid = null
+                        if (id != null && id in w) {
+                            val s = time(a.getValue("start")); val e = time(a.getValue("stop"))
+                            if (s != null) {
+                                start = s + shiftMs; end = if (e != null) e + shiftMs else 0L
+                                if (start < until && (end == 0L || end > from) && (end == 0L || end > start)) { pid = id; title = null; titleRank = -1; desc = null; descRank = -1 }
+                            }
+                        }
+                    }
+                    // Hebrew texts first, then the guide's own first one.
+                    "title", "desc" -> if (pid != null) begin(when (a.getValue("lang")?.lowercase()?.take(2)) { "he", "iw" -> 2; else -> 1 })
+                }
+            }
+
+            private fun begin(r: Int) { collecting = true; rank = r; text.setLength(0) }
+            override fun characters(ch: CharArray, s: Int, n: Int) { if (collecting && text.length < 2_000) text.append(ch, s, n) }
+
+            override fun endElement(uri: String?, local: String?, q: String?) {
+                when (q?.ifEmpty { local } ?: local) {
+                    "display-name" -> { channel?.let { c -> clean(text)?.let { channels.getValue(c).add(it) } }; collecting = false }
+                    "channel" -> channel = null
+                    "title" -> if (collecting) { collecting = false; if (rank > titleRank) clean(text)?.let { title = it; titleRank = rank } }
+                    "desc" -> if (collecting) { collecting = false; if (rank > descRank) clean(text)?.let { desc = it.take(600); descRank = rank } }
+                    "programme" -> { pid?.let { id -> title?.let { t -> onProgram(TvProgram(id, start, end, t, desc?.takeIf { it != t })) } }; pid = null; collecting = false }
+                }
+            }
+
+            // Guides name a file with rules for the format; it's never fetched.
+            override fun resolveEntity(publicId: String?, systemId: String?) = InputSource(java.io.StringReader(""))
+            override fun warning(e: org.xml.sax.SAXParseException?) = Unit
+        }
+        val f = SAXParserFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }
+        try {
+            f.newSAXParser().xmlReader.apply {
+                contentHandler = handler; entityResolver = handler; errorHandler = handler
+                parse(InputSource(unzipped(input)))
+            }
+        } catch (e: Stop) { throw kotlin.coroutines.cancellation.CancellationException("stopped") }
+        return channels
+    }
+
+    private fun clean(s: CharSequence): String? = s.toString().replace(Regex("\\s+"), " ").trim().ifEmpty { null }
+
+    /** Unpacks gzip whatever the file is called. */
+    private fun unzipped(input: InputStream): InputStream {
+        val b = java.io.PushbackInputStream(input.buffered(64 * 1024), 2)
+        val head = ByteArray(2); var n = 0
+        while (n < 2) { val r = b.read(head, n, 2 - n); if (r < 0) break; n += r }
+        if (n > 0) b.unread(head, 0, n)
+        return if (n == 2 && head[0] == 0x1f.toByte() && head[1] == 0x8b.toByte()) GZIPInputStream(b, 64 * 1024) else b
+    }
+
+    private val TIME = Regex("^(\\d{8})(\\d{2})?(\\d{2})?(\\d{2})?\\s*(Z|UTC|GMT|[+-]\\d{2}:?\\d{2})?.*$")
+
+    /** "20261224060000 +0200" → milliseconds. Without an offset the time is UTC, as the format says. */
+    fun time(s: String?): Long? {
+        val m = TIME.find(s?.trim() ?: return null) ?: return null
+        val (d, h, mi, sec, off) = m.destructured
+        return runCatching {
+            val t = LocalDateTime.of(d.substring(0, 4).toInt(), d.substring(4, 6).toInt(), d.substring(6, 8).toInt(), h.ifEmpty { "0" }.toInt(), mi.ifEmpty { "0" }.toInt(), sec.ifEmpty { "0" }.toInt().coerceAtMost(59))
+            val zone = if (off.isEmpty() || off[0] !in "+-") ZoneOffset.UTC else ZoneOffset.of(if (':' in off) off else off.substring(0, 3) + ":" + off.substring(3))
+            t.toInstant(zone).toEpochMilli()
+        }.getOrNull()
+    }
+}

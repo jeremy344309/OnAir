@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -67,9 +68,11 @@ fun HomeScreen(
     hidden: Set<HomeSection>,
     order: List<HomeSection>,
     podcastsOn: Boolean,
+    tvOn: Boolean,
     onBrowse: () -> Unit,
-    onSaved: () -> Unit,
-    onListening: () -> Unit = {},
+    onSettings: () -> Unit,
+    onTv: () -> Unit,
+    onPlayTv: (com.israeliradio.app.tv.TvChannel) -> Unit,
     onOpenPlayer: () -> Unit = {},
     onHeroVisible: (Boolean) -> Unit = {},
     onHeroBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
@@ -79,6 +82,8 @@ fun HomeScreen(
     // The small player bar is hidden only while the large "now playing" card is on screen.
     val heroShown by remember { androidx.compose.runtime.derivedStateOf { page == null && listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } } }
     LaunchedEffect(heroShown) { onHeroVisible(heroShown) }
+    // The card appears above what was the top of the list: a list that is at its top stays there.
+    LaunchedEffect(player.station != null) { if (player.station != null) { delay(50); if (listState.firstVisibleItemIndex <= 1 && listState.firstVisibleItemScrollOffset == 0) listState.scrollToItem(0) } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onHeroVisible(false) } }
     BackHandler(enabled = page != null) { page = null }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
@@ -89,6 +94,8 @@ fun HomeScreen(
         return
     }
     fun show(s: HomeSection) = s !in hidden
+    var editFavorites by remember { mutableStateOf(false) }
+    if (editFavorites) EditFavorites(user.favorites, onMove = { id, d -> vm.moveFavorite(id, d) }, onRemove = { vm.removeFavorite(it) }) { editFavorites = false }
 
     // "What's on" under each favorite, refreshed every minute while Home is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -117,8 +124,9 @@ fun HomeScreen(
     val now by vm.nowPlaying.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.app_name)) {
-            IconButton(onClick = onListening) { Icon(painterResource(R.drawable.ic_history), stringResource(R.string.my_listening)) }
-            IconButton(onClick = onSaved) { Icon(painterResource(R.drawable.ic_heart_border), stringResource(R.string.saved_songs)) }
+            androidx.compose.material3.FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
+                Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             // What's playing, large (the small bar is hidden on Home).
@@ -142,8 +150,9 @@ fun HomeScreen(
                         val last = user.lastStationId?.let { id -> (user.recents + user.favorites).firstOrNull { it.id == id } }
                         if (player.station == null && last != null) item(key = "jump") { JumpBackCard(last) { vm.play(last) } }
                     }
+                    HomeSection.ON_TV -> if (tvOn) item(key = "ontv") { OnTvNow(onAll = onTv, onPlay = onPlayTv) }
                     HomeSection.FAVORITES -> {
-                        item(key = "favh") { RowHeader(stringResource(R.string.tab_favorites)) }
+                        item(key = "favh") { RowHeader(stringResource(R.string.tab_favorites), action = stringResource(R.string.edit_word).takeIf { user.favorites.isNotEmpty() }) { editFavorites = true } }
                         if (user.favorites.isEmpty()) {
                             item(key = "favempty") {
                                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -334,6 +343,32 @@ fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
                         )
                         HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** "Edit" next to Favorites: their order, and taking one out. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.edit_favorites), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
+                }
+            }
+            items(favorites, key = { it.id }) { st ->
+                val i = favorites.indexOf(st); val name = st.displayName(isHebrew())
+                Row(Modifier.fillMaxWidth().animateItem().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StationLogo(st, 40.dp); Spacer(Modifier.width(12.dp))
+                    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onMove(st.id, -1) }, enabled = i > 0) { Icon(painterResource(R.drawable.ic_arrow_up), stringResource(R.string.move_earlier) + ": " + name) }
+                    IconButton(onClick = { onMove(st.id, 1) }, enabled = i < favorites.lastIndex) { Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.move_later) + ": " + name) }
+                    androidx.compose.material3.TextButton(onClick = { onRemove(st.id) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

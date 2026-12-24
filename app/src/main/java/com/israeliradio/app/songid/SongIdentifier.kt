@@ -25,7 +25,8 @@ data class Identified(val stationId: String, val match: ShazamMatch, val at: Ins
  * Pacing (to stay light on Shazam and on the phone):
  *  - waits for 12 s of audio from the current station;
  *  - after a match, checks again once the song should be over (or after ~75 s if its length is unknown);
- *  - after no match (talk, ads), waits longer each time: 20 s, 45 s, 90 s, then every 3 min;
+ *  - after no match, waits longer each time: 20 s, 40 s, 1, 2, then every 5 min;
+ *  - during steady talk it doesn't ask at all, and asks soon after music comes back;
  *  - if Shazam refuses (rate limit), pauses for 20 minutes.
  */
 class SongIdentifier(
@@ -35,6 +36,15 @@ class SongIdentifier(
     companion object {
         private const val TAG = "SongId"
         const val CLIP_SECONDS = 12.0
+
+        /** How long to wait after the [misses]th "no match" in a row. */
+        fun afterMiss(misses: Int): Long = when (misses) {
+            0, 1 -> 20_000L
+            2 -> 40_000L
+            3 -> 60_000L
+            4 -> 120_000L
+            else -> 300_000L
+        }
     }
 
     @Volatile var current: Identified? = null
@@ -88,6 +98,7 @@ class SongIdentifier(
     }
 
     fun reset() {
+        talk = false; restart = false
         forced = false
         current = null
         heard = null
@@ -98,6 +109,17 @@ class SongIdentifier(
     fun setDuration(title: String, ms: Long?) {
         if (ms != null && current?.match?.title == title) durationMs = ms
     }
+
+    /** Only talk is heard (from the on-device analysis): nothing to recognise until music returns. */
+    @Volatile private var talk = false
+
+    fun setTalk(on: Boolean) {
+        if (talk == on) return
+        talk = on
+        // Music again: a full clip of it, then ask, without the long waits the talk had earned.
+        if (!on) { restart = true; poke() }
+    }
+    @Volatile private var restart = false
 
     /** Check soon (e.g. the station just announced a new song and we double-check). */
     fun poke() { pokeAt = System.currentTimeMillis() + 14_000L }
@@ -123,12 +145,13 @@ class SongIdentifier(
             if (now < pausedUntil) continue
             if (!allowed()) { forced = false; pokeAt = 0L; continue }
             if (!playing() || !(wanted() || forced)) continue
+            if (restart) { restart = false; misses = 0 }
+            if (talk && !forced) continue
             val poked = pokeAt in 1..now
             if (now < dueAt && !poked) continue
             if (tap.available() < CLIP_SECONDS) continue
             val (clip, mark) = tap.snapshotMarked(CLIP_SECONDS) ?: continue
             pokeAt = 0L
-            val wasForced = forced
             forced = false
 
             // Turned Off meanwhile (the request can wait up to 15 s for its turn): nothing is sent.
@@ -154,8 +177,8 @@ class SongIdentifier(
                 val same = current?.match?.let { it.title == m.title && it.artist == m.artist } == true
                 if (!same) durationMs = null
                 current = Identified(stationId, m, Instant.ofEpochMilli(t))
-                // After a tap to re-check, report even the same song so it's shown right away.
-                if (!same || wasForced) onChange()
+                // (The same song too: it may have left the screen when its time seemed up.)
+                onChange()
                 // Next check: shortly after the song should end, if we know its length.
                 dueAt = nextAfterMatch(t, m.offsetSec)
             } else {
@@ -164,12 +187,7 @@ class SongIdentifier(
                 if (current != null && misses >= 2) current = null
                 // Let the screen say the song couldn't be recognised (and keep trying).
                 onChange()
-                // Keep listening at a steady pace: a station without song names relies on this.
-                dueAt = t + when (misses) {
-                    1 -> 20_000L
-                    2 -> 40_000L
-                    else -> 60_000L
-                }
+                dueAt = t + afterMiss(misses)
             }
         }
     }

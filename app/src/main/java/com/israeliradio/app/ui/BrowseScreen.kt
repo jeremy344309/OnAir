@@ -105,7 +105,7 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
@@ -133,7 +133,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
     }
 
     val title = when (val r = route) {
-        BrowseRoute.Home -> stringResource(R.string.tab_browse)
+        BrowseRoute.Home -> stringResource(R.string.tab_radio)
         BrowseRoute.Israel -> "${flagEmoji("IL")} " + stringResource(R.string.israel)
         BrowseRoute.Countries -> stringResource(R.string.countries)
         is BrowseRoute.Country -> "${flagEmoji(r.code)} ${countryName(r.code, locale)}"
@@ -149,26 +149,15 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
 
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
-            if (route == BrowseRoute.Home) IconButton(onClick = { go(BrowseRoute.Map) }) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.radio_map)) }
+            if (route == BrowseRoute.Home && !noMap) androidx.compose.material3.FilledTonalButton(onClick = { go(BrowseRoute.Map) }, modifier = Modifier.padding(end = 12.dp)) {
+                Icon(painterResource(R.drawable.ic_map), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.map_word))
+            }
         }
         if (route == BrowseRoute.Map) {
             RadioMapScreen(vm, player, favoriteIds)
             return@Column
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text(stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        )
+        SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 16.dp)) { focus.clearFocus() }
         Spacer(Modifier.height(8.dp))
 
         val rowFor: @Composable (Station) -> Unit = { st ->
@@ -201,7 +190,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 val (counts, _) = rememberLoad("genreCounts") { vm.discover.genreCounts() }
                 val (langs, _) = rememberLoad("languages") { vm.discover.languages() }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-                    item(key = "map") {
+                    if (!noMap) item(key = "map") {
                         GradientTile(
                             stringResource(R.string.radio_map), "🗺️", 0xFF26A69A, 0xFF1565C0,
                             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
@@ -273,7 +262,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                         RowHeader(stringResource(R.string.your_streams))
                         NavRow(stringResource(R.string.add_by_url), iconRes = R.drawable.ic_link) { showAdd = true }
                         NavRow(stringResource(R.string.import_playlist), iconRes = R.drawable.ic_playlist_add, subtitle = stringResource(R.string.import_playlist_desc)) {
-                            importer.launch(arrayOf("*/*"))
+                            importer.tryLaunch(ctx, arrayOf("*/*"))
                         }
                         if (myStreams.isNotEmpty()) {
                             NavRow(stringResource(R.string.my_streams), iconRes = R.drawable.ic_radio, subtitle = ctx.resources.getQuantityString(R.plurals.stations_fmt, myStreams.size, myStreams.size)) {

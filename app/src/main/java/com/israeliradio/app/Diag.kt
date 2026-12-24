@@ -50,7 +50,28 @@ object Diag {
             previous?.uncaughtException(thread, e)
         }
         log("app", "started v${BuildConfig.VERSION_NAME}")
+        // Once: lines written by older versions go through today's privacy rules too.
+        val prefs = context.getSharedPreferences("diag", Context.MODE_PRIVATE)
+        if (prefs.getInt("scrubbed", 0) < SCRUB_VERSION) writer.execute {
+            runCatching {
+                synchronized(this) {
+                    if (file.exists()) { val tmp = File(file.path + ".tmp"); tmp.writeText(scrubAll(file.readText())); if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) } }
+                    if (crashFile.exists()) crashFile.writeText(scrubAll(crashFile.readText()))
+                }
+                prefs.edit().putInt("scrubbed", SCRUB_VERSION).apply()
+            }
+        }
     }
+
+    /** Raise when [scrubAll] learns something new: the stored log is cleaned once more. */
+    private const val SCRUB_VERSION = 1
+
+    /** Every line of a stored log through the privacy rules. */
+    private val webLink = Regex("(?i)\\b(https?|rtsp|rtmp)://([^/\\s\"'?#@]+@)?([^/\\s\"'?#]+)[^\\s\"')]*")
+    /** Links cut down to their website. */
+    fun hostsOnly(text: String): String = webLink.replace(text) { it.groupValues[1] + "://" + it.groupValues[3] + "/…" }
+
+    fun scrubAll(text: String): String = text.lineSequence().joinToString("\n") { scrub(it) }
 
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
@@ -94,7 +115,8 @@ object Diag {
             ?: it.substringBefore('?')
     } ?: "-"
 
-    private val fileLinks = Regex("(local:)?(content|file)://\\S+")
+    // A link in its usual written-out form has no spaces; one that isn't can hold a name with spaces.
+    private val fileLinks = Regex("(local:)?(content://\\S+(?:[^\\n]*?\\.(?:mp3|m4a|aac|flac|ogg|opus|wav|wma|mp4|mkv|webm|3gp)\\b)?|file://\\S.*)", RegexOption.IGNORE_CASE)
 
     /** Your own files (their links carry folder and file names) never reach a report: each becomes "a file of yours (#…)". */
     fun scrub(message: String): String = if (!message.contains("://")) message
@@ -152,11 +174,12 @@ object Diag {
             w.appendLine("== Recent app exits (from Android)")
             w.appendLine(exitReasons(context)); w.appendLine()
             w.appendLine("== Crashes recorded by the app")
-            w.appendLine(if (crashFile.exists()) crashFile.readText().takeLast(60_000) else "(none)"); w.appendLine()
+            w.appendLine(if (crashFile.exists()) scrubAll(crashFile.readText().takeLast(60_000)) else "(none)"); w.appendLine()
             w.appendLine("== Log (newest last)")
-            w.appendLine(if (file.exists()) file.readText() else "(empty — the log is off or new)"); w.appendLine()
+            w.appendLine(if (file.exists()) scrubAll(file.readText()) else "(empty — the log is off or new)"); w.appendLine()
             w.appendLine("== System log for this app (since it last started)")
-            w.appendLine(logcat())
+            // (Android's own lines can hold whole links, and a link can hold a key: only the website stays.)
+            w.appendLine(hostsOnly(scrubAll(logcat())))
         }
         out
     }
@@ -215,7 +238,7 @@ object Diag {
 
     private fun lifeEvents(context: Context): List<Pair<Long, String>> =
         (context.getSharedPreferences("life", Context.MODE_PRIVATE).getString("events", "") ?: "").split('\n')
-            .mapNotNull { l -> l.substringBefore(' ').toLongOrNull()?.let { it to l.substringAfter(' ') } }
+            .mapNotNull { l -> l.substringBefore(' ').toLongOrNull()?.let { it to scrub(l.substringAfter(' ')) } }
 
     /** Readable text from a native crash record: runs of printable characters, repeats dropped. */
     fun tombstoneText(bytes: ByteArray, max: Int = 40_000): String {

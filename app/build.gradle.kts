@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "2.0-dev"
+        versionName = System.getenv("VERSION_NAME") ?: "2.1-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The GitHub repository this build comes from ("owner/name"), set by GitHub Actions:
         // used for update checks and as the contact link that Wikipedia and MusicBrainz ask apps to send.
@@ -89,7 +89,7 @@ kotlin {
     }
 }
 
-val media3 = "1.11.1"
+val media3 = "1.11.2"
 
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
@@ -106,6 +106,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
 
     implementation("androidx.datastore:datastore-preferences:1.2.0")

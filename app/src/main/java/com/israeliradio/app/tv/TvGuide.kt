@@ -1,0 +1,293 @@
+package com.israeliradio.app.tv
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.israeliradio.app.Diag
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+
+/** How one guide is doing, for Settings. */
+data class GuideStatus(val key: String, val host: String, val updatedAt: Long, val until: Long, val channels: Int, val programs: Int, val problem: String?)
+
+/**
+ * The TV guide: downloads the guides your channel list names, keeps only your channels'
+ * programmes in a small database, and answers "what's on" from there.
+ */
+class TvGuide(private val context: Context, private val repo: TvRepository, private val http: OkHttpClient, private val scope: CoroutineScope) {
+    private val db = Db(context)
+    private val one = Mutex()
+    private var job: Job? = null
+    private val _version = MutableStateFlow(0)
+    /** Goes up whenever programmes changed. */
+    val version: StateFlow<Int> = _version.asStateFlow()
+    private val _updating = MutableStateFlow(false)
+    val updating: StateFlow<Boolean> = _updating.asStateFlow()
+
+    private class Db(c: Context) : SQLiteOpenHelper(c, File(c.noBackupFilesDir, "tv_guide.db").path, null, 1) {
+        override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE program(g TEXT NOT NULL, gen INTEGER NOT NULL, ch TEXT NOT NULL, s INTEGER NOT NULL, e INTEGER NOT NULL, t TEXT NOT NULL, d TEXT)")
+            db.execSQL("CREATE INDEX program_time ON program(g, ch, s)")
+            db.execSQL("CREATE TABLE link(c TEXT NOT NULL, g TEXT NOT NULL, gid TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY(c, g))")
+            db.execSQL("CREATE TABLE guide(g TEXT PRIMARY KEY, host TEXT, at INTEGER, until INTEGER, gen INTEGER, chans INTEGER, n INTEGER, shift INTEGER, problem TEXT)")
+            db.execSQL("CREATE TABLE names(g TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL)")
+            db.execSQL("CREATE INDEX names_g ON names(g)")
+        }
+        override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+            for (t in listOf("program", "link", "guide", "names")) db.execSQL("DROP TABLE IF EXISTS $t")
+            onCreate(db)
+        }
+    }
+
+    /** Keeps the guide fresh while the app runs. */
+    fun start() {
+        if (job?.isActive == true) return
+        repo.onChannelsChanged = { refreshNow(force = true, byHand = false) }
+        job = scope.launch {
+            repo.awaitLoaded()
+            delay(4_000)
+            while (isActive) { runCatching { refresh(false) }; delay(30 * 60_000L) }
+        }
+    }
+
+    // (A moment later: the channels of a list just added are being put together.)
+    fun refreshNow(force: Boolean = true, byHand: Boolean = true) { scope.launch { delay(400); runCatching { refresh(force, byHand) } } }
+    @Volatile private var again = false
+
+    private fun links(): List<String> = repo.lists.value.flatMap { it.guides }.distinct()
+
+    /** Downloads what is due: every 12 hours, or sooner when a guide is running out. */
+    suspend fun refresh(force: Boolean, byHand: Boolean = false, only: Set<String>? = null) = withContext(Dispatchers.IO) {
+        if (!one.tryLock()) { if (force) again = true; return@withContext }
+        try {
+            repo.awaitLoaded()
+            val links = links()
+            val keys = links.map(::keyOf).toSet()
+            forgetOthers(keys)
+            if (links.isEmpty()) return@withContext
+            val now = System.currentTimeMillis()
+            val status = status().associateBy { it.key }
+            for (link in links) {
+                if (only != null && keyOf(link) !in only) continue
+                val s = status[keyOf(link)]
+                val age = now - (s?.updatedAt ?: 0)
+                val due = force || s == null || age > 12 * 3600_000L || (s.until - now < 24 * 3600_000L && age > 3 * 3600_000L) || (s.problem != null && age > 3600_000L)
+                if (!due || !mayDownload(s == null || byHand)) continue
+                _updating.value = true
+                val problem = try { load(link, s); null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { reason(e) }
+                if (problem != null) {
+                    Diag.log("tv", "guide from ${hostOf(link)} not updated: $problem")
+                    noteProblem(link, problem)
+                }
+                _version.value++
+            }
+        } finally { _updating.value = false; one.unlock(); if (again) { again = false; refreshNow(true, byHand = false) } }
+    }
+
+    private fun reason(e: Throwable): String = when (e) {
+        is GuideKept -> e.message ?: "kept"
+        is org.xml.sax.SAXException -> "unreadable"
+        is java.io.IOException -> e.message?.takeIf { it.startsWith("HTTP ") } ?: "not reached"
+        else -> e.javaClass.simpleName
+    }
+
+    /** On mobile data only when allowed (a guide's first download, or one you ask for, is always allowed). */
+    private fun mayDownload(first: Boolean): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return first || repo.prefs.value.guideOnMobile || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private class GuideKept(why: String) : Exception(why)
+
+    private suspend fun load(link: String, old: GuideStatus?) {
+        val key = keyOf(link); val now = System.currentTimeMillis()
+        val shift = repo.prefs.value.guideShift[key] ?: 0
+        val gen = now
+        val channels = repo.all.value
+        val picks = repo.prefs.value.channels.mapNotNull { (id, m) -> m.guideId?.let { id to it } }.toMap()
+        val matches = HashMap<String, Pair<String, Int>>() // channel → (guide's id, how sure)
+        val d = db.writableDatabase
+        val job = kotlin.coroutines.coroutineContext[Job]
+        val call = http.newCall(Request.Builder().url(link).build())
+        val names = try {
+            call.execute().use { r ->
+                if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                val batch = ArrayList<TvProgram>(400)
+                fun flush() {
+                    if (batch.isEmpty()) return
+                    d.beginTransactionNonExclusive()
+                    try {
+                        val st = d.compileStatement("INSERT INTO program(g, gen, ch, s, e, t, d) VALUES(?, ?, ?, ?, ?, ?, ?)")
+                        for (p in batch) {
+                            st.bindString(1, key); st.bindLong(2, gen); st.bindString(3, p.channel); st.bindLong(4, p.start); st.bindLong(5, p.end); st.bindString(6, p.title)
+                            if (p.text != null) st.bindString(7, p.text) else st.bindNull(7)
+                            st.executeInsert()
+                        }
+                        d.setTransactionSuccessful()
+                    } finally { d.endTransaction() }
+                    batch.clear()
+                }
+                XmltvReader.read(
+                    r.body?.byteStream() ?: throw java.io.IOException("empty"), now - 6 * 3600_000L, now + 9 * 24 * 3600_000L, shift * 3600_000L,
+                    stop = { job?.isActive == false },
+                    wanted = { guide ->
+                        val byName = M3uReader.guideNames(guide)
+                        for (c in channels) {
+                            val picked = picks[c.id]?.takeIf { it.isEmpty() || it in guide }
+                            val gid = M3uReader.matchGuide(c, picked, guide, byName) ?: continue
+                            matches[c.id] = gid to when { picked != null -> 0; gid.equals(c.guideId, true) -> 1; else -> 2 }
+                        }
+                        matches.values.map { it.first }.toSet()
+                    },
+                ) { p -> batch += p; if (batch.size >= 400) flush() }.also { flush() }
+            }
+        } catch (e: Throwable) {
+            d.delete("program", "g = ? AND gen = ?", arrayOf(key, gen.toString()))
+            throw e
+        }
+        // Programmes without an end last until the next one begins.
+        d.execSQL("UPDATE program SET e = COALESCE((SELECT MIN(n.s) FROM program n WHERE n.g = program.g AND n.gen = program.gen AND n.ch = program.ch AND n.s > program.s), s + 3600000) WHERE g = ? AND gen = ? AND e = 0", arrayOf<Any>(key, gen))
+        fun count(sql: String, vararg a: String) = d.rawQuery(sql, a).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        val fresh = count("SELECT COUNT(*) FROM program WHERE g = ? AND gen = ? AND e > ?", key, gen.toString(), now.toString())
+        // What the old copy still had to say about the same channels.
+        val had = if (old == null) 0 else count("SELECT COUNT(*) FROM program WHERE g = ? AND gen <> ? AND e > ? AND ch IN (SELECT DISTINCT ch FROM program WHERE g = ? AND gen = ?)", key, gen.toString(), now.toString(), key, gen.toString())
+        val hadAny = if (old == null) 0 else count("SELECT COUNT(*) FROM program WHERE g = ? AND gen <> ? AND e > ?", key, gen.toString(), now.toString())
+        // Channels of yours this guide used to know (not those you gave another schedule by hand).
+        val mine = channels.map { it.id }.toSet()
+        val knew = if (old == null) 0 else d.rawQuery("SELECT c FROM link WHERE g = ?", arrayOf(key)).use { c -> var k = 0; while (c.moveToNext()) c.getString(0).let { if (it in mine && it !in picks) k++ }; k }
+        val lostMany = hadAny > 0 && knew >= 4 && matches.keys.count { it !in picks } * 2 < knew
+        if (lostMany || ((fresh == 0L && hadAny > 0) || (had > 50 && fresh * 10 < had * 4))) {
+            d.delete("program", "g = ? AND gen = ?", arrayOf(key, gen.toString()))
+            throw GuideKept("came back nearly empty, kept the last one")
+        }
+        d.beginTransactionNonExclusive()
+        try {
+            d.delete("program", "g = ? AND gen <> ?", arrayOf(key, gen.toString()))
+            d.delete("link", "g = ?", arrayOf(key))
+            d.delete("names", "g = ?", arrayOf(key))
+            for ((c, m) in matches) d.insertWithOnConflict("link", null, ContentValues().apply { put("c", c); put("g", key); put("gid", m.first); put("rank", m.second) }, SQLiteDatabase.CONFLICT_REPLACE)
+            val st = d.compileStatement("INSERT INTO names(g, id, name) VALUES(?, ?, ?)")
+            for ((id, n) in names) { st.bindString(1, key); st.bindString(2, id); st.bindString(3, n.distinct().joinToString(" | ").ifEmpty { id }); st.executeInsert() }
+            val until = count("SELECT MAX(e) FROM program WHERE g = ? AND gen = ?", key, gen.toString())
+            d.insertWithOnConflict("guide", null, ContentValues().apply {
+                put("g", key); put("host", hostOf(link)); put("at", now); put("until", until); put("gen", gen); put("chans", matches.size); put("n", fresh); put("shift", shift); putNull("problem")
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+        Diag.log("tv", "guide from ${hostOf(link)}: ${names.size} channels, ${matches.size} of yours, $fresh programmes, took ${(System.currentTimeMillis() - now) / 1000} s")
+    }
+
+    private fun noteProblem(link: String, why: String) {
+        val d = db.writableDatabase
+        d.execSQL("INSERT OR IGNORE INTO guide(g, host, at, until, gen, chans, n, shift) VALUES(?, ?, 0, 0, 0, 0, 0, 0)", arrayOf(keyOf(link), hostOf(link)))
+        d.update("guide", ContentValues().apply { put("problem", why); put("at", System.currentTimeMillis()) }, "g = ?", arrayOf(keyOf(link)))
+    }
+
+    private fun forgetOthers(keep: Set<String>) {
+        val d = db.writableDatabase
+        for (s in status()) if (s.key !in keep) for (t in listOf("program", "link", "names", "guide")) d.delete(t, "g = ?", arrayOf(s.key))
+    }
+
+    fun status(): List<GuideStatus> = db.readableDatabase.rawQuery("SELECT g, host, at, until, chans, n, problem FROM guide", null).use { c ->
+        buildList { while (c.moveToNext()) add(GuideStatus(c.getString(0), c.getString(1) ?: "", c.getLong(2), c.getLong(3), c.getInt(4), c.getInt(5), c.getString(6))) }
+    }
+
+    // ---------------------------------------------------------------- questions
+
+    /** Programmes between two times, for these channels (channel id → its programmes, in order). */
+    suspend fun programs(from: Long, to: Long, ids: Collection<String>? = null): Map<String, List<TvProgram>> = withContext(Dispatchers.IO) {
+        val out = HashMap<String, Pair<String, ArrayList<TvProgram>>>()
+        val filter = ids?.let { l -> if (l.isEmpty()) return@withContext emptyMap() else " AND l.c IN (" + l.joinToString(",") { "?" } + ")" }.orEmpty()
+        val args = arrayOf(from.toString(), to.toString()) + ids.orEmpty()
+        db.readableDatabase.rawQuery(
+            "SELECT l.c, l.g, p.s, p.e, p.t, p.d FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?$filter ORDER BY l.c, l.rank, l.g, p.s", args,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0); val g = c.getString(1)
+                // One guide per channel: the surest one that has anything to say about this time.
+                val slot = out.getOrPut(id) { g to ArrayList() }
+                if (slot.first != g) continue
+                val s = c.getLong(2); val last = slot.second.lastOrNull()
+                if (last != null && s < last.end) { if (s <= last.start) continue; slot.second[slot.second.lastIndex] = last.copy(end = s) }
+                slot.second += TvProgram(id, s, c.getLong(3), c.getString(4), c.getString(5))
+            }
+        }
+        out.mapValues { it.value.second }
+    }
+
+    /** What is on now and what comes next on every channel. */
+    suspend fun nowNext(now: Long): Map<String, Pair<TvProgram?, TvProgram?>> = programs(now, now + 8 * 3600_000L).mapValues { (_, l) ->
+        val on = l.firstOrNull { it.on(now) }
+        on to l.firstOrNull { it.start > now }
+    }
+
+    /** Programmes whose title has [q] in it, from now on. */
+    suspend fun search(q: String, limit: Int = 60): List<TvProgram> = withContext(Dispatchers.IO) {
+        val like = "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        db.readableDatabase.rawQuery(
+            "SELECT l.c, p.s, p.e, p.t, p.d FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.t LIKE ? ESCAPE '\\' AND p.e > ? ORDER BY p.s LIMIT $limit",
+            arrayOf(like, System.currentTimeMillis().toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(TvProgram(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4))) } }.distinctBy { it.channel to it.start }
+    }
+
+    /** Guide channels to pick from by hand: (id, name). */
+    suspend fun guideChannels(q: String, limit: Int = 80): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery("SELECT DISTINCT id, name FROM names WHERE name LIKE ? OR id LIKE ? ORDER BY name LIMIT $limit", arrayOf("%${q.trim()}%", "%${q.trim()}%"))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
+    }
+
+    fun setShift(key: String, hours: Int) {
+        repo.edit { p -> p.copy(guideShift = if (hours == 0) p.guideShift - key else p.guideShift + (key to hours.coerceIn(-12, 12))) }
+        // The programmes are here already: only their times move.
+        scope.launch(Dispatchers.IO) {
+            one.lock()
+            try {
+                val d = db.writableDatabase
+                val had = d.rawQuery("SELECT shift FROM guide WHERE g = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getInt(0) else return@launch }
+                val by = ((repo.prefs.value.guideShift[key] ?: 0) - had) * 3600_000L
+                if (by == 0L) return@launch
+                d.beginTransactionNonExclusive()
+                try {
+                    d.execSQL("UPDATE program SET s = s + ?, e = e + ? WHERE g = ?", arrayOf<Any>(by, by, key))
+                    d.execSQL("UPDATE guide SET shift = shift + ?, until = until + ? WHERE g = ?", arrayOf<Any>(by / 3600_000L, by, key))
+                    d.setTransactionSuccessful()
+                } finally { d.endTransaction() }
+                _version.value++
+            } finally { one.unlock() }
+        }
+    }
+
+    /** Uses [guideId] for a channel ("" = no schedule, null = decide by itself), and fetches its programmes. */
+    fun pick(channel: String, guideId: String?) {
+        repo.remember(channel) { it.copy(guideId = guideId) }
+        scope.launch(Dispatchers.IO) {
+            runCatching { db.writableDatabase.delete("link", "c = ?", arrayOf(channel)) }; _version.value++
+            if (guideId == "") return@launch
+            // Only the guide that has it (all of them when the app decides again).
+            val g = if (guideId == null) null else db.readableDatabase.rawQuery("SELECT DISTINCT g FROM names WHERE id = ?", arrayOf(guideId)).use { c -> buildSet<String> { while (c.moveToNext()) add(c.getString(0)) } }
+            delay(400); runCatching { refresh(true, byHand = true, only = g) }
+        }
+    }
+
+    companion object {
+        fun keyOf(link: String): String = M3uReader.hash(link)
+        fun hostOf(link: String): String = runCatching { java.net.URI(link).host }.getOrNull()?.removePrefix("www.") ?: "?"
+    }
+}

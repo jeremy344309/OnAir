@@ -25,7 +25,7 @@ object CarArt {
     private const val SIZE = 640
     private const val MARGIN = 26f
     /** Changes whenever the drawing changes, so pictures made by an older version aren't reused. */
-    const val LAYOUT_VERSION = 2
+    const val LAYOUT_VERSION = 3
 
     /** Where each round photo goes: left, top and diameter, for [count] photos (at most 3). */
     data class Face(val x: Float, val y: Float, val d: Float)
@@ -48,10 +48,10 @@ object CarArt {
      * [base] fills the picture (album cover, or the singer's photo); [photos] become round faces in
      * the bottom corner; [badge] (the station logo) goes small in the top corner.
      */
-    suspend fun compose(context: Context, key: String, base: Uri?, photos: List<Uri>, badge: Uri? = null, baseIsPhoto: Boolean = badge != null): Pair<Uri, File>? = withContext(Dispatchers.IO) {
-        if (photos.isEmpty() && !baseIsPhoto) return@withContext null
+    suspend fun compose(context: Context, key: String, base: Uri?, photos: List<Uri>, badge: Uri? = null, baseIsPhoto: Boolean = badge != null, lines: List<String> = emptyList()): Pair<Uri, File>? = withContext(Dispatchers.IO) {
+        if (photos.isEmpty() && !baseIsPhoto && lines.isEmpty()) return@withContext null
         val dir = File(context.cacheDir, "artwork").apply { mkdirs() }
-        val name = "comp_" + ArtworkProvider.sha1(key + "|" + base + "|" + photos.joinToString() + "|" + badge) + ".png"
+        val name = "comp_" + ArtworkProvider.sha1(key + "|" + base + "|" + photos.joinToString() + "|" + badge + "|" + lines.joinToString("\n")) + ".png"
         val out = File(dir, name)
         if (out.exists() && out.length() > 0) return@withContext ArtworkProvider.compositeUri(context, name) to out
         val layout = faceLayout(photos.size)
@@ -59,7 +59,7 @@ object CarArt {
         val baseBmp = base?.let { load(context, it, SIZE) }
         // The singer's photo is the whole picture: without it, there's nothing worth drawing.
         if (baseIsPhoto && baseBmp == null) return@withContext null
-        if (faces.isEmpty() && !baseIsPhoto) return@withContext null
+        if (faces.isEmpty() && !baseIsPhoto && lines.isEmpty()) return@withContext null
         val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -98,6 +98,7 @@ object CarArt {
             drawCropped(canvas, logo, r, paint)
             canvas.restore()
         }
+        if (lines.isNotEmpty()) drawLines(canvas, lines.take(2), if (badge != null) SIZE - 2 * MARGIN - SIZE * 0.24f else SIZE - 2 * MARGIN)
         val tmp = File(dir, "$name.tmp")
         val written = runCatching { tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }.getOrDefault(false)
         bmp.recycle()
@@ -109,6 +110,43 @@ object CarArt {
                 ?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
         }
         ArtworkProvider.compositeUri(context, name) to out
+    }
+
+    /**
+     * What the strip at the top says: the first year, and who wrote the words and the music.
+     * At most two lines; names that don't fit end with "…".
+     */
+    fun strip(song: com.israeliradio.app.songinfo.SongInfo, hebrew: Boolean): List<String> {
+        val year = song.year?.takeIf { it in 1900..2100 }?.toString()
+        val credits = com.israeliradio.app.songinfo.creditsLine(song, hebrew)?.split(" · ").orEmpty()
+        return when {
+            credits.isEmpty() -> listOfNotNull(year)
+            credits.size == 1 -> listOfNotNull(year, credits[0])
+            else -> listOf(listOfNotNull(year, credits[0]).joinToString(" · "), credits.drop(1).joinToString(" · "))
+        }
+    }
+
+    /** Large white letters on a dark strip across the top, away from the round photos at the bottom. */
+    private fun drawLines(canvas: Canvas, lines: List<String>, width: Float) {
+        val p = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val rtl = lines.any { com.israeliradio.app.songinfo.hasHebrew(it) }
+        var size = 46f
+        p.textSize = size
+        while (size > 34f && lines.any { p.measureText(it) > width }) { size -= 2f; p.textSize = size }
+        val row = size * 1.28f; val height = MARGIN + row * lines.size + size * 0.35f
+        val band = Paint()
+        band.color = 0xB8000000.toInt()
+        canvas.drawRect(0f, 0f, SIZE.toFloat(), height, band)
+        band.shader = LinearGradient(0f, height, 0f, height + 70f, 0xB8000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, height, SIZE.toFloat(), height + 70f, band)
+        for ((i, l) in lines.withIndex()) {
+            val t = android.text.TextUtils.ellipsize(l, p, width, android.text.TextUtils.TruncateAt.END).toString()
+            // The mark at the start keeps a line that begins with a year reading from the right.
+            val s = if (rtl) "\u200F$t\u200F" else t
+            // (The station's picture is in the top right corner: Hebrew ends before it.)
+            val x = if (rtl) MARGIN + width - p.measureText(s) else MARGIN
+            canvas.drawText(s, x, MARGIN * 0.55f + row * (i + 1) - size * 0.22f, p)
+        }
     }
 
     private fun load(context: Context, uri: Uri, target: Int): Bitmap? = runCatching {
