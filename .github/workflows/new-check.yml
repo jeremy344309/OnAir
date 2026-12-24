@@ -71,9 +71,8 @@ jobs:
           adb install -r -d apks/new.apk; adb install -r -d apks/new-test.apk
           adb logcat -G 8M; adb logcat -c
           adb shell am instrument -w -e class $P.${{ matrix.tests }} $P.test/$R > out/instrument.txt 2>&1
-          # (The TV image lets nobody look into an app's folder without this.)
-          if [ "${{ matrix.target }}" = android-tv ]; then adb root; sleep 6; adb wait-for-device; fi
-          adb pull /sdcard/Android/data/$P/files/check out || adb pull /data/media/0/Android/data/$P/files/check out
+          # (The TV image lets nobody look into an app's shared folder: there the tests write into the app's own.)
+          adb pull /sdcard/Android/data/$P/files/check out || adb exec-out run-as $P tar cf - -C files check | tar xf - -C out
           adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|FATAL|ANR in|ExoPlayer|israeliradio" | tail -500 > out/logcat.txt
           true
           S

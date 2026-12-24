@@ -233,7 +233,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     /** Reads and saves at once: as an update when there is a list like it. */
-    suspend fun add(text: String, name: String, url: String?): ListResult = preview(text, name, url).let { apply(it, it.replaces.isNotEmpty()) }
+    suspend fun add(text: String, name: String, url: String?): ListResult = preview(text, name, url).let { apply(it, it.replaces.isNotEmpty() && ChannelLists.sure(it.replaces, url)) }
 
     /** Saves new lists (and choices, when ids moved), keeping what was there for one step back. Inside the lock. */
     private suspend fun change(next: List<TvList>, prefs: TvPrefs) {

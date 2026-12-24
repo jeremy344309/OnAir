@@ -120,7 +120,7 @@ fun AddListButtons() {
 fun PreviewDialog(p: ListPreview, onClose: () -> Unit, onApply: (ListPreview, update: Boolean) -> Unit) {
     val he = isHebrew(); val repo = LocalContext.current.container.tvChannels
     val same = p.replaces.isNotEmpty()
-    var update by remember(p) { mutableStateOf(same) }
+    var update by remember(p) { mutableStateOf(same && com.israeliradio.app.tv.ChannelLists.sure(p.replaces, p.url)) }
     var name by rememberSaveable { mutableStateOf(p.name) }
     @Composable fun names(l: List<TvChannel>) = l.take(4).joinToString(", ") { own(it.displayName(he)) } + if (l.size > 4) "…" else ""
     AlertDialog(

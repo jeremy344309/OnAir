@@ -32,7 +32,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.hls.HlsManifest
-import androidx.media3.exoplayer.hls.HlsTrackMetadataEntry
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -195,7 +194,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             .apply { if (s.url.substringBefore('?').endsWith(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         // A fresh decoder for each link: some devices show the next picture wrongly in one that is used again.
         p.stop()
-        p.setMediaSource(DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy).createMediaSource(item), true)
+        val hls = androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(item.localConfiguration!!.uri, item.localConfiguration!!.mimeType) == C.CONTENT_TYPE_HLS
+        val source = if (hls) androidx.media3.exoplayer.hls.HlsMediaSource.Factory(data).setPlaylistParserFactory(SoundGroups).setLoadErrorHandlingPolicy(policy) else DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy)
+        p.setMediaSource(source.createMediaSource(item), true)
         p.prepare()
     }
 
@@ -400,7 +401,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 // (A picture that stands still has no error to clear: prepare alone would do nothing.)
                 Step.RETRY -> { delay(800); if (p.playbackState != Player.STATE_IDLE) p.seekToDefaultPosition(); p.prepare() }
                 Step.REJOIN -> { p.seekToDefaultPosition(); p.prepare() }
-                Step.RELOAD -> { delay(1_000); load(p) }
+                // (Perhaps it was the chosen sound that broke: the player picks for itself again.)
+                Step.RELOAD -> { delay(1_000); if (!soundPicked) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build(); load(p) }
                 Step.LOWER -> {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).setMaxVideoSize(Int.MAX_VALUE, lower ?: Int.MAX_VALUE).build()
                     _state.update { it.copy(chosenHeight = null) }
@@ -527,12 +529,13 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         tracks.groups.forEachIndexed { gi, g ->
             if (g.type == C.TRACK_TYPE_AUDIO) for (i in 0 until g.length) if (g.isTrackSupported(i)) {
                 val f = g.getTrackFormat(i)
-                val hls = f.metadata?.let { m -> (0 until m.length()).firstNotNullOfOrNull { m[it] as? HlsTrackMetadataEntry } }
-                val listed = playlist?.audios?.firstOrNull { it.groupId == hls?.groupId && it.name == hls.name }
+                // Which of the playlist's sounds it is: by its group's mark, else by its place among those of its name.
+                val named = playlist?.audios.orEmpty().filter { it.url != null && it.name == f.label }
+                val listed = named.firstOrNull { it.groupId == f.customData } ?: named.getOrNull(i).takeIf { named.size == g.length }
                 add(SoundVersion(
-                    "$gi:$i", f.language, hls?.name ?: f.label, f.roleFlags, f.codecs?.split(',')?.map { it.trim() }?.firstOrNull { MimeTypes.isAudio(MimeTypes.getMediaMimeType(it)) } ?: f.sampleMimeType?.substringAfter('/'),
-                    f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 && hls?.groupId != null }, f.channelCount.takeIf { it > 0 }, f.sampleRate.takeIf { it > 0 },
-                    f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, hls?.groupId, listed?.url?.let { weighed[it.toString()] },
+                    "$gi:$i", f.language, listed?.name ?: f.label, f.roleFlags, f.codecs?.split(',')?.map { it.trim() }?.firstOrNull { MimeTypes.isAudio(MimeTypes.getMediaMimeType(it)) } ?: f.sampleMimeType?.substringAfter('/'),
+                    f.averageBitrate.takeIf { it > 0 } ?: f.bitrate.takeIf { it > 0 && listed != null }, f.channelCount.takeIf { it > 0 }, f.sampleRate.takeIf { it > 0 },
+                    f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, listed?.groupId, listed?.url?.let { weighed[it.toString()] },
                 ))
             }
         }

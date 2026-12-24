@@ -176,6 +176,8 @@ https://a.example/4.m3u8
         val new = (1..30).map { ch("n$it", "Channel $it") }
         assertEquals(listOf("A", "B"), ChannelLists.replacedBy(listOf(b, a, link), new, "Live TV", null).map { it.id })
         assertEquals(listOf("C"), ChannelLists.replacedBy(listOf(a, link), new, "x", "https://l.example/x.m3u").map { it.id })
+        // The same channels under a new address: offered, but not taken for granted.
+        val moved = ChannelLists.replacedBy(listOf(link), new, "y", "https://m.example/y.m3u"); assertEquals(listOf("C"), moved.map { it.id }); assertFalse(ChannelLists.sure(moved, "https://m.example/y.m3u")); assertTrue(ChannelLists.sure(listOf(a, b), null))
         assertTrue(ChannelLists.replacedBy(listOf(a), listOf(ch("z", "Quite another")), "TV", null).isEmpty())
         // What was chosen for the second copy of a channel goes over to the one that stays.
         val c = ChannelLists.carry(listOf(a.channels, b.channels), new, emptySet(), "A")

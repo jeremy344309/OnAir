@@ -16,7 +16,7 @@ import java.io.File
 class Screen(private val ctx: Context, private val tag: String) {
     val ins = InstrumentationRegistry.getInstrumentation()
     val dev: UiDevice = UiDevice.getInstance(ins)
-    private val out = File(ctx.getExternalFilesDir(null), "check").apply { mkdirs() }
+    private val out = File((if (android.os.Build.VERSION.SDK_INT <= 30) ctx.filesDir else ctx.getExternalFilesDir(null)), "check").apply { mkdirs() }
     private val report = StringBuilder()
     val problems = ArrayList<String>()
     val w get() = dev.displayWidth
@@ -28,7 +28,8 @@ class Screen(private val ctx: Context, private val tag: String) {
     fun shot(name: String) { runCatching { ins.uiAutomation.takeScreenshot()?.let { b -> File(out, "${tag}_$name.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } } } }
     fun sh(cmd: String): String = dev.executeShellCommand(cmd)
     private fun one(s: BySelector, ms: Long): UiObject2? = dev.wait(Until.findObject(s), ms)
-    fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { ins.uiAutomation.clearCache() } }
+    /** The screen as it is now, not as it was read before. (Older versions forget what they read when their settings are set again.) */
+    fun fresh() { runCatching { if (android.os.Build.VERSION.SDK_INT >= 34) ins.uiAutomation.clearCache() else ins.uiAutomation.let { it.serviceInfo = it.serviceInfo } } }
     fun find(text: String, ms: Long = 4_000): UiObject2? { fresh(); return one(By.text(text), ms) ?: one(By.desc(text), 500) ?: one(By.textContains(text), 500) ?: one(By.descContains(text), 500) }
     fun gone(text: String): Boolean { fresh(); return one(By.text(text), 300) == null }
     fun tap(text: String, ms: Long = 4_000): Boolean {

@@ -120,8 +120,12 @@ object ChannelLists {
     fun replacedBy(lists: List<TvList>, new: List<TvChannel>, name: String, url: String?): List<TvList> {
         if (url != null) lists.firstOrNull { it.url == url }?.let { return listOf(it) }
         val files = lists.filter { it.url == null }.map { it to overlap(it.channels, new) }.filter { (l, o) -> o >= MOST || l.name == name && o >= SOME }
-        return files.sortedByDescending { (l, o) -> l.channels.size * o }.map { it.first }
+        // A new address for a list you had: only offered, never assumed (see [sure]).
+        val links = if (files.isEmpty()) lists.filter { it.url != null }.map { it to overlap(it.channels, new) }.filter { (_, o) -> o >= MOST } else emptyList()
+        return (files + links).sortedByDescending { (l, o) -> l.channels.size * o }.map { it.first }
     }
+    /** Whether it surely is a new copy: from the same link, or among your files. */
+    fun sure(replaced: List<TvList>, url: String?) = replaced.all { it.url == null || it.url == url }
     private const val MOST = .6f
     private const val SOME = .3f
 }

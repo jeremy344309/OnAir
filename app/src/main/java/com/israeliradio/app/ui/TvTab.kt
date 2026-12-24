@@ -332,7 +332,8 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
     val every = remember(channels) { TvBrowse(channels) }
     val languages = remember(channels, first) { TvBrowse.languages(channels, first) }
     val n = remember(channels, f, covered, prefs.silent, prefs.guideCountry, prefs.guideCategory, place) { val b = TvBrowse(channels, f, covered, prefs.silent); if (place) b.shown.size else b.list(prefs.guideCountry, prefs.guideCategory).size }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = if (LocalBox.current) 20.dp else 0.dp, bottom = 24.dp)) {
+    // The button with the number stays in sight; the choices scroll above it.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (LocalBox.current) 20.dp else 0.dp, bottom = 24.dp)) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         Text(stringResource(R.string.filter_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         // The guide has no pages for countries and categories: they are chosen here.
         if (!place) {
@@ -355,7 +356,8 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
         Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)))
         SwitchLine(stringResource(R.string.filter_scheduled), stringResource(R.string.filter_scheduled_desc), f.scheduled) { set(f.copy(scheduled = it)) }
         SwitchLine(stringResource(R.string.filter_answering), if (prefs.checkedAt > 0) stringResource(R.string.filter_answering_fmt, clockTime(prefs.checkedAt)) else stringResource(R.string.filter_not_checked), f.answering, prefs.checkedAt > 0) { set(f.copy(answering = it)) }
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledTonalButton(onClick = { repo.edit { it.copy(filter = TvFilter(), guideCountry = if (place) it.guideCountry else null, guideCategory = if (place) it.guideCategory else null) } }, modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.clear_word)) }
             Button(onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(pluralStringResource(R.plurals.show_channels_n, n, n)) }
         }

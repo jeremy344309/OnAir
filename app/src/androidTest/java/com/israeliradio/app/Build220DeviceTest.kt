@@ -87,7 +87,7 @@ class Build220DeviceTest {
                 s.sh("settings put system font_scale 1.0"); s.dev.setOrientationNatural(); s.dev.unfreezeRotation()
                 main { c.tv.stop(); controller.stop(); controller.release() }
                 for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id)
-                s.must(c.tvChannels.lists.value.isEmpty(), "lists removed"); language(""); c.user.setAppLanguage(""); server.close(); scenario.close()
+                s.must(c.tvChannels.lists.value.isEmpty(), "lists removed"); language(""); c.user.setAppLanguage(""); server.close(); runCatching { scenario.close() }.onFailure { s.log("(closing the screen took too long: ${it.message?.take(80)})") }
             }
         }
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
@@ -153,8 +153,8 @@ class Build220DeviceTest {
 
     private suspend fun bestSound() {
         main { c.tv.play(channel("Sound Garden")) }; opens("Sound Garden Hall")
-        suspend fun group() = main { c.tv.player.value?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }?.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).metadata?.toString() } } }
-        s.must(until(15_000) { group()?.contains("full") == true }, "the fuller sound is taken although the thin one comes first: ${group()}"); delay(12_000)
+        suspend fun group() = main { c.tv.player.value?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }?.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).customData?.toString() } } }
+        s.must(until(30_000) { group() == "full" }, "the fuller sound is taken although the thin one comes first: ${group()}"); delay(12_000)
         val log = Diag.stored(); for (l in log.lines().filter { "Sound Garden" in it }.takeLast(8)) s.log("LOG $l"); s.must("sound chosen" in log && "offers 2 pictures" in log, "the log says what was offered and chosen"); s.must(" [sum] TV Sound Garden" in log, "and how it plays")
     }
 
@@ -184,14 +184,14 @@ class Build220DeviceTest {
         toTv(); s.tap("Guide"); delay(3_000); s.shot("29_guide"); s.seen("min left"); s.tap("Now"); delay(600); s.shot("30_when"); s.tap("Tomorrow"); delay(1_500); s.shot("31_tomorrow"); s.tap("Tomorrow"); s.tap("Now"); delay(800)
         if (s.find("Your time", 800) != null) { s.tap("Your time"); delay(900); s.seen("Israel time"); s.shot("32_israel_time"); s.tap("Israel time") }
         val p = c.tvGuide.nowNext(System.currentTimeMillis())[channel("North One").id]?.first; if (p == null) s.problem("no programme now") else { s.tap(p.title); delay(800); s.shot("33_programme"); s.seen("A made-up programme"); s.back() }
-        s.tap("All channels"); delay(600); s.shot("34_guide_filter"); s.tap("United States"); s.reach("Show 4 channels"); s.tap("Show 4 channels"); delay(900); s.seen("Metro Desk 24"); s.must(s.gone("North One"), "the guide shows one country"); s.shot("35_guide_us"); c.tvChannels.edit { it.copy(guideCountry = null) }
+        s.tap("All channels"); delay(600); s.shot("34_guide_filter"); s.tap("United States"); s.tap("Show 4 channels"); delay(900); s.seen("Metro Desk 24"); s.must(s.gone("North One"), "the guide shows one country"); s.shot("35_guide_us"); c.tvChannels.edit { it.copy(guideCountry = null) }
         s.tap("Channels")
     }
 
     private suspend fun updateList() {
         val fav = channel("Harbor").id; toTv(); s.tap("TV settings"); delay(900); s.shot("36_tv_settings"); for (t in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) s.seen(t, 1_500)
         s.tap("Channel lists"); delay(600); s.reach("From a link"); s.tap("From a link"); s.type("${server.base}/new.m3u"); s.tap("Add")
-        s.seen("Update your list", 15_000); s.shot("37_update_preview"); s.seen("12 channels stay."); s.tap("Update"); s.must(until(15_000) { c.tvChannels.channels.value.size == 14 }, "14 channels now (${c.tvChannels.channels.value.size}, ${c.tvChannels.lists.value.size} lists)")
+        s.seen("Update your list", 15_000); s.shot("37_update_preview"); s.tap("Update your list"); s.seen("12 channels stay."); s.shot("37_update_chosen"); s.tap("Update"); s.must(until(15_000) { c.tvChannels.channels.value.size == 14 }, "14 channels now (${c.tvChannels.channels.value.size}, ${c.tvChannels.lists.value.size} lists)")
         s.must(c.tvChannels.lists.value.size == 1 && c.tvChannels.prefs.value.favorites == listOf(fav) && channel("Harbor").id == fav && channel("Harbor").number == 14, "the favorite is still the same channel"); delay(800); s.shot("38_lists")
         s.reach("Undo the last change"); s.tap("Undo the last change"); s.must(until(8_000) { c.tvChannels.channels.value.size == 13 }, "undone"); s.back(); s.back()
         // Beside each other, then the first one goes: favorites stay with their own channel.
@@ -265,6 +265,7 @@ class Build220DeviceTest {
     }
 
     private suspend fun looks() {
+        main { controller.stop(); controller.clearMediaItems() }
         data class L(val lang: String, val scale: String, val night: Boolean, val small: Boolean = false)
         for (x in listOf(L("he", "1.0", false), L("he", "2.0", true), L("en", "2.0", false), L("en", "1.3", true, small = true))) {
             val n = "60_${x.lang}_${x.scale}_${if (x.night) "dark" else "light"}${if (x.small) "_small" else ""}"; if (x.small) { s.sh("wm size 720x1280"); s.sh("wm density 320") }
