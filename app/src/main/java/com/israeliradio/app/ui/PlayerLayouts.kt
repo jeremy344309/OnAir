@@ -69,7 +69,7 @@ class RowSizes(val cover: Dp, val photo: Dp, val people: Dp)
 fun rowSizes(room: PlayerRoom, n: Int, list: Boolean): RowSizes {
     val t = room.text; var photo = if (n in 1..2) 96.dp else min(80.dp, (room.width - 42.dp) / 4 - 8.dp)
     // (The room kept for the people is the same for two and for four, so the cover never changes its size between songs.)
-    fun people(): Dp = if (list) 16.dp + (if (t <= 1.15f) 2 else 4) * maxOf(72.dp, 44.dp * t) else 16.dp + min(80.dp, (room.width - 42.dp) / 4 - 8.dp) + 8.dp + 48.dp * t
+    fun people(): Dp = if (list) 16.dp + maxOf(72.dp, 44.dp * t) * (if (t <= 1.15f) 2 else 4) else 16.dp + min(80.dp, (room.width - 42.dp) / 4 - 8.dp) + 8.dp + 48.dp * t
     fun cover(strip: Dp, people: Dp) = room.height - strip - 12.dp - (56.dp * t) - 12.dp - people - 56.dp - (if (room.file) 96.dp else 0.dp) - 36.dp
     var p = people(); var s = min(min(room.width * .58f, room.width - 64.dp), cover(if (room.strip) 34.dp else 0.dp, p))
     if (s < COVER_LEAST) { if (!list && n > 2) { photo = min(photo, 64.dp) }; if (n in 1..2) photo = 80.dp; s = COVER_LEAST; p = people() }
