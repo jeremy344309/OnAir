@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -429,13 +430,15 @@ private fun CoverButtons(player: PlayerUi, size: Dp, onPrevious: () -> Unit, onT
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(Modifier.padding(bottom = if (onCover) size * .06f else 0.dp), horizontalArrangement = Arrangement.spacedBy(size * .07f), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(R.drawable.ic_skip_previous, stringResource(R.string.previous) + player.previousStation?.let { ": " + it.displayName(he) }.orEmpty(), small, player.hasPrevious, onCover, onPrevious)
+            // (On a TV yellow is only where the remote is.)
+            var here by remember { mutableStateOf(false) }; val quiet = LocalBox.current && !here
             Box(contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(big).clip(CircleShape).background(MaterialTheme.colorScheme.primary).boxFirst().clickable(role = Role.Button, onClick = onToggle), contentAlignment = Alignment.Center,
+                    Modifier.size(big).clip(CircleShape).background(if (quiet) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary).boxFirst().onFocusChanged { here = it.isFocused }.clickable(role = Role.Button, onClick = onToggle), contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(if (player.wantsToPlay) R.string.pause else R.string.play),
-                        Modifier.size(big * .52f), tint = MaterialTheme.colorScheme.onPrimary,
+                        Modifier.size(big * .52f), tint = if (quiet) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
                     )
                 }
                 if (player.buffering) CircularProgressIndicator(Modifier.size(big + 8.dp), strokeWidth = 3.dp, color = Color.White)
@@ -529,12 +532,12 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
                         val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                         LaunchedEffect(sel) { if (sel) runCatching { view.bringIntoView() } }
                         Row(
-                            Modifier.bringIntoViewRequester(view).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (sel) on.primary else Color.Transparent)
+                            Modifier.bringIntoViewRequester(view).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
                                 .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(t.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (sel) on.onPrimary else on.onSurface, maxLines = 1)
-                            if (shownTag != null) { Spacer(Modifier.width(6.dp)); LyricsTagChip(shownTag, sel) }
+                            Text(stringResource(t.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (!sel) on.onSurface else if (LocalBox.current) on.onSecondaryContainer else on.onPrimary, maxLines = 1)
+                            if (shownTag != null) { Spacer(Modifier.width(6.dp)); LyricsTagChip(shownTag, sel && !LocalBox.current) }
                         }
                     }
                 }
