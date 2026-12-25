@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
@@ -130,20 +129,20 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
     val loaded = remember { HashMap<String, String>() }
     var shown by remember(now, places) { mutableStateOf(emptyList<SongPerson>()) }
     var searching by remember(now, places) { mutableStateOf(photos && places > 0) }
-    val seen by rememberUpdatedState(people to hosts)
-    LaunchedEffect(now, places, photos) {
+    // (Another host in the middle of a song: only that picture changes.)
+    LaunchedEffect(now, places, photos, host) {
         if (!photos || places == 0) { shown = emptyList(); searching = false; return@LaunchedEffect }
         suspend fun opens(url: String) = runCatching { SingletonImageLoader.get(ctx).execute(ImageRequest.Builder(ctx).data(url).build()) is SuccessResult }.getOrDefault(false)
         /** Only photos that really open; the larger version where there is one. */
         suspend fun ready(): List<SongPerson> = coroutineScope {
-            val all = (seen.first + seen.second).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
+            val all = (people + hosts).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
             withTimeoutOrNull(3_000) { all.map { u -> async { val big = largerPhoto(u); if (opens(big)) loaded[u] = big else if (big != u && opens(u)) loaded[u] = u } }.awaitAll() }
-            placesFor(seen.first, seen.second, places) { it.info?.imageUrl in loaded }
+            placesFor(people, hosts, places) { it.info?.imageUrl in loaded }
         }
         val all = snapshotFlow { peopleDone && hostsDone }
         withTimeoutOrNull(4_000) { all.first { it } }
         val whole = peopleDone && hostsDone
-        shown = ready(); if (shown.isNotEmpty() || whole) searching = false
+        val found = ready(); shown = fillPlaces(shown.filter { !it.host }, found, places); if (shown.isNotEmpty() || whole) searching = false
         if (!whole) { withTimeoutOrNull(25_000) { all.first { it } }; shown = fillPlaces(shown, ready(), places) }
         searching = false
     }

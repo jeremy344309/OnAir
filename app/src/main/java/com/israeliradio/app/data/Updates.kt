@@ -292,10 +292,10 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     companion object {
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
-        /** "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
+        /** "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
         fun versionCodeOf(name: String): Int? {
-            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
-            return m.groupValues[2].toInt() + when (m.groupValues[1]) { "2.2" -> 111; "2.1" -> 110; "2.0" -> 100; else -> 0 }
+            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2|2\\.3)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
+            return m.groupValues[2].toInt() + when (m.groupValues[1]) { "2.3" -> 113; "2.2" -> 111; "2.1" -> 110; "2.0" -> 100; else -> 0 }
         }
 
         /** The "versionCode: 123" line the build writes into each release's notes. */

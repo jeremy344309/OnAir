@@ -169,7 +169,7 @@ fun HomeScreen(
                             user.favorites.chunked(columns).forEachIndexed { r, row ->
                                 item(key = "favrow$r:" + row.joinToString { it.id }) {
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         row.forEach { st ->
