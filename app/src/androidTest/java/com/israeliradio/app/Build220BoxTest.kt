@@ -44,7 +44,7 @@ class Build220BoxTest {
         s.sh("input keyevent 224"); s.sh("wm dismiss-keyguard")
         c.user.setAppLanguage("en"); s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }
         s.ins.setInTouchMode(false) // (A TV has no touch; the emulator starts out with it.)
-        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true; c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", false); c.user.setSongIdMode(com.israeliradio.app.data.SongIdMode.OFF)
+        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true; c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", false); c.user.setSongIdMode(com.israeliradio.app.songid.SongIdMode.OFF)
         // The radio: an invented station and invented people (their faces are drawn); nobody is looked for on the internet.
         val harbor = com.israeliradio.app.data.Station("custom:harbor", "Harbor FM", streams = listOf("${server.base}/harbor.mp3"))
         listOf("Noa Arbel", "Lior Katz", "Dan Peretz", "Yael Stern").forEachIndexed { i, n -> for (k in listOf(com.israeliradio.app.songinfo.normalizeName(n), "host:" + com.israeliradio.app.songinfo.normalizeName(n))) c.people.cachePut(k, com.israeliradio.app.songinfo.PersonInfo(query = k, found = true, qid = "Q$i", nameEn = n, imageUrl = "${server.base}/face/$i", born = "19${60 + i}-05-01", checkedAt = System.currentTimeMillis(), deezerTried = true)) }
@@ -98,7 +98,7 @@ class Build220BoxTest {
                 section("Home"); delay(1_000); s.shot("33_home_watching"); withContext(Dispatchers.Main) { c.tv.stop() }; delay(800); for (i in 0 until 6) { if ("Harbor FM" in s.focused()) break; s.key(DOWN) }; delay(400); s.log("on: ${s.focused()}"); s.shot("34_home_down"); on("Harbor FM", "radio on Home"); s.key(OK); delay(4_000)
                 fun p(n: String) = com.israeliradio.app.songinfo.Person(n)
                 val song = com.israeliradio.app.songinfo.SongInfo("Noa Arbel", "Paper Boats", year = 2019, album = "Small Harbor", artworkUrl = "${server.base}/face/4", lyricists = listOf(p("Lior Katz")), composers = listOf(p("Dan Peretz")), complete = true)
-                withContext(Dispatchers.Main) { c.nowPlaying.value = com.israeliradio.app.data.NowPlaying("custom:harbor", program = "Morning on the Pier", host = "Yael Stern", song = song) }; delay(6_000); s.shot("35_radio_player"); somewhere("radio player")
+                withContext(Dispatchers.Main) { c.nowPlaying.value = com.israeliradio.app.playback.NowPlaying("custom:harbor", program = "Morning on the Pier", host = "Yael Stern", song = song) }; delay(6_000); s.shot("35_radio_player"); somewhere("radio player")
                 val names = LinkedHashSet<String>(); names += s.focused(); s.key(RIGHT); repeat(5) { names += s.focused(); s.key(RIGHT) }; repeat(3) { s.key(DOWN); names += s.focused() }; s.log("player: $names")
                 s.key(BACK); delay(1_000); somewhere("after the player"); s.shot("36_after_player")
             }
@@ -125,7 +125,7 @@ class Build220BoxTest {
             }
         } finally {
             s.step("putting things back") {
-                c.user.resetFavorites(); c.user.setSwitch("lyrics_lookup", true); c.user.setSongIdMode(com.israeliradio.app.data.SongIdMode.AUTO)
+                c.user.resetFavorites(); c.user.setSwitch("lyrics_lookup", true); c.user.setSongIdMode(com.israeliradio.app.songid.SongIdMode.AUTO)
                 withContext(Dispatchers.Main) { c.tv.stop() }; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); s.must(c.tvChannels.lists.value.isEmpty(), "lists removed")
                 ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("force_tv", false).commit(); server.close(); scenario.close()
             }
