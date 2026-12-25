@@ -1,0 +1,139 @@
+screen 1920×1080, box=true, Android 14
+== first start
+ok: home: the remote is on something (OnAir 2.1.0 is available Download and install)
+ok: menu: the remote is on "TV" (is: "TV")
+ok: shows "From a link"
+ok: no guide in the menu any more
+ok: reached "From a link" (is: "From a link")
+ok: shows "In this list"
+ok: preview: the remote is on "Add" (is: "Add")
+   (14 s)
+== countries, categories, channels
+ok: menu: the remote is on "TV" (is: "TV")
+ok: first column: the remote is on "Israel" (is: "Israel / 6")
+ok: a country: the remote is on "United States" (is: "United States / 4")
+ok: the middle column: the remote is on "All" (is: "All / 4")
+ok: a category: the remote is on something (News / 1)
+ok: a channel: the remote is on something (Metro Desk 24 / סיפורים מהנמל / 47 min left)
+channel: Metro Desk 24 / סיפורים מהנמל / 47 min left
+ok: back in the first column: the remote is on "Israel" (is: "Israel / 6")
+ok: OK goes to its channels: the remote is on "North One" (is: "11  North One / מבט אל הים / 47 min left")
+ok: list, down: the remote is on "Harbor" (is: "12  Harbor TV / Morning on the Pier / 47 min left")
+ok: Harbor TV plays (Harbor TV | טלוויזיית הנמל 1280x720 step=null)
+ok: CH+ stays in this list (6)
+   (20 s)
+== watching
+ok: bar: the remote is on "Channels" (is: "Channels")
+ok: the bar says how much is left
+bar: [Channels, Pause, Guide, Last channel, Favorite, Subtitles, Sound, Picture size, Picture quality, Stream details, Stream details, Stream details]
+ok: every button of the bar can be reached
+ok: Back hides the bar
+ok: up changes the channel
+ok: down changes back
+ok: typing 2 1 opens channel 21 (21)
+ok: a number that isn't there changes nothing
+ok: list over the picture: the remote is on "Kite Kids" (is: "21  Kite Kids / Weather and Tides / 47 min left")
+ok: categories over the picture: the remote is on something (All / 6)
+ok: countries over the picture: the remote is on "Israel" (is: "Israel / 6")
+ok: Back closes the list
+ok: stream details: the remote is on something (Decoder / Hardware)
+ok: bar: the remote is on "Guide" (is: "Guide")
+ok: the arrows move in the guide, not between channels
+ok: a choice: the remote is on something (Off / This channel doesn't send subtitles.)
+ok: Back leaves the full screen, the picture goes on in the menu
+ok: Back leads to the channel you watched: the remote is on "Kite Kids" (is: "21  Kite Kids / Weather and Tides / 46 min left")
+   (42 s)
+== hold OK
+ok: menu of the channel: the remote is on "Add to favorites" (is: "Add to favorites")
+ok: favorite by holding OK
+ok: back in the list: the remote is on "Kite Kids" (is: "21  Kite Kids / In favorites / Weather and Tides / 46 min left")
+ok: reached "Country and category" (is: "Country and category / Israel, Kids")
+ok: its country and category: the remote is on something (Country / Israel)
+ok: after closing it: the remote is on "Kite Kids" (is: "21  Kite Kids / In favorites / Weather and Tides / 46 min left")
+ok: hidden by holding OK
+ok: list after hiding: the remote is on something (Israel / 5)
+   (14 s)
+== chips
+top: By country
+ok: reached "By category" (is: "By category")
+ok: by category: the remote is on something (21  Kite Kids / In favorites / Weather and Tides / 46 min left)
+ok: reached "Favorites" (is: "Favorites")
+ok: favorites: the remote is on "Kite Kids" (is: "21  Kite Kids / In favorites / Weather and Tides / 46 min left")
+ok: reached "Any language" (is: "Any language")
+ok: the filter: the remote is on something (Any language)
+ok: after the filter: the remote is on something (Any language)
+   (18 s)
+== guide
+ok: menu: the remote is on "TV" (is: "TV")
+ok: reached "Guide" (is: "Guide")
+ok: left from now is the menu (TV)
+ok: above the grid: the remote is on something (By category)
+   (19 s)
+== radio
+ok: menu: the remote is on "Radio" (is: "Radio")
+ok: radio: the remote is on something (Stations)
+ok: radio, down: the remote is on something (🔥 / Hits & Top 40 / 1598 stations)
+ok: menu: the remote is on "Home" (is: "Home")
+on: Galgalatz / Katy Perry – The One That Got Away
+ok: radio player: the remote is on something (Pause)
+player: [Pause, Next station: Kan Bet (Reshet Bet), , More, Schedule, BRAT, מעיין מנחם]
+ok: after the player: the remote is on something (Galgalatz / Von dutch / Charli xcx)
+   (65 s)
+== my media
+ok: menu: the remote is on "My media" (is: "My media")
+ok: my media: the remote is on something (My files / Music on this device)
+ok: my media, down: the remote is on something (My listening / Songs, artists and hours, week by week)
+ok: no podcasts
+   (8 s)
+== search
+ok: menu: the remote is on "Search" (is: "Search")
+ok: search: the remote is on "Channels, programmes" (is: "Channels, programmes and stations")
+ok: search: the remote is on "Harbor" (is: "12  Harbor TV / Morning on the Pier")
+   (9 s)
+== settings
+ok: menu: the remote is on "Settings" (is: "Settings")
+ok: settings: the remote is on something (Stream quality / Auto (recommended))
+ok: no car settings on a TV box
+ok: settings: the remote is on "guide and how it plays" (is: "TV / Channel lists, guide and how it plays")
+ok: TV settings: the remote is on something (Channel lists / 1 list, 13 channels. Add, update or remove)
+ok: reached "Channel lists" (is: "Channel lists / 1 list, 13 channels. Add, update or remove")
+ok: Channel lists: the remote is on something (Update from link)
+ok: Channel lists, down: the remote is on something (Show backup channels / Backups are used by themselves when a channel fails; this also list)
+ok: Channel lists: down stays at the end of the page (Show backup channels / Backups are used by themselves when a channel fails; this also lists them)
+ok: back from Channel lists: the remote is on "Channel lists" (is: "Channel lists / 1 list, 13 channels. Add, update or remove")
+ok: reached "Arrange channels" (is: "Arrange channels / Order, hidden channels, country and category.")
+ok: Arrange channels: the remote is on something (Category names / Give a category a name of your own)
+ok: Arrange channels, down: the remote is on something (21  Kite Kids / Israel, Kids)
+ok: back from Arrange channels: the remote is on "Arrange channels" (is: "Arrange channels / Order, hidden channels, country and category.")
+ok: reached "TV guide" (is: "TV guide / 1 guide, updated Friday, 25 Dec 12:13 AM")
+ok: TV guide: the remote is on something (⁦127.0.0.1⁩ / 7 channels, until Sunday, 27 Dec 12:00 PM)
+ok: TV guide, down: the remote is on something (Update on mobile data / A few MB, about twice a day)
+ok: TV guide: down stays at the end of the page (Update on mobile data / A few MB, about twice a day)
+ok: back from TV guide: the remote is on "TV guide" (is: "TV guide / 1 guide, updated Friday, 25 Dec 12:13 AM")
+ok: reached "Watching" (is: "Watching / Thumbnails, start on the last channel, screen rate")
+ok: Watching: the remote is on something (Pictures of what is on / In the channel lists, renewed every few minutes. They rest while )
+ok: Watching, down: the remote is on something (What do these mean? / Resolution, bitrate, buffer and the rest, explained)
+ok: Watching: down stays at the end of the page (What do these mean? / Resolution, bitrate, buffer and the rest, explained)
+ok: back from Watching: the remote is on "Watching" (is: "Watching / Thumbnails, start on the last channel, screen rate")
+ok: reached "Check channels" (is: "Check channels / Opens each link briefly and lists what doesn't answer")
+ok: Check channels: the remote is on something (Check all channels)
+ok: Check channels, down: the remote is on something (Check all channels)
+ok: Check channels: down stays at the end of the page (Check all channels)
+ok: back from Check channels: the remote is on "Check channels" (is: "Check channels / Opens each link briefly and lists what doesn't answer")
+ok: back in settings: the remote is on something (Stream quality / Auto (recommended))
+   (54 s)
+== hebrew
+ok: hebrew: the remote is on something (איכות שידור / אוטומטי (מומלץ))
+he chips: לפי מדינה
+   (28 s)
+== leaving
+ok: menu: the remote is on "Home" (is: "Home")
+ok: shows "Leave OnAir?"
+ok: leaving asks first: the remote is on "Stay" (is: "Stay")
+ok: after staying: the remote is on something (Home)
+ok: the remote's Home button stops TV
+   (17 s)
+== putting things back
+ok: lists removed
+   (0 s)
+== done, 0 problems

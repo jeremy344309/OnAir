@@ -1,0 +1,5 @@
+yamnet 8.4 ms: [Sine wave 0.74, Telephone 0.50, Busy signal 0.20]
+effnet tone: styles max 0.38514906, embedding range -0.13671434..1.0039586
+heads: 14 (mtg_jamendo_instrument, mtg_jamendo_genre, mtg_jamendo_moodtheme, mood_happy, mood_sad, mood_relaxed, mood_aggressive, mood_party, mood_acoustic, mood_electronic, danceability, voice_instrumental, gender, timbre)
+after 9 s on galgalatz: available=true kind=MUSIC listening=false levels=[DRUMS] summary=6s styles=[Rock---Parody, Pop---Parody, Non-Music---Spoken Word] inst=[guitar, drums, piano] bpm=null key=null
+after switching off: summary=false

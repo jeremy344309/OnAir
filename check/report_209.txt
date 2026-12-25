@@ -1,0 +1,145 @@
+files: total 1744 | -rw-rw---- 1 u0_a170 media_rw    696 2026-12-24 23:58 one.lrc | -rw-rw---- 1 u0_a170 media_rw 725494 2026-12-24 23:58 one.mp3 | -rw-rw---- 1 u0_a170 media_rw 484035 2026-12-24 23:58 three.ogg | -rw-rw---- 1 u0_a170 media_rw 548631 2026-12-24 23:58 two.mp3 | 
+== home
+ok: collection israeli_hits: 18 stations in 3 ms: Galgalatz, Eco 99FM, Kan Gimel (Reshet Gimel), Radius 100FM
+ok: collection top40: 13 stations in 1 ms: .977 Hitz, KIIS 102.7 Los Angeles, Z100 New York, Capital FM London
+ok: collection classic_rock: 12 stations in 1 ms: 1.FM - Rock Classics Radio, Antenne Bayern Classic Rock, Virgin Radio Classic Rock, Absolute Classic Rock
+ok: collection jazz: 15 stations in 1 ms: WBGO Jazz 88.3 FM, KCSM Jazz 91.1 FM, 101 Smooth Jazz, FIP Jazz
+ok: collection mizrahi: 9 stations in 1 ms: Noshmim Mizrahit, Mizrahit FM Best, Radio Darom 97FM, Radio Hatachana 101.5FM
+ok: collection eighties: 10 stations in 2 ms: .977 80s, Heart 80s, 80s80s Radio, Absolute Radio 80s
+ok: collection chill: 13 stations in 2 ms: SomaFM Groove Salad, Smooth Chill, Lofi 24/7, Glglz Chill
+ok: collection news_en: 14 stations in 1 ms: BBC World Service, NPR, LBC Radio, KQED 88.5FM NPR - San Francisco, CA
+ok: collection jewish: 16 stations in 3 ms: Kan Moreshet, Kol Chai, Kol Chai Music, Kol Barama
+ok: collection classical: 13 stations in 1 ms: Classic FM, WQXR, Your Classical - Relax, Kan Kol HaMusica
+ok: collection dance: 13 stations in 1 ms: Heart Dance, Capital Dance, Sunshine Live, Ibiza Global Radio
+ok: trending: 14: Anon.FM, 101 SMOOTH JAZZ, Radio Armisa, Radio Paradise Main Mix (EU), MANGORADIO, NPR 24 Hour Program Stream, Dance Wave!, WALM 2 HD
+   (21 s)
+== country
+ok: Uganda in 1125 ms: top=Uganda DJs, Beat FM - Kampala - 96.3 FM, Galaxy FM 100.2 FM ZZinna!, Akaboozi 87.9 FM, KFM - Kampala - 93.3 FM, CAPITAL FM UG, Bukedde FM, BUDDU FM | NEWS 13: Beat FM - Kampala - 96.3 FM, Akaboozi 87.9 FM, KFM - Kampala - 93.3 FM, CAPITAL FM UG, HITS 14: Uganda DJs, Galaxy FM 100.2 FM ZZinna!, KIIS 100.9 - Kampala - 100.9 FM, 94.8 XFM Kampala, MUSIC 39: 107.9 Pearl Fm, 88.2 Sanyu Fm, BUSOGA ROYAL RADIO, 104.4 Kaboozi Fm, SPORTS 4: Mega 100 FM, RADIO SSESE 101.9 FM, Sport Fm, Free Sports Radio, RELIGION 40: Christian life radio, Radio Pacis 90.9, BIBLE 24/7, Radio Maria, ABROAD 19: talkRADIO, Sky News, 107.3 BBC Radio Uganda, CBS News
+  plays: 8 of 8, not: []
+ok: at least 5 of Uganda's top 8 play (8)
+ok: shows "Most popular"
+ok: shows "Open the country's page"
+   (60 s)
+== files
+ok: 3 files found (3)
+ok: shows "First Test Song"
+ok: the untagged file has its file name
+ok: a tagged file plays
+ok: title from the tags: First Test Song
+ok: insights of a file ready in 10 s
+  music: secs=30 bpm=120.36095 key=C major chords=[0, 7, 16, 5, 21] styles=[Rock---Indie Rock, Rock---Lo-Fi, Rock---Lounge] inst=[synthesizer, drums, electricguitar, bass]
+ok: tempo of the test song is 120 (120.36095)
+   (36 s)
+== insights
+ok: insights ready
+ok: insights in the player
+  instruments: [Guitar, Bass, Drums, Keys, Synth, Folk instruments]
+ok: instruments found
+ok: "Style: " is in one language
+ok: "Style:  (lower half)" is in one language
+ok: back from "Style: " to the player
+ok: "Mood: " is in one language
+ok: "Mood:  (lower half)" is in one language
+ok: back from "Mood: " to the player
+ok: "Tempo: " is in one language
+ok: "Tempo:  (lower half)" is in one language
+ok: back from "Tempo: " to the player
+ok: "Key: " is in one language
+ok: "Key:  (lower half)" is in one language
+ok: back from "Key: " to the player
+ok: "Chords: " is in one language
+ok: "Chords:  (lower half)" is in one language
+ok: back from "Chords: " to the player
+  no "Sound: " for this song
+ok: "Guitar" is in one language
+ok: "Guitar (lower half)" is in one language
+ok: back from "Guitar" to the player
+ok: "Bass" is in one language
+ok: "Bass (lower half)" is in one language
+ok: back from "Bass" to the player
+ok: "Drums" is in one language
+ok: "Drums (lower half)" is in one language
+ok: back from "Drums" to the player
+ok: "details" is in one language
+ok: "details, lower half" is in one language
+   (78 s)
+== lyrics
+ok: shows "Moving with the song"
+  words from: 3
+  at 13.447 s: marked=[]
+ok: line 4 is on screen at 13.447 s
+  at 31.461 s: marked=[]
+ok: line 10 is on screen at 31.461 s
+ok: tapping line 12 plays from it (36621)
+   (18 s)
+== sound
+  queue: 3
+ok: the other files follow in the queue
+  end of a song: [next:ree.ogg/1]
+ok: the next song starts without a stop
+ok: Equalizer in Settings
+ok: all files described (3)
+ok: similar files button
+ok: shows "Sounds like this"
+   (70 s)
+== artists
+ok: artist followed
+ok: shows "OnAir Test Band"
+   (31 s)
+== listening
+ok: My listening counted: [Jamaican (Bam Bam)×1, First Test Song×1, Honey, Honey×1, גם ברבי גם בראץ×1, Supalonely×1, We're Good×1, Wild Horses×1, Viva La Vida×1, You Don't Love Me (No, No, No)×1] 712 s, styles=[Electronic, Rock, Hip Hop, Folk, World, & Country, Funk / Soul], moods=[cheerful, melancholic, upbeat]
+ok: shows "Top songs"
+   (16 s)
+== bars
+ok: the player closes by pulling it down
+   (98 s)
+== shortcuts
+ok: shortcuts: [Galei Tzahal (Army Radio, Kan Bet (Reshet Bet), Galgalatz, Kan Gimel (Reshet Gimel)]
+ok: a shortcut starts playing (galatz)
+ok: the tile turns off (galgalatz)
+   (11 s)
+== radio lyrics
+  fm100: Gal Adam & Noroz – משוגעת (Prod. by Triangle) from shazam
+  [Save song, In favorites, Radius 100FM, MP3 · 128 kbps, Close the player]
+   (56 s)
+== hebrew
+ok: the app is in Hebrew
+ok: insights ready
+ok: insights in the player
+  instruments: [גיטרה, בס, תופים, קלידים, סינתי, כלי עם]
+ok: instruments found
+ok: "סגנון: " is in one language
+ok: "סגנון:  (lower half)" is in one language
+ok: back from "סגנון: " to the player
+ok: "מצב רוח: " is in one language
+ok: "מצב רוח:  (lower half)" is in one language
+ok: back from "מצב רוח: " to the player
+ok: "קצב: " is in one language
+ok: "קצב:  (lower half)" is in one language
+ok: back from "קצב: " to the player
+ok: "סולם: " is in one language
+ok: "סולם:  (lower half)" is in one language
+ok: back from "סולם: " to the player
+ok: "אקורדים: " is in one language
+ok: "אקורדים:  (lower half)" is in one language
+ok: back from "אקורדים: " to the player
+  no "צליל: " for this song
+ok: "גיטרה" is in one language
+ok: "גיטרה (lower half)" is in one language
+ok: back from "גיטרה" to the player
+ok: "בס" is in one language
+ok: "בס (lower half)" is in one language
+ok: back from "בס" to the player
+ok: "תופים" is in one language
+ok: "תופים (lower half)" is in one language
+ok: back from "תופים" to the player
+ok: "details" is in one language
+ok: "details, lower half" is in one language
+ok: tab "בית" in large text
+ok: tab "רדיו" in large text
+ok: tab "טלוויזיה" in large text
+ok: tab "המדיה שלי" in large text
+   (149 s)
+closing: java.lang.AssertionError: Activity never becomes requested state "[DESTROYED]" (last lifecycle transition = "PAUSED")
+closed in 45429 ms
+== done, 0 problems

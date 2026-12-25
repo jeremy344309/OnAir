@@ -1,0 +1,7 @@
+nothing playing: frames in 5 s on screen=0; stopped after 358 ms (STOPPED, DESTROYED); frames in 5 s after leaving=0
+  closed in 509 ms
+playing: frames in 5 s on screen=117; stopped after 820 ms (STOPPED); frames in 5 s after leaving=0
+  closed in 449 ms
+playing, player open: frames in 5 s on screen=70; stopped after 1044 ms (STOPPED); frames in 5 s after leaving=0
+  close: Activity never becomes requested state "[DESTROYED]" (last lifecycle transition = "PAUSED")
+  closed in 45776 ms
