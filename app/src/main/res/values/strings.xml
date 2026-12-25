@@ -822,7 +822,7 @@
     <string name="list_update_choice">Update your list</string>
     <string name="list_update_desc">Takes the place of “%s”. Favorites, order and hidden channels stay.</string>
     <string name="list_add_choice">Add as another list</string>
-    <string name="list_add_desc">Your list stays; channels that are in both appear twice</string>
+    <string name="list_add_desc">Your list stays. Channels that are in both are shown once</string>
     <string name="list_undo_note">You can undo this in Channel lists.</string>
     <string name="test_channels_long">Opens every link for a moment, on your own connection, and lists the ones that don\'t answer. It takes a few minutes and goes on if you leave this page. A channel that is playing stops first, and opening one ends the check: some services allow one connection at a time.</string>
     <string name="test_mobile_fmt">You are on mobile data. This can use about %d MB.</string>
