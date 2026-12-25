@@ -78,6 +78,7 @@ fun MainScreen(vm: PlayerViewModel) {
     val tvOn by vm.tvTab.collectAsStateWithLifecycle()
     // Home, Radio and My media are always there; TV can be turned off.
     val visibleTabs = remember(tvOn) { Tab.entries.filter { it != Tab.GUIDE && (it != Tab.TV || tvOn) } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     RecordingEnds(vm)
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTvSettings by rememberSaveable { mutableStateOf(false) }
