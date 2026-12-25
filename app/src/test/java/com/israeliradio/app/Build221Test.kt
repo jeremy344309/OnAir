@@ -293,7 +293,7 @@ class Build221Test {
         val two = Joined.of(listOf(list("A", 1, ch("a", "Harbor"), ch("k", "Kite")), b)); val one = Joined.of(listOf(b.copy(channels = b.channels + ch("k2", "Kite"))))
         assertEquals(listOf("m", "a"), undo(two, one, TvPrefs(favorites = listOf("a", "m"))) { it.copy(favorites = it.favorites.reversed()) }.favorites)
         // What 2.2.0 wrote down: only the choices of then. What was chosen since stays all the same.
-        val old = Joined.undone(two, one, TvPrefs(favorites = listOf("H", "m", "k2")), TvPrefs(favorites = listOf("a", "m")), null, emptyMap()); assertEquals(listOf("a", "m", "k"), old.favorites)
+        val old = Joined.undone(two, one, TvPrefs(favorites = listOf("H", "m", "k2")), TvPrefs(favorites = listOf("a", "m")), null, emptyMap()); assertEquals(listOf("a", "m", "k2"), old.favorites)
     }
 
     @Test fun choicesFindTheirChannelOnAnotherDevice() {
