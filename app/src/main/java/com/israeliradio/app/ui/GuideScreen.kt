@@ -146,7 +146,7 @@ private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> 
     val now = rememberNow(20_000)
     val zone = if (israel && timesDiffer()) ISRAEL else remember { ZoneId.systemDefault() }
     val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         before()
         for (w in GuideWhen.entries) Pill(if (w == GuideWhen.DAY && whenAt == w) dayName(day) else stringResource(if (w == GuideWhen.NOW) R.string.now_and_next else w.label), whenAt == w) { if (w == GuideWhen.DAY) picking = true else { whenAt = w; again++ } }
     }
@@ -242,7 +242,7 @@ fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvCh
     val chosen = place.isNotEmpty(); val all = stringResource(R.string.all_channels)
     Column(Modifier.fillMaxSize()) {
         val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter) }
-        GuideWaits(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        GuideWaits(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         val items = tvItems(from, to, channels)
         if (channels.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); androidx.compose.material3.TextButton(onClick = onFilter, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.filter_title)) }; return@Column }
@@ -368,7 +368,7 @@ internal fun GuideGrid(
             // The day in words (it changes when you scroll past midnight) and the half hours.
             Text(
                 dayName(leftDay) + if (dayLabel) " · " + stringResource(R.string.israel_time) else "",
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Row(Modifier.fillMaxWidth().padding(start = 16.dp).height(30.dp * grow), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(names))

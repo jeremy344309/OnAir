@@ -65,6 +65,7 @@ class Build230DeviceTest {
             s.step("a talk show") { talk() }
             s.step("on its side") { sideways() }
             s.step("settings") { settings() }
+            s.step("every other window") { windows("en"); windows("he"); language("en") }
             s.step("Hebrew and large text") { looks() }
         } finally {
             s.step("putting things back") {
@@ -123,6 +124,23 @@ class Build230DeviceTest {
         s.front(); if (s.find("Settings", 1_500) == null) s.back(); s.tap("Settings"); delay(900); s.shot("30_settings"); for (t in listOf("Player", "Sound", "TV", "Look and language", "Home and tabs", "Car", "Backup", "Help and updates")) s.seen(t, 1_500)
         for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Even out loudness", "Look and language" to "Language / שפה", "Home and tabs" to "Shorter Home", "Car" to "Android Auto", "Backup" to "Reset favorites", "Help and updates" to "Send a report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
         s.tap("Search settings"); s.type("dark"); delay(700); s.shot("32_search"); s.tap("Theme"); delay(900); s.seen("Language / שפה"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back(); s.back()
+    }
+
+    /** Pictures of the windows that no other step opens. */
+    private suspend fun windows(lang: String) {
+        language(lang); s.front(); delay(1_000); fun r(id: Int) = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(lang)) }).getString(id)
+        fun shot(n: String) = s.shot("50_${lang}_$n"); fun go(id: Int): Boolean = s.tap(r(id))
+        go(R.string.tab_home); delay(700); if (s.find(r(R.string.edit_word), 1_000) != null) { go(R.string.edit_word); delay(800); shot("edit_favorites"); s.back() }
+        go(R.string.tab_radio); delay(900); shot("radio"); if (s.reach(r(R.string.countries))) { go(R.string.see_all); delay(1_500); shot("countries"); s.back() }
+        go(R.string.tab_media); delay(700); shot("media"); for (p in listOf(R.string.my_files, R.string.recordings, R.string.saved_songs, R.string.my_listening, R.string.followed_artists)) { go(p); delay(1_000); shot("media_" + ctx.resources.getResourceEntryName(p)); s.back() }
+        // The player's other pages and sheets.
+        s.dev.findObject(By.desc(r(R.string.pause)))?.let { b -> s.dev.click(if (lang == "he") s.w * 2 / 3 else s.w / 3, b.visibleBounds.centerY()) }; delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(3_500)
+        go(R.string.lyrics); delay(1_500); shot("lyrics"); go(R.string.ptab_insights); delay(1_500); shot("insights"); go(R.string.ptab_song); delay(600)
+        for (p in listOf(R.string.eq_title, R.string.quality_title, R.string.info_title, R.string.viz_title)) { go(R.string.more); delay(700); if (p == R.string.eq_title) shot("more"); go(p); delay(1_000); shot("more_" + ctx.resources.getResourceEntryName(p)); s.back(); delay(400) }
+        if (s.find("Small Harbor", 1_000) != null) { s.tap("Small Harbor"); delay(2_000); shot("album"); s.back() }; s.back(); delay(600)
+        // The deeper pages of the settings and of TV.
+        go(R.string.tab_home); go(R.string.tab_settings); delay(700); s.reach(r(R.string.set_help)); go(R.string.set_help); delay(600); for (p in listOf(R.string.diag_send, R.string.terms_title, R.string.about_onair)) { go(p); delay(800); shot("help_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back(); s.back()
+        go(R.string.tab_tv); delay(800); go(R.string.tv_settings); delay(800); shot("tv_settings"); for (p in listOf(R.string.channel_lists, R.string.arrange_channels, R.string.tv_guide, R.string.watching, R.string.check_channels)) { go(p); delay(800); shot("tv_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back()
     }
 
     private suspend fun looks() {

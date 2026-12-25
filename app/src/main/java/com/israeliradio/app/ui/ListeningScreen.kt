@@ -110,15 +110,15 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
             item { RowHeader(stringResource(R.string.top_artists)) }
             val most = s.artists.firstOrNull()?.times ?: 1
             itemsIndexed(s.artists.take(12), key = { i, c -> "a$i" + c.item.key }) { _, c ->
-                Column(Modifier.padding(horizontal = 16.dp)) { Bar(c.item.artist(vm.songHebrew(c.item.toSong())), pluralStringResource(R.plurals.times_fmt, c.times, c.times), c.times.toFloat() / most) }
+                Column(Modifier.padding(horizontal = 20.dp)) { Bar(c.item.artist(vm.songHebrew(c.item.toSong())), pluralStringResource(R.plurals.times_fmt, c.times, c.times), c.times.toFloat() / most) }
             }
             if (s.styles.isNotEmpty()) item {
                 RowHeader(stringResource(R.string.top_styles))
-                Column(Modifier.padding(horizontal = 16.dp)) { s.styles.take(6).forEach { Bar(MusicText.genreName(it.item, he), share(it.times, s.styles.sumOf { x -> x.times }), it.times.toFloat() / s.styles.first().times) } }
+                Column(Modifier.padding(horizontal = 20.dp)) { s.styles.take(6).forEach { Bar(MusicText.genreName(it.item, he), share(it.times, s.styles.sumOf { x -> x.times }), it.times.toFloat() / s.styles.first().times) } }
             }
             if (s.moods.isNotEmpty()) item {
                 RowHeader(stringResource(R.string.top_moods))
-                Column(Modifier.padding(horizontal = 16.dp)) { s.moods.take(6).forEach { Bar(MusicText.moodWord(it.item, he), share(it.times, s.moods.sumOf { x -> x.times }), it.times.toFloat() / s.moods.first().times) } }
+                Column(Modifier.padding(horizontal = 20.dp)) { s.moods.take(6).forEach { Bar(MusicText.moodWord(it.item, he), share(it.times, s.moods.sumOf { x -> x.times }), it.times.toFloat() / s.moods.first().times) } }
             }
             s.since?.let { since ->
                 item {
@@ -158,7 +158,7 @@ fun FollowedArtistsList(vm: PlayerViewModel, followed: List<FollowedArtist>, sav
         saved.flatMap { s -> artistsOf(s.song) }.groupBy { com.israeliradio.app.songinfo.normalizeName(it.name) }.values.sortedByDescending { it.size }.map { it.first() }
             .filter { a -> followed.none { f -> listOfNotNull(a.name, a.nameHe, a.nameEn).any(f::isSame) } }.take(24)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text(stringResource(R.string.follow_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
         followed.reversed().forEach { a ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

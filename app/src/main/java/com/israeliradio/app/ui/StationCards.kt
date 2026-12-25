@@ -58,7 +58,7 @@ import com.israeliradio.app.playback.flagEmoji
 @Composable
 fun RowHeader(title: String, subtitle: String? = null, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 18.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = com.israeliradio.app.ui.theme.Spacing.side, end = 8.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -73,7 +73,7 @@ fun RowHeader(title: String, subtitle: String? = null, action: String? = null, o
                 )
             } else {
                 Text(
-                    title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = st.display), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = st.display, fontSize = 19.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (look == com.israeliradio.app.ui.theme.Look.RETRO || look == com.israeliradio.app.ui.theme.Look.BLOCKS) FontWeight.Normal else FontWeight.Bold,
                 )
             }
@@ -173,7 +173,7 @@ fun StationCardRow(
     vm: PlayerViewModel,
     extraMenu: (@Composable (Station, () -> Unit) -> Unit)? = null,
 ) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(stations, key = { it.id }) { st ->
             StationCard(
                 station = st,
@@ -191,7 +191,7 @@ fun StationCardRow(
 /** Grey placeholders while a row loads. */
 @Composable
 fun PlaceholderRow(size: Dp = 116.dp) {
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(4) {
             Column {
                 Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant))

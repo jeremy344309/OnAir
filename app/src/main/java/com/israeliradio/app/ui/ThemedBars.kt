@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.israeliradio.app.R
 import com.israeliradio.app.ui.theme.LocalOnAirStyle
 import com.israeliradio.app.ui.theme.Look
@@ -42,7 +43,8 @@ fun ScreenTitle(text: String, main: Boolean = true) {
     val plain = style.look == Look.RETRO || style.look == Look.BLOCKS
     Text(
         if (style.capsHeaders && main) text.uppercase() else text,
-        style = (if (main) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge).copy(fontFamily = style.display),
+        // (One size on every page; a long title gets a smaller one rather than an end that is cut off.)
+        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = style.display, fontSize = if (text.length > 22) 20.sp else if (text.length > 16) 23.sp else 26.sp),
         fontWeight = if (plain) FontWeight.Normal else FontWeight.Bold,
         letterSpacing = if (style.capsHeaders && main) TextUnit(2f, TextUnitType.Sp) else TextUnit.Unspecified,
         color = when (style.look) {

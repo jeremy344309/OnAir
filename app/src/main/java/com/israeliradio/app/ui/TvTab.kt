@@ -272,7 +272,7 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
 @Composable
 private fun ChipRow(options: List<Pair<String?, String>>, selected: String?, first: (@Composable () -> Unit)? = null, onSelect: (String?) -> Unit) {
     val state = rememberLazyListState((options.indexOfFirst { it.first == selected } - 1).coerceAtLeast(0))
-    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (first != null) item(key = "first") { first() }; items(options, key = { it.first ?: "*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (first != null) item(key = "first") { first() }; items(options, key = { it.first ?: "*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
 }
 
 /** Rows have no "…": this says how to get to a channel's menu, until it is closed or was done once. */
@@ -309,7 +309,7 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onMore: (TvChannel,
     val where = if (place.startsWith("c:")) placeName(place.substring(2)) else if (place.startsWith("k:")) categoryName(place.substring(2), prefs.groupNames) else null
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (where != null) stringResource(R.string.search_in_fmt, where) else stringResource(R.string.search_word), onClose) { if (prefs.filter.active) FilterButton(Modifier.padding(end = 12.dp)) { c.tvChannels.edit { it.copy(filter = TvFilter()) } } }
-        SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 16.dp))
+        SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 20.dp))
         if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
             channelRows(found, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, found) }
@@ -408,7 +408,7 @@ fun OnTvNow(onAll: () -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     if (channels.isEmpty()) return
     val list = remember(channels, prefs.favorites, prefs.recent) { homeChannels(channels, prefs.favorites, prefs.recent) }
     RowHeader(stringResource(R.string.on_tv_now), action = stringResource(R.string.all_channels), onAction = onAll)
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp, fetch = false) { onPlay(ch, list) } } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp, fetch = false) { onPlay(ch, list) } } }
 }
 
 /** Favorites, else what was watched lately, else the first ones. */

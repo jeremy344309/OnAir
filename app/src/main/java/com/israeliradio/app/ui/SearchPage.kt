@@ -44,7 +44,7 @@ fun SearchEverywhere(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Str
     @Composable fun Head(t: Int) = Text(stringResource(t), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.search_word), onBack)
-        SearchField(q, { q = it }, stringResource(R.string.box_search_hint), Modifier.padding(horizontal = 16.dp))
+        SearchField(q, { q = it }, stringResource(R.string.box_search_hint), Modifier.padding(horizontal = 20.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             val radio = stations
             if (radio != null && radio.isNotEmpty()) { item(key = "h1") { Head(R.string.tab_radio) }; items(radio.take(30), key = { "s:" + it.id }) { s -> StationRow(s, s.id in favoriteIds, player.station?.id == s.id, { vm.play(s) }) { vm.toggleFavorite(s) } } }

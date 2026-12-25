@@ -152,7 +152,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
         }
         // The stations, or what they have on.
-        if (route == BrowseRoute.Home && query.isEmpty()) PillSwitch(listOf(stringResource(R.string.stations_word), stringResource(R.string.tab_guide)), if (guide.value) 1 else 0, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { guide.value = it == 1 }
+        if (route == BrowseRoute.Home && query.isEmpty()) PillSwitch(listOf(stringResource(R.string.stations_word), stringResource(R.string.tab_guide)), if (guide.value) 1 else 0, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { guide.value = it == 1 }
         if (route == BrowseRoute.Home && guide.value) {
             BackHandler { guide.value = false }
             if (LocalBox.current) BoxGuide(tv = false, compact = false, channels = emptyList(), onTv = {}, onRadio = { vm.play(it) }, onHold = {}) else RadioGuidePage(vm)
@@ -162,7 +162,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             RadioMapScreen(vm, player, favoriteIds)
             return@Column
         }
-        SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 16.dp)) { focus.clearFocus() }
+        SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }
         Spacer(Modifier.height(8.dp))
 
         val rowFor: @Composable (Station) -> Unit = { st ->

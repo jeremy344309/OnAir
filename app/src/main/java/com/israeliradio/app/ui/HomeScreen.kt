@@ -235,7 +235,7 @@ fun HomeScreen(
                     }
                     HomeSection.COLLECTIONS -> item(key = "collections") {
                         RowHeader(stringResource(R.string.collections))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(COLLECTIONS, key = { it.id }) { col ->
                                 GradientTile(
                                     col.label(hebrew), col.emoji, col.from, col.to,
@@ -285,7 +285,7 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
 
 @Composable
 private fun HomeCard(text: String, action: String?, onAction: () -> Unit, onClose: (() -> Unit)?) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -325,7 +325,7 @@ private fun JumpBackCard(station: Station, onPlay: () -> Unit) {
     Surface(
         tonalElevation = 2.dp,
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlay),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlay),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             StationLogo(station, 72.dp, corner = 14.dp)
