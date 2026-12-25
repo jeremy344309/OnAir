@@ -3,6 +3,7 @@ package com.israeliradio.app.tv
 import android.content.Context
 import android.net.Uri
 import com.israeliradio.app.Diag
+import com.israeliradio.app.data.replaceWith
 import com.israeliradio.app.data.saveText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
