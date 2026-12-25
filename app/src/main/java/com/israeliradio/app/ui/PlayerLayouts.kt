@@ -140,7 +140,8 @@ fun FaceList(faces: List<Face>, room: PlayerRoom, he: Boolean, onOpen: (Face) ->
         for (pair in faces.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (f in pair) Row(Modifier.weight(1f).clip(RoundedCornerShape(36.dp)).person(f, he, onOpen).heightIn(min = 72.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Photo(f, 64.dp); Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) { Name(f, TextAlign.Start, 2); RoleLine(f, TextAlign.Start, 1) }
+                var used by remember(f.name) { mutableIntStateOf(1) }
+                Column(Modifier.weight(1f)) { Name(f, TextAlign.Start, 2) { used = it }; RoleLine(f, TextAlign.Start, 3 - used) }
             }
             if (pair.size < columns) Spacer(Modifier.weight(1f))
         }
@@ -150,7 +151,7 @@ fun FaceList(faces: List<Face>, room: PlayerRoom, he: Boolean, onOpen: (Face) ->
 /** The cover in the middle, one or two people on each side of it, the buttons under it. */
 @Composable
 private fun Around(faces: List<Face>, room: PlayerRoom, he: Boolean, cover: @Composable (Dp, Boolean) -> Unit, buttons: @Composable () -> Unit, onOpen: (Face) -> Unit) {
-    val c = min(room.width, 460.dp) * .467f; val col = (min(room.width, 460.dp) - c) / 2 - 8.dp; val n = faces.size
+    val c = min(room.width, 460.dp) * .467f; val col = (min(room.width, 460.dp) - c) / 2 - 13.dp; val n = faces.size
     val photo = if (n > 2) 76.dp else min(88.dp, col - 4.dp)
     // Three lines for a name and what the person did, whatever their length: the lower photos keep their place.
     val words = 54.dp * room.text; val second = photo + 4.dp + words
@@ -218,7 +219,7 @@ private fun Name(f: Face, align: TextAlign, lines: Int, onLines: (Int) -> Unit =
 @Composable
 private fun RoleLine(f: Face, align: TextAlign, lines: Int) = Text(
     f.role, style = MaterialTheme.typography.bodySmall.copy(lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.2f), color = if (f.onAir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    fontWeight = if (f.onAir) FontWeight.SemiBold else null, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
+    fontWeight = if (f.onAir) FontWeight.SemiBold else null, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp),
 )
 
 /** A round photo, its upper part (where faces are) kept. Whoever is on air has a ring, inside the photo's own size. */

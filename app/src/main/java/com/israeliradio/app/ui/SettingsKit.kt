@@ -94,6 +94,17 @@ fun SettingsRow(title: String, summary: String? = null, icon: Int? = null, chevr
     }
 }
 
+/** A row that opens a choice: its name, and what is chosen now at the end (with large text under it). */
+@Composable
+fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f || value.length > 26) { SettingsRow(title, value, null, chevron = true, onClick = onClick); return }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Spacer(Modifier.width(Spacing.m))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(4.dp)); Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** A row with a switch: the whole row toggles (one stop for TalkBack). */
 @Composable
 fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {

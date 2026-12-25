@@ -40,21 +40,21 @@ val PlayerLayout.label: Int get() = when (this) {
 
 /** "Pictures in the player": each arrangement as a small drawing, and the two switches about people. */
 @Composable
-fun PicturesInPlayer(vm: PlayerViewModel) {
+fun PicturesInPlayer(vm: PlayerViewModel, title: Boolean = true) {
     val chosen by vm.playerLayout.collectAsStateWithLifecycle()
     val photos by vm.peoplePhotos.collectAsStateWithLifecycle(); val years by vm.peopleYears.collectAsStateWithLifecycle()
-    PicturesChoice(if (photos) chosen else PlayerLayout.LARGE, photos, LocalBox.current) { vm.setPlayerLayout(it) }
+    PicturesChoice(if (photos) chosen else PlayerLayout.LARGE, photos, LocalBox.current, title) { vm.setPlayerLayout(it) }
     SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, photos) { vm.setPeoplePhotos(it) }
     SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, years) { vm.setPeopleYears(it) }
 }
 
 @Composable
-fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, onPick: (PlayerLayout) -> Unit) {
+fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, title: Boolean = true, onPick: (PlayerLayout) -> Unit) {
     // A TV has room for one arrangement: people beside the cover, or not.
     val all = if (box) listOf(PlayerLayout.ROW, PlayerLayout.LARGE) else PlayerLayout.entries
     val now = if (box && chosen != PlayerLayout.LARGE) PlayerLayout.ROW else chosen
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.pictures_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
+        if (title) Text(stringResource(R.string.pictures_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         if (!photos) Text(stringResource(R.string.pictures_need_photos), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         for (pair in all.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (l in pair) {

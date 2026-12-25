@@ -69,16 +69,28 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf("") }
-    BackHandler { if (page.isEmpty()) onBack() else page = "" }
+    // Pages one level further down lead back to the page they are on.
+    val up = mapOf("terms" to "help", "diag" to "help", "about" to "help", "pictures" to "player")
+    // (Found by the search: back leads to the search.)
+    var fromSearch by rememberSaveable { mutableStateOf(false) }
+    fun back() { if (fromSearch && page != "search") { fromSearch = false; page = "search" } else { fromSearch = false; page = up[page].orEmpty() } }
+    BackHandler { if (page.isEmpty()) onBack() else back() }
+    val open: (String) -> Unit = { if (it == "tv") onTvSettings?.invoke() else page = it }
+    @Composable fun Page(title: Int, reading: Boolean = false, content: @Composable () -> Unit) = SubPage(stringResource(title), ::back, reading, content)
     when (page) {
-        "home" -> SubPage(stringResource(R.string.customize_home), { page = "" }) { HomeLayoutPage(vm) }
-        "theme" -> SubPage(stringResource(R.string.look_title), { page = "" }) { ThemePage(vm) }
-        "car" -> SubPage(stringResource(R.string.cars_title), { page = "" }) { CarPage(vm) }
-        "data" -> SubPage(stringResource(R.string.backup_row), { page = "" }) { DataPage(vm) }
-        "diag" -> SubPage(stringResource(R.string.diagnostics), { page = "" }) { DiagnosticsPage(vm) }
-        "terms" -> SubPage(stringResource(R.string.terms_title), { page = "" }, reading = true) { AllTerms() }
-        "about" -> SubPage(stringResource(R.string.about_onair), { page = "" }, reading = true) { AboutPage() }
-        else -> SettingsRoot(vm, quality, songLanguage, levelerOn, songId, visualizer, peoplePhotos, peopleYears, onTvSettings, isBox, onBack) { page = it }
+        "player" -> Page(R.string.set_player) { PlayerSettings(vm, songLanguage, songId, visualizer, peoplePhotos, peopleYears) { page = it } }
+        "pictures" -> Page(R.string.pictures_title) { PicturesInPlayer(vm, title = false) }
+        "sound" -> Page(R.string.set_sound) { SoundSettings(vm, quality, levelerOn) }
+        "home" -> Page(R.string.set_home) { HomeLayoutPage(vm) }
+        "look" -> Page(R.string.set_look) { LanguageRow(vm); if (!isBox) ThemePage(vm) }
+        "car" -> Page(R.string.set_car) { CarPage(vm) }
+        "data" -> Page(R.string.set_backup) { DataPage(vm) }
+        "help" -> Page(R.string.set_help) { HelpPage(vm) { page = it } }
+        "diag" -> Page(R.string.diag_send) { DiagnosticsPage(vm) }
+        "terms" -> Page(R.string.terms_title, true) { AllTerms() }
+        "about" -> Page(R.string.about_onair, true) { AboutPage() }
+        "search" -> SettingsSearch(isBox, onTvSettings != null, ::back) { fromSearch = it != "tv"; open(it) }
+        else -> SettingsRoot(vm, isBox, onTvSettings != null, onBack, open)
     }
 }
 
@@ -92,123 +104,184 @@ private fun SubPage(title: String, onBack: () -> Unit, reading: Boolean = false,
     }
 }
 
+/** One line of the first page: where to go, and what is there. */
+private class Place(val key: String, val title: Int, val about: @Composable () -> String, val icon: Int)
+
+/** The eight places of the settings, each saying what is in it. */
+@Composable
+private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
+    val look by vm.look.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle()
+    val places = listOfNotNull(
+        Place("player", R.string.set_player, { stringResource(R.string.set_player_about) }, R.drawable.ic_play),
+        Place("sound", R.string.set_sound, { stringResource(R.string.set_sound_about) }, R.drawable.sym_volume_up),
+        if (tv) Place("tv", R.string.tab_tv, { stringResource(R.string.set_tv_about) }, R.drawable.ic_tv) else null,
+        // The word for "language" is there in both, for whoever can't read the other one.
+        if (isBox) Place("look", R.string.language_title, { "English / עברית" }, R.drawable.ic_public) else Place("look", R.string.set_look, { lookName(look) + ", " + "English / עברית" }, R.drawable.ic_public),
+        if (isBox) null else Place("home", R.string.set_home, { stringResource(R.string.set_home_about) }, R.drawable.ic_home),
+        if (isBox) null else Place("car", R.string.set_car, { stringResource(R.string.set_car_about) }, R.drawable.sym_directions_car),
+        Place("data", R.string.set_backup, { stringResource(R.string.set_backup_about) }, R.drawable.sym_backup),
+        Place("help", R.string.set_help, { (update as? com.israeliradio.app.data.Updates.State.Available)?.let { stringResource(R.string.update_available_fmt, it.release.versionName) } ?: (stringResource(R.string.diag_send) + ", " + stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME)) }, R.drawable.sym_info),
+    )
+    Column(Modifier.fillMaxSize()) {
+        OnAirTopBar(stringResource(R.string.tab_settings), if (isBox) null else onBack) {
+            if (!isBox) IconButton(onClick = { open("search") }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_settings)) }
+        }
+        val at = rememberScrollState()
+        Column(Modifier.fillMaxSize().verticalScroll(at).padding(top = Spacing.xs, bottom = Spacing.xxl)) {
+            for (p in places) Row(
+                Modifier.fillMaxWidth().clickable { open(p.key) }.heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(p.icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) { Text(stringResource(p.title), style = MaterialTheme.typography.titleMedium); Text(p.about(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, VIZ, LANG }
+
+/** Pictures, songs, and the player's window. */
+@Composable
+private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, songId: SongIdMode, visualizer: VisualizerStyle, peoplePhotos: Boolean, peopleYears: Boolean, open: (String) -> Unit) {
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    val layout by vm.playerLayout.collectAsStateWithLifecycle(); val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
+    val insights by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val lyricsLookup by vm.lyricsLookup.collectAsStateWithLifecycle()
+    val songIds = listOf(
+        ChoiceOption(SongIdMode.AUTO, stringResource(R.string.song_id_auto), stringResource(R.string.song_id_auto_desc)),
+        ChoiceOption(SongIdMode.ALWAYS, stringResource(R.string.song_id_always), stringResource(R.string.song_id_always_desc)),
+        ChoiceOption(SongIdMode.OFF, stringResource(R.string.song_id_off)),
+    )
+    val languages = listOf(
+        ChoiceOption(SongLanguage.BY_SONG, stringResource(R.string.song_lang_by_song), stringResource(R.string.song_lang_by_song_desc)),
+        ChoiceOption(SongLanguage.AUTO, stringResource(R.string.song_lang_auto)),
+        ChoiceOption(SongLanguage.HEBREW, stringResource(R.string.language_he)),
+        ChoiceOption(SongLanguage.ENGLISH, stringResource(R.string.language_en)),
+    )
+    val vizOptions = vizOptions()
+    SettingsGroup(stringResource(R.string.set_pictures)) {
+        SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (peoplePhotos) layout.label else PlayerLayout.LARGE.label)) { open("pictures") }
+        SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, peoplePhotos) { vm.setPeoplePhotos(it) }
+        SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, peopleYears) { vm.setPeopleYears(it) }
+    }
+    SettingsGroup(stringResource(R.string.set_songs)) {
+        SettingsValue(stringResource(R.string.song_id_title), songIds.first { it.value == songId }.label) { ask = Ask.SONG_ID }
+        SettingsValue(stringResource(R.string.song_lang_short), languages.first { it.value == songLanguage }.label) { ask = Ask.SONG_LANG }
+        SettingsSwitch(stringResource(R.string.lyrics_lookup), stringResource(R.string.lyrics_lookup_desc), null, lyricsLookup) { vm.setSwitch("lyrics_lookup", it) }
+        val unavailable = music.available == false
+        SettingsSwitch(
+            stringResource(R.string.music_insights_title),
+            when (music.unavailableReason.takeIf { unavailable }) {
+                "crashed" -> stringResource(R.string.music_off_crashed)
+                "low_memory" -> stringResource(R.string.music_off_low_memory)
+                null -> stringResource(R.string.music_insights_desc)
+                else -> stringResource(R.string.music_off_error)
+            },
+            null, insights && !unavailable,
+        ) { on -> if (unavailable && music.unavailableReason != "low_memory") { vm.retryMusic(); vm.setMusicInsights(true) } else vm.setMusicInsights(on) }
+    }
+    SettingsGroup(stringResource(R.string.set_player_window)) {
+        SettingsValue(stringResource(R.string.viz_title), vizOptions.firstOrNull { it.value == visualizer }?.label.orEmpty()) { ask = Ask.VIZ }
+        SettingsSwitch(stringResource(R.string.open_player_short), null, null, openPlayer) { vm.setOpenPlayer(it) }
+    }
+    when (ask) {
+        Ask.SONG_ID -> ChoiceDialog(stringResource(R.string.song_id_title), songIds, songId, { ask = null }) { vm.setSongIdMode(it) }
+        Ask.SONG_LANG -> ChoiceDialog(stringResource(R.string.song_lang_short), languages, songLanguage, { ask = null }) { vm.setSongLanguage(it) }
+        Ask.VIZ -> ChoiceDialog(stringResource(R.string.viz_title), vizOptions, visualizer, { ask = null }) { vm.setVisualizer(it) }
+        else -> Unit
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsRoot(
-    vm: PlayerViewModel, quality: Quality, songLanguage: SongLanguage, levelerOn: Boolean, songId: SongIdMode,
-    visualizer: VisualizerStyle, peoplePhotos: Boolean, peopleYears: Boolean, onTvSettings: (() -> Unit)?, isBox: Boolean, onBack: () -> Unit, open: (String) -> Unit,
-) {
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    var showEq by remember { mutableStateOf(false) }
-    val eqBase by vm.eq.collectAsStateWithLifecycle()
-    val eqOwn by vm.eqOutputs.collectAsStateWithLifecycle()
-    val output by vm.audioOutput.collectAsStateWithLifecycle()
-    val eq = eqOwn[output.key] ?: eqBase
-    val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
-    val idle by vm.idleStopMinutes.collectAsStateWithLifecycle()
-    val insights by vm.musicInsights.collectAsStateWithLifecycle()
-    val music by vm.music.collectAsStateWithLifecycle()
-    val look by vm.look.collectAsStateWithLifecycle()
-    val currentLang = remember(ask) { AppCompatDelegate.getApplicationLocales().toLanguageTags() }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    val qualityLabel = stringResource(when (quality) { Quality.AUTO -> R.string.quality_auto; Quality.HIGH -> R.string.quality_high; Quality.DATA_SAVER -> R.string.quality_saver })
-    val idleLabel = if (idle == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, idle)
-    val songIdLabel = stringResource(when (songId) { SongIdMode.AUTO -> R.string.song_id_auto; SongIdMode.ALWAYS -> R.string.song_id_always; SongIdMode.OFF -> R.string.song_id_off })
-    val songLangLabel = stringResource(when (songLanguage) {
-        SongLanguage.BY_SONG -> R.string.song_lang_by_song; SongLanguage.AUTO -> R.string.song_lang_auto
-        SongLanguage.HEBREW -> R.string.language_he; SongLanguage.ENGLISH -> R.string.language_en
-    })
-    val vizOptions = vizOptions()
-    val lyricsLookup by vm.lyricsLookup.collectAsStateWithLifecycle()
-    val langOptions = listOf(ChoiceOption("", stringResource(R.string.language_system)), ChoiceOption("iw", stringResource(R.string.language_he)), ChoiceOption("en", stringResource(R.string.language_en)))
-    val langNow = when { currentLang.startsWith("iw") || currentLang.startsWith("he") -> "iw"; currentLang.startsWith("en") -> "en"; else -> "" }
-
-    Column(Modifier.fillMaxSize().then(if (isBox) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection))) {
-        if (isBox) OnAirTopBar(stringResource(R.string.tab_settings)) else OnAirLargeTopBar(stringResource(R.string.tab_settings), scroll, onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
-            SettingsGroup(stringResource(R.string.set_playback)) {
-                SettingsRow(stringResource(R.string.quality_title), qualityLabel, R.drawable.ic_wifi) { ask = Ask.QUALITY }
-                SettingsRow(
-                    stringResource(R.string.eq_title),
-                    (if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off)).let { "${outputName(output)}: $it" },
-                    R.drawable.ic_tune,
-                ) { showEq = true }
-                SettingsSwitch(stringResource(R.string.leveler_short), stringResource(R.string.leveler_desc), R.drawable.sym_volume_up, levelerOn) { vm.setLeveler(it) }
-                SettingsSwitch(stringResource(R.string.open_player_short), null, R.drawable.sym_queue_music, openPlayer) { vm.setOpenPlayer(it) }
-                SettingsRow(stringResource(R.string.stop_after_pause), idleLabel, R.drawable.sym_timer) { ask = Ask.IDLE }
-            }
-            SettingsGroup(stringResource(R.string.set_now_playing)) {
-                SettingsRow(stringResource(R.string.song_id_title), songIdLabel, R.drawable.sym_mic) { ask = Ask.SONG_ID }
-                SettingsRow(stringResource(R.string.song_lang_short), songLangLabel, R.drawable.sym_translate) { ask = Ask.SONG_LANG }
-                val unavailable = music.available == false
-                SettingsSwitch(
-                    stringResource(R.string.music_insights_title),
-                    when (music.unavailableReason.takeIf { unavailable }) {
-                        "crashed" -> stringResource(R.string.music_off_crashed)
-                        "low_memory" -> stringResource(R.string.music_off_low_memory)
-                        null -> stringResource(R.string.music_insights_desc)
-                        else -> stringResource(R.string.music_off_error)
-                    },
-                    R.drawable.sym_auto_awesome, insights && !unavailable,
-                ) { on ->
-                    if (unavailable && music.unavailableReason != "low_memory") { vm.retryMusic(); vm.setMusicInsights(true) } else vm.setMusicInsights(on)
-                }
-                SettingsSwitch(stringResource(R.string.lyrics_lookup), stringResource(R.string.lyrics_lookup_desc), R.drawable.sym_lyrics, lyricsLookup) { vm.setSwitch("lyrics_lookup", it) }
-                SettingsRow(stringResource(R.string.viz_title), vizOptions.firstOrNull { it.value == visualizer }?.label, R.drawable.ic_graphic_eq) { ask = Ask.VIZ }
-                SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), R.drawable.sym_person, peoplePhotos) { vm.setPeoplePhotos(it) }
-                SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.people_years_desc), R.drawable.ic_history, peopleYears) { vm.setPeopleYears(it) }
-            }
-            SettingsGroup(stringResource(R.string.set_appearance)) {
-                SettingsRow(stringResource(R.string.language_title), langOptions.first { it.value == langNow }.label, R.drawable.sym_translate) { ask = Ask.LANG }
-                if (!isBox) {
-                    SettingsRow(stringResource(R.string.look_title), lookName(look), R.drawable.sym_palette, chevron = true) { open("theme") }
-                    SettingsRow(stringResource(R.string.customize_home), null, R.drawable.ic_home, chevron = true) { open("home") }
-                }
-            }
-            if (onTvSettings != null || !isBox) SettingsGroup(null) {
-                if (onTvSettings != null) SettingsRow(stringResource(R.string.tab_tv), stringResource(R.string.tv_settings_desc), R.drawable.ic_tv, chevron = true) { onTvSettings() }
-                if (!isBox) SettingsRow(stringResource(R.string.cars_title), stringResource(R.string.cars_desc), R.drawable.sym_directions_car, chevron = true) { open("car") }
-            }
-            SettingsGroup(stringResource(R.string.set_data)) {
-                SettingsRow(stringResource(R.string.backup_row), stringResource(R.string.backup_row_desc), R.drawable.sym_backup, chevron = true) { open("data") }
-            }
-            SettingsGroup(stringResource(R.string.set_about_help)) {
-                UpdatesRow(vm)
-                SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
-                SettingsRow(stringResource(R.string.diagnostics), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
-                SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
-            }
-        }
+private fun SoundSettings(vm: PlayerViewModel, quality: Quality, levelerOn: Boolean) {
+    var ask by remember { mutableStateOf<Ask?>(null) }; var showEq by remember { mutableStateOf(false) }
+    val eqBase by vm.eq.collectAsStateWithLifecycle(); val eqOwn by vm.eqOutputs.collectAsStateWithLifecycle(); val output by vm.audioOutput.collectAsStateWithLifecycle()
+    val eq = eqOwn[output.key] ?: eqBase; val idle by vm.idleStopMinutes.collectAsStateWithLifecycle()
+    val pauses = com.israeliradio.app.data.UserRepository.IDLE_CHOICES.map { m -> ChoiceOption(m, if (m == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, m)) }
+    SettingsGroup(null) {
+        SettingsValue(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label) { ask = Ask.QUALITY }
+        SettingsValue(stringResource(R.string.eq_title), outputName(output) + ": " + if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off)) { showEq = true }
+        SettingsSwitch(stringResource(R.string.leveler_short), stringResource(R.string.leveler_desc), null, levelerOn) { vm.setLeveler(it) }
+        SettingsValue(stringResource(R.string.stop_after_pause), pauses.firstOrNull { it.value == idle }?.label.orEmpty()) { ask = Ask.IDLE }
     }
-
     when (ask) {
         Ask.QUALITY -> ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, { ask = null }) { vm.setQuality(it) }
-        Ask.IDLE -> ChoiceDialog(stringResource(R.string.stop_after_pause),
-            com.israeliradio.app.data.UserRepository.IDLE_CHOICES.map { m ->
-                ChoiceOption(m, if (m == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, m))
-            }, idle, { ask = null }) { vm.setIdleStopMinutes(it) }
-        Ask.SONG_ID -> ChoiceDialog(stringResource(R.string.song_id_title), listOf(
-            ChoiceOption(SongIdMode.AUTO, stringResource(R.string.song_id_auto), stringResource(R.string.song_id_auto_desc)),
-            ChoiceOption(SongIdMode.ALWAYS, stringResource(R.string.song_id_always), stringResource(R.string.song_id_always_desc)),
-            ChoiceOption(SongIdMode.OFF, stringResource(R.string.song_id_off)),
-        ), songId, { ask = null }) { vm.setSongIdMode(it) }
-        Ask.SONG_LANG -> ChoiceDialog(stringResource(R.string.song_lang_short), listOf(
-            ChoiceOption(SongLanguage.BY_SONG, stringResource(R.string.song_lang_by_song), stringResource(R.string.song_lang_by_song_desc)),
-            ChoiceOption(SongLanguage.AUTO, stringResource(R.string.song_lang_auto)),
-            ChoiceOption(SongLanguage.HEBREW, stringResource(R.string.language_he)),
-            ChoiceOption(SongLanguage.ENGLISH, stringResource(R.string.language_en)),
-        ), songLanguage, { ask = null }) { vm.setSongLanguage(it) }
-        Ask.VIZ -> ChoiceDialog(stringResource(R.string.viz_title), vizOptions, visualizer, { ask = null }) { vm.setVisualizer(it) }
-        Ask.LANG -> ChoiceDialog(stringResource(R.string.language_title), langOptions, langNow, { ask = null }) { tag ->
-            vm.setAppLanguage(tag)
-            AppCompatDelegate.setApplicationLocales(if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag))
-        }
-        null -> Unit
+        Ask.IDLE -> ChoiceDialog(stringResource(R.string.stop_after_pause), pauses, idle, { ask = null }) { vm.setIdleStopMinutes(it) }
+        else -> Unit
     }
     if (showEq) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showEq = false }) { EqualizerPanel(vm) }
+}
+
+@Composable
+private fun LanguageRow(vm: PlayerViewModel) {
+    var ask by remember { mutableStateOf(false) }
+    val current = remember(ask) { AppCompatDelegate.getApplicationLocales().toLanguageTags() }
+    val options = listOf(ChoiceOption("", stringResource(R.string.language_system)), ChoiceOption("iw", stringResource(R.string.language_he)), ChoiceOption("en", stringResource(R.string.language_en)))
+    val now = when { current.startsWith("iw") || current.startsWith("he") -> "iw"; current.startsWith("en") -> "en"; else -> "" }
+    SettingsGroup(null) { SettingsRow("Language / שפה", options.first { it.value == now }.label, R.drawable.ic_public, chevron = true) { ask = true } }
+    Spacer(Modifier.height(Spacing.l))
+    if (ask) ChoiceDialog(stringResource(R.string.language_title), options, now, { ask = false }) { tag ->
+        vm.setAppLanguage(tag)
+        AppCompatDelegate.setApplicationLocales(if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag))
+    }
+}
+
+@Composable
+private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
+    SettingsGroup(null) {
+        UpdatesRow(vm)
+        SettingsRow(stringResource(R.string.diag_send), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
+        SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
+        SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
+    }
+}
+
+/** Every setting by name, with other words people use for it, and the page it is on. */
+private class Findable(val title: Int, val page: String, val place: Int, val words: String = "", val box: Boolean = true)
+private val FINDABLE = listOf(
+    Findable(R.string.pictures_title, "pictures", R.string.set_player, "layout cover people faces row tiles arrangement תמונות עטיפה פריסה סידור אנשים שורה אריחים"),
+    Findable(R.string.photos_short, "player", R.string.set_player, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
+    Findable(R.string.years_short, "player", R.string.set_player, "age born birth died גיל לידה פטירה"),
+    Findable(R.string.song_id_title, "player", R.string.set_player, "shazam recognise recognize what song שאזאם זיהוי איזה שיר"),
+    Findable(R.string.song_lang_short, "player", R.string.set_player, "hebrew english names עברית אנגלית שמות"),
+    Findable(R.string.lyrics_lookup, "player", R.string.set_player, "words text karaoke מילים טקסט"),
+    Findable(R.string.music_insights_title, "player", R.string.set_player, "analysis mood key tempo bpm instruments ניתוח קצב סולם כלים אווירה"),
+    Findable(R.string.viz_title, "player", R.string.set_player, "bars wave ring wheel animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
+    Findable(R.string.open_player_short, "player", R.string.set_player, "full screen automatically מסך מלא אוטומטי"),
+    Findable(R.string.quality_title, "sound", R.string.set_sound, "data saver bitrate mobile internet kbps חיסכון נתונים גלישה איכות"),
+    Findable(R.string.eq_title, "sound", R.string.set_sound, "bass treble preset בס טרבל צליל"),
+    Findable(R.string.leveler_short, "sound", R.string.set_sound, "volume normalize loud quiet ווליום עוצמה חזק חלש"),
+    Findable(R.string.stop_after_pause, "sound", R.string.set_sound, "battery idle close timer סוללה סגירה טיימר"),
+    Findable(R.string.tv_settings, "tv", R.string.tab_tv, "channels list m3u guide epg hide order picture mini window ערוצים רשימה לוח הסתרה סדר חלון"),
+    Findable(R.string.language_title, "look", R.string.set_look, "language hebrew english עברית אנגלית שפה"),
+    Findable(R.string.look_title, "look", R.string.set_look, "dark light colors night day retro neon wallpaper font צבעים כהה בהיר לילה יום עיצוב", box = false),
+    Findable(R.string.living_bg, "look", R.string.set_look, "background moving רקע נע", box = false),
+    Findable(R.string.mood_bg, "look", R.string.set_look, "background mood רקע אווירה", box = false),
+    Findable(R.string.home_section_title, "home", R.string.set_home, "rows order hide trending recent start שורות סדר הסתרה פופולריות", box = false),
+    Findable(R.string.tabs_title, "home", R.string.set_home, "tv tab bottom לשונית טלוויזיה", box = false),
+    Findable(R.string.android_auto, "car", R.string.set_car, "car screen מכונית רכב מסך", box = false),
+    Findable(R.string.old_car_title, "car", R.string.set_car, "bluetooth letters hebrew latin בלוטות׳ אותיות", box = false),
+    Findable(R.string.backup_row, "data", R.string.set_backup, "export import save file phone new שמירה שחזור קובץ טלפון חדש"),
+    Findable(R.string.reset_favorites_short, "data", R.string.set_backup, "favorites delete start over מועדפים מחיקה"),
+    Findable(R.string.updates_row, "help", R.string.set_help, "version new download גרסה חדשה הורדה"),
+    Findable(R.string.diag_send, "diag", R.string.set_help, "problem bug log diagnostics help תקלה בעיה דוח עזרה"),
+    Findable(R.string.terms_title, "terms", R.string.set_help, "bitrate buffer hls codec resolution מונחים הסבר"),
+    Findable(R.string.about_onair, "about", R.string.set_help, "credits sources license קרדיטים מקורות"),
+)
+
+@Composable
+private fun SettingsSearch(isBox: Boolean, tv: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }; val word = q.trim().lowercase()
+    val all = FINDABLE.filter { (it.box || !isBox) && (tv || it.page != "tv") }.map { it to stringResource(it.title) }
+    val found = if (word.isEmpty()) all else all.filter { (f, t) -> word.split(' ').all { w -> w in t.lowercase() || f.words.split(' ').any { it.startsWith(w) } } }
+    Column(Modifier.fillMaxSize()) {
+        OnAirTopBar(stringResource(R.string.search_settings), onBack)
+        SearchField(q, { q = it }, stringResource(R.string.search_settings), Modifier.padding(horizontal = 16.dp))
+        if (found.isEmpty()) MessageBox(stringResource(R.string.nothing_found))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Spacing.s)) { for ((f, t) in found) SettingsRow(t, stringResource(f.place), null, chevron = true) { open(f.page) } }
+    }
 }
 
 /** Tabs and the order of the sections on Home. */
@@ -236,7 +309,8 @@ private fun HomeLayoutPage(vm: PlayerViewModel) {
             }
         }
         SettingsSwitch(stringResource(R.string.home_now_on_favs), null, null, HomeSection.NOW_ON_FAVORITES !in hidden) { vm.setHomeSection(HomeSection.NOW_ON_FAVORITES, it) }
-        SettingsButtons { TextButton(onClick = { vm.resetHome() }) { Text(stringResource(R.string.reset_home)) } }
+        SettingsNote(stringResource(R.string.short_home_desc))
+        SettingsButtons { TextButton(onClick = { vm.resetHome() }) { Text(stringResource(R.string.short_home)) } }
     }
 }
 

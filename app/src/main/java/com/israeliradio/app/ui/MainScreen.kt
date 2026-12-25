@@ -85,7 +85,7 @@ fun MainScreen(vm: PlayerViewModel) {
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
     val nav = rememberTvNav()
     val radioGuide = rememberSaveable { mutableStateOf(false) }
-    var heroOnScreen by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
     val tv = ctx.container.tv
@@ -112,9 +112,8 @@ fun MainScreen(vm: PlayerViewModel) {
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
 
     LaunchedEffect(visibleTabs) { if (tab !in visibleTabs) { if (tab == Tab.GUIDE && tvOn) { nav.guide.value = true; tab = Tab.TV } else if (tab == Tab.GUIDE) { radioGuide.value = true; tab = Tab.BROWSE } else tab = Tab.FAVORITES } }
-    // Where the player grows from: the small bar, or the large card on Home.
+    // Where the player grows from.
     var miniRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var heroRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val playerOpen = showPlayer && player.station != null
     var more by remember { mutableStateOf(false) }
     LaunchedEffect(playerOpen) { if (!playerOpen) more = false }
@@ -125,18 +124,17 @@ fun MainScreen(vm: PlayerViewModel) {
         bottomBar = {
             // The page of the channel being watched has the whole screen.
             if (!onWatchPage) Column {
-                // On Home the large card shows what's playing; the small bar is for the other tabs.
                 val tvAway = tvState.channel != null
                 if (tvAway) TvMiniBar(onOpen = { showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
-                AnimatedVisibility(visible = player.station != null && (!tvAway || player.wantsToPlay) && !(tab == Tab.FAVORITES && !showSettings && heroOnScreen)) {
+                AnimatedVisibility(visible = player.station != null && (!tvAway || player.wantsToPlay)) {
                     MiniPlayer(
-                        player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
+                        vm, player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
                         modifier = Modifier.onGloballyPositioned { miniRect = it.boundsInRoot() },
                     )
                 }
                 OnAirNavigationBar(visibleTabs, tab) { t ->
                     // Tapping Home closes Settings.
-                    if (t == Tab.FAVORITES || t != tab) showSettings = false
+                    if (t == Tab.FAVORITES || t != tab) { showSettings = false; searching = false }
                     if (t == Tab.TV) { showTvSettings = false; if (tab == t) { if (nav.place.value.isEmpty() && !nav.searching.value) nav.guide.value = false; nav.home() } }
                     if (t == Tab.BROWSE && tab == t) radioGuide.value = false
                     // Tapping My media while in it goes back to its list.
@@ -151,7 +149,8 @@ fun MainScreen(vm: PlayerViewModel) {
         Box((if (fullTv.on) Modifier.fillMaxSize() else if (onWatchPage) Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier) else Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding))) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSettings) SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false })
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onOpenPlayer = { showPlayer = true }, onHeroVisible = { heroOnScreen = it }, onHeroBounds = { heroRect = it })
+                    else if (searching) SearchEverywhere(vm, player, favoriteIds, tvOn, onPlayTv = playTv) { searching = false }
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
                 Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide)
                 Tab.TV -> if (showTvSettings) TvSettingsScreen(isBox = false) { showTvSettings = false }
@@ -162,7 +161,7 @@ fun MainScreen(vm: PlayerViewModel) {
 
     PlayerSheet(
         open = playerOpen,
-        from = { if (tab == Tab.FAVORITES && !showSettings && heroOnScreen) heroRect else miniRect },
+        from = { miniRect },
         onClose = { showPlayer = false },
         header = { PlayerHeader(vm, player) { more = true } },
     ) {
@@ -180,7 +179,7 @@ fun MainScreen(vm: PlayerViewModel) {
 }
 
 @Composable
-private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.SongInfo?, onOpen: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+private fun MiniPlayer(vm: PlayerViewModel, player: PlayerUi, song: com.israeliradio.app.songinfo.SongInfo?, onOpen: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     // A floating card above the tabs, with the look's own frame.
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current
     val shape = if (style.corner == 0.dp) MaterialTheme.shapes.large else androidx.compose.foundation.shape.RoundedCornerShape(style.corner.coerceAtMost(20.dp))
@@ -191,7 +190,15 @@ private fun MiniPlayer(player: PlayerUi, song: com.israeliradio.app.songinfo.Son
             .clip(shape).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen),
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SongArt(song, player.station, 48.dp, corner = if (style.corner == 0.dp) 0.dp else 9.dp)
+            // The cover, and who sings in its corner.
+            val photosOn by vm.peoplePhotos.collectAsStateWithLifecycle()
+            val singer by androidx.compose.runtime.produceState<String?>(null, song?.key, song?.complete, photosOn) {
+                value = if (song == null || !photosOn || !song.complete) null else runCatching { vm.people(song, vm.songHebrew(song)) }.getOrNull()?.firstOrNull { it.performer }?.info?.imageUrl
+            }
+            Box(Modifier.size(if (singer != null) 56.dp else 48.dp, 48.dp)) {
+                SongArt(song, player.station, 48.dp, corner = if (style.corner == 0.dp) 0.dp else 9.dp)
+                readablePhoto(singer)?.let { url -> coil3.compose.AsyncImage(url, null, Modifier.align(Alignment.BottomEnd).size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop, onError = { photoFailed(url, it.result.throwable) }) }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(player.title ?: "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -602,7 +602,7 @@ private fun SongTab(vm: PlayerViewModel, player: PlayerUi, station: Station, np:
         TextButton(onClick = refresh.run, enabled = refresh.message != R.string.refresh_checking, modifier = Modifier.align(if (song != null) Alignment.Start else Alignment.CenterHorizontally), contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
             Text(stringResource(if (song != null) R.string.wrong_song else R.string.which_song))
         }
-        if (!LocalBox.current) { LayoutsHint(); NotificationsHint(player) }
+        if (!LocalBox.current) LayoutsHint()
     }
 }
 
@@ -681,22 +681,6 @@ private fun OnAirLine(vm: PlayerViewModel, np: NowPlaying?, withSong: Boolean, t
         val imgs = found.mapNotNull { p -> p.info?.imageUrl?.let { ViewerImage(it, p.name) } }.ifEmpty { listOfNotNull(np.programImage?.let { ViewerImage(it, program ?: host ?: "") }) }
         ImageViewer(imgs, imgs.indexOfFirst { it.url == at }.coerceAtLeast(0)) { viewer = null }
     }
-}
-
-/** Without notifications Android can't show the player on the lock screen: offer to turn them on. */
-@Composable
-private fun NotificationsHint(player: PlayerUi) {
-    val ctx = LocalContext.current
-    val on = remember(player.playing) { androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-    if (on) return
-    androidx.compose.material3.AssistChip(
-        onClick = {
-            runCatching {
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        },
-        label = { Text(stringResource(R.string.notifications_off_hint)) },
-    )
 }
 
 // ---------------------------------------------------------------- bottom row and "More"

@@ -55,6 +55,13 @@ enum class HomeSection { ARTISTS_ON, JUMP_BACK, ON_TV, FAVORITES, NOW_ON_FAVORIT
 
 /** Home rows in their default order ("What's on now" is a switch for the favorites, not a row). */
 val DEFAULT_HOME_ORDER = listOf(
+    HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.FAVORITES, HomeSection.ON_TV, HomeSection.RECENT, HomeSection.TIME_OF_DAY,
+    HomeSection.MY_STREAMS, HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS,
+)
+/** The rows a new installation doesn't show until they are switched on. */
+val DEFAULT_HOME_HIDDEN = setOf(HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS)
+/** The order up to 2.2, when every row was shown: kept for everyone who had it. */
+internal val HOME_ORDER_UNTIL_2_2 = listOf(
     HomeSection.ARTISTS_ON, HomeSection.JUMP_BACK, HomeSection.ON_TV, HomeSection.FAVORITES, HomeSection.RECENT, HomeSection.MY_STREAMS,
     HomeSection.TIME_OF_DAY, HomeSection.TRENDING, HomeSection.FOR_YOU, HomeSection.COLLECTIONS,
 )
@@ -248,27 +255,42 @@ class UserRepository(
 
     /** Home sections the user turned off. */
     val homeHidden: StateFlow<Set<HomeSection>> = prefs
-        .map { p -> p[homeHiddenKey].orEmpty().mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet() }
+        .map { p -> hiddenHere(p).mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet() }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptySet())
     suspend fun setHomeSection(s: HomeSection, visible: Boolean) {
         save { p ->
-            val cur = p[homeHiddenKey].orEmpty()
+            val cur = hiddenHere(p)
             p[homeHiddenKey] = if (visible) cur - s.name else cur + s.name
         }
     }
 
-    val homeOrder: StateFlow<List<HomeSection>> = prefs.map { homeOrderFrom(it[homeOrderKey]) }
+    val homeOrder: StateFlow<List<HomeSection>> = prefs.map { homeOrderFrom(orderHere(it)) }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, DEFAULT_HOME_ORDER)
     /** Moves a Home row up (-1) or down (+1). */
     suspend fun moveHomeSection(s: HomeSection, delta: Int) {
         save { p ->
-            val list = homeOrderFrom(p[homeOrderKey]).toMutableList()
+            val list = homeOrderFrom(orderHere(p)).toMutableList()
             val i = list.indexOf(s); val j = (i + delta).coerceIn(0, list.lastIndex)
             if (i >= 0 && i != j) { list.removeAt(i); list.add(j, s) }
             p[homeOrderKey] = list.joinToString(",") { it.name }
         }
     }
-    suspend fun resetHome() { save { it.remove(homeOrderKey); it.remove(homeHiddenKey) } }
+    /** Back to the first Home: favorites, TV, recently played and something for the time of day. */
+    suspend fun resetHome() { save { it.remove(homeOrderKey); it.remove(homeHiddenKey); it[homeKeptKey] = true } }
+
+    // Until 2.2 nothing was written down for someone who never changed Home. The shorter Home is for new
+    // installations: everyone else's rows are written down once, as they were, before it counts.
+    private val homeKeptKey = booleanPreferencesKey("home_kept")
+    private val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime != it.lastUpdateTime } }.getOrDefault(false)
+    private fun asBefore(p: androidx.datastore.preferences.core.Preferences) = p[homeKeptKey] != true && updated
+    private fun orderHere(p: androidx.datastore.preferences.core.Preferences): String? = p[homeOrderKey] ?: if (asBefore(p)) HOME_ORDER_UNTIL_2_2.joinToString(",") { it.name } else null
+    private fun hiddenHere(p: androidx.datastore.preferences.core.Preferences): Set<String> = p[homeHiddenKey] ?: if (asBefore(p)) emptySet() else DEFAULT_HOME_HIDDEN.map { it.name }.toSet()
+    private fun writeHomeDown(p: androidx.datastore.preferences.core.MutablePreferences) {
+        if (p[homeKeptKey] == true) return
+        if (updated) { orderHere(p)?.let { p[homeOrderKey] = it }; p[homeHiddenKey] = hiddenHere(p) }
+        p[homeKeptKey] = true
+    }
+    init { scope.launch { if (prefs.first()[homeKeptKey] != true) save(::writeHomeDown) } }
 
     /** Android Auto: "Song info" tab, quality in the subtitle, people photos inside the album art. */
     val carInfoTab: StateFlow<Boolean> = prefs.map { it[carInfoKey] ?: true }
@@ -467,6 +489,9 @@ class UserRepository(
             val resetDone = p[lookResetKey] == true
             p.clear()
             if (resetDone) p[lookResetKey] = true
+            // A backup from before 2.3 that says nothing about Home means the rows of then.
+            if (plan.none { it.key == homeKeptKey.name }) { p[homeOrderKey] = HOME_ORDER_UNTIL_2_2.joinToString(",") { it.name }; p[homeHiddenKey] = emptySet() }
+            p[homeKeptKey] = true
             for (e in plan) when (e.type) {
                 "s" -> p[stringPreferencesKey(e.key)] = e.value as String
                 "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(e.key)] = e.value as Int
@@ -487,7 +512,7 @@ class UserRepository(
 
         /** The app's own settings and their types: a backup must agree, or nothing is restored. */
         private val KNOWN = mapOf(
-            "state_json" to "s", "quality" to "s", "song_lang" to "s", "song_id" to "s", "visualizer" to "s", "player_layout" to "s",
+            "state_json" to "s", "quality" to "s", "song_lang" to "s", "song_id" to "s", "visualizer" to "s", "player_layout" to "s", "home_kept" to "b",
             "home_order" to "s", "eq_preset" to "s", "eq_gains" to "s", "home_hidden" to "ss",
             "leveler" to "b", "people_photos" to "b", "people_years" to "b", "open_player" to "b",
             "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",

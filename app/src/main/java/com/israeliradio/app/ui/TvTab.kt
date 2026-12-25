@@ -321,7 +321,7 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onMore: (TvChannel,
 }
 
 @Composable
-private fun ProgramRow(p: TvProgram, ch: TvChannel, now: Long, onClick: () -> Unit) {
+internal fun ProgramRow(p: TvProgram, ch: TvChannel, now: Long, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         ChannelLogo(ch, 40.dp); Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
