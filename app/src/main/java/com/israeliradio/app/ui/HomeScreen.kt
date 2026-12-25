@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -121,7 +120,7 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.app_name)) {
             IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_word)) }
-            androidx.compose.material3.FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
+            FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
                 // A dot while a newer version waits.
                 androidx.compose.material3.BadgedBox(badge = { if (newer != null) androidx.compose.material3.Badge() }) { Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
@@ -294,8 +293,8 @@ private fun HomeCard(text: String, action: String?, onAction: () -> Unit, onClos
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (onClose != null) androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.not_now)) }
-                if (action != null) androidx.compose.material3.TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
+                if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(R.string.not_now)) }
+                if (action != null) TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -383,7 +382,7 @@ private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Uni
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.edit_favorites), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
+                    TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
                 }
             }
             items(favorites, key = { it.id }) { st ->
@@ -393,7 +392,7 @@ private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Uni
                     Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     IconButton(onClick = { onMove(st.id, -1) }, enabled = i > 0) { Icon(painterResource(R.drawable.ic_arrow_up), stringResource(R.string.move_earlier) + ": " + name) }
                     IconButton(onClick = { onMove(st.id, 1) }, enabled = i < favorites.lastIndex) { Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.move_later) + ": " + name) }
-                    androidx.compose.material3.TextButton(onClick = { onRemove(st.id) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { onRemove(st.id) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

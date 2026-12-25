@@ -38,7 +38,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -152,6 +151,10 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     })
     DisposableEffect(Unit) { val h: (KeyEvent) -> Boolean = { handler(it) }; keys.push(h); onDispose { keys.pop(h) } }
     LaunchedEffect(number.digits) { if (number.digits.isNotEmpty()) { delay(1_800); jump() } }
+    // Said once, over the first channel: what the arrows and OK do here.
+    val ctx = LocalContext.current; val ui = remember(ctx) { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    var teach by remember { mutableStateOf(!ui.getBoolean("box_watch_hint_done", false)) }
+    LaunchedEffect(teach, st.picture) { if (teach && st.picture) { delay(9_000); teach = false; ui.edit().putBoolean("box_watch_hint_done", true).apply() } }
     LaunchedEffect(note) { if (note != null) { delay(2_000); note = null } }
     LaunchedEffect(st.channel?.id) { banner = true; delay(4_500); banner = false }
     LaunchedEffect(bar, touched, st.wantsToPlay) { if (bar && st.wantsToPlay) { delay(7_000); bar = false } }
@@ -193,6 +196,7 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
             if (over == Over.INFO) BoxInfoPanel(Modifier.width(400.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(start = 20.dp, end = 32.dp, top = 27.dp, bottom = 27.dp))
         }
         BoxNumber(number.digits, Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 27.dp))
+        if (teach && st.picture && note == null && over == null && !bar) Text(stringResource(R.string.box_hint_watch), color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .75f)).padding(horizontal = 22.dp, vertical = 12.dp))
         note?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .75f)).padding(horizontal = 22.dp, vertical = 12.dp)) }
     }
     val close = { dialog = "" }

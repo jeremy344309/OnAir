@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -122,7 +121,7 @@ internal fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: 
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        androidx.compose.material3.TextButton(onClick = onLyrics, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.lyrics), maxLines = 1) }
+        TextButton(onClick = onLyrics, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.lyrics), maxLines = 1) }
         IconButton(onClick = onSave) {
             Icon(
                 painterResource(if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border),
@@ -162,7 +161,7 @@ fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> 
                         )
                     }
                     val removeLabel = stringResource(R.string.remove) + ": " + s.song.displayTitle(he)
-                    androidx.compose.material3.TextButton(onClick = { vm.removeSavedSong(s.song.key) }, modifier = Modifier.semantics { contentDescription = removeLabel }) { Text(stringResource(R.string.remove)) }
+                    TextButton(onClick = { vm.removeSavedSong(s.song.key) }, modifier = Modifier.semantics { contentDescription = removeLabel }) { Text(stringResource(R.string.remove)) }
                 }
                 HorizontalDivider(Modifier.padding(start = 94.dp), thickness = 0.5.dp)
             }

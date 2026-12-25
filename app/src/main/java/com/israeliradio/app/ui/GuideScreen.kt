@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -159,7 +158,7 @@ private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> 
 private fun GuideHead(day: LocalDate, zone: ZoneId, timeline: Boolean, onSwitch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(dayName(day) + if (zone == ISRAEL && ZoneId.systemDefault() != ISRAEL) ", " + stringResource(R.string.israel_time) else "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        androidx.compose.material3.TextButton(onClick = onSwitch) { Text(stringResource(if (timeline) R.string.show_as_list else R.string.show_as_timeline)) }
+        TextButton(onClick = onSwitch) { Text(stringResource(if (timeline) R.string.show_as_list else R.string.show_as_timeline)) }
     }
 }
 
@@ -209,7 +208,7 @@ private fun GuideList(
                             val some = remember(list, since) { list.filter { it.end > since }.take(4) }
                             if (some.isEmpty()) Box(Modifier.padding(6.dp)) { RowNote(R.string.no_schedule_short) }
                             for (p in some) ProgramLine(p, zone, onItem)
-                            if (list.size > some.size && (at != GuideWhen.TONIGHT || some.isEmpty())) androidx.compose.material3.TextButton(onClick = { whole = id }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.whole_day)) }
+                            if (list.size > some.size && (at != GuideWhen.TONIGHT || some.isEmpty())) TextButton(onClick = { whole = id }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.whole_day)) }
                         }
                     }
                 }
@@ -249,7 +248,7 @@ fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvCh
         GuideWaits(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         val items = tvItems(from, to, channels)
-        if (channels.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); androidx.compose.material3.TextButton(onClick = onFilter, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.filter_title)) }; return@Column }
+        if (channels.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); TextButton(onClick = onFilter, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.filter_title)) }; return@Column }
         GuideHead(g.day, g.zone, prefs.guideTimeline) { c.tvChannels.edit { it.copy(guideTimeline = !prefs.guideTimeline) } }
         val rows = remember(channels, hebrew) { channels.map { it.id to it.displayName(hebrew) } }; val key = "${g.at}|${g.day}|${g.zone}|${g.again}"
         if (!prefs.guideTimeline) GuideList(rows, items.first, items.second, g.at, g.day, g.zone, g.now, key, icon = { id -> byId[id]?.let { ChannelLogo(it, 46.dp) } }, rowLabel = R.string.watch_fmt, onRow = { id -> byId[id]?.let { onPlay(it, channels) } }, onRowHold = { id -> byId[id]?.let(onMore) }) { detail = it }
@@ -297,7 +296,7 @@ fun RadioGuidePage(vm: PlayerViewModel) {
 }
 
 @Composable
-private fun PlayNamed(onPlay: () -> Unit) { androidx.compose.material3.FilledTonalButton(onClick = onPlay, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.play)) } }
+private fun PlayNamed(onPlay: () -> Unit) { FilledTonalButton(onClick = onPlay, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.play)) } }
 
 /** Radio schedules, station by station as they arrive; second: rows that couldn't be loaded. */
 @Composable
@@ -379,6 +378,16 @@ internal fun GuideGrid(
                 TimeRuler(side, from, to, zone, perMin, width, now)
             }
             Box(Modifier.weight(1f)) {
+                // The red line at this moment, behind everything (a programme that is on draws its own piece of it, under its words).
+                Layout(
+                    { Box(Modifier.width(2.dp).fillMaxHeight().background(NOW_RED)) }, Modifier.fillMaxSize().padding(start = 16.dp + names).clipToBounds(),
+                ) { m, cons ->
+                    val line = m.first().measure(Constraints(maxWidth = cons.maxWidth, minHeight = cons.maxHeight, maxHeight = cons.maxHeight))
+                    layout(cons.maxWidth, cons.maxHeight) {
+                        val x = ((now - from) / 60_000f * perMin - side.x).toInt()
+                        if (now in from..to && x >= 0 && x < cons.maxWidth) line.placeRelative(x, 0)
+                    }
+                }
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(rows, key = { it.first }) { (id, name) ->
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp).height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
@@ -397,16 +406,6 @@ internal fun GuideGrid(
                                 else -> GuideRow(list, side, from, zone, perMin, width, now, remote?.item?.takeIf { on }?.start, onItem.takeIf { remote == null })
                             }
                         }
-                    }
-                }
-                // The red line at this moment.
-                Layout(
-                    { Box(Modifier.width(2.dp).fillMaxHeight().background(NOW_RED)) }, Modifier.fillMaxSize().padding(start = 16.dp + names).clipToBounds(),
-                ) { m, cons ->
-                    val line = m.first().measure(Constraints(maxWidth = cons.maxWidth, minHeight = cons.maxHeight, maxHeight = cons.maxHeight))
-                    layout(cons.maxWidth, cons.maxHeight) {
-                        val x = ((now - from) / 60_000f * perMin - side.x).toInt()
-                        if (now in from..to && x >= 0 && x < cons.maxWidth) line.placeRelative(x, 0)
                     }
                 }
             }
@@ -470,9 +469,10 @@ private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, zone: Zo
                     Modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp))
                         .background(if (here) c.primary else if (on) c.primaryContainer else c.surfaceContainerHigh)
                         // How much of it is over already.
-                        .then(if (on && !here) Modifier.drawBehind {
+                        .then(if (on) Modifier.drawBehind {
                             val a = ((p.start - from) / 60_000f * perMin - side.x).coerceAtLeast(0f); val w = ((now - from) / 60_000f * perMin - side.x - a).coerceIn(0f, size.width)
-                            drawRect(c.primary.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                            if (!here) drawRect(c.primary.copy(alpha = .28f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                            if (w > 0f && w < size.width) drawRect(NOW_RED.copy(alpha = .75f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else w, 0f), androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height))
                         } else Modifier)
                         .then(if (onItem != null) Modifier.clickable { onItem(p) } else Modifier).semantics { contentDescription = spoken }.padding(horizontal = 10.dp),
                     contentAlignment = Alignment.CenterStart,

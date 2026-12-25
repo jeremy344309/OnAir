@@ -293,7 +293,7 @@
     <string name="error_gave_up">התחנה לא זמינה. לחצו על ניגון כדי לנסות שוב.</string>
     <string name="error_episode">לא הצלחנו לנגן. בדקו את החיבור ונסו שוב.</string>
     <string name="my_files">הקבצים שלי</string>
-    <string name="my_files_empty">בחרו תיקייה עם מוזיקה (או סרטונים) בטלפון כדי לנגן את הקבצים כאן וברכב.</string>
+    <string name="my_files_empty">בחרו תיקייה עם מוזיקה (או סרטונים) במכשיר כדי לנגן את הקבצים כאן וברכב.</string>
     <string name="my_files_add">הוספת תיקייה</string>
     <string name="my_files_search">חיפוש בקבצים</string>
     <string name="my_files_count_fmt">%1$d קבצים</string>
@@ -627,7 +627,7 @@
     <string name="remove_list_confirm">להסיר את ״%s״ ואת הערוצים שלה?</string>
     <string name="tv_settings">הגדרות טלוויזיה</string>
     <string name="channel_lists">רשימות ערוצים</string>
-    <string name="channels_order_hint">החצים מזיזים ערוץ, המתג מסתיר אותו, ולחיצה על השם פותחת את המדינה, הקטגוריה והלוח שלו.</string>
+    <string name="channels_order_hint">החצים מזיזים ערוץ. כיבוי המתג מסתיר אותו. לחיצה על השם פותחת את המדינה, הקטגוריה והלוח שלו.</string>
     <string name="show_all_hidden">להציג את כל המוסתרים</string>
     <string name="group_names">שמות הקטגוריות</string>
     <string name="group_names_desc">לתת לקטגוריה שם משלך</string>
@@ -924,7 +924,6 @@
     <string name="pic_duo">עטיפה ואמן באותו גודל</string>
     <string name="pic_large">עטיפה גדולה, כמו קודם</string>
     <string name="pic_box_people">עטיפה ואנשים</string>
-    <string name="chosen">נבחר</string>
     <string name="person_picture">תמונה</string>
     <string name="about_artist">על האמן</string>
     <string name="the_artist">ביצוע</string>
@@ -968,4 +967,8 @@
     <string name="all_countries">כל המדינות</string>
     <string name="diag_holds">יש בו: שמות הערוצים והתחנות שהושמעו, איך התמונה והקול מגיעים, תקלות, שירים שזוהו וקריסות. אין בו אף פעם: קישורי ערוצים (רק האתר שלהם) ושמות הקבצים שלך.</string>
     <string name="your_lists">הרשימות שלך</string>
+    <string name="pic_up_to_fmt">עד %d אנשים</string>
+    <string name="pic_one">האמן</string>
+    <string name="pic_nobody">בלי אנשים</string>
+    <string name="box_hint_watch">למעלה ולמטה: ערוץ אחר. OK: עוד כפתורים.</string>
 </resources>

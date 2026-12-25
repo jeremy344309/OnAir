@@ -27,7 +27,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +71,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val he = isHebrew()
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.my_listening), onBack) {
-            if ((sum?.since ?: 0L) > 0) androidx.compose.material3.TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.clear_history)) }
+            if ((sum?.since ?: 0L) > 0) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.clear_history)) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ListeningPeriod.entries.forEach { p ->
@@ -168,7 +167,7 @@ fun FollowedArtistsList(vm: PlayerViewModel, followed: List<FollowedArtist>, sav
                     Text(a.name(he), style = MaterialTheme.typography.bodyLarge.byContent())
                     heard[a]?.let { Text(stringResource(R.string.last_heard_fmt, dayName(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                androidx.compose.material3.TextButton(onClick = { vm.toggleArtist(a) }) { Text(stringResource(R.string.unfollow)) }
+                TextButton(onClick = { vm.toggleArtist(a) }) { Text(stringResource(R.string.unfollow)) }
             }
         }
         if (suggestions.isNotEmpty()) {

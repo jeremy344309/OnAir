@@ -56,7 +56,7 @@ class PlayerRoom(val width: Dp, val height: Dp, /** the phone's text size */ val
 /** The layout that can be shown here: some need more width, or smaller text, than there is. */
 fun layoutFor(chosen: PlayerLayout, room: PlayerRoom, people: Int): PlayerLayout {
     val l = when (chosen) {
-        PlayerLayout.AROUND -> if (room.width >= 384.dp && room.text <= 1.3f) chosen else PlayerLayout.ROW
+        PlayerLayout.AROUND -> if (room.width >= 384.dp && room.text < 1.25f) chosen else PlayerLayout.ROW
         PlayerLayout.TILES -> if (room.width >= 384.dp && room.text <= 1.3f) chosen else PlayerLayout.ROW
         PlayerLayout.DUO -> if (room.text <= 1.6f) chosen else PlayerLayout.ROW
         else -> chosen

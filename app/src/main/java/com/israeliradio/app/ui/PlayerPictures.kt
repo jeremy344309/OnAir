@@ -68,7 +68,7 @@ fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, title: B
                     Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerLowest), contentAlignment = Alignment.Center) { Drawing(l) }
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(if (box && l == PlayerLayout.ROW) R.string.pic_box_people else l.label), style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Bold else null, textAlign = TextAlign.Center, color = if (on) c.onSecondaryContainer else c.onSurface)
-                    if (on) Text(stringResource(R.string.chosen), style = MaterialTheme.typography.labelMedium, color = if (on) c.onSecondaryContainer else c.primary)
+                    if (!box) Text(if (l.places == 0) stringResource(R.string.pic_nobody) else if (l.places == 1) stringResource(R.string.pic_one) else stringResource(R.string.pic_up_to_fmt, l.places), style = MaterialTheme.typography.bodySmall, color = if (on) c.onSecondaryContainer else c.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))

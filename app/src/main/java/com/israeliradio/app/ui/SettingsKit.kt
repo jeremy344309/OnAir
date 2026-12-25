@@ -27,7 +27,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,11 +82,7 @@ private fun RowTexts(title: String, summary: String?, modifier: Modifier, danger
 /** A row that opens something (a dialog or a sub-page); shows its current value under the title. */
 @Composable
 fun SettingsRow(title: String, summary: String? = null, icon: Int? = null, chevron: Boolean = false, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = Spacing.l, vertical = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    PressRow(RowAct.Open(onClick), enabled = enabled) {
         RowIcon(icon)
         RowTexts(title, summary, Modifier.weight(1f), danger)
         if (chevron) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -98,7 +93,7 @@ fun SettingsRow(title: String, summary: String? = null, icon: Int? = null, chevr
 @Composable
 fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
     if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f || value.length > 26) { SettingsRow(title, value, null, chevron = true, onClick = onClick); return }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+    PressRow(RowAct.Open(onClick)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Spacer(Modifier.width(Spacing.m))
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(4.dp)); Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -108,12 +103,7 @@ fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
 /** A row with a switch: the whole row toggles (one stop for TalkBack). */
 @Composable
 fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = Spacing.l, vertical = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    PressRow(RowAct.Switch(checked) { onChange(!checked) }, enabled = enabled) {
         RowIcon(icon)
         RowTexts(title, summary, Modifier.weight(1f))
         Spacer(Modifier.width(Spacing.m))
@@ -142,11 +132,9 @@ fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T,
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { i, o ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).boxFirst(o.value == selected || i == 0 && options.none { it.value == selected })
-                            .selectable(selected = o.value == selected, role = Role.RadioButton, onClick = { onPick(o.value); onDismiss() })
-                            .padding(vertical = Spacing.s),
-                        verticalAlignment = Alignment.CenterVertically,
+                    PressRow(
+                        RowAct.Choose(o.value == selected) { onPick(o.value); onDismiss() }, Modifier.clip(MaterialTheme.shapes.medium).boxFirst(o.value == selected || i == 0 && options.none { it.value == selected }),
+                        least = 48.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (LocalBox.current) 14.dp else 0.dp, vertical = Spacing.s),
                     ) {
                         RadioButton(selected = o.value == selected, onClick = null)
                         Spacer(Modifier.width(Spacing.m))

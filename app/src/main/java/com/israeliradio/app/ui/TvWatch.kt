@@ -47,7 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -465,13 +463,14 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
             OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); onClose() }
             OptionRow(stringResource(R.string.close_channel), "") { tv.stop(); onClose() }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
+            FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
         }
     }
 }
 
 @Composable
 internal fun OptionRow(title: String, value: String, onClick: () -> Unit) {
+    if (LocalBox.current) { SettingsValue(title, value, onClick); return }
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp))
@@ -522,7 +521,7 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.category_word), categoryName(now.category.orEmpty(), prefs.groupNames)) { ask = "category" }
             OptionRow(stringResource(R.string.language_word), now.languages.firstOrNull()?.let { languageName(it) } ?: stringResource(R.string.none_word)) { ask = "language" }
             if (own?.country != null || own?.category != null || own?.language != null) TextButton(onClick = { set(null, null, null) }) { Text(auto) }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.done_word)) }
+            FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.done_word)) }
         }
     }
     val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)

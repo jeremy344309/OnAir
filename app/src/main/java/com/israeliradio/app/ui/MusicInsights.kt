@@ -161,7 +161,7 @@ private fun InsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?
                 }
             }
             // Something is left out in the short view only when there is a lot.
-            if (shown.size > 4 || chips.size > 4) androidx.compose.material3.TextButton(
+            if (shown.size > 4 || chips.size > 4) TextButton(
                 onClick = { all = !all }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             ) { Text(stringResource(if (all) R.string.show_less else R.string.mi_more), style = MaterialTheme.typography.labelLarge) }

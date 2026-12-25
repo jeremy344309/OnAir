@@ -25,10 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -395,7 +393,7 @@ private fun DiagnosticsPage(vm: PlayerViewModel) {
         SettingsSwitch(stringResource(R.string.diag_keep), stringResource(R.string.diag_keep_desc), R.drawable.sym_bug_report, diagOn) { vm.setDiag(it) }
         SettingsNote(stringResource(R.string.diag_holds))
         SettingsButtons {
-            androidx.compose.material3.FilledTonalButton(onClick = {
+            FilledTonalButton(onClick = {
                 scope.launch {
                     val f = vm.buildReport()
                     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".reports", f)
@@ -454,7 +452,7 @@ private fun UpdatesRow(vm: PlayerViewModel) {
         }
         when (st) {
             is com.israeliradio.app.data.Updates.State.Available, is com.israeliradio.app.data.Updates.State.Ready -> SettingsButtons {
-                androidx.compose.material3.Button(onClick = {
+                Button(onClick = {
                     when (val s = st) {
                         is com.israeliradio.app.data.Updates.State.Available -> scope.launch { vm.installUpdate(s.release) }
                         is com.israeliradio.app.data.Updates.State.Ready -> vm.openInstaller(s)

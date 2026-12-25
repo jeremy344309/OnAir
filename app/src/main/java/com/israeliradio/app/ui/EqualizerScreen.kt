@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -71,14 +70,6 @@ private fun outputIcon(o: AudioOutput) = when (o.kind) {
 /** Equalizer: on/off, presets and 10 band sliders. */
 @Composable
 fun EqualizerPanel(vm: PlayerViewModel) {
-    // A frequency scale (low notes on the left, sliders up = louder) reads the same in every language.
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        EqualizerPanelLtr(vm)
-    }
-}
-
-@Composable
-private fun EqualizerPanelLtr(vm: PlayerViewModel) {
     val base by vm.eq.collectAsStateWithLifecycle()
     val own by vm.eqOutputs.collectAsStateWithLifecycle()
     val now by vm.audioOutput.collectAsStateWithLifecycle()
@@ -126,7 +117,8 @@ private fun EqualizerPanelLtr(vm: PlayerViewModel) {
             if (eq.preset == "custom") androidx.compose.material3.SuggestionChip(onClick = {}, enabled = false, label = { Text(stringResource(R.string.eq_custom)) })
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        // A frequency scale (low notes on the left, sliders up = louder) reads the same in every language.
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             EqPresets.BANDS.forEachIndexed { i, hz ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     val g = gains.getOrElse(i) { 0f }
@@ -144,7 +136,7 @@ private fun EqualizerPanelLtr(vm: PlayerViewModel) {
                     Text(if (hz >= 1000) "${hz / 1000}k" else "$hz", style = MaterialTheme.typography.labelSmall)
                 }
             }
-        }
+        } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             // A headset you no longer have.
             if (picked.key in own && picked.key.startsWith("bt:") && picked.key != now.key) TextButton(onClick = { vm.forgetEq(picked.key); picked = now }) { Text(stringResource(R.string.eq_forget)) }

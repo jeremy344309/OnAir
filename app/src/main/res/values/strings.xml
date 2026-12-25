@@ -295,7 +295,7 @@
     <string name="error_gave_up">Station unavailable. Press play to try again.</string>
     <string name="error_episode">Couldn\'t play this. Check the connection and try again.</string>
     <string name="my_files">My files</string>
-    <string name="my_files_empty">Choose a folder with music (or videos) on your phone to play its files here and in the car.</string>
+    <string name="my_files_empty">Choose a folder with music (or videos) on this device to play its files here and in the car.</string>
     <string name="my_files_add">Add a folder</string>
     <string name="my_files_search">Search your files</string>
     <string name="my_files_count_fmt">%1$d files</string>
@@ -621,7 +621,7 @@
     <string name="remove_list_confirm">Remove “%s” and its channels?</string>
     <string name="tv_settings">TV settings</string>
     <string name="channel_lists">Channel lists</string>
-    <string name="channels_order_hint">The arrows move a channel. The switch hides it. Press its name for its country, category and schedule.</string>
+    <string name="channels_order_hint">The arrows move a channel. Switch it off to hide it. Press its name for its country, category and schedule.</string>
     <string name="show_all_hidden">Show all hidden channels</string>
     <string name="group_names">Category names</string>
     <string name="group_names_desc">Give a category a name of your own</string>
@@ -904,7 +904,6 @@
     <string name="pic_duo">Cover and artist, same size</string>
     <string name="pic_large">Large cover, as before</string>
     <string name="pic_box_people">Cover and people</string>
-    <string name="chosen">Chosen</string>
     <string name="person_picture">picture</string>
     <string name="about_artist">About the artist</string>
     <string name="the_artist">Artist</string>
@@ -948,4 +947,8 @@
     <string name="all_countries">All countries</string>
     <string name="diag_holds">It holds: the names of the TV channels and stations you play, how their picture and sound come in, problems, songs that were identified, and crashes. Never in it: channel links (only their website) and the names of your files.</string>
     <string name="your_lists">Your lists</string>
+    <string name="pic_up_to_fmt">Up to %d people</string>
+    <string name="pic_one">The artist</string>
+    <string name="pic_nobody">No people</string>
+    <string name="box_hint_watch">Up and down: another channel. OK: more buttons.</string>
 </resources>

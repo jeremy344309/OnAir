@@ -298,7 +298,7 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, /** something to press fo
                 cur?.let { extra(it) }
                 if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
+            FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
                 Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close))
             }
         }

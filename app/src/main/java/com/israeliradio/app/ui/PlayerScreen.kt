@@ -39,13 +39,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -260,7 +260,7 @@ fun FullPlayer(
         )
     }
     val cover: @Composable (Dp, Boolean) -> Unit = { size, withButtons ->
-        val one: @Composable () -> Unit = { PlayerCover(vm, player, station, song, size, withButtons) { viewerAt = song?.artworkUrl } }
+        val one: @Composable () -> Unit = { PlayerCover(vm, player, station, song, size, withButtons, stay = layout != PlayerLayout.LARGE) { viewerAt = song?.artworkUrl } }
         // Your files: swipe the cover for the next or the previous song.
         if (isFile && (player.nextStation != null || player.previousStation != null)) CoverPages(vm, player, station, size, narrow = !withButtons) { one() } else one()
     }
@@ -269,8 +269,11 @@ fun FullPlayer(
     val tabRow: @Composable () -> Unit = { PlayerTabs(tabs, tab, tag) { chosen = it } }
     val songTab: @Composable () -> Unit = { SongTab(vm, player, station, np, song, he, rows, refresh, found, layout) { viewerAt = it } }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (livingOn && ambience != null) LivingBackground(ambience, player.playing, strength = if (dark) 0.6f else 0.38f, beat = { vm.visualizerEngine.beat }, modifier = Modifier.matchParentSize())
+    // Over the colours of the cover the quieter words need to be stronger than on a plain page.
+    val plain = MaterialTheme.colorScheme
+    val strong = if (livingOn && ambience != null) plain.copy(onSurfaceVariant = androidx.compose.ui.graphics.lerp(plain.onSurfaceVariant, plain.onSurface, .65f)) else plain
+    MaterialTheme(colorScheme = strong) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (livingOn && ambience != null) LivingBackground(ambience, player.playing, strength = if (dark) 0.5f else 0.34f, beat = { vm.visualizerEngine.beat }, modifier = Modifier.matchParentSize())
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val text = LocalDensity.current.fontScale
@@ -278,10 +281,12 @@ fun FullPlayer(
                 val history = rememberHistory(vm, station)
                 if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     // Sideways and on tablets: the cover beside the tabs.
-                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - 96.dp * text - (if (LocalBox.current) 92.dp else 0.dp)).coerceIn(if (LocalBox.current) 120.dp else COVER_LEAST, 340.dp)
+                    // (A phone on its side has no height for the moving bars.)
+                    val low = this@BoxWithConstraints.maxHeight < 420.dp
+                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - (if (LocalBox.current) 92.dp + 80.dp * text else 10.dp + 68.dp * text + (if (low) 0.dp else 34.dp))).coerceIn(if (LocalBox.current) 120.dp else COVER_LEAST, 340.dp)
                     Column(Modifier.width(maxOf(size + 24.dp, 250.dp)).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                         val box = LocalBox.current
-                        PlayerCover(vm, player, station, song, size, !box) { viewerAt = song?.artworkUrl }; Spacer(Modifier.height(10.dp)); PlayerTitle(player, np, song, he) { artists = true }
+                        PlayerCover(vm, player, station, song, size, !box, stay = layout != PlayerLayout.LARGE, strip = !low) { viewerAt = song?.artworkUrl }; Spacer(Modifier.height(10.dp)); PlayerTitle(player, np, song, he) { artists = true }
                         if (box) { Spacer(Modifier.height(10.dp)); StandingButtons(vm, player, viz) }
                         if (isFile) FileControls(vm, player, station)
                     }
@@ -323,7 +328,7 @@ fun FullPlayer(
             }
             PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite)
         }
-    }
+    } }
     if (more) MoreSheet(vm, player, station, song, now, onMoreDone, onArtist = { artists = true }) { viewerAt = song?.artworkUrl }
 }
 
@@ -362,7 +367,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.under(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, size: Dp, /** the play buttons on the cover; else they stand under it */ withButtons: Boolean, onPicture: () -> Unit) {
+private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, size: Dp, /** the play buttons on the cover; else they stand under it */ withButtons: Boolean, /** they stay in sight */ stay: Boolean = false, strip: Boolean = true, onPicture: () -> Unit) {
     val viz by vm.visualizer.collectAsStateWithLifecycle()
     val c1 = MaterialTheme.colorScheme.primary; val c2 = MaterialTheme.colorScheme.tertiary
     val music by vm.music.collectAsStateWithLifecycle()
@@ -372,9 +377,9 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
     val box = LocalBox.current
     var shown by remember { mutableStateOf(true) }
     var poke by remember { mutableIntStateOf(0) }
-    LaunchedEffect(player.playing, poke, station.id) {
+    LaunchedEffect(player.playing, poke, station.id, stay) {
         shown = true
-        if (!player.playing) return@LaunchedEffect
+        if (!player.playing || stay) return@LaunchedEffect
         delay(3_500)
         if (reader?.isTouchExplorationEnabled != true && !box) shown = false
     }
@@ -384,9 +389,9 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
         Box(
             Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(28.dp))
                 .then(if (box) Modifier else Modifier.combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = if (withButtons) showLabel else pictureLabel, onLongClickLabel = pictureLabel.takeIf { song?.artworkUrl != null },
+                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = if (withButtons && !stay) showLabel else pictureLabel, onLongClickLabel = pictureLabel.takeIf { song?.artworkUrl != null },
                     onLongClick = { if (song?.artworkUrl != null) onPicture() },
-                ) { if (!withButtons) { if (song?.artworkUrl != null) onPicture() } else if (shown && player.playing) shown = false else poke++ }),
+                ) { if (!withButtons || stay) { if (song?.artworkUrl != null) onPicture() } else if (shown && player.playing) shown = false else poke++ }),
             contentAlignment = Alignment.Center,
         ) {
             when (viz) {
@@ -404,7 +409,7 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
             }
             if (player.buffering && !shown && withButtons) CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
         }
-        if (viz != VisualizerStyle.OFF && !round && withButtons) VisualizerStrip(
+        if (viz != VisualizerStyle.OFF && !round && withButtons && strip) VisualizerStrip(
             viz, vm.visualizerEngine, player.playing, c1, c2,
             Modifier.padding(top = 8.dp).width(size).height(26.dp).clip(RoundedCornerShape(8.dp)),
         )
@@ -523,18 +528,18 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
     CappedText(1.3f) {
         Surface(shape = RoundedCornerShape(50), color = on.surfaceContainerHigh.copy(alpha = .94f), modifier = Modifier.fillMaxWidth()) {
             BoxWithConstraints {
-                Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                val scroll = rememberScrollState(); var at by remember { mutableIntStateOf(0) }
+                // With large text the row is wider than the screen: the chosen tab comes into sight.
+                LaunchedEffect(selected, at, scroll.maxValue) { if (scroll.maxValue in 1 until Int.MAX_VALUE) runCatching { scroll.animateScrollTo((at - 60).coerceIn(0, scroll.maxValue)) } }
+                EvenTabs(Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).padding(4.dp)) {
                     for (t in tabs) {
                         val sel = t == selected
                         val shownTag = tag.takeIf { t == PlayerTab.LYRICS }
                         val spoken = shownTag?.let { stringResource(it.spoken) }
-                        // With large text the row is wider than the screen: the chosen tab comes into sight.
-                        val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                        LaunchedEffect(sel) { if (sel) runCatching { view.bringIntoView() } }
                         Row(
-                            Modifier.bringIntoViewRequester(view).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
+                            Modifier.then(if (sel) Modifier.onPlaced { c -> at = c.positionInParent().x.toInt() } else Modifier).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
                                 .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(t.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (!sel) on.onSurface else if (LocalBox.current) on.onSecondaryContainer else on.onPrimary, maxLines = 1)
                             if (shownTag != null) { Spacer(Modifier.width(6.dp)); LyricsTagChip(shownTag, sel && !LocalBox.current) }
@@ -544,6 +549,17 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
             }
         }
     }
+}
+
+/** Tabs side by side over the whole width: equally wide when their words allow it, and otherwise the room that is left is shared equally. */
+@Composable
+private fun EvenTabs(modifier: Modifier, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, modifier) { m, cons ->
+    val need = m.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }; val room = cons.minWidth
+    val even = if (m.isEmpty()) 0 else room / m.size
+    val wide = if (need.all { it <= even }) need.map { even } else { val more = ((room - need.sum()) / m.size.coerceAtLeast(1)).coerceAtLeast(0); need.map { it + more } }
+    val p = m.mapIndexed { i, x -> x.measure(androidx.compose.ui.unit.Constraints(minWidth = wide[i], maxWidth = wide[i])) }
+    val h = p.maxOfOrNull { it.height } ?: 0
+    layout(maxOf(wide.sum(), room), h) { var x = 0; for (t in p) { t.placeRelative(x, (h - t.height) / 2); x += t.width } }
 }
 
 @Composable
@@ -637,7 +653,7 @@ private fun FollowButton(vm: PlayerViewModel, a: com.israeliradio.app.data.Follo
     val label = stringResource(if (on) R.string.following_artist else R.string.follow_artist)
     val spoken = label + ": " + a.name(he)
     val m = Modifier.semantics { contentDescription = spoken; role = Role.Button }
-    if (on) androidx.compose.material3.OutlinedButton(onClick = { vm.toggleArtist(a) }, modifier = m) { Text(label) }
+    if (on) OutlinedButton(onClick = { vm.toggleArtist(a) }, modifier = m) { Text(label) }
     else FilledTonalButton(onClick = { vm.toggleArtist(a) }, modifier = m) { Text(label) }
 }
 
@@ -676,7 +692,7 @@ private fun OnAirLine(vm: PlayerViewModel, np: NowPlaying?, withSong: Boolean, t
     val found = hosts.filter { it.info != null }
     var viewer by remember { mutableStateOf<String?>(null) }
     if (host == null && np.programImage == null) {
-        if (withSong && program != null) Text(stringResource(R.string.on_air_fmt, own(program)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        if (withSong && program != null) Text(stringResource(R.string.on_air_fmt, own(program)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         return
     }
     Spacer(Modifier.height(6.dp))

@@ -156,7 +156,7 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
             }
         }
         Column(Modifier.weight(1f)) {
-            ColumnTitle(R.string.channels_word)
+            Row(Modifier.fillMaxWidth()) { ColumnTitle(R.string.channels_word); if (!compact) { Spacer(Modifier.weight(1f)); Text(stringResource(R.string.box_hint_list), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 8.dp)) } }
             BoxChannelColumn(list, state, watched, channelFocus, Modifier.focusRequester(listFocus), pictures = !compact, onStand = { place.channel = it.id }, onHold = onHold) { ch -> place.channel = ch.id; if (place.first == null) place.first = first; onPlay(ch, list) }
         }
     }
@@ -170,7 +170,7 @@ private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, s
     val part = p.key.substringAfter(PART, "")
     BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
         Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (p.key == ALL) stringResource(all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(if (p.key == ALL) stringResource(all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(p.count.toString(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
     }

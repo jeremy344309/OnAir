@@ -180,13 +180,10 @@ fun Modifier.boxScroll(state: ScrollableState, onMove: () -> Unit = {}): Modifie
 fun SearchField(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
     if (LocalBox.current) {
         var typing by remember { mutableStateOf(false) }
-        Row(
-            modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { typing = true }.heightIn(min = 52.dp).padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        BoxCard({ typing = true }, modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { here -> Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_search), null); Spacer(Modifier.width(12.dp))
-            Text(value.ifEmpty { hint }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (value.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-        }
+            Text(value.ifEmpty { hint }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (here) MaterialTheme.colorScheme.onPrimary else if (value.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        } }
         if (typing) TextDialog(hint, value, hint, KeyboardType.Text, stringResource(R.string.ok_word), { typing = false }, allowEmpty = true) { onValue(it) }
         return
     }
