@@ -449,7 +449,7 @@ private fun TestPage() {
                 else if (run.cancelled) SettingsNote(stringResource(R.string.test_cancelled))
                 else if (prefs.checkedAt > 0) SettingsNote(stringResource(R.string.checked_fmt, (prefs.checkedCount - prefs.silent.size).coerceAtLeast(0), prefs.checkedCount, whenText(prefs.checkedAt)))
                 SettingsButtons {
-                    Button(onClick = { c.tv.stop(); c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
+                    Button(colors = mainButton(), onClick = { c.tv.stop(); c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
                     if (run.bad.isNotEmpty()) OutlinedButton(onClick = { c.tv.stop(); c.tvTest.retryFailed() }) { Text(stringResource(R.string.test_retry_failed)) }
                 }
             }

@@ -134,12 +134,12 @@ fun FaceRow(faces: List<Face>, photo: Dp, width: Dp, he: Boolean, onOpen: (Face)
 
 /** Photo, name and role next to each other: two beside each other, or one under the other when the text is large. */
 @Composable
-fun FaceList(faces: List<Face>, room: PlayerRoom, he: Boolean, onOpen: (Face) -> Unit) = Direction(he) {
+fun FaceList(faces: List<Face>, room: PlayerRoom, he: Boolean, onOpen: (Face) -> Unit, photo: Dp = 64.dp) = Direction(he) {
     val columns = if (room.text <= 1.15f && room.width >= 340.dp) 2 else 1
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         for (pair in faces.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (f in pair) Row(Modifier.weight(1f).clip(RoundedCornerShape(36.dp)).person(f, he, onOpen).heightIn(min = 72.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Photo(f, 64.dp); Spacer(Modifier.width(10.dp))
+            for (f in pair) Row(Modifier.weight(1f).clip(RoundedCornerShape(photo / 2 + 4.dp)).person(f, he, onOpen).heightIn(min = 72.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Photo(f, photo); Spacer(Modifier.width(10.dp))
                 var used by remember(f.name) { mutableIntStateOf(1) }
                 Column(Modifier.weight(1f)) { Name(f, TextAlign.Start, 2) { used = it }; RoleLine(f, TextAlign.Start, 3 - used) }
             }

@@ -523,7 +523,7 @@ fun ProgramSheet(p: GuideItem, channel: String, zone: ZoneId, now: Long, onPlay:
             } else Text(line(local), style = MaterialTheme.typography.bodyLarge)
             p.about?.let { Text(it, style = MaterialTheme.typography.bodyMedium.byContent()) }
             if (p.typical) Text(stringResource(R.string.schedule_typical), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onPlay, modifier = Modifier.padding(top = 8.dp)) { Text(if (now in p.start until p.end) stringResource(R.string.play) else stringResource(R.string.play_channel_now_fmt, channel)) }
+            Button(colors = mainButton(), onClick = onPlay, modifier = Modifier.padding(top = 8.dp)) { Text(if (now in p.start until p.end) stringResource(R.string.play) else stringResource(R.string.play_channel_now_fmt, channel)) }
         }
     }
 }

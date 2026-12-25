@@ -8,7 +8,7 @@
     <string name="israel">Israel</string>
     <string name="usa">United States</string>
     <string name="countries">Countries</string>
-    <string name="all_categories">More categories</string>
+    <string name="all_categories">All categories</string>
     <string name="add_favorite">Add to favorites</string>
     <string name="remove_favorite">Remove from favorites</string>
     <string name="live">Live</string>
@@ -945,4 +945,5 @@
     <string name="set_player_window">Player window</string>
     <string name="search_settings">Search settings</string>
     <string name="short_home_desc">Shorter Home: only favorites, TV, recently played and stations for the time of day.</string>
+    <string name="all_countries">All countries</string>
 </resources>

@@ -224,7 +224,7 @@ private fun NothingLeft() {
     val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Text(stringResource(if (prefs.filter.active) R.string.filter_nothing else R.string.group_empty), style = MaterialTheme.typography.bodyLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (prefs.filter.active) Button(onClick = { repo.edit { it.copy(filter = TvFilter()) } }) { Text(stringResource(R.string.clear_filter)) }
+        if (prefs.filter.active) Button(colors = mainButton(), onClick = { repo.edit { it.copy(filter = TvFilter()) } }) { Text(stringResource(R.string.clear_filter)) }
     }
 }
 
@@ -384,7 +384,7 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledTonalButton(onClick = { repo.edit { it.copy(filter = TvFilter(), guideCountry = if (place) it.guideCountry else null, guideCategory = if (place) it.guideCategory else null) } }, modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.clear_word)) }
-            Button(onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(pluralStringResource(R.plurals.show_channels_n, n, n)) }
+            Button(colors = mainButton(), onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(pluralStringResource(R.plurals.show_channels_n, n, n)) }
         }
     }
 }

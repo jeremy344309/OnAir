@@ -277,16 +277,19 @@ fun FullPlayer(
                 val history = rememberHistory(vm, station)
                 if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     // Sideways and on tablets: the cover beside the tabs.
-                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - 96.dp * text).coerceIn(120.dp, 340.dp)
+                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - 96.dp * text - (if (LocalBox.current) 92.dp else 0.dp)).coerceIn(120.dp, 340.dp)
                     Column(Modifier.width(maxOf(size + 24.dp, 250.dp)).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PlayerCover(vm, player, station, song, size, true) { viewerAt = song?.artworkUrl }; Spacer(Modifier.height(10.dp)); PlayerTitle(player, np, song, he) { artists = true }
+                        val box = LocalBox.current
+                        PlayerCover(vm, player, station, song, size, !box) { viewerAt = song?.artworkUrl }; Spacer(Modifier.height(10.dp)); PlayerTitle(player, np, song, he) { artists = true }
+                        if (box) { Spacer(Modifier.height(10.dp)); StandingButtons(vm, player, viz) }
                         if (isFile) FileControls(vm, player, station)
                     }
                     Column(Modifier.weight(1f)) {
                         tabRow(); Spacer(Modifier.height(8.dp))
                         if (tab == PlayerTab.SONG) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                             if (found.faces.isNotEmpty()) item(key = "people") {
-                                Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, if (LocalBox.current) 96.dp else 84.dp, minOf(this@BoxWithConstraints.maxWidth * .56f, 560.dp), speaks, openFace) }
+                                if (LocalBox.current) FaceList(found.faces, PlayerRoom(600.dp, 500.dp, 1f, false, false), speaks, openFace, photo = 88.dp)
+                                else Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, 84.dp, minOf(this@BoxWithConstraints.maxWidth * .56f, 560.dp), speaks, openFace) }
                             }
                             item(key = "song") { songTab() }; under(vm, player, station, history, savedKeys, isFile) }
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)

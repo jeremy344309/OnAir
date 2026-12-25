@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.israeliradio.app.R
 import com.israeliradio.app.ui.theme.LocalOnAirStyle
 import kotlinx.coroutines.delay
@@ -75,13 +77,14 @@ import kotlinx.coroutines.launch
 /** True on a TV box: no touch, everything by the remote's arrows. */
 val LocalBox = staticCompositionLocalOf { false }
 
+// (Yellow is where the remote is, and how far a programme is; what is only chosen is [secondaryContainer].)
 private val BoxColors = darkColorScheme(
-    primary = Color(0xFFAAC7FF), onPrimary = Color(0xFF0A305F), primaryContainer = Color(0xFF15458F), onPrimaryContainer = Color.White,
-    secondary = Color(0xFFBEC6DC), onSecondary = Color(0xFF283141), secondaryContainer = Color(0xFF3E4759), onSecondaryContainer = Color(0xFFDFE5F5),
-    tertiary = Color(0xFFFFD45C), onTertiary = Color(0xFF3A2F00), tertiaryContainer = Color(0xFF4A3F10), onTertiaryContainer = Color(0xFFFFE9A8),
-    background = Color(0xFF111318), onBackground = Color(0xFFE9EAEF), surface = Color(0xFF111318), onSurface = Color(0xFFE9EAEF), onSurfaceVariant = Color(0xFFC4C7D0),
-    surfaceContainerLowest = Color(0xFF0C0E12), surfaceContainerLow = Color(0xFF191B20), surfaceContainer = Color(0xFF1D1F25), surfaceContainerHigh = Color(0xFF23262C), surfaceContainerHighest = Color(0xFF2E3138),
-    outline = Color(0xFF8E919A), outlineVariant = Color(0xFF44474F), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    primary = Color(0xFFFFD45C), onPrimary = Color(0xFF241338), primaryContainer = Color(0xFF4A2378), onPrimaryContainer = Color.White,
+    secondary = Color(0xFFC9B6F2), onSecondary = Color(0xFF2A1640), secondaryContainer = Color(0xFF4A4566), onSecondaryContainer = Color.White,
+    tertiary = Color(0xFF2FB9B9), onTertiary = Color(0xFF04211F), tertiaryContainer = Color(0xFF123F40), onTertiaryContainer = Color(0xFFC9F3F1),
+    background = Color(0xFF14122B), onBackground = Color(0xFFF3F0FF), surface = Color(0xFF14122B), onSurface = Color(0xFFF3F0FF), onSurfaceVariant = Color(0xFFC2BBDC),
+    surfaceContainerLowest = Color(0xFF0E0C20), surfaceContainerLow = Color(0xFF1B1836), surfaceContainer = Color(0xFF1F1C3D), surfaceContainerHigh = Color(0xFF272347), surfaceContainerHighest = Color(0xFF322D55),
+    outline = Color(0xFF8E86AE), outlineVariant = Color(0xFF474167), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
 
 /** The one look on a TV: dark and calm, larger text, and a bright ring around whatever the remote is on. */
@@ -90,7 +93,10 @@ private val BoxColors = darkColorScheme(
 fun BoxTheme(content: @Composable () -> Unit) = RadioTheme("DARK", "NIGHT") {
     val d = LocalDensity.current
     val style = LocalOnAirStyle.current.copy(heroBrush = null, backdrop = null, bar = null, corner = 18.dp, border = 0.dp, hardShadow = 0.dp, glow = false, capsHeaders = false)
-    MaterialTheme(colorScheme = BoxColors, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+    // Read from across a room: nothing under 16 but the words of the menu.
+    val t = MaterialTheme.typography
+    val type = t.copy(bodySmall = t.bodySmall.copy(fontSize = 14.sp, lineHeight = 19.sp), labelMedium = t.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp), labelSmall = t.labelSmall.copy(fontSize = 12.2.sp, lineHeight = 15.sp))
+    MaterialTheme(colorScheme = BoxColors, typography = type, shapes = MaterialTheme.shapes) {
         CompositionLocalProvider(
             LocalBox provides true, androidx.compose.material3.LocalContentColor provides BoxColors.onBackground, LocalOnAirStyle provides style, LocalIndication provides FocusRing, LocalDensity provides Density(d.density, d.fontScale * 1.15f),
             LocalRippleConfiguration provides RippleConfiguration(color = Color.White, rippleAlpha = androidx.compose.material.ripple.RippleAlpha(draggedAlpha = .2f, focusedAlpha = .42f, hoveredAlpha = .1f, pressedAlpha = .3f)),
@@ -128,7 +134,7 @@ private object FocusRing : IndicationNodeFactory {
     }
 }
 
-/** A card the remote can stand on: light blue while it does. OK plays; holding OK opens its menu. */
+/** A card the remote can stand on: yellow with a white edge while it does; only chosen: a yellow bar at its start. OK plays; holding OK opens its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BoxCard(
@@ -140,9 +146,10 @@ fun BoxCard(
     val c = MaterialTheme.colorScheme
     val bg = when { focused -> c.primary; selected -> c.secondaryContainer; plain -> Color.Transparent; else -> c.surfaceContainerHigh }
     LaunchedEffect(focused) { if (focused) onFocus() }
+    val bar = c.primary; val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (focused) c.onPrimary else if (selected) c.onSecondaryContainer else c.onSurface) {
         Box(
-            modifier.clip(shape).background(bg).then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
+            modifier.clip(shape).background(bg).then(if (focused) Modifier.border(3.dp, Color.White, shape) else if (selected) Modifier.drawBehind { val w = 4.dp.toPx(); drawRect(bar, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height)) } else Modifier)
                 .combinedClickable(source, null, onLongClickLabel = if (onHold != null) stringResource(R.string.more_options) else null, onLongClick = onHold, onClick = onClick),
         ) { content(focused) }
     }

@@ -8,7 +8,7 @@
     <string name="israel">ישראל</string>
     <string name="usa">ארצות הברית</string>
     <string name="countries">מדינות</string>
-    <string name="all_categories">קטגוריות נוספות</string>
+    <string name="all_categories">כל הקטגוריות</string>
     <string name="add_favorite">הוספה למועדפים</string>
     <string name="remove_favorite">הסרה מהמועדפים</string>
     <string name="live">בשידור חי</string>
@@ -965,4 +965,5 @@
     <string name="set_player_window">חלון הנגן</string>
     <string name="search_settings">חיפוש בהגדרות</string>
     <string name="short_home_desc">מסך בית קצר: רק מועדפים, טלוויזיה, תחנות אחרונות ותחנות לשעה הזאת.</string>
+    <string name="all_countries">כל המדינות</string>
 </resources>

@@ -72,6 +72,8 @@ class BoxPlace(mode: BoxMode? = null, first: String? = null, second: String? = n
 
 /** Between a category and a part of it in a key. (Names in a list can hold any ordinary sign: "24/7".) */
 private const val PART = '\u001F'
+/** Every country, or every category. */
+private const val ALL = "*"
 /** Categories with their parts under them: "sports", then its "Soccer". */
 private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + PART + it.key, it.count) } }
 private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore(PART), category?.substringAfter(PART, "")?.ifEmpty { null })
@@ -117,16 +119,18 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val b = rememberBrowse(); val own = prefs.groupNames
     val watched = st.channel?.id ?: place.channel ?: prefs.last
-    val firsts = remember(b, byCategory) { if (byCategory) withParts(b, null, b.categories) else b.countries }
+    // Everything first, then each country (or category) by itself.
+    val firsts = remember(b, byCategory) { (if (byCategory) withParts(b, null, b.categories) else b.countries).let { l -> if (l.size > 1) listOf(Place(ALL, b.shown.size)) + l else l } }
     // Opens where the channel being watched (or stood on last) is.
     val start = remember(b, byCategory) { b.shown.firstOrNull { it.id == watched }?.let { if (byCategory) TvBrowse.categoryOf(it) else TvBrowse.countryOf(it) } }
     val first = place.first?.takeIf { x -> firsts.any { it.key == x } } ?: start ?: firsts.firstOrNull()?.key
     val inside = remember(b, first, byCategory) {
+        if (first == ALL) return@remember if (byCategory) b.countries else withParts(b, null, b.categories)
         val p = firsts.firstOrNull { it.key == first?.substringBefore(PART) } ?: return@remember emptyList<Place>()
         if (byCategory) { val l = listOf3(b, null, first); if (PART in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside)
     }
     val second = place.second?.takeIf { x -> inside.any { it.key == x } }
-    val list = remember(b, first, second, byCategory) { if (byCategory) listOf3(b, second, first) else listOf3(b, first, second) }
+    val list = remember(b, first, second, byCategory) { val x = first?.takeIf { it != ALL }; if (byCategory) listOf3(b, second, x) else listOf3(b, x, second) }
     if (firsts.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
     val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
@@ -141,7 +145,7 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
         Column(Modifier.width(if (compact) 142.dp else 176.dp)) {
             ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), firstState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
+                items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, all = if (byCategory) R.string.all_categories else R.string.all_countries, modifier = Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
             }
         }
         if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 128.dp else 150.dp)) {
@@ -162,11 +166,11 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
 private fun ColumnTitle(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 12.dp, bottom = 5.dp))
 
 @Composable
-private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, selected: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, selected: Boolean, modifier: Modifier = Modifier, all: Int = R.string.all, onFocus: () -> Unit, onClick: () -> Unit) {
     val part = p.key.substringAfter(PART, "")
     BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
         Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (p.key == "*") stringResource(R.string.all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(if (p.key == ALL) stringResource(all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(p.count.toString(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -192,21 +196,21 @@ internal fun BoxChannelColumn(list: List<TvChannel>, state: LazyListState, targe
 @Composable
 private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Boolean, focused: Boolean, picture: Boolean) {
     val fg = LocalContentColor.current; val name = ch.displayName(isHebrew())
-    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (picture) ChannelPicture(ch, Modifier.size(96.dp, 54.dp)) else ChannelLogo(ch, 44.dp)
-        Spacer(Modifier.width(12.dp))
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChannelLogo(ch, 46.dp); Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (picture) { ChannelLogo(ch, 20.dp); Spacer(Modifier.width(8.dp)) }
-                Text(listOfNotNull(ch.number?.toString(), name).joinToString("  "), style = MaterialTheme.typography.labelLarge.byContent(), color = fg.copy(alpha = .85f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                ch.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg.copy(alpha = .75f), maxLines = 1, modifier = Modifier.padding(end = 8.dp)) }
+                Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(14.dp))
             }
-            Text(p?.title ?: stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             if (p != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProgressLine(p.progress(now), Modifier.weight(1f), color = if (focused) fg else MaterialTheme.colorScheme.primary, track = fg.copy(alpha = .25f)); Spacer(Modifier.width(10.dp))
                 Text(minutesLeft(p, now), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .85f), maxLines = 1)
             }
         }
+        if (picture) { Spacer(Modifier.width(12.dp)); ChannelPicture(ch, Modifier.size(100.dp, 56.dp), quiet = true) }
     }
 }
 

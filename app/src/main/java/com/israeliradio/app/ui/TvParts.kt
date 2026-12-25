@@ -287,9 +287,9 @@ fun PillSwitch(options: List<String>, selected: Int, modifier: Modifier = Modifi
 /** A round choice; [on]: chosen. */
 @Composable
 fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = null, min: Dp = 40.dp, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme; val fg = if (on) cs.onPrimary else cs.onSurface
+    val cs = MaterialTheme.colorScheme; val box = LocalBox.current; val fg = if (on) (if (box) cs.onSecondaryContainer else cs.onPrimary) else cs.onSurface
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(if (on) cs.primary else cs.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
+        modifier.clip(RoundedCornerShape(50)).background(if (on) (if (box) cs.secondaryContainer else cs.primary) else if (box) cs.surfaceContainerLow else cs.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
             .heightIn(min = min).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
@@ -297,6 +297,10 @@ fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = 
         Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** The main button of a page. On a TV box yellow says where the remote is, so there it is as quiet as the others. */
+@Composable
+fun mainButton() = if (LocalBox.current) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors()
 
 /** One of the big named buttons under the picture. */
 @Composable
