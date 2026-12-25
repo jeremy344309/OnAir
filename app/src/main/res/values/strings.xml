@@ -932,4 +932,13 @@
     <string name="follow_explained">When you follow an artist, Home says when one of your favorite stations plays them.</string>
     <string name="layouts_hint">New: other ways to show the pictures. More → Pictures in the player.</string>
     <string name="see_photo_fmt">Photo of %s</string>
+    <string name="no_schedule_short">No schedule</string>
+    <string name="now_and_next">Now and next</string>
+    <string name="show_as_timeline">Show as timeline</string>
+    <string name="show_as_list">Show as list</string>
+    <string name="whole_day">Whole day</string>
+    <string name="watch_fmt">Watch %s</string>
+    <string name="schedule_of_fmt">Schedule of %s</string>
+    <string name="clock_word">Times</string>
+    <string name="hold_hint">Hold a channel to hide it, move it or make it a favorite</string>
 </resources>

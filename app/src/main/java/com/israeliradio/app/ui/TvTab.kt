@@ -107,7 +107,8 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     val picture = remember { movableContentOf<Modifier> { m -> TvPicture(m) } }
     val channel = st.channel
     val holder = rememberSaveableStateHolder()
-    val more: (TvChannel, Boolean) -> Unit = { ch, fav -> menu = ch to fav }
+    val ctx = LocalContext.current
+    val more: (TvChannel, Boolean) -> Unit = { ch, fav -> menu = ch to fav; HoldHints.done(ctx) }
 
     if (watching && channel != null) {
         val nowNext = rememberNowNext()
@@ -127,11 +128,11 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         holder.SaveableStateProvider("tv:$key") {
             when {
                 searching -> TvSearchPage(place, onClose = { searching = false }, onMore = more, onPlay = play)
-                place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onMore = more, onPlay = play)
+                place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
                     OnAirTopBar(stringResource(R.string.tab_tv)) {
                         IconButton(onClick = { searching = true }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
-                        IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_sliders), stringResource(R.string.tv_settings)) }
+                        WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
                     }
                     PillSwitch(listOf(stringResource(R.string.channels_word), stringResource(R.string.tab_guide)), if (guide) 1 else 0, Modifier.padding(horizontal = 20.dp)) { guide = it == 1 }
                     if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
@@ -229,7 +230,7 @@ private fun NothingLeft() {
 
 /** One country (its categories as choices) or one category (its countries as choices). */
 @Composable
-private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onSettings: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val b = rememberBrowse(); val nowNext = rememberNowNext(); val now = rememberNow(); val own = prefs.groupNames
@@ -248,14 +249,13 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (isCountry) placeName(key) else categoryName(key, own), onBack) {
             IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
+            WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
         }
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(pluralStringResource(R.plurals.channels_n, list.size, list.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            FilterButton(onClick = onFilter)
-        }
-        if (choices.size > 1) ChipRow(listOf(null to stringResource(R.string.all)) + choices.map { it.key to (if (isCountry) categoryName(it.key, own) else placeShort(it.key)) + " " + it.count }, pick) { chosen = it; sub = null }
+        // What to show: the language first, then the categories (or countries), each with how many there are.
+        ChipRow(if (choices.size > 1) listOf(null to stringResource(R.string.all) + " " + (here?.count ?: 0)) + choices.map { it.key to (if (isCountry) categoryName(it.key, own) else placeShort(it.key)) + " " + it.count } else emptyList(), pick, first = { FilterButton(onClick = onFilter) }) { chosen = it; sub = null }
         if (subs.isNotEmpty()) ChipRow(listOf(null to stringResource(R.string.all_of_fmt, categoryName(category.orEmpty(), own))) + subs.map { it.key to subName(it.key) + " " + it.count }, part) { sub = it }
         if (list.isEmpty()) { NothingLeft(); return@Column }
+        HoldHint()
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
             // A category lists its channels country by country.
             if (!isCountry && country == null && choices.size > 1) {
@@ -270,9 +270,27 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
 }
 
 @Composable
-private fun ChipRow(options: List<Pair<String?, String>>, selected: String?, onSelect: (String?) -> Unit) {
+private fun ChipRow(options: List<Pair<String?, String>>, selected: String?, first: (@Composable () -> Unit)? = null, onSelect: (String?) -> Unit) {
     val state = rememberLazyListState((options.indexOfFirst { it.first == selected } - 1).coerceAtLeast(0))
-    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(options, key = { it.first ?: "*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (first != null) item(key = "first") { first() }; items(options, key = { it.first ?: "*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
+}
+
+/** Rows have no "…": this says how to get to a channel's menu, until it is closed or was done once. */
+@Composable
+private fun HoldHint() {
+    val on by HoldHints.on(LocalContext.current).collectAsStateWithLifecycle(); val ctx = LocalContext.current
+    if (!on) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.hold_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+        IconButton(onClick = { HoldHints.done(ctx) }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
+    }
+}
+
+internal object HoldHints {
+    private var state: kotlinx.coroutines.flow.MutableStateFlow<Boolean>? = null
+    private fun store(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    fun on(ctx: android.content.Context) = state ?: kotlinx.coroutines.flow.MutableStateFlow(!store(ctx).getBoolean("hold_hint_done", false)).also { state = it }
+    fun done(ctx: android.content.Context) { if (on(ctx).value) { on(ctx).value = false; store(ctx).edit().putBoolean("hold_hint_done", true).apply() } }
 }
 
 /** Search over channels and programmes; inside a country or a category only there. */
@@ -345,6 +363,14 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill(stringResource(R.string.all), prefs.guideCategory == null, min = 44.dp) { repo.edit { it.copy(guideCategory = null) } }
                 for (p in every.categories) Pill(categoryName(p.key, prefs.groupNames), prefs.guideCategory == p.key, min = 44.dp) { repo.edit { it.copy(guideCategory = p.key) } }
+            }
+        }
+        // (Only where the two times differ.)
+        if (!place && timesDiffer()) {
+            Heading(R.string.clock_word)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(stringResource(R.string.your_time), !prefs.israelTime, min = 44.dp) { repo.edit { it.copy(israelTime = false) } }
+                Pill(stringResource(R.string.israel_time), prefs.israelTime, min = 44.dp) { repo.edit { it.copy(israelTime = true) } }
             }
         }
         Heading(R.string.language_word)

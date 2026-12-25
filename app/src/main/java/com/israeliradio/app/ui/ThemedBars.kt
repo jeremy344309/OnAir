@@ -73,6 +73,14 @@ fun OnAirLargeTopBar(title: String, scroll: TopAppBarScrollBehavior, onBack: (()
     )
 }
 
+/** A button of the top bar that says in words what it opens. */
+@Composable
+fun WordButton(text: String, icon: Int, onClick: () -> Unit) = CappedText(1.2f) {
+    androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = Modifier.padding(end = 12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp)); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)); Text(text, maxLines = 1)
+    }
+}
+
 /** List rows without their own background, so the look's background shows. */
 @Composable
 fun clearList(selected: Boolean = false): ListItemColors = ListItemDefaults.colors(

@@ -144,6 +144,8 @@ data class TvPrefs(
     /** What the guide shows (null: every country, every category). */
     val guideCountry: String? = null,
     val guideCategory: String? = null,
+    /** The guide as a grid with time across, instead of a list of what is on and what comes next. */
+    val guideTimeline: Boolean = false,
     /** Guides show Israel's time instead of the phone's. */
     val israelTime: Boolean = false,
     /** When the channels were last checked, and those that didn't answer on any link. */

@@ -461,6 +461,9 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames)) { page = "place" }
             OptionRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) } ?: "") { page = "details" }
             OptionRow(stringResource(R.string.last_channel), "") { tv.lastChannel(); onClose() }
+            OptionRow(stringResource(R.string.move_up_list), "") { c.tvChannels.move(ch.id, -1, false) }
+            OptionRow(stringResource(R.string.move_down_list), "") { c.tvChannels.move(ch.id, 1, false) }
+            OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); onClose() }
             OptionRow(stringResource(R.string.close_channel), "") { tv.stop(); onClose() }
             androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
         }
@@ -632,6 +635,7 @@ fun TvMiniBar(onOpen: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = openLabel, onClick = onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TvPicture(Modifier.size(100.dp, 56.dp), forceFit = true)
+            Spacer(Modifier.width(10.dp)); ChannelLogo(ch, 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(p?.title ?: ch.displayName(isHebrew()), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (st.step != null) stepText(st.step) else if (p != null) ch.displayName(isHebrew()) else stringResource(R.string.tab_tv), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
