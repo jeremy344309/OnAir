@@ -1,6 +1,7 @@
 package com.israeliradio.app.songinfo
 
 import android.content.Context
+import com.israeliradio.app.data.saveText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,7 +31,22 @@ import kotlin.coroutines.coroutineContext
 private val FIRST_ARTIST_SPLIT = Regex("\\s+(?:feat\\.?|ft\\.?|featuring|&|x|vs\\.?)\\s+|,\\s*", RegexOption.IGNORE_CASE)
 private val ARTIST_SPLIT = Regex("\\s*,\\s*|\\s*[,،]\\s*|\\s+(?:feat\\.?|ft\\.?|featuring|x|Feat\\.?)\\s+", RegexOption.IGNORE_CASE)
 /** "George Pajon, Jr." is one person: the comma belongs to the name. */
-private val NAME_SUFFIX = Regex(",\\s*(?=(?:Jr|Sr|II|III|IV)\\b\\.?)", RegexOption.IGNORE_CASE)
+internal val NAME_SUFFIX = Regex(",\\s*(?=(?:Jr|Sr|II|III|IV)\\b\\.?)", RegexOption.IGNORE_CASE)
+private val ONLY_SUFFIX = Regex("^\\W*(?:Jr|Sr|II|III|IV)\\W*$", RegexOption.IGNORE_CASE)
+/** "Jr." by itself: the end of someone's name, never a person. */
+internal fun isNameSuffix(s: String) = ONLY_SUFFIX.matches(s)
+
+/** Writers saved by an older version with "Jr." as a person of its own: put back onto the name before it. */
+internal fun joinSuffixes(list: List<Person>): List<Person> {
+    if (list.none { p -> isNameSuffix(p.en ?: p.he ?: "") }) return list
+    val out = ArrayList<Person>()
+    for (p in list) {
+        val s = p.en ?: p.he ?: ""
+        if (!isNameSuffix(s)) out += p
+        else if (out.isNotEmpty()) out[out.lastIndex] = out.last().let { b -> b.copy(en = b.en?.let { "$it, ${s.trim()}" }) }
+    }
+    return out
+}
 /** A nickname in quotes inside a name: Adrian "IZES" Marshall. */
 private val NICKNAME = Regex("(?<=\\s)[\"“”״‘’'`][^\"“”״‘’'`]{1,30}[\"“”״‘’'`](?=\\s)")
 /** Folk songs' credits name a tradition, not a person ("עממי צפון אפריקאי"). */
@@ -80,6 +96,8 @@ data class SongPerson(
     val music: Boolean = false,
     val writer: Boolean = false,
     val info: PersonInfo? = null,
+    /** Speaks on the show on air. */
+    val host: Boolean = false,
 )
 
 /** Short "years" line: "1930–2004", "b. 1947 · age 79", "formed 1996" (bands), "1987–2010". */
@@ -148,13 +166,13 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     private val weakJobs = setOf("Q36180", "Q482980", "Q49757", "Q28389", "Q1028181")
 
     /** Could this person have been on a recording of [year]? (Lyricists may be poets of any earlier time.) */
-    private fun fits(p: PersonInfo?, year: Int?, performer: Boolean): PersonInfo? {
+    private suspend fun fits(p: PersonInfo?, year: Int?, performer: Boolean): PersonInfo? {
         if (p == null || p.isGroup && !performer) return p
         val born = p.born?.take(4)?.toIntOrNull(); val died = p.died?.take(4)?.toIntOrNull()
         val tooYoung = year != null && born != null && born > year - (if (p.isGroup) -1 else 5)
         // Nobody recorded songs before the 1880s; a one-word name of someone that old is a namesake.
         val tooOld = died != null && died < 1885 && (performer || normalizeName(p.query).split(' ').size == 1)
-        if (tooYoung || tooOld) { com.israeliradio.app.Diag.log("people", "${p.query}: ${p.qid} doesn't fit a song of $year, left out"); return null }
+        if (tooYoung || tooOld) { logNamed("people") { "${p.query}: ${p.qid} doesn't fit a song of $year, left out" }; return null }
         return p
     }
 
@@ -178,11 +196,17 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     )
 
     /** People on a song (performer first), merged when one person has several roles. */
-    suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true): List<SongPerson> {
+    suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true): List<SongPerson> =
+        forOwnFile(song.ownFile) { people(song, hebrew, lookUp && !song.guessed) }
+
+    private suspend fun people(song: SongInfo, hebrew: Boolean, lookUp: Boolean): List<SongPerson> {
         val list = mutableListOf<SongPerson>()
+        val credited = song.lyricists + song.composers + song.writers
         fun add(name: String?, alt: String?, mark: (SongPerson) -> SongPerson) {
             val n = name?.trim()?.let(::closed)?.takeIf { it.isNotEmpty() } ?: return
-            val i = list.indexOfFirst { same(it.name, n) || (alt != null && same(it.name, alt)) }
+            var i = list.indexOfFirst { same(it.name, n) || (alt != null && same(it.name, alt)) }
+            // Only a last name, and the performer is the one person here who has it: that is who is meant.
+            if (i < 0) wholeName(n, list.filter { it.performer }.map { it.name }, credited.mapNotNull { it.name(hebrew) })?.let { w -> i = list.indexOfFirst { it.name == w } }
             if (i >= 0) list[i] = mark(list[i]) else list += mark(SongPerson(n))
         }
         val artist = if (hebrew) song.artistHe ?: song.artist else song.artistEn ?: song.artist
@@ -201,7 +225,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         song.writers.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(writer = true) } }
         val alts = HashMap<String, String?>()
         parts.forEachIndexed { i, a -> alts[a] = altParts?.get(i) }
-        (song.lyricists + song.composers + song.writers).forEach { p -> p.name(hebrew)?.let { alts[it] = p.name(!hebrew) } }
+        credited.forEach { p -> p.name(hebrew)?.let { alts[it] = p.name(!hebrew) } }
         // Everyone credited is kept (a whole Lyrics or Music row mustn't disappear); only the first
         // few are looked up, the rest show their names.
         if (!lookUp) return mergeSamePeople(list)
@@ -219,7 +243,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      * must still match the Wikipedia entry exactly.
      */
     suspend fun forHosts(text: String): List<SongPerson> = hostNames(text).map { n ->
-        SongPerson(n, performer = true, info = runCatching { lookupHost(n) }.getOrNull())
+        SongPerson(n, host = true, info = runCatching { lookupHost(n) }.getOrNull())
     }
 
     private suspend fun lookupHost(name: String): PersonInfo? {
@@ -235,11 +259,11 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
                     ?: runCatching { wikidataSearch(name, name, hostJobs, hostOnly = true) }.getOrNull()
             }
             if (found == null && trouble.failed) {
-                com.israeliradio.app.Diag.log("people", "host $name → lookup failed (will retry)")
+                logNamed("people") { "host $name → lookup failed (will retry)" }
                 return@hostLookup null
             }
             val info = (found ?: PersonInfo(query = key)).copy(query = key, checkedAt = System.currentTimeMillis())
-            com.israeliradio.app.Diag.log("people", "host $name → found=${info.found} photo=${info.imageUrl != null} ${info.qid ?: ""}")
+            logNamed("people") { "host $name → found=${info.found} photo=${info.imageUrl != null} ${info.qid ?: ""}" }
             cachePut(key, info)
             info.takeIf { it.found }
         }
@@ -275,11 +299,11 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      * asked for twice at once is looked up only once. The cache is locked only briefly.
      */
     suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false, hint: SongHint? = null): PersonInfo? {
-        if (isGarbled(name) || name.isBlank() || isFolk(name)) return null
+        if (isGarbled(name) || name.isBlank() || isFolk(name) || !tellsSomeone(name)) return null
         val key = normalizeName(name)
         val found = withKey(key) { lookupOne(name, alt, performer, key) } ?: return null
         if (hint?.fits(found) == false) {
-            com.israeliradio.app.Diag.log("people", "$name: ${found.qid} is another band of that name, left out")
+            logNamed("people") { "$name: ${found.qid} is another band of that name, left out" }
             return null
         }
         return found
@@ -333,13 +357,13 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
         // A failed request is not "not found": don't remember it, try again next time.
         if (result == null && trouble.failed) {
-            com.israeliradio.app.Diag.log("people", "$name → lookup failed (will retry)")
+            logNamed("people") { "$name → lookup failed (will retry)" }
             return null
         }
         var info = (result ?: PersonInfo(query = name)).copy(query = name, checkedAt = System.currentTimeMillis())
         // Singers and bands missing a Wikipedia photo usually have one on Deezer.
         if (info.imageUrl == null && (performer || info.found)) info = deezerPhoto(info, name, alt, performer)
-        com.israeliradio.app.Diag.log("people", "$name${alt?.let { " / $it" } ?: ""} → found=${info.found} he=${info.nameHe ?: "-"} en=${info.nameEn ?: "-"} photo=${info.imageUrl != null} ${info.qid ?: ""}")
+        logNamed("people") { "$name${alt?.let { " / $it" } ?: ""} → found=${info.found} he=${info.nameHe ?: "-"} en=${info.nameEn ?: "-"} photo=${info.imageUrl != null} ${info.qid ?: ""}" }
         cachePut(key, info)
         return info.takeIf { it.found }
     }
@@ -532,9 +556,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     private suspend fun writeCache() {
         val list = lock.withLock { cache.values.toList() }
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(ListSerializer(PersonInfo.serializer()), list))
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            file.saveText(json.encodeToString(ListSerializer(PersonInfo.serializer()), list))
         }
     }
 
@@ -582,12 +604,26 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
                     val o = out[i]
                     out[i] = o.copy(
                         performer = o.performer || p.performer, words = o.words || p.words,
-                        music = o.music || p.music, writer = o.writer || p.writer, info = o.info ?: p.info,
+                        music = o.music || p.music, writer = o.writer || p.writer, info = o.info ?: p.info, host = o.host || p.host,
                     )
                 }
             }
             return out
         }
+
+        /**
+         * The performer a credit of one word ("Taib") stands for: the one performer with that last
+         * name, when nobody else credited on the song has it. Null: not that clear.
+         */
+        fun wholeName(word: String, performers: List<String>, credited: List<String>): String? {
+            val w = normalizeName(word)
+            if (w.isEmpty() || ' ' in w) return null
+            val who = (performers + credited).distinctBy { normalizeName(it) }.filter { normalizeName(it).endsWith(" $w") }
+            return who.singleOrNull()?.takeIf { it in performers }
+        }
+
+        /** Enough of a name to look someone up by: two letters or digits besides a "Jr.". */
+        fun tellsSomeone(name: String): Boolean = !isNameSuffix(name) && name.count { it.isLetterOrDigit() } >= 2
 
         private fun samePerson(a: SongPerson, b: SongPerson): Boolean {
             val qa = a.info?.qid

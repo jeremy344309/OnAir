@@ -16,6 +16,20 @@ import javax.xml.parsers.SAXParserFactory
 object XmltvReader {
     /** Thrown inside the reader to stop early (cancelled). */
     private class Stop : RuntimeException()
+    /** More than any real guide holds: reading it would fill the device. The last good copy is kept. */
+    class TooBig : java.io.IOException("too big")
+    /** Unpacked, in bytes (a guide of a whole continent is about half of this), and its channels. */
+    private const val MOST_BYTES = 1_500_000_000L
+    private const val MOST_CHANNELS = 60_000
+
+    /** Counts what is read, stops at [most], and notices in between that nobody wants it any more. */
+    private class Counted(private val s: InputStream, private val most: Long, private val stop: () -> Boolean) : InputStream() {
+        private var n = 0L; private var asked = 0L
+        private fun more(k: Int): Int { if (k > 0) { n += k; if (n > most) throw TooBig(); if (n - asked > 4_000_000) { asked = n; if (stop()) throw Stop() } }; return k }
+        override fun read(): Int = s.read().also { if (it >= 0) more(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = more(s.read(b, off, len))
+        override fun close() = s.close()
+    }
 
     /**
      * @param wanted called once, with every channel of the guide (id → names), before the first
@@ -27,7 +41,7 @@ object XmltvReader {
      */
     fun read(
         input: InputStream, from: Long, until: Long, shiftMs: Long = 0, stop: () -> Boolean = { false },
-        wanted: (Map<String, List<String>>) -> Set<String>, onProgram: (TvProgram) -> Unit,
+        most: Long = MOST_BYTES, wanted: (Map<String, List<String>>) -> Set<String>, onProgram: (TvProgram) -> Unit,
     ): Map<String, List<String>> {
         val channels = LinkedHashMap<String, MutableList<String>>()
         var want: Set<String>? = null
@@ -40,7 +54,7 @@ object XmltvReader {
 
             override fun startElement(uri: String?, local: String?, q: String?, a: Attributes) {
                 when (q?.ifEmpty { local } ?: local) {
-                    "channel" -> channel = a.getValue("id")?.trim()?.ifEmpty { null }?.also { channels.getOrPut(it) { ArrayList(2) } }
+                    "channel" -> channel = a.getValue("id")?.trim()?.ifEmpty { null }?.also { channels.getOrPut(it) { ArrayList(2) }; if (channels.size > MOST_CHANNELS) throw org.xml.sax.SAXException(TooBig()) }
                     "display-name" -> begin(0)
                     "programme" -> {
                         if (++count % 512 == 0 && stop()) throw Stop()
@@ -65,7 +79,7 @@ object XmltvReader {
 
             override fun endElement(uri: String?, local: String?, q: String?) {
                 when (q?.ifEmpty { local } ?: local) {
-                    "display-name" -> { channel?.let { c -> clean(text)?.let { channels.getValue(c).add(it) } }; collecting = false }
+                    "display-name" -> { channel?.let { c -> clean(text)?.let { channels.getValue(c).let { l -> if (l.size < 20) l.add(it) } } }; collecting = false }
                     "channel" -> channel = null
                     "title" -> if (collecting) { collecting = false; if (rank > titleRank) clean(text)?.let { title = it; titleRank = rank } }
                     "desc" -> if (collecting) { collecting = false; if (rank > descRank) clean(text)?.let { desc = it.take(600); descRank = rank } }
@@ -81,8 +95,9 @@ object XmltvReader {
         try {
             f.newSAXParser().xmlReader.apply {
                 contentHandler = handler; entityResolver = handler; errorHandler = handler
-                parse(InputSource(unzipped(input)))
+                parse(InputSource(Counted(unzipped(input), most, stop)))
             }
+        } catch (e: org.xml.sax.SAXException) { throw (e.exception as? TooBig) ?: e
         } catch (e: Stop) { throw kotlin.coroutines.cancellation.CancellationException("stopped") }
         return channels
     }

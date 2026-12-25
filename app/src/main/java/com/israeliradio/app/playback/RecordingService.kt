@@ -45,7 +45,7 @@ class RecordingService : Service() {
         if (!watching) {
             watching = true
             scope.launch {
-                container.recorder.state.collect { s -> if (s == null || s.error != null) stopSelf() }
+                container.recorder.state.collect { s -> if (s == null) stopSelf() }
             }
         }
         return START_NOT_STICKY

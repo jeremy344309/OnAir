@@ -3,6 +3,7 @@ package com.israeliradio.app.analysis
 import android.content.Context
 import android.os.SystemClock
 import com.israeliradio.app.Diag
+import com.israeliradio.app.data.saveText
 import com.israeliradio.app.songid.AudioTap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -575,9 +576,7 @@ class MusicAnalyzer(private val context: Context, private val tap: AudioTap, pri
         if (!cacheDirty) return
         runCatching {
             val snapshot = synchronized(cache) { LinkedHashMap(cache) }
-            val tmp = File(cacheFile.path + ".tmp")
-            tmp.writeText(json.encodeToString(MapSerializer(String.serializer(), MusicSummary.serializer()), snapshot))
-            if (!tmp.renameTo(cacheFile)) { cacheFile.delete(); tmp.renameTo(cacheFile) }
+            cacheFile.saveText(json.encodeToString(MapSerializer(String.serializer(), MusicSummary.serializer()), snapshot))
             cacheDirty = false
         }.onFailure { Diag.log("music", "results not saved: $it") }
     }

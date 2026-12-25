@@ -55,7 +55,7 @@ class Build220DeviceTest {
     @Test fun phone() = runBlocking {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
         until(120_000) { runCatching { java.net.InetAddress.getByName("devstreaming-cdn.apple.com") }.isSuccess }
-        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs() }; language("en"); c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
+        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; language("en"); c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }
         delay(3_000)
@@ -206,8 +206,8 @@ v2.m3u8
         s.reach("Undo the last change"); s.tap("Undo the last change"); s.must(until(8_000) { c.tvChannels.channels.value.size == 13 }, "undone"); s.back(); s.back()
         // Beside each other, then the first one goes: favorites stay with their own channel.
         val r = c.tvChannels.apply(c.tvChannels.preview(server.list(true), "Second", null), update = false); s.must(!r.updated && c.tvChannels.lists.value.size == 2, "added beside it"); val second = c.tvChannels.lists.value[1].channels.first { it.name.startsWith("Harbor") }.id
-        c.tvChannels.toggleFavorite(second); delay(500); c.tvChannels.remove(c.tvChannels.lists.value[0].id); delay(1_000)
-        s.must(c.tvChannels.find(second)?.number == 14 && c.tvChannels.find(fav) == null, "the second list's channel didn't become the first one's"); c.tvChannels.undo(); delay(500); c.tvChannels.remove(c.tvChannels.lists.value[1].id); c.tvChannels.edit { it.copy(favorites = listOf(fav)) }; delay(1_500)
+        s.must(until(5_000) { c.tvChannels.channels.value.size == 15 }, "each channel once: ${c.tvChannels.channels.value.size}"); s.must(c.tvChannels.find(second)?.id == fav && c.tvChannels.prefs.value.favorites == listOf(fav), "the favorite is one channel"); c.tvChannels.remove(c.tvChannels.lists.value[0].id); delay(1_000)
+        s.must(c.tvChannels.find(second)?.number == 14 && c.tvChannels.prefs.value.favorites == listOf(second), "the first list went: the favorite goes on in the second"); c.tvChannels.undo(); delay(500); s.must(c.tvChannels.prefs.value.favorites == listOf(fav), "undone: as it was"); c.tvChannels.remove(c.tvChannels.lists.value[1].id); c.tvChannels.edit { it.copy(favorites = listOf(fav)) }; delay(1_500)
     }
 
     private suspend fun checkChannels() {

@@ -70,7 +70,8 @@ class StationLogos(private val context: Context) {
         if (result !is SuccessResult) {
             val err = (result as? coil3.request.ErrorResult)?.throwable
             lastError[st.id] = (err?.let { it::class.java.simpleName + ": " + it.message } ?: "unknown")
-            android.util.Log.w("StationLogos", "Logo failed for ${st.id}: ${st.logo}", err)
+            // (The kind of trouble only: a logo's address, or a message with it, stays out of Android's log.)
+            android.util.Log.w("StationLogos", "Logo failed for ${st.id}: ${err?.let { it::class.java.simpleName } ?: "unknown"}")
             return null
         }
         val src = result.image.toBitmap()

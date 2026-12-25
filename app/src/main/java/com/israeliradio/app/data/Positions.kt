@@ -55,7 +55,9 @@ class Positions(dir: File, scope: CoroutineScope) {
     /** Once after the update: positions from the old file, then the old files go. */
     private fun takeOver(old: File, dirs: List<File>) {
         if (old.exists()) {
-            val was = runCatching { json.decodeFromString(Old.serializer(), old.readText()) }.getOrNull()?.progress.orEmpty()
+            // (A file that can't be read just now is kept and tried again at the next start.)
+            val text = try { old.readText() } catch (e: java.io.IOException) { Diag.log("files", "old positions unreadable for now: ${e.javaClass.simpleName}"); return }
+            val was = runCatching { json.decodeFromString(Old.serializer(), text) }.getOrNull()?.progress.orEmpty()
             val next = kept(was.filterKeys(::isOwn) + map)
             if (next != map && !store(Saved(next, _speed.value))) return // tried again at the next start
             map = next
@@ -65,9 +67,7 @@ class Positions(dir: File, scope: CoroutineScope) {
     }
 
     private fun store(s: Saved): Boolean = runCatching {
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(json.encodeToString(Saved.serializer(), s))
-        if (!tmp.renameTo(file)) { file.delete(); check(tmp.renameTo(file)) }
+        file.saveText(json.encodeToString(Saved.serializer(), s))
     }.onFailure { Diag.log("files", "couldn't save positions: ${it.javaClass.simpleName}") }.isSuccess
 
     suspend fun awaitLoaded() = ready.await()

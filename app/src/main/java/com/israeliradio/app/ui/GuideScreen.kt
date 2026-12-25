@@ -132,14 +132,14 @@ fun dayName(day: LocalDate): String {
 }
 
 /** "Now", "Tonight" or a day, "Your time" or "Israel time": the buttons over a guide. */
-private class GuideChoice(val at: GuideWhen, val day: LocalDate, val zone: ZoneId, val now: Long)
+private class GuideChoice(val at: GuideWhen, val day: LocalDate, val zone: ZoneId, val now: Long, /** goes up when "Now" (or the same day) is chosen again */ val again: Int)
 
 @Composable
 private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> Unit = {}): GuideChoice {
     val repo = LocalContext.current.container.tvChannels
     var whenAt by rememberSaveable(key) { mutableStateOf(GuideWhen.NOW) }
     var pickedDay by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }; var again by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val mine = remember { ZoneId.systemDefault() }
     val now = rememberNow(20_000)
     val apart = mine.rules.getOffset(Instant.ofEpochMilli(now)) != ISRAEL.rules.getOffset(Instant.ofEpochMilli(now))
@@ -156,11 +156,11 @@ private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> 
         val named = listOf(GuideWhen.NOW, GuideWhen.TONIGHT, GuideWhen.TOMORROW).map { ChoiceOption(it.name, stringResource(it.label)) }
         val days = (2L..7L).map { n -> today.plusDays(n).let { ChoiceOption(it.toString(), dayName(it)) } }
         ChoiceDialog(stringResource(R.string.pick_day), named + days, if (whenAt == GuideWhen.DAY) day.toString() else whenAt.name, { picking = false }) { v ->
-            val w = GuideWhen.entries.firstOrNull { it.name == v }
+            val w = GuideWhen.entries.firstOrNull { it.name == v }; again++
             if (w != null) whenAt = w else { pickedDay = v; whenAt = GuideWhen.DAY }
         }
     }
-    return GuideChoice(whenAt, day, zone, now)
+    return GuideChoice(whenAt, day, zone, now, again)
 }
 
 /** The TV tab's guide: the channels the filter lets through down the side, time across. */
@@ -176,11 +176,12 @@ fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvCh
     val chosen = place.isNotEmpty(); val all = stringResource(R.string.all_channels)
     Column(Modifier.fillMaxSize()) {
         val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter) }
+        GuideWaits(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         val items = tvItems(from, to, channels)
         if (channels.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); androidx.compose.material3.TextButton(onClick = onFilter, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.filter_title)) }; return@Column }
         GuideGrid(
-            remember(channels, hebrew) { channels.map { it.id to it.displayName(hebrew) } }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}", dayLabel = g.zone == ISRAEL,
+            remember(channels, hebrew) { channels.map { it.id to it.displayName(hebrew) } }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}|${g.again}", dayLabel = g.zone == ISRAEL,
             icon = { id -> byId[id]?.let { ChannelLogo(it, 34.dp) } }, onRow = { id -> byId[id]?.let { onPlay(it, channels) } }, onRowHold = { id -> byId[id]?.let(onMore) }, onItem = { detail = it },
         )
         detail?.let { p -> byId[p.row]?.let { ch -> ProgramSheet(p, ch.displayName(hebrew), g.zone, g.now, onPlay = { detail = null; onPlay(ch, channels) }) { detail = null } } }
@@ -211,7 +212,7 @@ fun RadioGuidePage(vm: PlayerViewModel) {
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         val items = radioItems(stations, from, to)
         GuideGrid(
-            stations.map { it.id to it.displayName(hebrew) }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}", dayLabel = g.zone == ISRAEL,
+            stations.map { it.id to it.displayName(hebrew) }, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}|${g.again}", dayLabel = g.zone == ISRAEL,
             icon = { id -> stations.firstOrNull { it.id == id }?.let { StationLogo(it, 34.dp) } }, onRow = { station = it }, onItem = { detail = it },
         )
         detail?.let { p -> stations.firstOrNull { it.id == p.row }?.let { st -> ProgramSheet(p, st.displayName(hebrew), g.zone, g.now, onPlay = { detail = null; vm.play(st) }) { detail = null } } }
@@ -386,7 +387,7 @@ private fun GuideRow(list: List<GuideItem>, side: Sideways, from: Long, zone: Zo
                 val on = now in p.start until p.end; val here = chosen == p.start
                 val c = MaterialTheme.colorScheme
                 val times = clockTime(p.start, zone) + "–" + clockTime(p.end, zone)
-                val left = if (on) stringResource(R.string.min_left_fmt, ((p.end - now + 59_999) / 60_000).toInt()) else null
+                val left = if (on) minLeft(((p.end - now + 59_999) / 60_000).toInt()) else null
                 val spoken = listOfNotNull(p.title, left, times).joinToString(", ")
                 Box(
                     Modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp))

@@ -87,6 +87,8 @@ internal fun BoxNumber(digits: String, modifier: Modifier = Modifier) {
     )
 }
 
+fun isDigitKey(code: Int): Boolean = code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 || code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9
+
 /** Digits of the remote gathered into a channel number. */
 internal class NumberEntry { var digits by mutableStateOf(""); fun key(code: Int): Boolean {
     val n = when (code) { in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> code - KeyEvent.KEYCODE_0; in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> code - KeyEvent.KEYCODE_NUMPAD_0; else -> return false }
@@ -183,7 +185,7 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
                 if (over == Over.GUIDE) Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.weight(.34f))
                     Box(Modifier.weight(.66f).fillMaxWidth().background(Color.Black.copy(alpha = .84f)).padding(start = 32.dp, end = 32.dp, top = 10.dp)) {
-                        BoxGuide(tv = true, compact = true, channels = channels, onTv = { tv.play(it); over = null }, onRadio = {}, onHold = { hold = it; holdFav = false })
+                        BoxGuide(tv = true, compact = true, channels = channels, onTv = { tv.zapList = channels.map { x -> x.id }; tv.play(it); over = null }, onRadio = {}, onHold = { hold = it; holdFav = false })
                     }
                 }
             }

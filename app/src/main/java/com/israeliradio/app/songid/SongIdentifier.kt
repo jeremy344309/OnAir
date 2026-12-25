@@ -160,7 +160,7 @@ class SongIdentifier(
             val err = result.exceptionOrNull()
             if (err is RecognitionSkipped) continue
             if (err != null) {
-                Log.w(TAG, "recognition failed: $err")
+                Log.w(TAG, "recognition failed: ${err.javaClass.simpleName}")
                 lastAttempt = "error: $err"
                 dueAt = System.currentTimeMillis() + if (err is ShazamThrottled) 0L else 60_000L
                 if (err is ShazamThrottled) pausedUntil = System.currentTimeMillis() + 20 * 60_000L
@@ -169,7 +169,7 @@ class SongIdentifier(
             val m = result.getOrNull()
             val t = System.currentTimeMillis()
             record(m != null)
-            com.israeliradio.app.Diag.log("shazam", if (m != null) "match: ${m.artist} – ${m.title}" else "no match")
+            com.israeliradio.app.Diag.log("shazam", if (m == null) "no match" else if (com.israeliradio.app.data.Positions.isOwn(stationId)) "match for a file of yours" else "match: ${m.artist} – ${m.title}")
             if (m != null) {
                 if (m.hasOffset) heard = m to mark
                 lastAttempt = "match: ${m.artist} - ${m.title}"

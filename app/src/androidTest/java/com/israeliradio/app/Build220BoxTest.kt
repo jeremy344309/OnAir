@@ -44,7 +44,7 @@ class Build220BoxTest {
         s.sh("input keyevent 224"); s.sh("wm dismiss-keyguard")
         c.user.setAppLanguage("en"); s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }
         s.ins.setInTouchMode(false) // (A TV has no touch; the emulator starts out with it.)
-        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs() }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
+        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
         val scenario = ActivityScenario.launch(MainActivity::class.java); delay(6_000)
         s.log("screen ${s.w}×${s.h}, box=${c.isTvBox}, Android ${android.os.Build.VERSION.RELEASE}")
         try {

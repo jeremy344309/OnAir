@@ -324,7 +324,8 @@ object WikiInfobox {
     /** Names from a credits field: link texts if any, otherwise a comma/line separated list. */
     fun names(value: String?): List<String> {
         if (value.isNullOrBlank()) return emptyList()
-        val v = stripRefs(value)
+        // ("George Pajon, Jr." is one person.)
+        val v = stripRefs(value).replace(NAME_SUFFIX, "\u0001")
         val links = Regex("\\[\\[([^\\]|]+)(?:\\|([^\\]]+))?\\]\\]").findAll(v)
             .filterNot { it.groupValues[1].contains(':') }
             .map { (it.groupValues[2].ifBlank { it.groupValues[1] }).trim() }
@@ -340,8 +341,8 @@ object WikiInfobox {
             .map { it.replace(Regex("\\s+"), " ") }
             .filterNot { hasHebrew(it) && it.split(" ").size > 4 } // Hebrew prose, not a name
         return (links + plain).flatMap { splitHebrewAnd(it) }
-            .map { it.replace(Regex("\\s+"), " ").trim() }
-            .filter { it.length in 2..60 }
+            .map { it.replace("\u0001", ", ").replace(Regex("\\s+"), " ").trim() }
+            .filter { it.length in 2..60 && !isNameSuffix(it) }
             .filterNot { n -> NOT_NAMES.any { normalizeName(it) == normalizeName(n) } }
             .distinctBy { normalizeName(it) }
     }
@@ -465,7 +466,7 @@ object KanTrackParser {
 private fun JsonElement.safeObj(): JsonObject? = this as? JsonObject
 
 /** A website answered with an error code (kept apart from network failures). */
-class HttpStatus(val code: Int, val retryAfterMs: Long? = null) : java.io.IOException("HTTP $code")
+class HttpStatus(val code: Int, val retryAfterMs: Long? = null, /** what the site said about being busy */ val note: String? = null) : java.io.IOException("HTTP $code")
 
 /**
  * True when a failed request is worth trying again later (no connection, timeout, "too many

@@ -1,5 +1,6 @@
 package com.israeliradio.app.songinfo
 
+import com.israeliradio.app.data.saveText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
@@ -52,9 +53,7 @@ class SongHistory(private val max: Int = 30, private val file: java.io.File? = n
             saveQueued.set(false)
             val all = synchronized(lock) { byStation.values.flatten().map { StoredEntry(it.stationId, it.song, it.at.toEpochMilli()) } }
             runCatching {
-                val tmp = java.io.File(f.parentFile, f.name + ".tmp")
-                tmp.writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(StoredEntry.serializer()), all))
-                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                f.saveText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(StoredEntry.serializer()), all))
             }
         }, 3, java.util.concurrent.TimeUnit.SECONDS)
     }

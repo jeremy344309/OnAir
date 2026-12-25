@@ -94,7 +94,7 @@
     <string name="info_channels">Channels</string>
     <string name="info_mono">Mono</string>
     <string name="info_stereo">Stereo</string>
-    <string name="info_channels_n_fmt">%d channels</string>
+    <string name="info_channels_n_fmt">%d audio channels</string>
     <string name="info_after_start">Shown once playing</string>
     <string name="info_status">Status</string>
     <string name="info_playing_for_fmt">Playing for %s</string>
@@ -192,7 +192,6 @@
     <string name="song_lang_by_song_desc">Hebrew songs in Hebrew; all other songs in English or their original names</string>
     <string name="back_15">Back 15 seconds</string>
     <string name="forward_30">Forward 30 seconds</string>
-    <string name="min_left_fmt">%d min left</string>
     <string name="speed_fmt">Speed %1$s×</string>
     <string name="record">Record</string>
     <string name="stop">Stop</string>
@@ -636,7 +635,7 @@
     <string name="list_from_link">from a link</string>
     <string name="list_from_file">from a file</string>
     <string name="update_from_link">Update from link</string>
-    <string name="remove_list_confirm">Remove \"%s\" and its channels?</string>
+    <string name="remove_list_confirm">Remove “%s” and its channels?</string>
     <string name="tv_settings">TV settings</string>
     <string name="tv_settings_desc">Channel lists, guide and how it plays</string>
     <string name="channel_lists">Channel lists</string>
@@ -667,7 +666,7 @@
     <string name="guide_kept">The last update failed, so the earlier guide stays.</string>
     <string name="guide_shifted_fmt">Times moved by %s h.</string>
     <string name="guide_shift_hint">If a guide\'s times are off, choose it here and move them by whole hours.</string>
-    <string name="guide_shift">Move the times</string>
+    <string name="guide_shift">Adjust the guide\'s times</string>
     <string name="no_shift">As in the guide</string>
     <string name="hours_fmt">%s hours</string>
     <string name="update_now">Update now</string>
@@ -775,7 +774,7 @@
     <string name="filter_scheduled_short">With a schedule</string>
     <string name="filter_answering">Hide channels that didn\'t answer</string>
     <string name="filter_answering_fmt">From the last channel check, %s</string>
-    <string name="filter_answering_short">Answering</string>
+    <string name="filter_answering_short">Answered in the last check</string>
     <string name="filter_not_checked">Run \"Check channels\" in TV settings first</string>
     <string name="filter_nothing">No channel fits this filter.</string>
     <string name="clear_filter">Clear filter</string>
@@ -823,7 +822,7 @@
     <string name="list_update_choice">Update your list</string>
     <string name="list_update_desc">Takes the place of “%s”. Favorites, order and hidden channels stay.</string>
     <string name="list_add_choice">Add as another list</string>
-    <string name="list_add_desc">Your list stays; channels that are in both appear twice</string>
+    <string name="list_add_desc">Your list stays. Channels that are in both are shown once</string>
     <string name="list_undo_note">You can undo this in Channel lists.</string>
     <string name="test_channels_long">Opens every link for a moment, on your own connection, and lists the ones that don\'t answer. It takes a few minutes and goes on if you leave this page. A channel that is playing stops first, and opening one ends the check: some services allow one connection at a time.</string>
     <string name="test_mobile_fmt">You are on mobile data. This can use about %d MB.</string>
@@ -888,4 +887,30 @@
     <string name="channel_name">Channel name</string>
     <string name="test_offline">There is no internet, so the check stopped. Nothing was changed.</string>
     <string name="live_thumbnails_note">Some services allow only one or two connections at a time. If channels stop on another device while you look through the lists here, turn this off.</string>
+    <string name="step_refused">This channel refused to play.</string>
+    <string name="try_other_link">Try the other link</string>
+    <string name="sound_surround">5.1 surround</string>
+    <string name="not_saved">That couldn\'t be saved. The storage may be full.</string>
+    <string name="recording_nothing">Nothing was recorded: no sound had arrived yet.</string>
+    <string name="play_first_fmt">Play the first %1$d of %2$d</string>
+    <string name="doubles_title">Channels in more than one list</string>
+    <string name="doubles_desc">Each is shown once. The other links are kept as backup links.</string>
+    <string name="remove_older_lists">Remove older lists…</string>
+    <string name="see_them">See them</string>
+    <string name="remove_older_title">Remove the older lists?</string>
+    <string name="remove_older_text">Every channel in them is also in your newest list. Your favorites stay. The links of these lists go with them.</string>
+    <string name="guide_waits_mobile">The TV guide hasn\'t been downloaded yet: this is mobile data, and updating on mobile data is off.</string>
+    <string name="guide_download_now">Download now</string>
+    <plurals name="min_left_n">
+        <item quantity="one">%d min left</item>
+        <item quantity="other">%d min left</item>
+    </plurals>
+    <plurals name="doubles_n">
+        <item quantity="one">%d channel is in more than one list</item>
+        <item quantity="other">%d channels are in more than one list</item>
+    </plurals>
+    <plurals name="links_n">
+        <item quantity="one">%d link</item>
+        <item quantity="other">%d links</item>
+    </plurals>
 </resources>

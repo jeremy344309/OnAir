@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -43,6 +44,10 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     val version: StateFlow<Int> = _version.asStateFlow()
     private val _updating = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = _updating.asStateFlow()
+
+    private val _waiting = MutableStateFlow(false)
+    /** A guide has never been downloaded and waits: this is mobile data, and updating there is off. */
+    val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
 
     private class Db(c: Context) : SQLiteOpenHelper(c, File(c.noBackupFilesDir, "tv_guide.db").path, null, 1) {
         override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
@@ -73,19 +78,22 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
 
     // (A moment later: the channels of a list just added are being put together.)
     fun refreshNow(force: Boolean = true, byHand: Boolean = true) { scope.launch { delay(400); runCatching { refresh(force, byHand) } } }
+    /** Asked for while a download was running: once more afterwards ([againByHand]: you asked for it yourself). */
     @Volatile private var again = false
+    @Volatile private var againByHand = false
 
-    private fun links(): List<String> = repo.lists.value.flatMap { it.guides }.distinct()
+    private fun links(): List<String> = repo.lists.value.flatMap { it.guides + it.kept }.distinct()
 
     /** Downloads what is due: every 12 hours, or sooner when a guide is running out. */
     suspend fun refresh(force: Boolean, byHand: Boolean = false, only: Set<String>? = null) = withContext(Dispatchers.IO) {
-        if (!one.tryLock()) { if (force) again = true; return@withContext }
+        if (!one.tryLock()) { if (force) { againByHand = againByHand || byHand; again = true }; return@withContext }
         try {
             repo.awaitLoaded()
             val links = links()
             val keys = links.map(::keyOf).toSet()
             forgetOthers(keys)
-            if (links.isEmpty()) return@withContext
+            if (links.isEmpty()) { _waiting.value = false; return@withContext }
+            var waits = false
             val now = System.currentTimeMillis()
             val status = status().associateBy { it.key }
             for (link in links) {
@@ -93,7 +101,8 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                 val s = status[keyOf(link)]
                 val age = now - (s?.updatedAt ?: 0)
                 val due = force || s == null || age > 12 * 3600_000L || (s.until - now < 24 * 3600_000L && age > 3 * 3600_000L) || (s.problem != null && age > 3600_000L)
-                if (!due || !mayDownload(s == null || byHand)) continue
+                if (!due) continue
+                if (!mayDownload(byHand)) { if ((s?.programs ?: 0) == 0 && connected()) waits = true; continue }
                 _updating.value = true
                 val problem = try { load(link, s); null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { reason(e) }
                 if (problem != null) {
@@ -102,21 +111,25 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                 }
                 _version.value++
             }
-        } finally { _updating.value = false; one.unlock(); if (again) { again = false; refreshNow(true, byHand = false) } }
+            if (only == null) _waiting.value = waits
+        } finally { _updating.value = false; one.unlock(); if (again) { val hand = againByHand; again = false; againByHand = false; refreshNow(true, hand) } }
     }
 
     private fun reason(e: Throwable): String = when (e) {
         is GuideKept -> e.message ?: "kept"
         is org.xml.sax.SAXException -> "unreadable"
+        is XmltvReader.TooBig -> "too big"
         is java.io.IOException -> e.message?.takeIf { it.startsWith("HTTP ") } ?: "not reached"
         else -> e.javaClass.simpleName
     }
 
-    /** On mobile data only when allowed (a guide's first download, or one you ask for, is always allowed). */
-    private fun mayDownload(first: Boolean): Boolean {
+    private fun connected() = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+
+    /** On mobile data only when allowed in Settings, or when you ask for it yourself. */
+    private fun mayDownload(byHand: Boolean): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        return first || repo.prefs.value.guideOnMobile || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return byHand || repo.prefs.value.guideOnMobile || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private class GuideKept(why: String) : Exception(why)
@@ -125,8 +138,9 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         val key = keyOf(link); val now = System.currentTimeMillis()
         val shift = repo.prefs.value.guideShift[key] ?: 0
         val gen = now
-        val channels = repo.all.value
-        val picks = repo.prefs.value.channels.mapNotNull { (id, m) -> m.guideId?.let { id to it } }.toMap()
+        // Every entry of every list is matched by itself: a channel that is in two lists may be known to the guide by either.
+        val channels = repo.stored(); val joined = repo.joined.value
+        val picks = channels.mapNotNull { c -> repo.memory(c.id).guideId?.let { c.id to it } }.toMap()
         val matches = HashMap<String, Pair<String, Int>>() // channel → (guide's id, how sure)
         val d = db.writableDatabase
         val job = kotlin.coroutines.coroutineContext[Job]
@@ -192,11 +206,11 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             for ((id, n) in names) { st.bindString(1, key); st.bindString(2, id); st.bindString(3, n.distinct().joinToString(" | ").ifEmpty { id }); st.executeInsert() }
             val until = count("SELECT MAX(e) FROM program WHERE g = ? AND gen = ?", key, gen.toString())
             d.insertWithOnConflict("guide", null, ContentValues().apply {
-                put("g", key); put("host", hostOf(link)); put("at", now); put("until", until); put("gen", gen); put("chans", matches.size); put("n", fresh); put("shift", shift); putNull("problem")
+                put("g", key); put("host", hostOf(link)); put("at", now); put("until", until); put("gen", gen); put("chans", matches.keys.distinctBy(joined::shown).size); put("n", fresh); put("shift", shift); putNull("problem")
             }, SQLiteDatabase.CONFLICT_REPLACE)
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
-        Diag.log("tv", "guide from ${hostOf(link)}: ${names.size} channels, ${matches.size} of yours, $fresh programmes, took ${(System.currentTimeMillis() - now) / 1000} s")
+        Diag.log("tv", "guide from ${hostOf(link)}: ${names.size} channels, ${matches.keys.distinctBy(joined::shown).size} of yours, $fresh programmes, took ${(System.currentTimeMillis() - now) / 1000} s")
     }
 
     private fun noteProblem(link: String, why: String) {
@@ -224,8 +238,11 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     suspend fun programs(from: Long, to: Long, ids: Collection<String>? = null): Map<String, List<TvProgram>> = withContext(Dispatchers.IO) {
         val at = System.currentTimeMillis().coerceIn(from, maxOf(from, to - 1))
         if (ids != null && ids.isEmpty()) return@withContext emptyMap()
+        val joined = repo.joined.value
         // (Few channels are asked for by name; for many, everything is read and the rest left out: a query takes only so many names.)
-        val few = ids?.takeIf { it.size <= 400 }; val many = if (ids != null && few == null) ids.toHashSet() else null
+        // The guide knows a channel by each of its entries in your lists; the answer goes by the one that is shown.
+        val every = ids?.flatMap(joined::copies)
+        val few = every?.takeIf { it.size <= 400 }; val many = if (ids != null && few == null) every!!.toHashSet() else null
         val filter = few?.let { l -> " AND l.c IN (" + l.joinToString(",") { "?" } + ")" }.orEmpty()
         val rows = HashMap<String, ArrayList<GuideRows>>()
         db.readableDatabase.rawQuery(
@@ -236,10 +253,10 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             while (c.moveToNext()) {
                 val i = c.getString(0); val k = c.getString(1)
                 if (many != null && i !in many) continue
-                if (i != id || k != g) { id = i; g = k; list = ArrayList(); rows.getOrPut(i) { ArrayList(1) } += GuideRows(k, c.getInt(2), list) }
+                if (i != id || k != g) { id = i; g = k; list = ArrayList(); rows.getOrPut(joined.shown(i)) { ArrayList(1) } += GuideRows(k, c.getInt(2), list) }
                 val s = c.getLong(3); val last = list.lastOrNull()
                 if (last != null && s < last.end) { if (s <= last.start) continue; list[list.lastIndex] = last.copy(end = s) }
-                list += TvProgram(i, s, c.getLong(4), c.getString(5), c.getString(6))
+                list += TvProgram(joined.shown(i), s, c.getLong(4), c.getString(5), c.getString(6))
             }
         }
         rows.mapNotNull { (id, l) -> chooseGuide(l, at)?.let { id to it.programs } }.toMap()
@@ -252,31 +269,32 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     }
 
     /** [nowNext], kept fresh once for every page that shows it, and only while one does. */
-    val current: StateFlow<Map<String, Pair<TvProgram?, TvProgram?>>> = version.transformLatest { while (true) { runCatching { nowNext(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(30_000) } }
+    val current: StateFlow<Map<String, Pair<TvProgram?, TvProgram?>>> = combine(version, repo.joined) { _, _ -> }.transformLatest { while (true) { runCatching { nowNext(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(30_000) } }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Channels that any guide has programmes for in the next day. */
-    val covered: StateFlow<Set<String>> = version.mapLatest { withContext(Dispatchers.IO) {
+    val covered: StateFlow<Set<String>> = combine(version, repo.joined) { _, j -> j }.mapLatest { joined -> withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         runCatching {
             db.readableDatabase.rawQuery("SELECT DISTINCT l.c FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?", arrayOf(now.toString(), (now + 24 * 3600_000L).toString()))
-                .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+                .use { c -> buildSet { while (c.moveToNext()) add(joined.shown(c.getString(0))) } }
         }.getOrDefault(emptySet())
     } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** Which guide a channel's schedule comes from and how it was found (0 picked by hand, 1 by its id, 2 by its name); null: none. */
     suspend fun sourceOf(id: String): Pair<String, Int>? = withContext(Dispatchers.IO) {
-        runCatching { db.readableDatabase.rawQuery("SELECT u.host, l.rank FROM link l JOIN guide u ON u.g = l.g WHERE l.c = ? ORDER BY l.rank, l.g LIMIT 1", arrayOf(id)).use { if (it.moveToFirst()) (it.getString(0) ?: "?") to it.getInt(1) else null } }.getOrNull()
+        val all = repo.joined.value.copies(id)
+        runCatching { db.readableDatabase.rawQuery("SELECT u.host, l.rank FROM link l JOIN guide u ON u.g = l.g WHERE l.c IN (${all.joinToString(",") { "?" }}) ORDER BY l.rank, l.g LIMIT 1", all.toTypedArray()).use { if (it.moveToFirst()) (it.getString(0) ?: "?") to it.getInt(1) else null } }.getOrNull()
     }
 
     /** Programmes whose title has [q] in it, from now on, on channels that aren't hidden. */
     suspend fun search(q: String, limit: Int = 60): List<TvProgram> = withContext(Dispatchers.IO) {
         val like = "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        val shown = repo.channels.value.mapTo(HashSet()) { it.id }
+        val shown = repo.channels.value.mapTo(HashSet()) { it.id }; val joined = repo.joined.value
         db.readableDatabase.rawQuery(
             "SELECT l.c, p.s, p.e, p.t, p.d FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.t LIKE ? ESCAPE '\\' AND p.e > ? ORDER BY p.s",
             arrayOf(like, System.currentTimeMillis().toString()),
-        ).use { c -> takeShown(shown, limit) { if (c.moveToNext()) TvProgram(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4)) else null } }
+        ).use { c -> takeShown(shown, limit) { if (c.moveToNext()) TvProgram(joined.shown(c.getString(0)), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4)) else null } }
     }
 
     /** Guide channels to pick from by hand: (id, name). */
@@ -293,7 +311,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             try {
                 val d = db.writableDatabase
                 val had = d.rawQuery("SELECT shift FROM guide WHERE g = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getInt(0) else return@launch }
-                val by = ((repo.prefs.value.guideShift[key] ?: 0) - had) * 3600_000L
+                val by = (hours.coerceIn(-12, 12) - had) * 3600_000L
                 if (by == 0L) return@launch
                 d.beginTransactionNonExclusive()
                 try {
@@ -310,11 +328,18 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     fun pick(channel: String, guideId: String?) {
         repo.remember(channel) { it.copy(guideId = guideId) }
         scope.launch(Dispatchers.IO) {
-            runCatching { db.writableDatabase.delete("link", "c = ?", arrayOf(channel)) }; _version.value++
-            if (guideId == "") return@launch
+            val all = repo.joined.value.copies(channel)
+            fun forget(where: String = "", vararg a: String) = runCatching { db.writableDatabase.delete("link", "c IN (${all.joinToString(",") { "?" }})$where", (all + a).toTypedArray()) }
+            // "No schedule" counts at once. Otherwise the schedule that is there stays until the new one is.
+            if (guideId == "") { forget(); _version.value++; return@launch }
             // Only the guide that has it (all of them when the app decides again).
             val g = if (guideId == null) null else db.readableDatabase.rawQuery("SELECT DISTINCT g FROM names WHERE id = ?", arrayOf(guideId)).use { c -> buildSet<String> { while (c.moveToNext()) add(c.getString(0)) } }
             delay(400); runCatching { refresh(true, byHand = true, only = g) }
+            if (guideId != null && !g.isNullOrEmpty()) {
+                // Found by hand: what other guides had guessed for this channel goes.
+                val got = runCatching { db.readableDatabase.rawQuery("SELECT 1 FROM link WHERE gid = ? AND rank = 0 AND c IN (${all.joinToString(",") { "?" }}) LIMIT 1", (listOf(guideId) + all).toTypedArray()).use { it.moveToFirst() } }.getOrDefault(false)
+                if (got) { forget(" AND rank <> 0"); _version.value++ }
+            }
         }
     }
 
@@ -326,6 +351,14 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             return out
         }
         fun keyOf(link: String): String = M3uReader.hash(link)
+        /** The website a link belongs to, whatever machine of it answers: "a.b.example.co.il" → "example.co.il". */
+        fun siteOf(link: String): String = siteOfHost(hostOf(link))
+        fun siteOfHost(host: String): String {
+            val p = host.lowercase().removePrefix("www.").split('.')
+            if (p.size <= 2 || p.all { x -> x.all { it.isDigit() } } || ':' in host) return host.lowercase()
+            return p.takeLast(if (p.last().length == 2 && p[p.size - 2] in SECOND) 3 else 2).joinToString(".")
+        }
+        private val SECOND = setOf("co", "com", "org", "net", "ac", "gov", "edu", "muni", "k12")
         fun hostOf(link: String): String = runCatching { java.net.URI(link).host }.getOrNull()?.removePrefix("www.") ?: "?"
     }
 }

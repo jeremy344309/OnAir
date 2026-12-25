@@ -146,7 +146,7 @@ fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> 
             items(saved, key = { it.song.key }) { s ->
                 val he = vm.songHebrew(s.song)
                 Row(
-                    Modifier.fillMaxWidth().clickable { openUrl(ctx, lyricsUrl(s.song)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clickable(enabled = !s.song.guessed) { openUrl(ctx, lyricsUrl(s.song)) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SongArt(s.song, null, 64.dp, corner = 10.dp)

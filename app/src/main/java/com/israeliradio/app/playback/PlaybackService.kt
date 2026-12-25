@@ -556,7 +556,7 @@ class PlaybackService : MediaLibraryService() {
         }
         val st = currentStation() ?: return
         if (resolvingId == st.id) return // the right link is on its way
-        com.israeliradio.app.Diag.log("error", "${st.id}: ${error.errorCodeName} ${error.message ?: ""} ${error.cause?.message ?: ""} uri=${com.israeliradio.app.Diag.safeUrl(player.currentMediaItem?.localConfiguration?.uri?.toString())}")
+        com.israeliradio.app.Diag.log("error", "${st.id}: ${error.errorCodeName}${if (OwnFiles.isPrivate(st.id)) "" else " ${error.message ?: ""} ${error.cause?.message ?: ""}"} uri=${com.israeliradio.app.Diag.safeUrl(player.currentMediaItem?.localConfiguration?.uri?.toString())}")
         if (!player.playWhenReady || st.isOnDemand) return
         val s = streamState(st)
         val now = System.currentTimeMillis()
@@ -1057,6 +1057,7 @@ class PlaybackService : MediaLibraryService() {
     private inner class PlayerEvents : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // Metadata updates replace the item in place; only react to a real station change.
+            guardQueue()
             if (mediaItem?.mediaId == lastItemId) return
             val prevId = lastItemId
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && prevId != null && c.registry[prevId]?.isOnDemand != true) {
@@ -1370,12 +1371,44 @@ class PlaybackService : MediaLibraryService() {
         return user.lastStationId?.let { resolveStation(it) } ?: user.favorites.firstOrNull()
     }
 
+    /**
+     * Who may see your own files: their names, folders and links are nobody else's business. The app
+     * itself, the car, the notification and what Android trusts with all players (its own controls,
+     * the lock screen, Bluetooth buttons, the Assistant, an app you gave access to notifications).
+     */
+    private fun mayKnowFiles(session: MediaSession, x: MediaSession.ControllerInfo): Boolean = OwnFiles.mayKnow(
+        x.packageName, packageName, x.isTrusted, session.isMediaNotificationController(x) || session.isAutoCompanionController(x) || session.isAutomotiveController(x),
+    )
+    private val sessionCommands by lazy {
+        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY)).build()
+    }
+    private val allButQueue by lazy { MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build() }
+    private var queueHidden = false
+
+    /**
+     * Android hands the queue of the notification's controller on to any app that connects the old
+     * way. While your own files play it is kept back: it would list the whole folder by name. Not
+     * with the car connected: its list of what comes next is that same queue. (What plays right now
+     * is on the lock screen, and any app may read it, as with every player.)
+     */
+    private fun guardQueue() = hideQueue(player.currentMediaItem?.mediaId?.let(OwnFiles::isPrivate) == true)
+    private fun hideQueue(own: Boolean) {
+        if (!::session.isInitialized) return
+        val hide = own && !inCar
+        if (hide == queueHidden) return
+        val n = session.mediaNotificationControllerInfo ?: return
+        queueHidden = hide
+        session.setAvailableCommands(n, sessionCommands, if (hide) allButQueue else MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+    }
+    /** The queue is hidden before your files go into it: it would be handed out the moment they are in. */
+    private fun <T : List<MediaItem>> hiddenFirst(items: T): T { if (items.any { OwnFiles.isPrivate(it.mediaId) }) hideQueue(true); return items }
+
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
             if (isCar(controller) && carControllers.decrementAndGet() <= 0) {
                 carControllers.set(0)
-                com.israeliradio.app.Diag.event(this@PlaybackService, "car disconnected")
+                com.israeliradio.app.Diag.event(this@PlaybackService, "car disconnected"); guardQueue()
                 c.outputs.setCar(false)
                 runCatching { c.music.setCarInfo(false) }
                 if (!player.playWhenReady) scheduleIdleStop()
@@ -1388,17 +1421,18 @@ class PlaybackService : MediaLibraryService() {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("car_seen", true).apply()
             }
             if (isCar(controller) && carControllers.incrementAndGet() == 1) {
-                com.israeliradio.app.Diag.event(this@PlaybackService, "car connected")
+                com.israeliradio.app.Diag.event(this@PlaybackService, "car connected"); guardQueue()
                 c.outputs.setCar(true)
                 runCatching { c.music.setCarInfo(c.user.carInfoTab.value) }
                 scope.launch { tracker.current?.let { applyNowPlaying(it) } }
             }
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
-                .build()
+            val notification = session.isMediaNotificationController(controller)
+            val ownNow = player.currentMediaItem?.mediaId?.let(com.israeliradio.app.data.Positions::isOwn) == true
+            if (notification) queueHidden = ownNow
             @Suppress("DEPRECATION")
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(commands)
+                .setAvailableSessionCommands(sessionCommands)
+                .setAvailablePlayerCommands(if (!mayKnowFiles(session, controller) || notification && ownNow) allButQueue else MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                 .setCustomLayout(ImmutableList.of(favoriteButton()))
                 .build()
         }
@@ -1438,7 +1472,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
-            val st = resolveStation(mediaId)
+            val st = if (OwnFiles.isPrivate(mediaId) && !mayKnowFiles(session, browser)) null else resolveStation(mediaId)
             if (st != null) LibraryResult.ofItem(stationItem(this@PlaybackService, st), null)
             else LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         }
@@ -1452,7 +1486,10 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
             try {
-                val all = children(parentId)
+                val known = mayKnowFiles(session, browser)
+                val all = if (known) children(parentId)
+                    else if (OwnFiles.isPrivate(parentId) || parentId == MediaIds.NOW_INFO && currentStation()?.isOnDemand == true) emptyList()
+                    else children(parentId).filterNot { OwnFiles.isPrivate(it.mediaId) }
                 val paged = if (pageSize in 1 until Int.MAX_VALUE) all.drop(page * pageSize).take(pageSize) else all
                 LibraryResult.ofItemList(paged, params)
             } catch (e: Exception) {
@@ -1492,7 +1529,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = scope.future {
-            mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }.toMutableList()
+            hiddenFirst(mediaItems.filter { mayKnowFiles(mediaSession, controller) || !OwnFiles.isPrivate(it.mediaId) }.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }.toMutableList())
         }
 
         override fun onSetMediaItems(
@@ -1502,16 +1539,17 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            if (mediaItems.any { OwnFiles.isPrivate(it.mediaId) } && !mayKnowFiles(mediaSession, controller)) throw IllegalArgumentException("Unknown station")
             val exact = mediaItems.firstOrNull()?.requestMetadata?.extras?.getBoolean(MediaIds.EXACT) == true
             if (mediaItems.size == 1 && !exact) {
                 val st = stationForRequest(mediaItems[0]) ?: throw IllegalArgumentException("Unknown station")
-                playlistFor(st)
+                playlistFor(st).also { hiddenFirst(it.mediaItems) }
             } else {
                 // (A file that is gone drops out: the start is found again by its id, not by its place.)
                 val wanted = mediaItems.getOrNull(startIndex)?.mediaId
                 val items = mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }
                 val at = items.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-                MediaSession.MediaItemsWithStartPosition(items, at, C.TIME_UNSET)
+                MediaSession.MediaItemsWithStartPosition(hiddenFirst(items), at, C.TIME_UNSET)
             }
         }
 
@@ -1526,12 +1564,11 @@ class PlaybackService : MediaLibraryService() {
             // Only asking what would play (e.g. the system's media controls after a restart):
             // no network, just the station.
             if (!isForPlayback) MediaSession.MediaItemsWithStartPosition(listOf(queued(st)), 0, C.TIME_UNSET)
-            else playlistFor(st)
+            else playlistFor(st).also { hiddenFirst(it.mediaItems) }
         }
     }
 
-    private fun isCar(controller: MediaSession.ControllerInfo): Boolean =
-        controller.packageName in setOf("com.google.android.projection.gearhead", "com.android.car.media", "com.google.android.carassistant")
+    private fun isCar(controller: MediaSession.ControllerInfo): Boolean = controller.packageName in OwnFiles.CAR
 
     companion object {
         /** True while the player service exists (for tests and the diagnostic report). */

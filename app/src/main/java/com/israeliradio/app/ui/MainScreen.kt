@@ -78,21 +78,8 @@ fun MainScreen(vm: PlayerViewModel) {
     val tvOn by vm.tvTab.collectAsStateWithLifecycle()
     // Home, Radio and My media are always there; TV can be turned off.
     val visibleTabs = remember(tvOn) { Tab.entries.filter { it != Tab.GUIDE && (it != Tab.TV || tvOn) } }
-    // Recorder: say where a finished recording went, or why it stopped.
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val rec by vm.recordingState.collectAsStateWithLifecycle()
-    var lastRec by remember { mutableStateOf<com.israeliradio.app.playback.RecordingState?>(null) }
-    LaunchedEffect(rec) {
-        val prev = lastRec
-        val cur = rec
-        if (cur?.error != null) {
-            android.widget.Toast.makeText(ctx, ctx.getString(R.string.recording_failed_fmt, cur.error), android.widget.Toast.LENGTH_LONG).show()
-            vm.clearRecordingError()
-        } else if (prev != null && prev.error == null && cur == null) {
-            android.widget.Toast.makeText(ctx, ctx.getString(R.string.recording_saved_fmt, prev.fileName), android.widget.Toast.LENGTH_LONG).show()
-        }
-        lastRec = cur
-    }
+    RecordingEnds(vm)
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTvSettings by rememberSaveable { mutableStateOf(false) }
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
@@ -240,5 +227,21 @@ fun PlayButton(player: PlayerUi, size: Int, onToggle: () -> Unit) {
             )
         }
         if (player.buffering) CircularProgressIndicator(Modifier.size((size + 8).dp), strokeWidth = 3.dp)
+    }
+}
+
+/** Says how a recording ended: where it is, that nothing was recorded, or why it failed. One message, after the file is closed. */
+@Composable
+fun RecordingEnds(vm: PlayerViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        vm.recordingEnds.collect { e ->
+            val text = when (e) {
+                is com.israeliradio.app.playback.RecordingEnd.Saved -> ctx.getString(R.string.recording_saved_fmt, e.fileName)
+                is com.israeliradio.app.playback.RecordingEnd.Nothing -> ctx.getString(R.string.recording_nothing)
+                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, e.why)
+            }
+            android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 }

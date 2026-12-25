@@ -94,7 +94,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var options by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { repo.awaitLoaded(); val p = repo.prefs.value; if (p.startOnLast && tv.state.value.channel == null && !c.isRadioPlaying()) repo.find(p.last)?.let { tv.play(it); watching = true } }
+    LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying()) { tv.play(last); watching = true } }
     if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.

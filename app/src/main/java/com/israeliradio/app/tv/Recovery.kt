@@ -1,7 +1,16 @@
 package com.israeliradio.app.tv
 
 /** Why the picture stopped. */
-enum class Trouble { SEGMENT, BEHIND_LIVE, ENDED, FROZEN, STALLED, REFUSED, UNREADABLE, OTHER }
+enum class Trouble {
+    SEGMENT, BEHIND_LIVE, ENDED, FROZEN, STALLED,
+    /** The website says no (401, 403, 451): that is an answer, not a fault. */
+    REFUSED,
+    /** It isn't there, or not just now (404, 410, 429). */
+    NOT_THERE, UNREADABLE, OTHER,
+}
+
+/** Answers that mean "you may not have this". */
+val REFUSALS = setOf(401, 403, 451)
 
 /** What to do about it, mildest first. */
 enum class Step {
@@ -19,6 +28,8 @@ enum class Step {
     GIVE_UP,
     /** No internet: wait for it, then go on. */
     WAIT_FOR_INTERNET,
+    /** The channel refused: say so and stop. Only the viewer may try again or take another link. */
+    REFUSED,
 }
 
 /**
@@ -48,12 +59,13 @@ class Recovery(private val steadyMs: Long = 30_000, private val maxRestarts: Int
     fun trouble(why: Trouble, now: Long, online: Boolean, canLower: Boolean): Step {
         steadySince = 0
         if (!online) return Step.WAIT_FOR_INTERNET.also { current = it }
+        if (why == Trouble.REFUSED) return Step.REFUSED.also { current = it }
         while (times.isNotEmpty() && now - times.first() > 60_000) times.removeFirst()
         if (times.size >= maxRestarts) return Step.GIVE_UP.also { current = it }
-        // A link that refuses or can't be read isn't mended by loading it again.
+        // A link that isn't there or can't be read isn't mended by milder steps.
         val order = when (why) {
             Trouble.BEHIND_LIVE, Trouble.ENDED -> listOf(Step.REJOIN, Step.RELOAD, Step.BACKUP)
-            Trouble.REFUSED -> listOf(Step.RELOAD, Step.BACKUP)
+            Trouble.NOT_THERE -> listOf(Step.RELOAD, Step.BACKUP)
             Trouble.UNREADABLE -> listOf(Step.RELOAD, Step.LOWER, Step.BACKUP)
             Trouble.STALLED -> listOf(Step.REJOIN, Step.RELOAD, Step.LOWER, Step.BACKUP)
             else -> listOf(Step.RETRY, Step.REJOIN, Step.RELOAD, Step.LOWER, Step.BACKUP)

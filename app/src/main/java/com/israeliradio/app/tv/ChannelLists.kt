@@ -86,13 +86,51 @@ object ChannelLists {
         if (to.isEmpty()) return p
         fun List<String>.now() = map { to[it] ?: it }.distinct()
         val memory = LinkedHashMap(p.channels)
-        for ((a, b) in to) memory.remove(a)?.let { memory.putIfAbsent(b, it) }
+        for ((a, b) in to) memory.remove(a)?.let { was -> memory[b] = memory[b]?.let { combined(it, was) } ?: was }
         // A second copy was often hidden because it was one too many: the channel is hidden only when every copy was.
         val copies = to.entries.groupBy({ it.value }, { it.key })
         val hidden = p.hidden.filter { it !in to && it !in copies } + copies.filter { (b, l) -> b in p.hidden && l.all { it in p.hidden } }.keys
         return p.copy(
             favorites = p.favorites.now(), recent = p.recent.now(), hidden = hidden.toSet(), order = p.order.now(),
             channels = memory, last = p.last?.let { to[it] ?: it }, silent = p.silent.map { to[it] ?: it }.toSet(),
+        )
+    }
+
+    /**
+     * What is remembered for two entries that are one channel now, field by field: what you chose
+     * counts, wherever it was chosen; [a] wins where both say something. What was only measured comes last.
+     */
+    fun combined(a: ChannelMemory, b: ChannelMemory) = ChannelMemory(
+        audio = a.audio ?: b.audio, subtitles = a.subtitles ?: b.subtitles, size = if (a.size != PictureSize.FIT) a.size else b.size,
+        seenHeight = a.seenHeight ?: b.seenHeight, seenBy = b.seenBy + a.seenBy, sound = a.sound ?: b.sound, link = a.link ?: b.link,
+        guideId = a.guideId ?: b.guideId, country = a.country ?: b.country, category = a.category ?: b.category, language = a.language ?: b.language,
+    )
+
+    /**
+     * Your choices after a change of the lists is taken back: only what the change itself did to them
+     * is undone; what you chose since stays.
+     * @param before as they were before the change, [after] as the change left them, [now] as they are
+     * @param to what the change renamed (old id → new id)
+     */
+    fun undone(before: TvPrefs, after: TvPrefs, now: TvPrefs, to: Map<String, String>): TvPrefs {
+        val back = to.entries.groupBy({ it.value }, { it.key })
+        /** What was taken out since, under the names of then. */
+        fun gone(after: Collection<String>, now: Collection<String>): Set<String> = (after - now.toSet()).flatMapTo(HashSet()) { back[it].orEmpty() + it }
+        fun list(b: List<String>, a: List<String>, n: List<String>): List<String> {
+            if (n == a) return b
+            val out = gone(a, n); val stay = b.filter { it !in out }
+            // (Put into another order since: that order stays.)
+            val place = n.withIndex().associate { it.value to it.index }; val moved = n.filter { it in a } != a.filter { it in n }
+            return ((if (moved) stay.sortedBy { place[it] ?: place[to[it]] ?: n.size } else stay) + n.filter { it !in a }).distinct()
+        }
+        fun set(b: Set<String>, a: Set<String>, n: Set<String>): Set<String> = if (n == a) b else list(b.toList(), a.toList(), n.toList()).toSet()
+        val memory = LinkedHashMap<String, ChannelMemory>()
+        for ((id, m) in before.channels) if (now.channels[to[id] ?: id] == after.channels[to[id] ?: id]) memory[id] = m
+        for ((id, m) in now.channels) if (m != after.channels[id]) memory[id] = m else if (id !in before.channels && id !in back) memory[id] = m
+        return now.copy(
+            favorites = list(before.favorites, after.favorites, now.favorites), hidden = set(before.hidden, after.hidden, now.hidden), silent = set(before.silent, after.silent, now.silent),
+            recent = if (now.recent == after.recent) before.recent else (now.recent.filter { it !in after.recent } + before.recent).distinct().take(20),
+            order = if (now.order == after.order) before.order else now.order, last = if (now.last == after.last) before.last else now.last, channels = memory,
         )
     }
 

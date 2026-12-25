@@ -11,9 +11,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
-/** After 2.1.0 with made-up data (tools/update-check) was updated to this version: everything is still there. */
+/** After 2.2.0 with made-up data (tools/update-check) was updated to this version: everything is still there. */
 @RunWith(AndroidJUnit4::class)
 class UpdatedAppTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -21,11 +20,11 @@ class UpdatedAppTest {
 
     @Test fun kept() = runBlocking {
         val c = ctx.container; val sc = ActivityScenario.launch(MainActivity::class.java); c.tvChannels.awaitLoaded(); c.positions.awaitLoaded(); delay(5_000); s.shot("01_after_update")
-        val all = c.tvChannels.all.value; val p = c.tvChannels.prefs.value
-        s.must(all.size == 5, "all channels kept (${all.size})"); s.must(p.favorites.map { c.tvChannels.find(it)?.name } == listOf("Kite Kids", "Metro Desk"), "favorite channels: ${p.favorites.map { c.tvChannels.find(it)?.name }}")
-        s.must(p.hidden.map { c.tvChannels.find(it)?.name } == listOf("Old Hall"), "hidden channel stays hidden"); s.must(c.tvChannels.find(p.last)?.name == "Harbor TV", "last channel")
-        s.must(all.first { it.name == "Kite Kids" }.let { it.country == "IL" && it.category == "kids" }, "old lists got their countries and categories"); s.must(all.first { it.name == "Old Hall" }.let { it.country == null || it.category == null }, "a group it can't read stays as it is: ${all.first { it.name == "Old Hall" }}")
-        s.must(c.positions.of("local:content://made.up/1")?.positionMs == 61_000L, "position in a file kept"); s.must(!File(ctx.filesDir, "podcasts.json").exists() && c.positions.of("podcast:x:y") == null, "nothing left of podcasts")
+        val all = c.tvChannels.all.value; val p = c.tvChannels.prefs.value; fun name(id: String?) = c.tvChannels.find(id)?.name
+        s.must(c.tvChannels.lists.value.size == 3, "the three lists are untouched"); s.must(all.map { it.name } == listOf("North One", "Harbor TV", "Kite Kids", "Metro Desk", "Old Hall", "Moss Radio Vision", "Morning Tide"), "each channel once: ${all.map { it.name }}")
+        s.must(p.favorites.map(::name) == listOf("Kite Kids", "Metro Desk", "Harbor TV"), "favorites, each once: ${p.favorites.map(::name)}"); s.must(p.hidden.map(::name) == listOf("Old Hall"), "hidden in every list stays hidden, hidden in one doesn't hide it: ${p.hidden.map(::name)}"); s.must(name(p.last) == "Harbor TV", "last channel")
+        s.must(all.first { it.name == "Harbor TV" }.let { it.number == 14 && it.sources.size == 3 }, "the newest list's number, every list's link"); s.must("OLDPRIVATENAME" !in Diag.stored(), "old log lines are gone"); s.must(c.positions.of("local:content://made.up/1")?.positionMs == 61_000L, "position in a file kept")
+        c.tvChannels.toggleFavorite(p.favorites[2]); delay(600); s.must(c.tvChannels.prefs.value.favorites.size == 2, "a favorite stored twice goes off with one press"); c.tvChannels.toggleFavorite(p.favorites[2]); delay(600)
         s.must(c.user.quality.value == Quality.DATA_SAVER, "sound quality choice kept"); s.must(c.user.state.value.myStreams.any { it.name == "My Own Stream" }, "own station kept")
         s.tap("TV"); delay(2_500); s.shot("02_tv"); s.seen("Favorites"); s.seen("Israel"); s.tap("My media"); delay(1_000); s.shot("03_media"); sc.close()
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())

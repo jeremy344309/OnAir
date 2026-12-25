@@ -639,7 +639,7 @@ private fun PlayerActions(vm: PlayerViewModel, player: PlayerUi, station: Statio
     val isFile = station.kind == LocalFiles.KIND
     val name = station.displayName(isHebrew())
     val rec by vm.recordingState.collectAsStateWithLifecycle()
-    val recording = rec?.stationId == station.id && rec?.error == null
+    val recording = rec?.stationId == station.id
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recording) { while (recording) { clock = System.currentTimeMillis(); delay(1000) } }
     // The "Recording…" notification (with its Stop button) needs permission on Android 13+.

@@ -110,9 +110,7 @@ class StationCatalog(private val file: StationCatalogFile) {
                 online.version < lastAccepted -> com.israeliradio.app.Diag.log("stations", "online list: older than the one already used, ignored")
                 overlay(online, inApp) == inApp -> { file.delete(); com.israeliradio.app.Diag.log("stations", "online list: same links as the app's") }
                 else -> runCatching {
-                    val tmp = java.io.File(file.path + ".tmp")
-                    tmp.writeText(text)
-                    if (!tmp.renameTo(file)) { file.delete(); if (!tmp.renameTo(file)) throw java.io.IOException("couldn't save") }
+                    file.saveText(text)
                     prefs.edit().putInt("for_code", com.israeliradio.app.BuildConfig.VERSION_CODE).putInt("accepted_version", online.version).apply()
                     com.israeliradio.app.Diag.log("stations", "online list: updated links saved (list version ${online.version}), used from the next start")
                 }.onFailure { com.israeliradio.app.Diag.log("stations", "online list: $it") }

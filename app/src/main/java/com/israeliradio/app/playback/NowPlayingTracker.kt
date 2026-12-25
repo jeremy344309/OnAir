@@ -76,6 +76,7 @@ class NowPlayingTracker(
     /** When the station last began a song of its own: what Shazam heard before that is over. */
     private var lastSongAt: Instant = Instant.EPOCH
     private val gap = SongGap()
+    private val openEnded = OpenEnded()
     /** Radio stations whose stream titles come as "Title - Artist" (learned from lookups). */
     var swapped: SwappedStations? = null
     /** The last song the station itself named (with details), to recognise it if Shazam hears it too. */
@@ -118,7 +119,7 @@ class NowPlayingTracker(
         val now = Instant.now()
         if (java.time.Duration.between(manualAt, now).seconds < 20) return RefreshStart.TOO_SOON
         manualAt = now
-        com.israeliradio.app.Diag.log("song", "refresh asked (${if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) "a file" else songRaw?.let { "${it.artist} – ${it.title}" } ?: "no song"})")
+        com.israeliradio.app.Diag.log("song", "refresh asked (${if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) "a file" else songRaw?.named() ?: "no song"})")
         if (st.kind == com.israeliradio.app.data.LocalFiles.KIND) {
             // A file of yours: listen to it again and look its song up again.
             if (idMode() != SongIdMode.OFF && identifier?.available == true) { manualAt = now; identifier.requestNow() }
@@ -137,7 +138,7 @@ class NowPlayingTracker(
         if (station?.id != st.id) {
             program = null; host = null; programImage = null; nextProgram = null
             song = null; songRaw = null; icyRaw = null; sourceHasSongs = false; last = null
-            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
+            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); openEnded.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
             enrichJob?.cancel()
             idJob?.cancel(); idJob = null
             identifier?.reset()
@@ -166,7 +167,7 @@ class NowPlayingTracker(
         if (!same) {
             program = null; host = null; programImage = null; nextProgram = null
             song = null; songRaw = null; icyRaw = null; sourceHasSongs = false; last = null
-            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
+            stationRaw = null; stationSince = Instant.EPOCH; lastSongAt = Instant.EPOCH; gap.reset(); openEnded.reset(); kanEnd = null; lastStationSong = null; lastStationRaw = null
             enrichJob?.cancel(); idJob?.cancel(); idJob = null
             identifier?.reset()
             newsCheck = false; newsSince = Instant.EPOCH; manualAt = Instant.EPOCH
@@ -181,9 +182,9 @@ class NowPlayingTracker(
                 val tags = runCatching { readTags() }.getOrNull()
                 if (station?.id != st.id) return@launch
                 fileTags = tags; fileChecked = true
-                val raw = if (tags?.named == true) RawSong(tags.artist!!, tags.title!!)
+                val raw = if (tags?.named == true) RawSong(tags.artist!!, tags.title!!, ownFile = true)
                     else if (idMode() == SongIdMode.OFF || identifier?.available != true)
-                        com.israeliradio.app.data.FileTags.fromName(st.name)?.let { RawSong(it.first, it.second) }
+                        com.israeliradio.app.data.FileTags.fromName(st.name)?.let(::guessedFrom)
                     else null
                 sourceHasSongs = raw != null
                 updateStationSong(st, raw)
@@ -193,7 +194,7 @@ class NowPlayingTracker(
             val ident = identifier
             while (ident != null && stationRaw == null && ident.current?.stationId != st.id) {
                 if (ident.missesSince(fileStart) >= 2 || idMode() == SongIdMode.OFF) {
-                    com.israeliradio.app.data.FileTags.fromName(st.name)?.let { (a, t) -> sourceHasSongs = true; updateStationSong(st, RawSong(a, t)) }
+                    com.israeliradio.app.data.FileTags.fromName(st.name)?.let { (a, t) -> sourceHasSongs = true; updateStationSong(st, guessedFrom(a to t)) }
                     break
                 }
                 kotlinx.coroutines.delay(5_000)
@@ -226,7 +227,7 @@ class NowPlayingTracker(
         if (song?.identifiedBy == "shazam" || raw.key != stationRaw?.key) return
         if (stationSince.isAfter(talkSince)) return
         hiddenKey = raw.key; hiddenAt = Instant.now(); hiddenMusic = false
-        com.israeliradio.app.Diag.log("song", "${st.id}: only talk for 20 s, hiding ${raw.artist} – ${raw.title} (the station's feed hasn't moved on)")
+        com.israeliradio.app.Diag.log("song", "${st.id}: only talk for 20 s, hiding ${raw.named()} (the station's feed hasn't moved on)")
         setSong(st, null)
     }
 
@@ -334,8 +335,7 @@ class NowPlayingTracker(
                     // The feed's latest song has no end time: it stays "current" until the next
                     // item is posted, even through the news. End it once it must be over.
                     val dur = song?.takeIf { it.key == raw!!.key }?.durationMs
-                    val limit = java.time.Duration.ofMillis((dur ?: 6 * 60_000L) + 45_000L)
-                    if (now.isAfter(seg.start.plus(limit))) { raw = null; over = true }
+                    if (openEnded.over(seg.start, raw!!.key, dur, now)) { raw = null; over = true }
                     // News is read on the hour: if the song began before the hour, check the
                     // audio (Shazam) during the first minutes; two misses = it's not that song.
                     val hour = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
@@ -344,7 +344,7 @@ class NowPlayingTracker(
                         newsCheck = true
                         newsSince = hour
                         if (!wasChecking) identifier.poke()
-                        if (identifier.missesSince(hour) >= 2) { raw = null; over = true }
+                        if (identifier.missesSince(hour) >= 2) { openEnded.end(seg.start, raw!!.key); raw = null; over = true }
                     }
                 }
                 // Fill "recently played" with songs the feed already lists.
@@ -416,7 +416,12 @@ class NowPlayingTracker(
         artist = r.artist, title = r.title,
         artistHe = r.artist.takeIf { hasHebrew(it) }, artistEn = r.artist.takeIf { !hasHebrew(it) },
         titleHe = r.title.takeIf { hasHebrew(it) }, titleEn = r.title.takeIf { !hasHebrew(it) },
+        ownFile = r.ownFile, guessed = r.guessed,
     )
+
+    /** For the log: never the names of a file of yours. */
+    private fun RawSong.named() = if (ownFile) "a file of yours" else "$artist – $title"
+    private fun guessedFrom(n: Pair<String, String>) = RawSong(n.first, n.second, ownFile = true, guessed = true)
 
     private fun updateStationSong(st: Station, raw: RawSong?) {
         if (raw?.key != stationRaw?.key) {
@@ -455,7 +460,7 @@ class NowPlayingTracker(
             val prev = lastStationSong
             val prevRaw = lastStationRaw
             if (prev != null && prevRaw != null && prevRaw.key == stationRaw?.key && sameSong(prev, base)) addShazamDetails(st, prevRaw, prev, base)
-            else com.israeliradio.app.Diag.log("song", "Hebrew check: Shazam heard ${base.artist} – ${base.title}, not the station's song")
+            else com.israeliradio.app.Diag.log("song", "Hebrew check: Shazam heard ${if (base.ownFile) "another song" else "${base.artist} – ${base.title}"}, not the station's song")
             setSong(st, stationRaw)
             return
         }
@@ -463,7 +468,8 @@ class NowPlayingTracker(
             val (raw, base) = shazamSong(id)
             val prev = lastStationSong
             val prevRaw = lastStationRaw
-            if (prev != null && prevRaw != null && sameSong(prev, base) &&
+            // (A name that was only read off the file's name gives way to what Shazam heard.)
+            if (prev != null && prevRaw != null && !prevRaw.guessed && sameSong(prev, base) &&
                 java.time.Duration.between(stationSince, Instant.now()).toMinutes() < 15
             ) {
                 // Shazam hears the song the station already named (e.g. "Yaldonet" vs "ילדונת"):
@@ -503,7 +509,7 @@ class NowPlayingTracker(
         publish(st)
         scope.launch { runCatching { enricher.remember(merged) } }
         if (shazamTitle != null) {
-            com.israeliradio.app.Diag.log("song", "Shazam gave the Hebrew title of ${raw.artist} – ${raw.title}: $shazamTitle")
+            com.israeliradio.app.Diag.log("song", "Shazam gave the Hebrew title of ${raw.named()}${if (raw.ownFile) "" else ": $shazamTitle"}")
             enrichSong(st, raw, merged, null, fresh = true)
         }
     }
@@ -514,7 +520,8 @@ class NowPlayingTracker(
         val titleHe = he
         val titleEn = en
         val title = titleHe ?: titleEn ?: m.title
-        val raw = RawSong(m.artist, title)
+        val own = station?.kind == com.israeliradio.app.data.LocalFiles.KIND
+        val raw = RawSong(m.artist, title, ownFile = own)
         val base = SongInfo(
             artist = m.artist, title = title,
             artistHe = m.artist.takeIf { hasHebrew(it) }, artistEn = m.artist.takeIf { !hasHebrew(it) },
@@ -522,14 +529,15 @@ class NowPlayingTracker(
             album = m.album, year = m.year, artworkUrl = m.artworkUrl, genre = m.genre, genreFrom = m.genre?.let { "Shazam" },
             isSingle = m.album?.endsWith(" - Single") == true,
             isrc = m.isrc, appleId = m.appleId,
-            identifiedBy = "shazam",
+            identifiedBy = "shazam", ownFile = own,
         )
         return raw to base
     }
 
     private fun setSong(st: Station, raw0: RawSong?, base: SongInfo? = null, matchTitle: String? = null) {
         val raw = raw0?.takeIf { it.key != hiddenKey }
-        if (raw?.key == songRaw?.key) return
+        // (Shazam can recognise what was only read off a file's name: from then on it counts as known.)
+        if (raw?.key == songRaw?.key && !(songRaw?.guessed == true && raw?.guessed == false)) return
         songRaw = raw
         enrichJob?.cancel()
         if (raw == null) {
@@ -623,7 +631,7 @@ class NowPlayingTracker(
         heCheckedKey = raw.key
         heCheckKey = raw.key
         heCheckAt = Instant.now()
-        com.israeliradio.app.Diag.log("song", "Hebrew check: listening once to ${raw.artist} – ${raw.title}")
+        com.israeliradio.app.Diag.log("song", "Hebrew check: listening once to ${raw.named()}")
         identifier.requestNow()
     }
 

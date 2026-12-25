@@ -172,10 +172,11 @@ internal fun TextDialog(title: String, start: String, hint: String, type: Keyboa
 @Composable
 fun TvSettingsScreen(isBox: Boolean, onBack: () -> Unit) {
     var page by rememberSaveable { mutableStateOf("") }; var came by rememberSaveable { mutableStateOf("") }
-    val up = { page = when (page) { "names" -> "order"; "terms" -> "watching"; else -> "" } }
+    val up = { page = when (page) { "names" -> "order"; "terms" -> "watching"; "doubles" -> "lists"; else -> "" } }
     BackHandler { if (page.isEmpty()) onBack() else up() }
     when (page) {
-        "lists" -> Page(stringResource(R.string.channel_lists), up) { ListsPage() }
+        "lists" -> Page(stringResource(R.string.channel_lists), up) { ListsPage { page = "doubles" } }
+        "doubles" -> Page(stringResource(R.string.doubles_title), up, scroll = false) { DoublesPage() }
         "order" -> Page(stringResource(R.string.arrange_channels), up, scroll = false) { ChannelOrderPage { page = "names" } }
         "names" -> Page(stringResource(R.string.group_names), up) { GroupNamesPage() }
         "guide" -> Page(stringResource(R.string.tv_guide), up) { GuideGroup() }
@@ -201,7 +202,9 @@ private fun TvSettingsRoot(came: String, open: (String) -> Unit) {
     val lists by repo.lists.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
     val version by c.tvGuide.version.collectAsStateWithLifecycle(); val run by c.tvTest.state.collectAsStateWithLifecycle()
     val guides by produceState<List<GuideStatus>>(emptyList(), version) { value = withContext(Dispatchers.IO) { runCatching { c.tvGuide.status() }.getOrDefault(emptyList()) } }
-    val n = lists.sumOf { l -> l.channels.count { it.backupOf == null } }; val hidden = remember(lists, prefs.hidden) { lists.sumOf { l -> l.channels.count { it.id in prefs.hidden } } }
+    // (Each channel counts once, however many lists it is in.)
+    val all by repo.all.collectAsStateWithLifecycle()
+    val n = remember(all) { all.count { it.backupOf == null } }; val hidden = remember(all, prefs.hidden) { all.count { it.id in prefs.hidden } }
     SettingsGroup(null) {
         Box(Modifier.boxFirst(came == "lists" || came.isEmpty())) { SettingsRow(stringResource(R.string.channel_lists), if (lists.isEmpty()) stringResource(R.string.no_lists_yet) else pluralStringResource(R.plurals.lists_n, lists.size, lists.size) + ", " + pluralStringResource(R.plurals.channels_n, n, n) + ". " + stringResource(R.string.channel_lists_desc), R.drawable.ic_list, chevron = true) { open("lists") } }
         if (lists.isNotEmpty()) {
@@ -220,16 +223,75 @@ private fun TvSettingsRoot(came: String, open: (String) -> Unit) {
 }
 
 @Composable
-private fun ListsPage() {
+private fun ListsPage(onDoubles: () -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle(); val undo by repo.undoable.collectAsStateWithLifecycle()
+    DoublesCard(onDoubles)
     SettingsGroup(null) {
         for (l in lists) ListRow(l)
         if (lists.isEmpty()) SettingsNote(stringResource(R.string.tv_empty))
-        undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { repo.undo() } } }
+        undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { c.orSay { repo.undo() } } } }
     }
     SettingsGroup(stringResource(R.string.add_list)) { Column(Modifier.padding(16.dp)) { AddListButtons() } }
     if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups) { on -> repo.edit { it.copy(showBackups = on) } } }
+}
+
+/** Channels that are in more than one list: that they are shown once, and what can be done about the lists. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DoublesCard(onSee: () -> Unit) {
+    val c = LocalContext.current.container; val repo = c.tvChannels
+    val joined by repo.joined.collectAsStateWithLifecycle()
+    val n = remember(joined) { com.israeliradio.app.tv.Joined.doublesIn(joined).size }
+    if (n == 0) return
+    val older = remember(joined) { com.israeliradio.app.tv.Joined.olderLists(joined) }
+    var asking by remember { mutableStateOf(false) }
+    SettingsGroup(null) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(pluralStringResource(R.plurals.doubles_n, n, n), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.doubles_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (older.isNotEmpty()) OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.remove_older_lists)) }
+                OutlinedButton(onClick = onSee) { Text(stringResource(R.string.see_them)) }
+            }
+        }
+    }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false }, title = { Text(stringResource(R.string.remove_older_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.remove_older_text))
+                for (l in older) l.channels.count { it.backupOf == null }.let { k -> Text("• " + own(l.name) + ", " + pluralStringResource(R.plurals.channels_n, k, k) + ", " + whenText(l.updatedAt), style = MaterialTheme.typography.bodyMedium) }
+                Text(stringResource(R.string.list_undo_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { asking = false; c.appScope.launch { c.orSay { repo.remove(older.map { it.id }.toSet(), keepGuides = true) } } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { asking = false }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The channels that are in several lists, each with the lists it is in. */
+@Composable
+private fun DoublesPage() {
+    val repo = LocalContext.current.container.tvChannels
+    val joined by repo.joined.collectAsStateWithLifecycle(); val all by repo.all.collectAsStateWithLifecycle()
+    val rows = remember(joined, all) {
+        val where = HashMap<String, String>(); for (l in joined.of) for (x in l.channels) where[x.id] = l.name
+        val by = all.associateBy { it.id }
+        com.israeliradio.app.tv.Joined.doublesIn(joined).mapNotNull { id -> by[id]?.let { ch -> ch to joined.copies(id).mapNotNull { where[it] } } }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { SettingsNote(stringResource(R.string.doubles_desc)) }
+        itemsIndexed(rows, key = { _, r -> r.first.id }) { i, (ch, inLists) ->
+            Row(Modifier.fillMaxWidth().then(if (LocalBox.current) Modifier.boxFirst(i == 0).clickable { } else Modifier).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChannelLogo(ch, 40.dp)
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(listOfNotNull(ch.number?.toString(), ch.displayName(isHebrew())).joinToString("  "), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(inLists.joinToString(", ") { own(it) } + " · " + pluralStringResource(R.plurals.links_n, ch.sources.size, ch.sources.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -274,7 +336,7 @@ private fun ListRow(l: TvList) {
     looked?.takeIf { it.first == l.id }?.second?.let { p -> PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; withContext(Dispatchers.Main) { note = if (r.isSuccess) R.string.list_updated else R.string.list_not_saved } } } }
     if (removing) AlertDialog(
         onDismissRequest = { removing = false }, text = { Text(stringResource(R.string.remove_list_confirm, l.name)) },
-        confirmButton = { TextButton(onClick = { removing = false; c.appScope.launch { c.tvChannels.remove(l.id) } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { removing = false; c.appScope.launch { c.orSay { c.tvChannels.remove(l.id) } } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -292,6 +354,7 @@ private fun GuideGroup() {
     val guides by produceState<List<GuideStatus>?>(null, version, updating) { value = withContext(Dispatchers.IO) { runCatching { c.tvGuide.status() }.getOrDefault(emptyList()) } }
     var shifting by remember { mutableStateOf<GuideStatus?>(null) }
     val with by produceState(0, version, channels) { val now = System.currentTimeMillis(); val on = runCatching { c.tvGuide.programs(now, now + 24 * 3600_000L).keys }.getOrDefault(emptySet()); value = channels.count { it.id in on } }
+    GuideWaits(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     SettingsGroup(null) {
         if (guides?.isEmpty() == true) SettingsNote(stringResource(R.string.no_guides))
         else {
@@ -309,7 +372,8 @@ private fun GuideGroup() {
         }
         if (updating) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         SettingsButtons { OutlinedButton(enabled = !updating && guides?.isNotEmpty() == true, onClick = { c.tvGuide.refreshNow() }) { Text(stringResource(if (updating) R.string.updating else R.string.update_now)) } }
-        SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) } }
+        // (A TV box hangs on the home network.)
+        if (!LocalBox.current) SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) }; if (on) c.tvGuide.refreshNow(force = false, byHand = false) }
     }
     shifting?.let { g ->
         ChoiceDialog(stringResource(R.string.guide_shift), (-12..12).sortedBy { kotlin.math.abs(it) * 2 + if (it < 0) 1 else 0 }.map { ChoiceOption(it, if (it == 0) stringResource(R.string.no_shift) else stringResource(R.string.hours_fmt, ltr("%+d".format(it)))) }, prefs.guideShift[g.key] ?: 0, { shifting = null }) { c.tvGuide.setShift(g.key, it) }
@@ -397,6 +461,20 @@ private fun TestPage() {
                 ChannelLogo(r.channel, 36.dp); androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) { Text(r.channel.displayName(isHebrew()), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("$link. $why", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+        }
+    }
+}
+
+/** The guide was never downloaded because this is mobile data: said where its schedule would be, with a button. */
+@Composable
+internal fun GuideWaits(modifier: Modifier = Modifier) {
+    val c = LocalContext.current.container
+    val waiting by c.tvGuide.waiting.collectAsStateWithLifecycle(); val updating by c.tvGuide.updating.collectAsStateWithLifecycle()
+    if (!waiting) return
+    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.guide_waits_mobile), style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(enabled = !updating, onClick = { c.tvGuide.refreshNow() }) { Text(stringResource(if (updating) R.string.updating else R.string.guide_download_now)) }
         }
     }
 }

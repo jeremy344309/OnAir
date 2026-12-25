@@ -152,15 +152,15 @@ class UserRepository(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, true)
 
-    suspend fun setSongLanguage(l: SongLanguage) { context.userStore.edit { it[songLangKey] = l.name } }
-    suspend fun setLeveler(on: Boolean) { context.userStore.edit { it[levelerKey] = on } }
+    suspend fun setSongLanguage(l: SongLanguage) { save { it[songLangKey] = l.name } }
+    suspend fun setLeveler(on: Boolean) { save { it[levelerKey] = on } }
 
     /** Identify songs with Shazam: Off / when the station doesn't say (default) / always double-check. */
     val songIdMode: StateFlow<com.israeliradio.app.songid.SongIdMode> = prefs
         .map { p -> p[songIdKey]?.let { runCatching { com.israeliradio.app.songid.SongIdMode.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.songid.SongIdMode.AUTO }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.songid.SongIdMode.AUTO)
-    suspend fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) { context.userStore.edit { it[songIdKey] = m.name } }
+    suspend fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) { save { it[songIdKey] = m.name } }
 
     private val idleStopKey = stringPreferencesKey("idle_stop")
     /** Minutes of pause after which the player closes (0 = never). Default 30. */
@@ -168,14 +168,14 @@ class UserRepository(
         .map { p -> p[idleStopKey]?.toIntOrNull()?.takeIf { it in IDLE_CHOICES } ?: 30 }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, 30)
-    suspend fun setIdleStopMinutes(m: Int) { context.userStore.edit { it[idleStopKey] = m.toString() } }
+    suspend fun setIdleStopMinutes(m: Int) { save { it[idleStopKey] = m.toString() } }
 
     /** Live visualizer style in the full player (default: spectrum bars). */
     val visualizer: StateFlow<com.israeliradio.app.ui.VisualizerStyle> = prefs
         .map { p -> p[visualizerKey]?.let { runCatching { com.israeliradio.app.ui.VisualizerStyle.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.ui.VisualizerStyle.BARS }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.ui.VisualizerStyle.BARS)
-    suspend fun setVisualizer(s: com.israeliradio.app.ui.VisualizerStyle) { context.userStore.edit { it[visualizerKey] = s.name } }
+    suspend fun setVisualizer(s: com.israeliradio.app.ui.VisualizerStyle) { save { it[visualizerKey] = s.name } }
 
     /** Photos of the artist and songwriters in the full player. */
     val peoplePhotos: StateFlow<Boolean> = prefs.map { it[peoplePhotosKey] ?: true }
@@ -183,44 +183,44 @@ class UserRepository(
     /** Birth/death years and ages (bands: years active). */
     val peopleYears: StateFlow<Boolean> = prefs.map { it[peopleYearsKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setPeoplePhotos(on: Boolean) { context.userStore.edit { it[peoplePhotosKey] = on } }
-    suspend fun setPeopleYears(on: Boolean) { context.userStore.edit { it[peopleYearsKey] = on } }
+    suspend fun setPeoplePhotos(on: Boolean) { save { it[peoplePhotosKey] = on } }
+    suspend fun setPeopleYears(on: Boolean) { save { it[peopleYearsKey] = on } }
 
     /** On-device music analysis: style, instruments, mood, key and tempo (Settings → Now playing). */
     val musicInsights: StateFlow<Boolean> = prefs.map { it[musicInsightsKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
     /** The saved value only (no default before the settings are read). */
     val musicInsightsSaved: kotlinx.coroutines.flow.Flow<Boolean> = prefs.map { it[musicInsightsKey] ?: true }.distinctUntilChanged()
-    suspend fun setMusicInsights(on: Boolean) { context.userStore.edit { it[musicInsightsKey] = on } }
+    suspend fun setMusicInsights(on: Boolean) { save { it[musicInsightsKey] = on } }
 
     /** Light / dark / follow the phone. */
     val theme: StateFlow<String> = prefs.map { it[themeKey] ?: "SYSTEM" }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "SYSTEM")
-    suspend fun setTheme(t: String) { context.userStore.edit { it[themeKey] = t } }
+    suspend fun setTheme(t: String) { save { it[themeKey] = t } }
 
     /** The app's look (Settings → Appearance → Theme); Night colour unless you chose another. */
     // Until the one-time switch to Night colour has run, Night is shown (no flash of the old theme).
     val look: StateFlow<String> = prefs.map { if (it[lookResetKey] != true) "NIGHT" else it[lookKey] ?: "NIGHT" }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, "NIGHT")
-    suspend fun setLook(l: String) { context.userStore.edit { it[lookKey] = l } }
+    suspend fun setLook(l: String) { save { it[lookKey] = l } }
 
     /**
      * Once (in version 2.0.8): everyone moves to Night colour, the new default. After that a theme
      * you choose stays, through every later update. Restoring a backup keeps this phone's flag, so it never repeats.
      */
     suspend fun applyOneTimeLookReset() {
-        context.userStore.edit { p -> if (p[lookResetKey] != true) { p[lookKey] = "NIGHT"; p[lookResetKey] = true } }
+        save { p -> if (p[lookResetKey] != true) { p[lookKey] = "NIGHT"; p[lookResetKey] = true } }
     }
 
     /** The player's moving background from the cover's colours. */
     val livingBackground: StateFlow<Boolean> = prefs.map { it[livingBgKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setLivingBackground(on: Boolean) { context.userStore.edit { it[livingBgKey] = on } }
+    suspend fun setLivingBackground(on: Boolean) { save { it[livingBgKey] = on } }
 
     /** The background follows the music's mood and beat (needs Music insights). */
     val moodBackground: StateFlow<Boolean> = prefs.map { it[moodBgKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setMoodBackground(on: Boolean) { context.userStore.edit { it[moodBgKey] = on } }
+    suspend fun setMoodBackground(on: Boolean) { save { it[moodBgKey] = on } }
 
     /**
      * The in-app language ("" = the phone's), also kept here because on Android 8–12 the player,
@@ -230,21 +230,21 @@ class UserRepository(
     val appLanguage: kotlinx.coroutines.flow.Flow<String> = prefs.map { it[appLangKey].orEmpty() }.distinctUntilChanged()
     suspend fun appLanguageSaved(): String = prefs.first()[appLangKey].orEmpty()
     suspend fun setAppLanguage(tag: String) {
-        context.userStore.edit { it[appLangKey] = tag }
+        save { it[appLangKey] = tag }
         com.israeliradio.app.playback.AppLanguage.save(context, tag)
     }
 
     /** Open the full player when a station is started from the app. */
     val openPlayer: StateFlow<Boolean> = prefs.map { it[openPlayerKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setOpenPlayer(on: Boolean) { context.userStore.edit { it[openPlayerKey] = on } }
+    suspend fun setOpenPlayer(on: Boolean) { save { it[openPlayerKey] = on } }
 
     /** Home sections the user turned off. */
     val homeHidden: StateFlow<Set<HomeSection>> = prefs
         .map { p -> p[homeHiddenKey].orEmpty().mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet() }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptySet())
     suspend fun setHomeSection(s: HomeSection, visible: Boolean) {
-        context.userStore.edit { p ->
+        save { p ->
             val cur = p[homeHiddenKey].orEmpty()
             p[homeHiddenKey] = if (visible) cur - s.name else cur + s.name
         }
@@ -254,14 +254,14 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, DEFAULT_HOME_ORDER)
     /** Moves a Home row up (-1) or down (+1). */
     suspend fun moveHomeSection(s: HomeSection, delta: Int) {
-        context.userStore.edit { p ->
+        save { p ->
             val list = homeOrderFrom(p[homeOrderKey]).toMutableList()
             val i = list.indexOf(s); val j = (i + delta).coerceIn(0, list.lastIndex)
             if (i >= 0 && i != j) { list.removeAt(i); list.add(j, s) }
             p[homeOrderKey] = list.joinToString(",") { it.name }
         }
     }
-    suspend fun resetHome() { context.userStore.edit { it.remove(homeOrderKey); it.remove(homeHiddenKey) } }
+    suspend fun resetHome() { save { it.remove(homeOrderKey); it.remove(homeHiddenKey) } }
 
     /** Android Auto: "Song info" tab, quality in the subtitle, people photos inside the album art. */
     val carInfoTab: StateFlow<Boolean> = prefs.map { it[carInfoKey] ?: true }
@@ -270,16 +270,16 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
     val carPhotos: StateFlow<Boolean> = prefs.map { it[carPhotosKey] ?: true }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
-    suspend fun setCarInfoTab(on: Boolean) { context.userStore.edit { it[carInfoKey] = on } }
-    suspend fun setCarQuality(on: Boolean) { context.userStore.edit { it[carQualityKey] = on } }
-    suspend fun setCarPhotos(on: Boolean) { context.userStore.edit { it[carPhotosKey] = on } }
+    suspend fun setCarInfoTab(on: Boolean) { save { it[carInfoKey] = on } }
+    suspend fun setCarQuality(on: Boolean) { save { it[carQualityKey] = on } }
+    suspend fun setCarPhotos(on: Boolean) { save { it[carPhotosKey] = on } }
 
     // ---- new in 2.1
 
     private fun switch(key: String, default: Boolean) = booleanPreferencesKey(key).let { k ->
         prefs.map { it[k] ?: default }.distinctUntilChanged().stateIn(scope0, SharingStarted.Eagerly, default)
     }
-    suspend fun setSwitch(key: String, on: Boolean) { context.userStore.edit { it[booleanPreferencesKey(key)] = on } }
+    suspend fun setSwitch(key: String, on: Boolean) { save { it[booleanPreferencesKey(key)] = on } }
 
     /** The TV tab. (Guides are inside Radio and TV: their old switch isn't read any more.) */
     val tvTab: StateFlow<Boolean> = switch("tab_tv", true)
@@ -292,19 +292,19 @@ class UserRepository(
     /** Bluetooth car radios that can't show Hebrew (their names stay on the phone). */
     val latinDevices: StateFlow<Set<String>> = prefs.map { it[carDevicesKey].orEmpty() }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptySet())
-    suspend fun setLatinDevice(name: String, on: Boolean) { context.userStore.edit { p -> p[carDevicesKey] = if (on) p[carDevicesKey].orEmpty() + name else p[carDevicesKey].orEmpty() - name } }
+    suspend fun setLatinDevice(name: String, on: Boolean) { save { p -> p[carDevicesKey] = if (on) p[carDevicesKey].orEmpty() + name else p[carDevicesKey].orEmpty() - name } }
 
     private val carLineKey = stringPreferencesKey("car_line")
     val carLine: StateFlow<com.israeliradio.app.playback.CarLineMode> = prefs
         .map { p -> p[carLineKey]?.let { runCatching { com.israeliradio.app.playback.CarLineMode.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.playback.CarLineMode.ROTATE }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.playback.CarLineMode.ROTATE)
-    suspend fun setCarLine(m: com.israeliradio.app.playback.CarLineMode) { context.userStore.edit { it[carLineKey] = m.name } }
+    suspend fun setCarLine(m: com.israeliradio.app.playback.CarLineMode) { save { it[carLineKey] = m.name } }
 
     private val carWidthKey = stringPreferencesKey("car_letters")
     /** How many letters fit on that radio's line. */
     val carLetters: StateFlow<Int> = prefs.map { it[carWidthKey]?.toIntOrNull()?.coerceIn(8, 40) ?: 16 }
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, 16)
-    suspend fun setCarLetters(n: Int) { context.userStore.edit { it[carWidthKey] = n.coerceIn(8, 40).toString() } }
+    suspend fun setCarLetters(n: Int) { save { it[carWidthKey] = n.coerceIn(8, 40).toString() } }
 
     val eq: StateFlow<EqSettings> = prefs.map { p ->
         val gains = p[eqGainsKey]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 10 } ?: List(10) { 0f }
@@ -317,12 +317,12 @@ class UserRepository(
 
     /** Saves the equalizer of one output (the others keep theirs, or the one from before 2.0.9). */
     suspend fun setEq(output: String, s: EqSettings) {
-        context.userStore.edit {
+        save {
             val all = readEqOutputs(it[eqOutputsKey]) + (output to s.copy(gains = s.gains.map { g -> Math.round(g * 10) / 10f }))
             it[eqOutputsKey] = json.encodeToString(EQ_MAP, all.entries.toList().takeLast(20).associate { e -> e.key to e.value })
         }
     }
-    suspend fun forgetEq(output: String) { context.userStore.edit { it[eqOutputsKey] = json.encodeToString(EQ_MAP, readEqOutputs(it[eqOutputsKey]) - output) } }
+    suspend fun forgetEq(output: String) { save { it[eqOutputsKey] = json.encodeToString(EQ_MAP, readEqOutputs(it[eqOutputsKey]) - output) } }
 
     /** Adds stations to "My streams" (skipping links already there). Returns how many were new. */
     suspend fun addMyStreams(list: List<Station>): Int {
@@ -369,13 +369,18 @@ class UserRepository(
 
     suspend fun currentQuality(): Quality = qualityFlow.first()
 
+    /** The one way a setting is saved. When it can't be (the storage is full), that is said instead of crashing. */
+    private suspend fun save(block: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        try { context.userStore.edit(block) } catch (e: java.io.IOException) { SaveTrouble.say(context, "settings", e) }
+    }
+
     private suspend fun update(block: (UserState) -> UserState) {
-        context.userStore.edit { p ->
+        save { p ->
             val raw = p[stateKey]
             // Saved data that can't be read is left alone rather than replaced with defaults.
             if (raw != null && runCatching { json.decodeFromString(UserState.serializer(), raw) }.isFailure) {
                 com.israeliradio.app.Diag.log("error", "favorites data unreadable; not overwriting it")
-                return@edit
+                return@save
             }
             val next = block(decode(raw))
             p[stateKey] = json.encodeToString(UserState.serializer(), next)
@@ -383,7 +388,7 @@ class UserRepository(
     }
 
     suspend fun setQuality(q: Quality) {
-        context.userStore.edit { it[qualityKey] = q.name }
+        save { it[qualityKey] = q.name }
     }
 
     suspend fun toggleFavorite(station: Station) = update { s ->

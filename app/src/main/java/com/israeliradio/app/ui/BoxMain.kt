@@ -98,12 +98,13 @@ fun BoxMain(vm: PlayerViewModel) {
     LaunchedEffect(Unit) { if (section == BoxSection.GUIDE) { place.mode = BoxMode.GUIDE; section = BoxSection.TV } }
     var tvSettings by rememberSaveable { mutableStateOf(false) }
     val keys = vm.boxKeys
-    HideSystemBars()
+    HideSystemBars(); RecordingEnds(vm)
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { watching = false; radio = true } }
     LaunchedEffect(Unit) { vm.openTvEvents.collect { radio = false; watching = tv.state.value.channel != null } }
     LaunchedEffect(Unit) {
-        c.tvChannels.awaitLoaded(); val p = c.tvChannels.prefs.value
-        if (p.startOnLast && tv.state.value.channel == null && !c.isRadioPlaying()) c.tvChannels.find(p.last)?.let { tv.play(it); watching = true }
+        val last = c.tvChannels.lastToStart() ?: return@LaunchedEffect
+        // (Unless something else was started, or another page opened, in the meantime.)
+        if (tv.state.value.channel == null && !c.isRadioPlaying() && section == BoxSection.HOME) { tv.play(last); watching = true }
     }
     val watch: (TvChannel) -> Unit = { ch -> if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); radio = false; watching = true }
 
