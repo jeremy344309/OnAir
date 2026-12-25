@@ -378,7 +378,7 @@ fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {

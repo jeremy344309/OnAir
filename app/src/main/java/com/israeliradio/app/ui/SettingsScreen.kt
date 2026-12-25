@@ -217,7 +217,7 @@ private fun SoundSettings(vm: PlayerViewModel, quality: Quality, levelerOn: Bool
         Ask.IDLE -> ChoiceDialog(stringResource(R.string.stop_after_pause), pauses, idle, { ask = null }) { vm.setIdleStopMinutes(it) }
         else -> Unit
     }
-    if (showEq) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showEq = false }) { EqualizerPanel(vm) }
+    if (showEq) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showEq = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { EqualizerPanel(vm) }
 }
 
 @Composable

@@ -646,7 +646,7 @@ private fun FollowButton(vm: PlayerViewModel, a: com.israeliradio.app.data.Follo
 @Composable
 private fun ArtistsSheet(vm: PlayerViewModel, song: SongInfo, people: List<SongPerson>, he: Boolean, onOpen: (String) -> Unit, onClose: () -> Unit) {
     val photos by vm.peoplePhotos.collectAsStateWithLifecycle(); val years by vm.peopleYears.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val all = remember(song) { artistsOf(song) }
             Text(stringResource(if (all.size == 1) R.string.the_artist else R.string.the_artists), style = MaterialTheme.typography.titleLarge)
@@ -752,13 +752,13 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
     val viz by vm.visualizer.collectAsStateWithLifecycle()
     val isFile = station.kind == LocalFiles.KIND
     when (page) {
-        "eq" -> { ModalBottomSheet(onDismissRequest = onClose) { EqualizerPanel(vm) }; return }
-        "pictures" -> { ModalBottomSheet(onDismissRequest = onClose) { Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { PicturesInPlayer(vm) } }; return }
+        "eq" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { EqualizerPanel(vm) }; return }
+        "pictures" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { PicturesInPlayer(vm) } }; return }
         "info" -> { StationInfoSheet(station, streamInfo, now, player.playing, onClose); return }
         "quality" -> { ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, onClose) { vm.setQuality(it) }; return }
         "viz" -> { ChoiceDialog(stringResource(R.string.viz_title), vizOptions(), viz, onClose) { vm.setVisualizer(it) }; return }
     }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
             if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }

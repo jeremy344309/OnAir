@@ -432,7 +432,7 @@ internal fun NotesBars(chroma: List<Float>, tonic: Int?) {
 @Composable
 fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: Station?, onClose: () -> Unit) {
     val result by produceState<Pair<Boolean, com.israeliradio.app.songinfo.AlbumTracks?>>(false to null, song.key) { value = true to vm.albumTracks(song) }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val (done, album) = result
         PageLanguage(hebrew) { Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
