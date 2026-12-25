@@ -197,7 +197,7 @@
     <string name="tabs_title">לשוניות</string>
     <string name="home_order_hint">החצים משנים את הסדר; המתג מסתיר שורה.</string>
     <string name="diag_keep">שמירת יומן אבחון</string>
-    <string name="diag_keep_desc">נשמר במכשיר שלך בלבד, ושום דבר לא נשלח אלא אם תשתפו דוח. יש בו: שמות הערוצים והתחנות שהושמעו, איך התמונה והקול מגיעים, תקלות, שירים שזוהו וקריסות. אין בו אף פעם: קישורי ערוצים (רק האתר שלהם) ושמות הקבצים שלך.</string>
+    <string name="diag_keep_desc">נשמר במכשיר שלך בלבד. שום דבר לא נשלח אלא אם תשתפו דוח.</string>
     <string name="diag_send">שליחת דוח</string>
     <string name="diag_save">שמירה בהורדות</string>
     <string name="diag_saved_fmt">נשמר בהורדות: %1$s</string>
@@ -966,4 +966,6 @@
     <string name="search_settings">חיפוש בהגדרות</string>
     <string name="short_home_desc">מסך בית קצר: רק מועדפים, טלוויזיה, תחנות אחרונות ותחנות לשעה הזאת.</string>
     <string name="all_countries">כל המדינות</string>
+    <string name="diag_holds">יש בו: שמות הערוצים והתחנות שהושמעו, איך התמונה והקול מגיעים, תקלות, שירים שזוהו וקריסות. אין בו אף פעם: קישורי ערוצים (רק האתר שלהם) ושמות הקבצים שלך.</string>
+    <string name="your_lists">הרשימות שלך</string>
 </resources>

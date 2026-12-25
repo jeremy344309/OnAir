@@ -227,12 +227,13 @@ private fun ListsPage(onDoubles: () -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle(); val undo by repo.undoable.collectAsStateWithLifecycle()
     DoublesCard(onDoubles)
-    SettingsGroup(null) {
+    SettingsGroup(stringResource(R.string.your_lists)) {
         for (l in lists) ListRow(l)
         if (lists.isEmpty()) SettingsNote(stringResource(R.string.tv_empty))
         undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { c.orSay { repo.undo() } } } }
     }
     SettingsGroup(stringResource(R.string.add_list)) { Column(Modifier.padding(16.dp)) { AddListButtons() } }
+    if (lists.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
     if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups) { on -> repo.edit { it.copy(showBackups = on) } } }
 }
 

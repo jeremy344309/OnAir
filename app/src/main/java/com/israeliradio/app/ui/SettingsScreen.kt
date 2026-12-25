@@ -393,6 +393,7 @@ private fun DiagnosticsPage(vm: PlayerViewModel) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     SettingsGroup(null) {
         SettingsSwitch(stringResource(R.string.diag_keep), stringResource(R.string.diag_keep_desc), R.drawable.sym_bug_report, diagOn) { vm.setDiag(it) }
+        SettingsNote(stringResource(R.string.diag_holds))
         SettingsButtons {
             androidx.compose.material3.FilledTonalButton(onClick = {
                 scope.launch {

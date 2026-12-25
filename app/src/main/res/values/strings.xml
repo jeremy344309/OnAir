@@ -199,7 +199,7 @@
     <string name="tabs_title">Tabs</string>
     <string name="home_order_hint">Use the arrows to change the order; the switch hides a row.</string>
     <string name="diag_keep">Keep a diagnostic log</string>
-    <string name="diag_keep_desc">Kept on your device only, and nothing is sent unless you share a report. It holds: the names of the TV channels and stations you play, how their picture and sound come in, problems, songs that were identified, and crashes. Never in it: channel links (only their website) and the names of your files.</string>
+    <string name="diag_keep_desc">Kept on your device only. Nothing is sent unless you share a report.</string>
     <string name="diag_send">Send a report</string>
     <string name="diag_save">Save to Downloads</string>
     <string name="diag_saved_fmt">Saved to Downloads: %1$s</string>
@@ -946,4 +946,6 @@
     <string name="search_settings">Search settings</string>
     <string name="short_home_desc">Shorter Home: only favorites, TV, recently played and stations for the time of day.</string>
     <string name="all_countries">All countries</string>
+    <string name="diag_holds">It holds: the names of the TV channels and stations you play, how their picture and sound come in, problems, songs that were identified, and crashes. Never in it: channel links (only their website) and the names of your files.</string>
+    <string name="your_lists">Your lists</string>
 </resources>
