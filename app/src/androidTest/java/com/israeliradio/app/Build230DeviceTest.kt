@@ -128,8 +128,10 @@ class Build230DeviceTest {
 
     /** Pictures of the windows that no other step opens. */
     private suspend fun windows(lang: String) {
-        language(lang); s.front(); delay(1_000); fun r(id: Int) = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(lang)) }).getString(id)
-        fun shot(n: String) = s.shot("50_${lang}_$n"); fun go(id: Int): Boolean = s.tap(r(id))
+        language(lang); s.front(); delay(1_000)
+        fun r(id: Int) = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(lang)) }).getString(id)
+        fun shot(n: String) = s.shot("50_${lang}_$n")
+        fun go(id: Int): Boolean = s.tap(r(id))
         go(R.string.tab_home); delay(700); if (s.find(r(R.string.edit_word), 1_000) != null) { go(R.string.edit_word); delay(800); shot("edit_favorites"); s.back() }
         go(R.string.tab_radio); delay(900); shot("radio"); if (s.reach(r(R.string.countries))) { go(R.string.see_all); delay(1_500); shot("countries"); s.back() }
         go(R.string.tab_media); delay(700); shot("media"); for (p in listOf(R.string.my_files, R.string.recordings, R.string.saved_songs, R.string.my_listening, R.string.followed_artists)) { go(p); delay(1_000); shot("media_" + ctx.resources.getResourceEntryName(p)); s.back() }
