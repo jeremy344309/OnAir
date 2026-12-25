@@ -214,7 +214,7 @@ https://a.example/4.m3u8
 
     // ---------------------------------------------------------------- sound
 
-    private fun v(id: String, group: String?, rate: Int? = null, channels: Int? = null, codec: String? = "mp4a.40.2", name: String = "Hebrew", lang: String = "he", weight: Int? = null) = SoundVersion(id, lang, name, 0, codec, rate, channels, null, false, group, weight)
+    private fun v(id: String, group: String?, rate: Int? = null, channels: Int? = null, codec: String? = "mp4a.40.2", name: String = "Hebrew", lang: String = "he") = SoundVersion(id, lang, name, 0, codec, rate, channels, null, false, group)
     private fun best(l: List<SoundVersion>, group: String? = null, out: Int = 2) = SoundChoice.best(l, group, out)!!
 
     @Test fun theBestOfSeveralSounds() {
@@ -223,8 +223,6 @@ https://a.example/4.m3u8
         assertEquals("0:1", best(listOf(v("0:0", "a", 64_000), v("0:1", "b", 128_000)), "a").first.id)
         val surround = listOf(v("0:0", "s", 128_000, 2), v("0:1", "d", 384_000, 6)); assertEquals("0:0", best(surround).first.id); assertEquals("0:1", best(surround, out = 6).first.id)
         assertEquals("0:1" to SoundChoice.Why.CODEC, best(listOf(v("0:0", "a", codec = "mp4a.40.5"), v("0:1", "b"))).let { it.first.id to it.second })
-        assertEquals("0:0" to SoundChoice.Why.MEASURED, best(listOf(v("0:0", "a", weight = 130_000), v("0:1", "b", weight = 66_000)), "b").let { it.first.id to it.second })
-        assertTrue(SoundChoice.unsure(listOf(v("0:0", "a"), v("0:1", "b")))); assertFalse(SoundChoice.unsure(listOf(v("0:0", "a", 1), v("0:1", "b", 2))))
     }
 
     @Test fun anotherSoundIsNeverTakenForABetterOne() {

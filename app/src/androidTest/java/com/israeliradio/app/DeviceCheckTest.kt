@@ -366,7 +366,7 @@ class DeviceCheckTest {
             c.recorder.start(st, url, st.name)
             delay(20_000)
             val s = c.recorder.state.value
-            log("record $id: bytes=${s?.bytes} file=${s?.fileName} error=${s?.error}")
+            log("record $id: bytes=${s?.bytes} file=${s?.fileName}")
             c.recorder.stop()
             delay(1_500)
         }

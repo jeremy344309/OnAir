@@ -48,14 +48,14 @@ class LyricsRepository(baseClient: OkHttpClient, private val dir: File, private 
      * The song's words, or null when the library doesn't have them. [seconds]: the length of the
      * recording playing, when known. Throws when the library can't be reached.
      */
-    suspend fun find(song: SongInfo, seconds: Double?, ownFile: Boolean = false): Lyrics? = withContext(Dispatchers.IO) {
+    suspend fun find(song: SongInfo, seconds: Double?, ownFile: Boolean = false): Lyrics? = if (song.guessed) null else withContext(Dispatchers.IO) {
         val f = file(song, seconds)
         val kept = runCatching { json.decodeFromString(Kept.serializer(), f.readText()) }.getOrNull()
         val age = kept?.let { System.currentTimeMillis() - it.at } ?: Long.MAX_VALUE
         if (kept != null && age in 0 until (if (kept.lyrics?.synced == true) 180L else if (kept.lyrics != null) 30L else 5L) * 24 * 3600_000) return@withContext kept.lyrics
         val found = try { choose(records(song, seconds), seconds) } catch (e: java.io.IOException) { if (kept?.lyrics != null) return@withContext kept.lyrics else throw e }
         // (Names of your own files are never written down.)
-        Diag.log("lyrics", (if (ownFile) "a file of yours: " else "${song.artist} – ${song.title}: ") + when { found == null -> "none"; found.synced -> "with times (${found.duration.toInt()} s)"; found.instrumental -> "instrumental"; else -> "without times" })
+        Diag.log("lyrics", (if (ownFile || song.ownFile) "a file of yours: " else "${song.artist} – ${song.title}: ") + when { found == null -> "none"; found.synced -> "with times (${found.duration.toInt()} s)"; found.instrumental -> "instrumental"; else -> "without times" })
         runCatching {
             dir.mkdirs()
             f.writeText(json.encodeToString(Kept.serializer(), Kept(System.currentTimeMillis(), found)))

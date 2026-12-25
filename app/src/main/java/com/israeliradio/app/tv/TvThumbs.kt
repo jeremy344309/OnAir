@@ -51,7 +51,8 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
     private val failedAt = HashMap<String, Long>(); private val busy = HashMap<String, Job>()
     /** Websites pictures are being fetched from, by channel; and those that said no, with how often. */
     private val busyAt = HashMap<String, String>(); private val refused = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
-    private var playingAt: String? = null
+    /** The websites the open channel plays from: the one of its link, and those its pieces really come from. */
+    private val playingAt: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     private var loop: Job? = null
     @Volatile private var playingSince = 0L
     private var loaded = false
@@ -59,8 +60,10 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
 
     /** Set while a channel is opening or playing. The box has decoders for one picture at a time; a phone goes on once the channel plays. */
     /** @param source the link that plays: its website is left in peace */
-    fun channelOpened(c: TvChannel?, source: Int) { playingSince = SystemClock.elapsedRealtime(); playingAt = c?.sources?.getOrNull(source)?.url?.let(TvGuide::hostOf); stopWork() }
-    fun channelClosed() { playingSince = 0L; playingAt = null }
+    fun channelOpened(c: TvChannel?, source: Int) { playingSince = SystemClock.elapsedRealtime(); playingAt.clear(); c?.sources?.getOrNull(source)?.url?.let { playingAt += TvGuide.siteOf(it) }; stopWork() }
+    fun channelClosed() { playingSince = 0L; playingAt.clear() }
+    /** A piece of the open channel came from this website (after any forwarding): it is left in peace too. */
+    fun playsFrom(host: String) { if (playingSince > 0 && playingAt.add(TvGuide.siteOfHost(host))) { val s = TvGuide.siteOfHost(host); scope.launch(Dispatchers.Main.immediate) { busyAt.filterValues { it == s }.keys.toList().forEach { busyAt.remove(it); busy.remove(it)?.cancel() } } } }
 
     /** A channel came into sight (main thread). */
     fun show(id: String) { wanted[id] = (wanted.remove(id) ?: 0) + 1; start() }
@@ -87,14 +90,14 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                     for (id in due) {
                         if (busy.size >= limit()) break
                         val c = repo.find(id) ?: continue
-                        val at = c.sources.firstOrNull()?.url?.let(TvGuide::hostOf) ?: continue
-                        if (at == playingAt || at in busyAt.values || left(at, t)) continue
+                        val at = c.sources.firstOrNull()?.url?.let(TvGuide::siteOf) ?: continue
+                        if (at in playingAt || at in busyAt.values || left(at, t)) continue
                         busyAt[id] = at
                         busy[id] = launch {
                             val fine = online()
                             try {
                                 val f = make(c)
-                                if (f != null) { made++; _pictures.update { it + (id to Thumb(f, System.currentTimeMillis())) } } else if (!fine || online()) { failed++; failedAt[id] = SystemClock.elapsedRealtime() } else delay(5_000)
+                                if (f != null) { made++; refused.remove(at); _pictures.update { it + (id to Thumb(f, System.currentTimeMillis())) } } else if (!fine || online()) { failed++; failedAt[id] = SystemClock.elapsedRealtime() } else delay(5_000)
                             } finally { if (busy[id] == coroutineContext[Job]) { busy.remove(id); busyAt.remove(id) } }
                         }
                     }
@@ -176,8 +179,10 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
         val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) }; range?.let { header("Range", it) } }.build()
         calls.check()
         val r = calls.add(http.newCall(req)).execute()
-        if (r.isSuccessful) { if (url == s.url) refused.remove(TvGuide.hostOf(url)); return r }
-        val site = TvGuide.hostOf(s.url); val n = when (r.code) { 429, 509 -> 3; 401, 403 -> 1; else -> 0 }
+        // (Forwarded to the website that is playing: not a second connection there.)
+        if (r.isSuccessful) { if (TvGuide.siteOfHost(r.request.url.host) in playingAt) { r.close(); return null }; return r }
+        // A list that answers says nothing yet: its pieces may be refused. Only a finished picture clears the count.
+        val site = TvGuide.siteOf(s.url); val n = when (r.code) { 429, 509 -> 3; in REFUSALS -> 1; else -> 0 }
         r.close()
         if (n > 0) refused.merge(site, n to SystemClock.elapsedRealtime()) { a, b -> (a.first + b.first) to b.second }
         return null

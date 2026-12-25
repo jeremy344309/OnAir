@@ -79,6 +79,10 @@ data class SongInfo(
     val albumComposers: List<Person> = emptyList(),
     /** A site failed during the last lookup: missing parts are looked up again after a day. */
     val partial: Boolean = false,
+    /** The song of a file of yours: its names are never written to the log. */
+    val ownFile: Boolean = false,
+    /** Its names were only read off the file's name: shown, never sent anywhere. */
+    val guessed: Boolean = false,
 ) {
     val key: String get() = songKey(artist, title)
 
@@ -155,10 +159,31 @@ fun lyricsUrl(song: SongInfo): String {
 // ---------------------------------------------------------------- parsing raw titles
 
 /** The artist and title as the station reported them. */
-data class RawSong(val artist: String, val title: String) {
+data class RawSong(
+    val artist: String, val title: String,
+    /** From a file of yours (its tags, its name or its sound): never named in the log. */
+    val ownFile: Boolean = false,
+    /** Read off the file's name: never looked up anywhere. */
+    val guessed: Boolean = false,
+) {
     val key: String get() = songKey(artist, title)
-    fun flipped() = RawSong(title, artist)
+    fun flipped() = copy(artist = title, title = artist)
 }
+
+/**
+ * Work for a song of your own files: whatever is looked up for it, no line of the log names it.
+ * (Goes with the coroutine, so every step below knows it without being told.)
+ */
+class OwnFile : kotlin.coroutines.AbstractCoroutineContextElement(OwnFile) { companion object Key : kotlin.coroutines.CoroutineContext.Key<OwnFile> }
+
+suspend fun isOwnFileWork(): Boolean = kotlin.coroutines.coroutineContext[OwnFile] != null
+
+/** Runs [work] as [OwnFile] work when [own] says so. */
+suspend fun <T> forOwnFile(own: Boolean, work: suspend () -> T): T =
+    if (own && !isOwnFileWork()) kotlinx.coroutines.withContext(OwnFile()) { work() } else work()
+
+/** A line for the log that names a song or a person: left out when it is about a file of yours. */
+suspend fun logNamed(tag: String, line: () -> String) { if (!isOwnFileWork()) com.israeliradio.app.Diag.log(tag, line()) }
 
 private val junkWords = listOf("http", "www.", "powered by", "adswizz", "adw_ad", "station id", "spot block")
 /** Whole words that mark ads, jingles and station text (English and Hebrew). */

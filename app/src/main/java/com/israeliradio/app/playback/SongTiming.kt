@@ -39,6 +39,26 @@ class SongGap(private val holdMs: Long = 45_000L) {
     }
 }
 
+/**
+ * A feed's newest song often has no end time: it stays "the newest" until the next one is posted.
+ * Its time is up after its length (or a usual one) and a little more. From then on that item stays
+ * over, however often the feed repeats it, until the feed names another one. (Without remembering
+ * it, the song's length is forgotten with the song, and the same item counts as playing again.)
+ */
+class OpenEnded(private val graceMs: Long = 45_000L) {
+    private var ended: String? = null
+    fun reset() { ended = null }
+    /** This item is known to be over. */
+    fun end(start: Instant, key: String) { ended = "$start|$key" }
+
+    fun over(start: Instant, key: String, durationMs: Long?, now: Instant): Boolean {
+        if (ended == "$start|$key") return true
+        if (!now.isAfter(start.plusMillis((durationMs ?: USUAL_MS) + graceMs))) return false
+        end(start, key)
+        return true
+    }
+}
+
 /** Stations that send "Title - Artist", remembered on the phone. */
 class SwappedStations(private val prefs: android.content.SharedPreferences?) {
     private val ids: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet(prefs?.getStringSet(KEY, null).orEmpty()))

@@ -46,38 +46,35 @@ object Diag {
             // Diagnostics switched off: no crash log either.
             if (enabled) runCatching {
                 val sw = StringWriter(); e.printStackTrace(PrintWriter(sw))
-                crashFile.appendText("\n=== CRASH ${LocalDateTime.now()} on ${thread.name} ===\n$sw\n")
+                crashFile.appendText("\n=== CRASH ${LocalDateTime.now()} on ${thread.name} ===\n${clean(sw.toString())}\n")
                 // Keep only the most recent crashes (a crash loop mustn't fill the phone).
                 if (crashFile.length() > 200_000) crashFile.writeText(crashFile.readText().takeLast(100_000))
                 flush()
             }
             previous?.uncaughtException(thread, e)
         }
-        log("app", "started v${BuildConfig.VERSION_NAME}")
-        // Once: lines written by older versions go through today's privacy rules too.
+        // Once: what older versions wrote is deleted. It could hold names of your own files, and no
+        // rule can find those among the other words.
         val prefs = context.getSharedPreferences("diag", Context.MODE_PRIVATE)
-        if (prefs.getInt("scrubbed", 0) < SCRUB_VERSION) writer.execute {
-            runCatching {
-                synchronized(this) {
-                    if (file.exists()) { val tmp = File(file.path + ".tmp"); tmp.writeText(clean(file.readText())); if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) } }
-                    if (crashFile.exists()) crashFile.writeText(clean(crashFile.readText()))
-                }
-                prefs.edit().putInt("scrubbed", SCRUB_VERSION).apply()
-            }
+        if (prefs.getInt("scrubbed", 0) < SCRUB_VERSION) runCatching {
+            val gone = listOf(file, playFile, crashFile).all { !it.exists() || it.delete() }
+            context.getSharedPreferences("life", Context.MODE_PRIVATE).edit().clear().apply()
+            if (gone) prefs.edit().putInt("scrubbed", SCRUB_VERSION).apply()
         }
+        log("app", "started v${BuildConfig.VERSION_NAME}")
     }
 
-    /** Raise when [scrubAll] learns something new: the stored log is cleaned once more. */
-    private const val SCRUB_VERSION = 2
+    /** Raise when the rules for what may be written change: the old log is deleted once more. */
+    private const val SCRUB_VERSION = 3
 
     /** Every line of a stored log through the privacy rules. */
-    private val webLink = Regex("(?i)\\b(https?|rtsp|rtmp)://([^/\\s\"'?#@]+@)?([^/\\s\"'?#]+)[^\\s\"')]*")
+    private val webLink = Regex("(?i)\\b(https?|rtsps?|rtmps?|mms|udp|rtp|srt|ftp|wss?)://([^/\\s\"'?#@]+@)?([^/\\s\"'?#]+)[^\\s\"')]*")
     /** Links cut down to their website. */
     fun hostsOnly(text: String): String = webLink.replace(text) { it.groupValues[1] + "://" + it.groupValues[3] + "/…" }
 
     fun scrubAll(text: String): String = text.lineSequence().joinToString("\n") { scrub(it) }
     // Links written the way they go inside another link.
-    private val packedLink = Regex("(?i)\\bhttps?%3A%2F%2F\\S+")
+    private val packedLink = Regex("(?i)\\b(?:https?|rtsps?|rtmps?|content|file)(?:%3A%2F%2F|:\\\\/\\\\/)\\S+")
     /** The rule for everything that is kept or shared: no file of yours by name, and of a link only its website. */
     fun clean(text: String): String = packedLink.replace(hostsOnly(scrubAll(text)), "(a link)")
 
@@ -123,14 +120,14 @@ object Diag {
     } ?: "-"
 
     // A link in its usual written-out form has no spaces; one that isn't can hold a name with spaces.
-    private val fileLinks = Regex("(local:)?(content://\\S+(?:[^\\n]*?\\.(?:mp3|m4a|aac|flac|ogg|opus|wav|wma|mp4|mkv|webm|3gp)\\b)?|file://\\S.*)", RegexOption.IGNORE_CASE)
+    private val fileLinks = Regex("(local:)?(content://\\S+(?:[^\\n]*?\\.(?:mp3|m4a|m4b|aac|flac|ogg|oga|opus|wav|wma|amr|aiff?|alac|mka|mp4|m4v|mov|mkv|avi|ts|webm|3gp|3g2)\\b)?|file://\\S.*)", RegexOption.IGNORE_CASE)
 
     /** Your own files (their links carry folder and file names) never reach a report: each becomes "a file of yours (#…)". */
     fun scrub(message: String): String = if (!message.contains("://")) message
         else fileLinks.replace(message) { "a file of yours (#${it.value.hashCode().toUInt().toString(16)})" }
 
     fun log(tag: String, message0: String) {
-        val message = if ("://" in message0 || "%3A%2F" in message0 || "%3a%2f" in message0) clean(message0) else message0
+        val message = if ("://" in message0 || message0.contains("%3A%2F", true) || ":\\/\\/" in message0) clean(message0) else message0
         echo?.invoke("[$tag] $message")
         if (!enabled || !::file.isInitialized) return
         pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(if (tag == "tv") 1_600 else 600)}")

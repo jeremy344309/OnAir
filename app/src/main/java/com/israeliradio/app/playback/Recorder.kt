@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,8 +99,25 @@ data class RecordingState(
     val startedAt: Long,
     val bytes: Long = 0,
     val fileName: String,
-    val error: String? = null,
 )
+
+/** How a recording ended. Said once, when its file is closed: nothing is called saved before it is. */
+sealed interface RecordingEnd {
+    data class Saved(val fileName: String, /** pieces that were lost on the way */ val missing: Int = 0) : RecordingEnd
+    /** It was stopped before any sound arrived: there is no file. */
+    data object Nothing : RecordingEnd
+    data class Failed(val why: String) : RecordingEnd
+
+    companion object {
+        fun of(name: String?, bytes: Long, finished: Boolean, error: String?, missing: Int): RecordingEnd = when {
+            // (What had been saved until the station broke off is still a recording.)
+            name != null && bytes > 0 && finished -> Saved(name, missing)
+            error != null -> Failed(error)
+            name != null && bytes > 0 -> Failed("couldn't save the file")
+            else -> Nothing
+        }
+    }
+}
 
 /** A finished recording on the phone. */
 data class Recording(val uri: Uri, val name: String, val sizeBytes: Long, val dateMs: Long, val durationMs: Long)
@@ -113,6 +131,9 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     private val http = baseClient.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
     private val _state = MutableStateFlow<RecordingState?>(null)
     val state: StateFlow<RecordingState?> = _state
+    private val _ended = kotlinx.coroutines.channels.Channel<RecordingEnd>(4, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** How each recording ended, once its file is closed. */
+    val ended: kotlinx.coroutines.flow.Flow<RecordingEnd> = _ended.receiveAsFlow()
     private val _saved = MutableStateFlow(0)
     /** Bumps whenever a recording is finished or deleted (lists refresh). */
     val version: StateFlow<Int> = _saved
@@ -180,10 +201,10 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         hold.hold(maxMs + 60_000L)
         job = scope.launch(Dispatchers.IO) {
             var sink: Sink? = null
-            var skipped = 0
+            var skipped = 0; var got = 0L; var error: String? = null
             val mine = { _state.value?.token == token }
             val timeUp = { System.currentTimeMillis() - startedAt > maxMs }
-            val added = { n: Int -> if (mine()) _state.value = _state.value?.copy(bytes = (_state.value?.bytes ?: 0) + n) }
+            val added = { n: Int -> got += n; if (mine()) _state.value = _state.value?.copy(bytes = (_state.value?.bytes ?: 0) + n) }
             val sinkFor = { ext: String, mime: String ->
                 sink ?: open(base, ext, mime).also { s -> sink = s; if (mine()) _state.value = _state.value?.copy(fileName = s.name) }
             }
@@ -192,25 +213,25 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
                 val hls = url.substringBefore('?').endsWith(".m3u8", true) || withContext(Dispatchers.IO) { isPlaylist(url) }
                 if (hls) recordHls(url, timeUp, added, sinkFor) { skipped++ } else recordContinuous(url, timeUp, added, sinkFor)
             } catch (e: Exception) {
-                if (e !is kotlinx.coroutines.CancellationException && mine()) {
-                    _state.value = _state.value?.copy(error = e.message ?: e.javaClass.simpleName)
+                if (e !is kotlinx.coroutines.CancellationException && currentCoroutineContext().isActive) {
+                    error = e.message ?: e.javaClass.simpleName
                     com.israeliradio.app.Diag.log("record", "failed: $e")
                 }
             } finally {
-                // "Saved" only for a file that really holds something.
-                val written = sink != null && (_state.value?.takeIf { mine() }?.bytes ?: 1L) > 0
                 val ok = sink?.finish() == true
-                com.israeliradio.app.Diag.log("record", "stopped: " + when {
-                    sink == null -> "nothing recorded"
-                    !ok -> "couldn't finish the file"
-                    skipped > 0 -> "saved, $skipped part(s) missing"
-                    else -> "saved"
+                // A file without any sound in it isn't left behind.
+                if (sink != null && got == 0L) sink?.discard()
+                val end = RecordingEnd.of(sink?.name, got, ok, error, skipped)
+                com.israeliradio.app.Diag.log("record", "stopped: " + when (end) {
+                    is RecordingEnd.Saved -> if (end.missing > 0) "saved, ${end.missing} part(s) missing" else "saved"
+                    is RecordingEnd.Nothing -> "nothing recorded"
+                    is RecordingEnd.Failed -> "not saved (${end.why})"
                 })
-                if (sink != null && !ok && mine()) _state.value = _state.value?.copy(error = "couldn't save the recording")
-                if (ok && written) _saved.value++
+                if (end is RecordingEnd.Saved) _saved.value++
+                _ended.trySend(end)
                 // Only clear the state if it's still this recording's (a newer one may have started).
                 if (mine()) hold.release()
-                if (mine() && _state.value?.error == null) _state.value = null
+                if (mine()) _state.value = null
             }
         }
     }
@@ -221,10 +242,8 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         hold.release()
         // Abort the network read at once (a blocked read doesn't notice the coroutine being cancelled).
         activeCall?.cancel()
-        if (_state.value?.error == null) _state.value = null
+        _state.value = null
     }
-
-    fun clearError() { if (job?.isActive != true) _state.value = null }
 
     /** Runs [call] so that cancelling the coroutine also aborts the network read. */
     private fun <T> cancellable(call: okhttp3.Call, block: (okhttp3.Response) -> T): T {
@@ -385,6 +404,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
             } else true
             return closed && published
         }
+        fun discard() { runCatching { if (uri != null) context.contentResolver.delete(uri, null, null) else file?.delete() } }
     }
 
     private fun open(base: String, ext: String, mime: String): Sink {

@@ -72,7 +72,7 @@ class ListeningLog(private val file: File) {
         if (out.size > MAX || out.firstOrNull()?.let { it.at < old } == true) {
             val keep = out.filter { it.at >= old }.takeLast(MAX)
             out.clear(); out += keep
-            runCatching { val tmp = File(file.path + ".tmp"); tmp.bufferedWriter().use { w -> keep.forEach { w.appendLine(json.encodeToString(Heard.serializer(), it)) } }; tmp.renameTo(file) }
+            runCatching { val tmp = File(file.path + ".tmp"); tmp.bufferedWriter().use { w -> keep.forEach { w.appendLine(json.encodeToString(Heard.serializer(), it)) } }; file.replaceWith(tmp) }
         }
         out
     }.also { list = it }

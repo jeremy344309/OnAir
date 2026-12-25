@@ -40,7 +40,7 @@ object TvLog {
         val s = sounds.take(16).joinToString("; ") { v -> sound(v, l) }
         return "offers ${pictures.size} pictures: ${p.ifEmpty { "not said" }} | ${sounds.size} sounds: ${s.ifEmpty { "not said" }}"
     }
-    private fun sound(v: SoundVersion, l: Map<String, String>) = listOfNotNull(v.group?.let { l[it] + ":" }, v.language, codec(v.codec), rate(v.bitrate) ?: "rate not said", v.measured?.let { "weighed " + rate(it) }, v.channels?.let { "${it}ch" }, v.rate?.let { "${it}Hz" }, "default".takeIf { v.default }).joinToString(" ")
+    private fun sound(v: SoundVersion, l: Map<String, String>) = listOfNotNull(v.group?.let { l[it] + ":" }, v.language, codec(v.codec), rate(v.bitrate) ?: "rate not said", v.channels?.let { "${it}ch" }, v.rate?.let { "${it}Hz" }, "default".takeIf { v.default }).joinToString(" ")
 
     fun chosen(pictures: List<Picture>, sounds: List<SoundVersion>, v: SoundVersion, why: SoundChoice.Why): String = "sound chosen: ${sound(v, letters(pictures, sounds))}, because of ${why.name.lowercase().replace('_', ' ')}"
 

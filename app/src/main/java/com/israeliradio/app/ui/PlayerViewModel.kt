@@ -454,7 +454,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun recordings() = c.recorder.list()
     suspend fun deleteRecording(r: com.israeliradio.app.playback.Recording) = c.recorder.delete(r)
     fun stopRecording() = c.recorder.stop()
-    fun clearRecordingError() = c.recorder.clearError()
+    /** How each recording ended (said once, after its file is closed). */
+    val recordingEnds = c.recorder.ended
     fun isRecording(stationId: String?) = c.recorder.isRecording(stationId)
     /** Starts recording [station] (the link it's playing now, or its first link). */
     fun toggleRecording(station: Station) = viewModelScope.launch {

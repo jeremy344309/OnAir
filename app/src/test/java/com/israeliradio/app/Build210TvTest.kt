@@ -84,7 +84,6 @@ class Build210TvTest {
         // A channel new in the list comes after its neighbour, not at the end.
         val more = c.toMutableList().apply { add(1, TvChannel(id = "new", name = "New")) }
         assertEquals(1, TvRepository.visible(more, TvPrefs(order = c.map { it.id })).indexOfFirst { it.id == "new" })
-        assertEquals(ChannelMemory(), ChannelMemory())
     }
 
     // ---- guide
@@ -148,14 +147,18 @@ class Build210TvTest {
 
     @Test fun neverGoesRoundForEver() {
         val r = Recovery(); r.opened(2); var t = 0L; var n = 0
-        while (r.trouble(Trouble.entries[n % Trouble.entries.size], t, true, true) != Step.GIVE_UP) { n++; t += 20_000; assertTrue(n < 40) }
+        val faults = Trouble.entries - Trouble.REFUSED
+        while (r.trouble(faults[n % faults.size], t, true, true) != Step.GIVE_UP) { n++; t += 20_000; assertTrue(n < 40) }
     }
 
     @Test fun otherTroubles() {
         val r = Recovery(); r.opened(1)
         assertEquals(Step.REJOIN, r.trouble(Trouble.BEHIND_LIVE, 0, true, true))
-        r.opened(1); assertEquals(Step.RELOAD, r.trouble(Trouble.REFUSED, 0, true, true)); assertEquals(Step.BACKUP, r.trouble(Trouble.REFUSED, 1, true, true))
-        assertEquals(Step.RELOAD, r.trouble(Trouble.REFUSED, 2, true, true)); assertEquals(Step.GIVE_UP, r.trouble(Trouble.REFUSED, 3, true, true))
+        r.opened(1); assertEquals(Step.RELOAD, r.trouble(Trouble.NOT_THERE, 0, true, true)); assertEquals(Step.BACKUP, r.trouble(Trouble.NOT_THERE, 1, true, true))
+        assertEquals(Step.RELOAD, r.trouble(Trouble.NOT_THERE, 2, true, true)); assertEquals(Step.GIVE_UP, r.trouble(Trouble.NOT_THERE, 3, true, true))
+        // A refusal is an answer: nothing is tried by itself, however many links are left; not even when it comes in the middle.
+        r.opened(3); assertEquals(Step.REFUSED, r.trouble(Trouble.REFUSED, 0, true, true)); assertEquals(Step.REFUSED, r.current)
+        r.opened(3); r.playing(0); r.playing(60_000); assertEquals(Step.REFUSED, r.trouble(Trouble.REFUSED, 61_000, true, true))
         r.opened(0); assertEquals(Step.WAIT_FOR_INTERNET, r.trouble(Trouble.SEGMENT, 0, false, true)); r.online(); assertEquals(Step.RELOAD, r.current)
         // Playing steadily for half a minute: everything may be tried again.
         assertEquals(Step.RETRY, r.trouble(Trouble.SEGMENT, 1_000, true, false)); r.playing(2_000); r.playing(5_000); assertNull(r.current); r.playing(33_000)

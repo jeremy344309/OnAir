@@ -109,9 +109,7 @@ class Backup(private val context: Context, private val user: UserRepository, pri
             put("settings", user.exportSettings())
             if (withTv) { put("tv", tv.exportPrefs()); put("tvLists", tv.exportLists()) }
         }
-        val tmp = java.io.File(journal.path + ".tmp")
-        tmp.writeText(json.encodeToString(JsonObject.serializer(), j))
-        if (!tmp.renameTo(journal)) throw IOException("couldn't prepare the restore")
+        try { journal.saveText(json.encodeToString(JsonObject.serializer(), j)) } catch (e: IOException) { throw IOException("couldn't prepare the restore") }
         try {
             user.importSettings(c.settings)
             failAfterSettings?.invoke()
@@ -122,6 +120,8 @@ class Backup(private val context: Context, private val user: UserRepository, pri
             throw IOException("couldn't restore: nothing was changed")
         }
         journal.delete()
+        // Only now that everything is in place does the step back to the old channel lists go.
+        if (c.tvLists != null) tv.forgetBefore()
         com.israeliradio.app.Diag.log("backup", "restored a backup from ${c.createdAt}")
     }
 

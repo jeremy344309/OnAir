@@ -61,7 +61,10 @@ class MainActivity : AppCompatActivity() {
     private fun enterPip() { if (vm.canPip) runCatching { enterPictureInPictureMode(pipParams().build()) }.onFailure { Diag.log("tv", "mini window: ${it.javaClass.simpleName}") } }
 
     /** A TV box: the remote's own keys (channel up, numbers, guide …) go to the screen before the buttons on it. */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = (container.isTvBox && vm.boxKeys.dispatch(event)) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = 
+        (container.isTvBox && !(typing() && com.israeliradio.app.ui.isDigitKey(event.keyCode)) && vm.boxKeys.dispatch(event)) || super.dispatchKeyEvent(event)
+    /** A text field is in use: number keys are for it, not for changing the channel. */
+    private fun typing(): Boolean = runCatching { currentFocus?.onCheckIsTextEditor() == true }.getOrDefault(false)
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

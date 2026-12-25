@@ -92,7 +92,7 @@
     <string name="info_channels">ערוצים</string>
     <string name="info_mono">מונו</string>
     <string name="info_stereo">סטריאו</string>
-    <string name="info_channels_n_fmt">%d ערוצים</string>
+    <string name="info_channels_n_fmt">%d ערוצי שמע</string>
     <string name="info_after_start">יוצג כשהתחנה מתנגנת</string>
     <string name="info_status">מצב</string>
     <string name="info_playing_for_fmt">מתנגן כבר %s</string>
@@ -190,7 +190,6 @@
     <string name="song_lang_by_song_desc">שירים בעברית – בעברית; כל שאר השירים – באנגלית או בשמם המקורי</string>
     <string name="back_15">15 שניות אחורה</string>
     <string name="forward_30">30 שניות קדימה</string>
-    <string name="min_left_fmt">נותרו %d דק׳</string>
     <string name="speed_fmt">מהירות %1$s×</string>
     <string name="record">הקלטה</string>
     <string name="stop">עצירה</string>
@@ -592,7 +591,7 @@
     <string name="subtitles_word">כתוביות</string>
     <string name="no_subtitles">הערוץ הזה לא משדר כתוביות.</string>
     <string name="one_sound">לערוץ הזה יש פס קול אחד.</string>
-    <string name="track_fmt">מסלול %d</string>
+    <string name="track_fmt">רצועה %d</string>
     <string name="last_channel">הערוץ הקודם</string>
     <string name="next_channel">הערוץ הבא</string>
     <string name="close_channel">סגירת הערוץ</string>
@@ -642,7 +641,7 @@
     <string name="list_from_link">מקישור</string>
     <string name="list_from_file">מקובץ</string>
     <string name="update_from_link">עדכון מהקישור</string>
-    <string name="remove_list_confirm">להסיר את \"%s\" ואת הערוצים שלה?</string>
+    <string name="remove_list_confirm">להסיר את ״%s״ ואת הערוצים שלה?</string>
     <string name="tv_settings">הגדרות טלוויזיה</string>
     <string name="tv_settings_desc">רשימות ערוצים, לוח שידורים ואופן הניגון</string>
     <string name="channel_lists">רשימות ערוצים</string>
@@ -667,13 +666,13 @@
     <string name="tv_guide">לוח שידורים</string>
     <string name="no_guides">הרשימה לא כוללת לוח שידורים. הערוצים עדיין מתנגנים.</string>
     <string name="guide_coverage_fmt">ל-%1$d מתוך %2$d ערוצים יש לוח שידורים.</string>
-    <string name="guide_waiting">עוד לא ירד</string>
+    <string name="guide_waiting">טרם הורד</string>
     <string name="guide_failed">ההורדה נכשלה. האפליקציה תנסה שוב.</string>
     <string name="guide_ok_fmt">%1$d ערוצים, עד %2$s</string>
     <string name="guide_kept">העדכון האחרון נכשל, ולכן הלוח הקודם נשאר.</string>
-    <string name="guide_shifted_fmt">השעות הוזזו ב-%s ש׳.</string>
-    <string name="guide_shift_hint">אם השעות של לוח לא נכונות, אפשר לבחור בו כאן ולהזיז אותן בשעות שלמות.</string>
-    <string name="guide_shift">הזזת השעות</string>
+    <string name="guide_shifted_fmt">השעות הותאמו: %s ש׳.</string>
+    <string name="guide_shift_hint">אם השעות של לוח לא נכונות, אפשר לבחור בו כאן ולהתאים אותן בשעות שלמות.</string>
+    <string name="guide_shift">התאמת שעות השידור</string>
     <string name="no_shift">כמו בלוח</string>
     <string name="hours_fmt">%s שעות</string>
     <string name="update_now">עדכון עכשיו</string>
@@ -709,8 +708,8 @@
     <string name="car_line_title_desc">למכשירים שמצפצפים או מהבהבים בכל שינוי</string>
     <string name="car_letters">אותיות בשורה</string>
     <string name="car_test">בדיקת התצוגה ברכב</string>
-    <string name="car_test_desc">שולח שורות ממוספרות במשך חצי דקה. המספר האחרון שאפשר לקרוא הוא כמות האותיות שנכנסת.</string>
-    <string name="car_test_running">עכשיו כדאי להסתכל בתצוגה של הרכב. המספר האחרון שאפשר לקרוא הוא כמות האותיות שנכנסת.</string>
+    <string name="car_test_desc">שולח שורות ממוספרות במשך חצי דקה. המספר האחרון שאפשר לקרוא הוא מספר האותיות שנכנסות.</string>
+    <string name="car_test_running">עכשיו כדאי להביט בתצוגה של הרכב. המספר האחרון שאפשר לקרוא הוא מספר האותיות שנכנסות.</string>
     <string name="car_test_play_first">קודם להפעיל תחנה, ואז לבדוק.</string>
     <string name="backup_tv_links">גם רשימות הטלוויזיה שלי</string>
     <string name="backup_tv_links_desc">הקישורים עשויים להכיל מפתחות פרטיים. כדאי לסמן רק אם הקובץ נשאר אצלך.</string>
@@ -734,7 +733,7 @@
     <string name="leave_text">הרדיו ממשיך לנגן. הטלוויזיה נעצרת.</string>
     <string name="leave_word">יציאה</string>
     <string name="stay_word">להישאר</string>
-    <string name="continue_watching_fmt">להמשיך לצפות ב%s</string>
+    <string name="continue_watching_fmt">המשך צפייה: %s</string>
     <string name="box_add_tv">הוספת ערוצי טלוויזיה</string>
     <string name="radio_favorites">תחנות מועדפות</string>
     <string name="box_search_hint">ערוצים, תוכניות ותחנות</string>
@@ -775,7 +774,7 @@
     <string name="sub_soccer">כדורגל</string>
     <string name="sub_basketball">כדורסל</string>
     <string name="sub_tennis">טניס</string>
-    <string name="all_of_fmt">הכול: %s</string>
+    <string name="all_of_fmt">כל %s</string>
     <string name="any_language">כל השפות</string>
     <string name="filter_title">סינון ערוצים</string>
     <string name="filter_scheduled">רק ערוצים עם לוח שידורים</string>
@@ -783,7 +782,7 @@
     <string name="filter_scheduled_short">עם לוח</string>
     <string name="filter_answering">להסתיר ערוצים שלא ענו</string>
     <string name="filter_answering_fmt">לפי בדיקת הערוצים האחרונה, %s</string>
-    <string name="filter_answering_short">עונים</string>
+    <string name="filter_answering_short">ענו בבדיקה האחרונה</string>
     <string name="filter_not_checked">קודם צריך להפעיל \"בדיקת ערוצים\" בהגדרות הטלוויזיה</string>
     <string name="filter_nothing">אין ערוץ שמתאים לסינון הזה.</string>
     <string name="clear_filter">לנקות את הסינון</string>
@@ -802,7 +801,7 @@
     <string name="country_and_category">מדינה וקטגוריה</string>
     <string name="place_desc">איפה הערוץ מופיע. הבחירה שלך נשמרת גם כשהרשימה מתעדכנת.</string>
     <string name="as_in_list">לפי הרשימה</string>
-    <string name="search_in_fmt">חיפוש ב: %s</string>
+    <string name="search_in_fmt">חיפוש ב־%s</string>
     <string name="search_channel">חיפוש ערוץ</string>
     <string name="no_lists_yet">עדיין אין רשימה</string>
     <string name="channel_lists_desc">הוספה, עדכון או הסרה</string>
@@ -905,4 +904,33 @@
     <string name="channel_name">שם הערוץ</string>
     <string name="test_offline">אין אינטרנט, אז הבדיקה נעצרה. שום דבר לא השתנה.</string>
     <string name="live_thumbnails_note">יש שירותים שמרשים רק חיבור אחד או שניים בו־זמנית. אם ערוצים נעצרים במכשיר אחר בזמן שמעיינים כאן ברשימות, כדאי לכבות.</string>
+    <string name="step_refused">הערוץ הזה סירב להתנגן.</string>
+    <string name="try_other_link">לנסות את הקישור האחר</string>
+    <string name="sound_surround">צליל היקפי 5.1</string>
+    <string name="not_saved">לא הצלחנו לשמור את זה. ייתכן שהאחסון מלא.</string>
+    <string name="recording_nothing">לא הוקלט דבר: עוד לא הגיע צליל.</string>
+    <string name="play_first_fmt">לנגן את %1$d הראשונים מתוך %2$d</string>
+    <string name="doubles_title">ערוצים שנמצאים בכמה רשימות</string>
+    <string name="doubles_desc">כל אחד מהם מוצג פעם אחת. הקישורים האחרים נשמרים כקישורי גיבוי.</string>
+    <string name="remove_older_lists">להסיר רשימות ישנות…</string>
+    <string name="see_them">לראות אותם</string>
+    <string name="remove_older_title">להסיר את הרשימות הישנות?</string>
+    <string name="remove_older_text">כל הערוצים שבהן נמצאים גם ברשימה החדשה ביותר. המועדפים נשארים. הקישורים של הרשימות האלה יוסרו איתן.</string>
+    <string name="guide_waits_mobile">לוח השידורים עוד לא הורד: זו גלישה סלולרית, והעדכון בגלישה סלולרית כבוי.</string>
+    <string name="guide_download_now">להוריד עכשיו</string>
+    <plurals name="min_left_n">
+        <item quantity="one">נותרה דקה</item>
+        <item quantity="two">נותרו %d דק׳</item>
+        <item quantity="other">נותרו %d דק׳</item>
+    </plurals>
+    <plurals name="doubles_n">
+        <item quantity="one">ערוץ אחד נמצא בכמה רשימות</item>
+        <item quantity="two">%d ערוצים נמצאים בכמה רשימות</item>
+        <item quantity="other">%d ערוצים נמצאים בכמה רשימות</item>
+    </plurals>
+    <plurals name="links_n">
+        <item quantity="one">קישור אחד</item>
+        <item quantity="two">%d קישורים</item>
+        <item quantity="other">%d קישורים</item>
+    </plurals>
 </resources>

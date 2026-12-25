@@ -563,7 +563,11 @@ internal fun TracksSheet(st: TvState, subtitles: Boolean? = null, onClose: () ->
 }
 
 @Composable
-internal fun trackName(t: TvTrack, i: Int): String = listOfNotNull(t.language?.takeIf { it != "und" }?.let { languageName(it) }, t.label).distinctBy { it.lowercase() }.joinToString(" · ").ifEmpty { stringResource(R.string.track_fmt, i + 1) }
+internal fun trackName(t: TvTrack, i: Int): String =
+    listOf(
+        listOfNotNull(t.language?.takeIf { it != "und" }?.let { languageName(it) }, t.label?.let(::own)).distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }.joinToString(" · ").ifEmpty { stringResource(R.string.track_fmt, i + 1) },
+        when (t.surround) { true -> stringResource(R.string.sound_surround); false -> stringResource(R.string.info_stereo); null -> "" },
+    ).filter { it.isNotEmpty() }.joinToString(", ")
 
 @Composable
 internal fun PickRow(title: String, on: Boolean, desc: String? = null, onClick: () -> Unit) {
@@ -587,7 +591,7 @@ internal fun heightOptions(st: TvState): List<ChoiceOption<Int?>> = listOf(Choic
 
 @Composable
 internal fun sourceOptions(st: TvState): List<ChoiceOption<Int>> = st.channel?.sources.orEmpty().mapIndexed { i, s ->
-    ChoiceOption(i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name }, st.channel?.let { c -> seen(c.id)[i.toString()] }?.let { stringResource(R.string.last_seen_fmt, ltr("${it}p")) })
+    ChoiceOption(i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name }, st.channel?.let { c -> seen(c.id)[com.israeliradio.app.tv.linkKey(s)] }?.let { stringResource(R.string.last_seen_fmt, ltr("${it}p")) })
 }
 /** The height of the picture each of a channel's links showed last time. */
 @Composable private fun seen(id: String): Map<String, Int> = LocalContext.current.container.tvChannels.prefs.collectAsStateWithLifecycle().value.channels[id]?.seenBy.orEmpty()

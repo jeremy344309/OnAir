@@ -75,7 +75,7 @@ class SoundPrints(private val file: File) {
                         o.writeFloat(p.valence); o.writeFloat(p.energy); o.writeFloat(p.bpm); o.writeByte(p.tonic); o.writeBoolean(p.minor); o.writeUTF(p.style)
                     }
                 }
-                if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+                file.replaceWith(tmp)
             }.onFailure { Diag.log("music", "descriptions of files not saved: ${it.javaClass.simpleName}") }
         }
         Unit

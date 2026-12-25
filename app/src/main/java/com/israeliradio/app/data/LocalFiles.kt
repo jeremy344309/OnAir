@@ -56,9 +56,11 @@ class LocalFiles(private val context: Context) {
         val VIDEO_EXT = setOf("mp4", "mkv", "webm", "mov", "m4v", "avi", "ts", "3g2")
         const val MAX_FILES = 8000
         private const val MAX_DEPTH = 8
+        /** Files that are queued at once. */
+        const val QUEUE = 200
 
         /** The part of a long list to queue: [most] places around the one that was tapped. */
-        fun window(size: Int, at: Int, most: Int = 200): IntRange {
+        fun window(size: Int, at: Int, most: Int = QUEUE): IntRange {
             if (size <= most) return 0 until size
             val from = (at - most / 4).coerceIn(0, size - most)
             return from until from + most
@@ -137,10 +139,8 @@ class LocalFiles(private val context: Context) {
     /** Writes the list to the phone (called with the lock held). */
     private suspend fun store() = withContext(Dispatchers.IO) {
         runCatching {
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(json.encodeToString(LocalState.serializer(), LocalState(_folders.value, _files.value, System.currentTimeMillis(), _lost.value)))
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-        }
+            file.saveText(json.encodeToString(LocalState.serializer(), LocalState(_folders.value, _files.value, System.currentTimeMillis(), _lost.value)))
+        }.onFailure { SaveTrouble.say(context, "the list of your files", it) }
     }
 
     private val one = Mutex()

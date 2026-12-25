@@ -69,7 +69,7 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         container.tvGuide.start()
-        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone() } }
+        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone(); container.tvTest.forget() } }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -202,6 +202,8 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }
+        e.opening = { ch, source -> tvTest.cancel(); tvThumbs.channelOpened(ch, source) }
+        e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id to it.source }.distinctUntilChanged().collectLatest { (id, source) -> if (id != null) { tvTest.cancel(); tvThumbs.channelOpened(e.state.value.channel, source) } else tvThumbs.channelClosed() } }
         // Only the sound plays: the notification and the lock screen say what's on.

@@ -43,6 +43,9 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     /** Only the links that failed last time. */
     fun retryFailed() { val bad = _run.value.bad; if (bad.isNotEmpty()) begin(bad.map { it.channel to it.source }, bad, bad.map { it.channel.id }.toSet(), null) }
 
+    /** The lists changed: what was found out about their old links says nothing any more. */
+    fun forget() { cancel(); _run.value = Run() }
+
     fun cancel() { if (job?.isActive != true) return; number++; job?.cancel(); job = null; _run.update { it.copy(running = false, cancelled = it.running) } }
 
     private fun begin(links: List<Pair<TvChannel, Int>>, before: List<LinkResult>, about: Set<String>, checked: Int?) {
@@ -66,7 +69,7 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
             // Silent: no link of it answered (on a second try, a link that was fine the first time counts too).
             val badLinks = before.groupBy { it.channel.id }
             val silent = about.filter { id -> all[id] != true && (checked != null || badLinks[id].orEmpty().let { b -> b.isNotEmpty() && b.size >= b[0].channel.sources.size }) }.toSet()
-            repo?.edit { p -> p.copy(checkedAt = now, checkedCount = checked ?: p.checkedCount, silent = p.silent - about + silent) }
+            repo?.checked(about, silent, now, checked)
             Diag.log("tv", "channel check: ${results.count { it.ok }} of ${links.size} links answered; refused ${results.count { it.why == LinkResult.Why.REFUSED }}, web page ${results.count { it.why == LinkResult.Why.WEB_PAGE }}, not there ${results.count { it.why == LinkResult.Why.NOT_THERE }}, no broadcast ${results.count { it.why == LinkResult.Why.NO_BROADCAST }}")
         }
     }
@@ -75,7 +78,7 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     suspend fun run(links: List<Pair<TvChannel, Int>>, onDone: (LinkResult) -> Unit) = coroutineScope {
         val gate = Semaphore(8); val sites = ConcurrentHashMap<String, Semaphore>()
         links.map { (c, i) -> async(Dispatchers.IO) {
-            sites.getOrPut(TvGuide.hostOf(c.sources[i].url)) { Semaphore(1) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
+            sites.getOrPut(TvGuide.siteOf(c.sources[i].url)) { Semaphore(1) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
         } }.awaitAll()
         Unit
     }
@@ -89,7 +92,8 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
                 // One broken version doesn't make a channel silent: the next ones are tried as well.
                 val v = HlsText.versions(a.text, a.url).distinctBy { it.url }.sortedBy { it.bandwidth }
                 var why: LinkResult.Why? = LinkResult.Why.NO_BROADCAST
-                for (x in v.take(3)) { why = piece(fetch(x.url, s), s); if (why == null) break }
+                for (x in v.take(3)) { why = piece(fetch(x.url, s), s); // (A refusal is the service's answer: its other versions aren't asked for.)
+                    if (why == null || why == LinkResult.Why.REFUSED) break }
                 why
             } else piece(a, s)
         }
@@ -114,7 +118,7 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     private suspend fun fetch(url: String, s: TvSource): Answer = withCalls { calls ->
         val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) } }.build()
         calls.add(http.newCall(req)).execute().use { r ->
-            if (!r.isSuccessful) return@use Answer.Bad(if (r.code == 401 || r.code == 403 || r.code == 451) LinkResult.Why.REFUSED else LinkResult.Why.NOT_THERE)
+            if (!r.isSuccessful) return@use Answer.Bad(if (r.code in REFUSALS) LinkResult.Why.REFUSED else LinkResult.Why.NOT_THERE)
             val src = r.body?.source() ?: return@use Answer.Bad(LinkResult.Why.NO_BROADCAST)
             src.request(4 * 1024)
             val head = String(src.buffer.clone().readByteArray(minOf(src.buffer.size, 4 * 1024L)), Charsets.UTF_8)

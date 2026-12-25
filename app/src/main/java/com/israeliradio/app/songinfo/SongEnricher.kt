@@ -1,6 +1,7 @@
 package com.israeliradio.app.songinfo
 
 import android.content.Context
+import com.israeliradio.app.data.saveText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -52,12 +53,17 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     // ------------------------------------------------------------ network
 
+    private val toldBusy = java.util.Collections.synchronizedSet(HashSet<String>())
+
     private suspend fun fetch(req: Request): String = withContext(Dispatchers.IO) {
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
                 // Apple answers 403 when asked too often: that's "slow down", not "not found".
                 val code = if (r.code == 403 && req.url.host == "itunes.apple.com") 429 else r.code
-                throw HttpStatus(code, PoliteGate.parseRetryAfter(r.header("Retry-After")))
+                // What the site says about being busy is noted once (its own words, no question of ours).
+                val note = if (code == 503 && req.url.host == "musicbrainz.org") "Retry-After ${r.header("Retry-After") ?: "-"}, server ${r.header("Server") ?: "-"}, limit ${r.header("X-RateLimit-Limit") ?: "-"}, left ${r.header("X-RateLimit-Remaining") ?: "-"}: " +
+                    runCatching { r.peekBody(400).string() }.getOrDefault("").replace(Regex("<[^>]*>|\\s+"), " ").trim().take(200) else null
+                throw HttpStatus(code, PoliteGate.parseRetryAfter(r.header("Retry-After")), note)
             }
             val text = r.body?.string() ?: ""
             // Wikipedia/Wikidata can answer "slow down" inside a normal reply.
@@ -84,6 +90,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             try {
                 return if (gate != null) gate.run { fetch(req) } else fetch(req)
             } catch (e: HttpStatus) {
+                if (e.code == 503 && e.note != null && toldBusy.add(req.url.host)) com.israeliradio.app.Diag.log("song", "${req.url.host} answers 503: ${e.note}")
                 if (e.code != 503 || e.retryAfterMs != null || attempt >= retries) throw e
                 attempt++ // the gate waits out the site's pause before the next try
             }
@@ -121,7 +128,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     }
 
     /** Names a store sent without spaces are dropped (and looked up again) instead of shown. */
-    private fun cleaned(s: SongInfo): SongInfo {
+    private fun cleaned(s0: SongInfo): SongInfo {
+        val s = s0.copy(lyricists = joinSuffixes(s0.lyricists), composers = joinSuffixes(s0.composers), writers = joinSuffixes(s0.writers))
         val badAlbum = spacelessHebrew(s.album)
         val badTitle = spacelessHebrew(s.titleHe) && !spacelessHebrew(s.title)
         val badArtist = spacelessHebrew(s.artistHe) && !spacelessHebrew(s.artist)
@@ -133,15 +141,14 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     }
 
     private suspend fun saveCache(info: SongInfo, preferNew: Boolean = false) = cacheLock.withLock {
+        if (info.guessed) return@withLock
         // Details saved meanwhile (e.g. Shazam's IDs while this lookup ran) are kept.
-        cache[info.key] = info.fillFrom(cache[info.key], preferOwn = preferNew)
+        cache[info.key] = info.copy(ownFile = false).fillFrom(cache[info.key], preferOwn = preferNew)
         while (cache.size > 600) cache.remove(cache.keys.first())
         val snapshot = cache.values.toList()
         withContext(Dispatchers.IO) {
             runCatching {
-                val tmp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
-                tmp.writeText(json.encodeToString(ListSerializer(SongInfo.serializer()), snapshot))
-                if (!tmp.renameTo(cacheFile)) { cacheFile.delete(); tmp.renameTo(cacheFile) }
+                cacheFile.saveText(json.encodeToString(ListSerializer(SongInfo.serializer()), snapshot))
             }
         }
     }
@@ -201,6 +208,13 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
      *   starting from what we already have, so nothing disappears
      */
     suspend fun enrich(raw: RawSong, base: SongInfo? = null, israeli: Boolean = false, fresh: Boolean = false, onUpdate: (SongInfo) -> Unit): SongInfo {
+        // Words read off a file's name are yours: shown as they are, never sent anywhere, never kept.
+        if (raw.guessed) return start(raw).copy(complete = true, ownFile = true, guessed = true).also(onUpdate)
+        if (raw.ownFile) return forOwnFile(true) { find(raw, base, israeli, fresh) { onUpdate(it.copy(ownFile = true)) }.copy(ownFile = true) }
+        return find(raw, base, israeli, fresh, onUpdate)
+    }
+
+    private suspend fun find(raw: RawSong, base: SongInfo?, israeli: Boolean, fresh: Boolean, onUpdate: (SongInfo) -> Unit): SongInfo {
         loadCache()
         if (fresh) artistTitles.clear()
         val now = System.currentTimeMillis()
@@ -252,7 +266,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         if (israeli && maybeIsraeli && !hasHebrew(raw.artist + raw.title) && info.titleHe == null) {
             step("hebrew-original") { hebrewOriginal(raw, perf) }?.takeUnless { spacelessHebrew(it.second) || spacelessHebrew(it.first) }?.let { (heArtist, heTitle) ->
                 info = info.copy(artistHe = heArtist, titleHe = heTitle, artistEn = info.artistEn ?: raw.artist, titleEn = info.titleEn ?: raw.title)
-                com.israeliradio.app.Diag.log("song", "Hebrew original of ${raw.artist} – ${raw.title}: $heArtist – $heTitle")
+                logNamed("song") { "Hebrew original of ${raw.artist} – ${raw.title}: $heArtist – $heTitle" }
             }
         }
         if (info.artistHe != null && info.titleHe != null) onUpdate(info)
@@ -281,7 +295,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             val other = step("album-name") { deezerAlbumName(heArtist ?: raw.artist, heTitle ?: raw.title, names) }
             info = info.copy(album = respace(damaged, listOf(other)))
             if (info.album == null) spacelessAlbum = damaged
-            com.israeliradio.app.Diag.log("song", "album name without spaces from the store; " + (info.album?.let { "spaced: $it" } ?: "not shown"))
+            val shown = info.album
+            logNamed("song") { "album name without spaces from the store; " + (shown?.let { "spaced: $it" } ?: "not shown") }
         }
 
         // 4) Writers, from the most specific source to the least.
@@ -343,11 +358,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         if (info.year == null) info = info.copy(year = stored?.year?.takeIf { years.possible(it) })
         info = info.copy(complete = true, rules = RULES, checkedAt = System.currentTimeMillis(), partial = troubled)
         onUpdate(info)
-        com.israeliradio.app.Diag.log(
-            "song",
-            "${raw.artist} – ${raw.title}: " + (if (info.hasCredits) "writers from ${info.creditSource}" else "no writers") +
-                " (tried ${tried.joinToString(", ")})" + if (troubled) "; a site failed, will retry next time" else "",
-        )
+        val how = (if (info.hasCredits) "writers from ${info.creditSource}" else "no writers") +
+            " (tried ${tried.joinToString(", ")})" + if (troubled) "; a site failed, will retry next time" else ""
+        com.israeliradio.app.Diag.log("song", (if (isOwnFileWork()) "a file of yours: " else "${raw.artist} – ${raw.title}: ") + how)
         // A lookup that failed (offline, site busy) is not "nothing found": save it unfinished so
         // the next time this song plays the missing parts are looked up again.
         yearChecked[raw.key] = years.fromDatabase
@@ -404,6 +417,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     /** A site was busy while [raw] was looked up: it is asked again in a minute or two (see [lookAgain]). */
     fun lookAgainLater(raw: RawSong, stationId: String, israeli: Boolean) {
+        if (raw.guessed) return
         synchronized(later) {
             if (later.containsKey(raw.key)) return
             later[raw.key] = Later(raw, stationId, israeli, 0, System.currentTimeMillis() + 45_000L)
@@ -416,6 +430,11 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
      * [LATER_TRIES] times per song. Returns its station and new details when something was found.
      */
     suspend fun lookAgain(): Pair<String, SongInfo>? {
+        val own = synchronized(later) { later.values.firstOrNull { it.at <= System.currentTimeMillis() } }?.raw?.ownFile == true
+        return forOwnFile(own) { askAgain() }?.let { (id, s) -> id to if (own) s.copy(ownFile = true) else s }
+    }
+
+    private suspend fun askAgain(): Pair<String, SongInfo>? {
         val now = System.currentTimeMillis()
         val l = synchronized(later) { later.values.firstOrNull { it.at <= now } } ?: return null
         if (Gates.musicBrainz.pauseUntil > now) return null
@@ -452,7 +471,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             complete = true, partial = false, rules = RULES, checkedAt = System.currentTimeMillis(),
         )
         saveCache(info, preferNew = true)
-        com.israeliradio.app.Diag.log("song", "asked MusicBrainz again (try ${l.tries}): ${l.raw.artist} – ${l.raw.title}: ${if (info.hasCredits) "writers known" else "no writers"}, year ${info.year ?: "-"}")
+        com.israeliradio.app.Diag.log("song", "asked MusicBrainz again (try ${l.tries}): ${if (l.raw.ownFile) "a file of yours" else "${l.raw.artist} – ${l.raw.title}"}: ${if (info.hasCredits) "writers known" else "no writers"}, year ${info.year ?: "-"}")
         return if (info.copy(checkedAt = known.checkedAt, partial = known.partial, complete = known.complete) != known) l.stationId to info else null
     }
 
@@ -869,6 +888,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
      * song's Apple ID), else MusicBrainz's release. Null when no listing can be found.
      */
     suspend fun albumTracks(song: SongInfo): AlbumTracks? {
+        if (song.guessed) return null
         val key = song.collectionId ?: song.appleId ?: song.mbRelease ?: return null
         albumCache[key]?.let { return it }
         val country = song.collectionCountry ?: if (song.isHebrewSong) "IL" else "US"
@@ -911,6 +931,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     /** Facts about the music from the databases (asked for when the music details are opened). */
     suspend fun musicFacts(song: SongInfo): MusicFacts {
+        if (song.guessed) return MusicFacts(null, listOfNotNull(song.genre), emptyList())
         factsCache[song.key]?.let { return it }
         var bpm: Float? = null
         // A part that fails for a passing reason (offline, the sheet closed) is not cached as "nothing known".

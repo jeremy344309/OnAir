@@ -86,6 +86,9 @@ data class TvLists(
 
 enum class PictureSize { FIT, FILL, STRETCH }
 
+/** A link's stand-in for remembering things about it: it stays the same when the list's order changes, and the link can't be read out of it. */
+fun linkKey(s: TvSource): String = M3uReader.hash(s.url)
+
 /** What is remembered for one channel. */
 @Serializable
 data class ChannelMemory(
@@ -95,8 +98,12 @@ data class ChannelMemory(
     val size: PictureSize = PictureSize.FIT,
     /** Picture height really seen last time (1080, 720 …). */
     val seenHeight: Int? = null,
-    /** The same for each of its links, by their place in the list ("0": the main one). */
+    /** The same for each of its links, by [linkKey] (never the link itself). */
     val seenBy: Map<String, Int> = emptyMap(),
+    /** The version of the sound picked by hand ([SoundVersion.key]). */
+    val sound: String? = null,
+    /** The link picked by hand, by [linkKey]. */
+    val link: String? = null,
     /** The guide channel picked by hand ("" = none). */
     val guideId: String? = null,
     /** Your own word on where the channel belongs, over the list's. */

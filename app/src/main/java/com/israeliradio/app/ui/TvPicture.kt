@@ -117,6 +117,8 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
         if (st.gaveUp || late) Text(stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         if (st.gaveUp && buttons) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
             Button(onClick = tv::retry, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.retry)) }
+            // Another link only by your word: after a refusal nothing goes on by itself.
+            st.otherLink?.let { other -> FilledTonalButton(onClick = { tv.useSource(other) }) { Text(stringResource(R.string.try_other_link)) } }
             FilledTonalButton(onClick = { tv.zap(1) }) { Text(stringResource(R.string.next_channel)) }
         }
     }
@@ -126,7 +128,7 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
 fun stepText(s: Step?): String = stringResource(when (s) {
     null -> R.string.tv_loading
     Step.RETRY -> R.string.step_retry; Step.REJOIN -> R.string.step_rejoin; Step.RELOAD -> R.string.step_reload; Step.LOWER -> R.string.step_lower; Step.BACKUP -> R.string.step_backup
-    Step.GIVE_UP -> R.string.step_give_up; Step.WAIT_FOR_INTERNET -> R.string.step_no_internet
+    Step.GIVE_UP -> R.string.step_give_up; Step.REFUSED -> R.string.step_refused; Step.WAIT_FOR_INTERNET -> R.string.step_no_internet
 })
 
 /** What's on now and next on every channel, renewed as time passes and when the guide changes: one query for every page. */
@@ -145,4 +147,7 @@ fun rememberNow(everyMs: Long = 15_000): Long {
 }
 
 @Composable
-fun minutesLeft(p: TvProgram, now: Long): String = stringResource(R.string.min_left_fmt, p.minutesLeft(now))
+fun minutesLeft(p: TvProgram, now: Long): String = minLeft(p.minutesLeft(now))
+/** "14 min left". */
+@Composable
+fun minLeft(n: Int): String = androidx.compose.ui.res.pluralStringResource(R.plurals.min_left_n, n, n)

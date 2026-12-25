@@ -92,14 +92,14 @@ internal fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, 
         words == null || words.empty -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(if (r.isFailure) R.string.lyrics_offline else R.string.lyrics_none), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (r.isFailure) FilledTonalButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
-            if (song != null) FilledTonalButton(onClick = { openUrl(ctx, lyricsUrl(song)) }) { Text(stringResource(R.string.lyrics_search_web)) }
+            if (song != null && !song.guessed) FilledTonalButton(onClick = { openUrl(ctx, lyricsUrl(song)) }) { Text(stringResource(R.string.lyrics_search_web)) }
         }
         words.instrumental -> MessageBox(stringResource(R.string.lyrics_instrumental))
         words.synced -> MovingWords(vm, song, station, words, playing, isFile, key)
         else -> { val scroll = rememberScrollState(); Column(Modifier.fillMaxSize().boxScroll(scroll).verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 16.dp)) {
             Text(words.plain.orEmpty(), style = MaterialTheme.typography.titleMedium.copy(lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.35f).byContent(), modifier = Modifier.fillMaxWidth())
             Source(words)
-            if (song != null) FilledTonalButton(onClick = { openUrl(ctx, lyricsUrl(song)) }, modifier = Modifier.padding(bottom = 24.dp)) { Text(stringResource(R.string.lyrics_search_web)) }
+            if (song != null && !song.guessed) FilledTonalButton(onClick = { openUrl(ctx, lyricsUrl(song)) }, modifier = Modifier.padding(bottom = 24.dp)) { Text(stringResource(R.string.lyrics_search_web)) }
         } }
     }
 }
