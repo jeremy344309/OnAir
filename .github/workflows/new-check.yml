@@ -17,8 +17,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs: { devices: "${{ steps.which.outputs.devices }}" }
     steps:
       - uses: actions/checkout@v4
+      # All devices of tools/check-devices.json, or only those named in the commit: "… [only layouts,box11]".
+      - name: Which devices
+        id: which
+        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          python3 - <<'E' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          m = re.search(r"\[only ([\w,]+)\]", os.environ["MESSAGE"]); d = json.load(open("tools/check-devices.json"))
+          d = [x for x in d if not m or x["on"] in m[1].split(",")]
+          print("devices=" + json.dumps(d)); print("old=" + str(any(x["on"] == "update" for x in d)).lower())
+          E
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
@@ -29,6 +41,7 @@ jobs:
           $G > build.txt 2>&1 || { sleep 20; $G > build.txt 2>&1; } || { grep -E '^e: |went wrong' -A3 build.txt | head -40; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk apks/new.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/new-test.apk
       - name: Build version 2.2.0 with the same test key
+        if: steps.which.outputs.old == 'true'
         run: |
           git fetch -q --depth=1 origin tag v2.2.0; git worktree add -q ../old v2.2.0
           rm -f ../old/app/src/androidTest/java/com/israeliradio/app/*.kt; cp tools/update-check/SeedOldVersion.kt ../old/app/src/androidTest/java/com/israeliradio/app/
@@ -44,11 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { on: phone14, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest", size: 1080x2424, density: 420 }
-          - { on: phone16, api: 36, target: google_apis, arch: x86_64, profile: pixel_7, tests: "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest", size: 1080x2424, density: 420 }
-          - { on: box11, api: 30, target: android-tv, arch: x86, profile: tv_1080p, tests: com.israeliradio.app.Build220BoxTest, size: 1920x1080, density: 320 }
-          - { on: update, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: com.israeliradio.app.UpdatedAppTest, size: 1080x2424, density: 420 }
+        include: ${{ fromJSON(needs.build.outputs.devices) }}
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apks, path: apks }

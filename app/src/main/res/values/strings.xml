@@ -139,7 +139,7 @@
     <string name="viz_wave">Smooth wave</string>
     <string name="viz_ring">Ring around artwork</string>
     <string name="viz_off">Off</string>
-    <string name="people_photos_desc">Of the artist, lyricist and composer, from Wikipedia</string>
+    <string name="people_photos_desc">Artist, writers and host, from Wikipedia</string>
     <string name="people_years_desc">Birth–death years or current age; years active for bands</string>
     <string name="people_band">Band</string>
     <string name="people_words">Words</string>
@@ -258,8 +258,8 @@
     <string name="music_off_crashed">Switched off because the app closed during an analysis. Tap to try again.</string>
     <string name="music_off_low_memory">Not available on phones with little memory.</string>
     <string name="music_off_error">Couldn\'t start on this phone. Tap to try again.</string>
-    <string name="photos_short">Artist &amp; writer photos</string>
-    <string name="years_short">Years and ages</string>
+    <string name="photos_short">Photos of people</string>
+    <string name="years_short">Ages and years</string>
     <string name="theme_title">Light or dark</string>
     <string name="theme_system">Same as the phone</string>
     <string name="theme_light">Light</string>
@@ -913,4 +913,23 @@
         <item quantity="one">%d link</item>
         <item quantity="other">%d links</item>
     </plurals>
+    <string name="years_where">When you open a photo, and in the lines</string>
+    <string name="pictures_title">Pictures in the player</string>
+    <string name="pictures_desc">Where the cover and the people are</string>
+    <string name="pictures_need_photos">Turn on \"Photos of people\" below to use the others.</string>
+    <string name="pic_row">Row under the title</string>
+    <string name="pic_around">Around the cover</string>
+    <string name="pic_tiles">Tiles</string>
+    <string name="pic_list">Photo beside the name</string>
+    <string name="pic_duo">Cover and artist, same size</string>
+    <string name="pic_large">Large cover, as before</string>
+    <string name="pic_box_people">Cover and people</string>
+    <string name="chosen">Chosen</string>
+    <string name="person_picture">picture</string>
+    <string name="about_artist">About the artist</string>
+    <string name="the_artist">Artist</string>
+    <string name="the_artists">Artists</string>
+    <string name="follow_explained">When you follow an artist, Home says when one of your favorite stations plays them.</string>
+    <string name="layouts_hint">New: other ways to show the pictures. More → Pictures in the player.</string>
+    <string name="see_photo_fmt">Photo of %s</string>
 </resources>

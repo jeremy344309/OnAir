@@ -86,6 +86,7 @@ class UserRepository(
     private val levelerKey = booleanPreferencesKey("leveler")
     private val songIdKey = stringPreferencesKey("song_id")
     private val visualizerKey = stringPreferencesKey("visualizer")
+    private val playerLayoutKey = stringPreferencesKey("player_layout")
     private val peoplePhotosKey = booleanPreferencesKey("people_photos")
     private val musicInsightsKey = booleanPreferencesKey("music_insights")
     private val themeKey = androidx.datastore.preferences.core.stringPreferencesKey("theme")
@@ -176,6 +177,12 @@ class UserRepository(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.ui.VisualizerStyle.BARS)
     suspend fun setVisualizer(s: com.israeliradio.app.ui.VisualizerStyle) { save { it[visualizerKey] = s.name } }
+
+    /** How the player shows people's pictures. */
+    val playerLayout: StateFlow<com.israeliradio.app.ui.PlayerLayout> = prefs
+        .map { p -> p[playerLayoutKey]?.let { runCatching { com.israeliradio.app.ui.PlayerLayout.valueOf(it) }.getOrNull() } ?: com.israeliradio.app.ui.PlayerLayout.ROW }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, com.israeliradio.app.ui.PlayerLayout.ROW)
+    suspend fun setPlayerLayout(l: com.israeliradio.app.ui.PlayerLayout) { save { it[playerLayoutKey] = l.name } }
 
     /** Photos of the artist and songwriters in the full player. */
     val peoplePhotos: StateFlow<Boolean> = prefs.map { it[peoplePhotosKey] ?: true }
@@ -480,7 +487,7 @@ class UserRepository(
 
         /** The app's own settings and their types: a backup must agree, or nothing is restored. */
         private val KNOWN = mapOf(
-            "state_json" to "s", "quality" to "s", "song_lang" to "s", "song_id" to "s", "visualizer" to "s",
+            "state_json" to "s", "quality" to "s", "song_lang" to "s", "song_id" to "s", "visualizer" to "s", "player_layout" to "s",
             "home_order" to "s", "eq_preset" to "s", "eq_gains" to "s", "home_hidden" to "ss",
             "leveler" to "b", "people_photos" to "b", "people_years" to "b", "open_player" to "b",
             "tab_podcasts" to "b", "tab_schedule" to "b", "car_info_tab" to "b", "car_quality" to "b",

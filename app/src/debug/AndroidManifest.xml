@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only in test builds: shows pages with invented people, for pictures of every arrangement. -->
+    <application>
+        <activity android:name=".ShowcaseActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|uiMode|density|fontScale" />
+    </application>
+</manifest>

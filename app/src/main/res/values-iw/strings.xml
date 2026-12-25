@@ -137,7 +137,7 @@
     <string name="viz_wave">גל רך</string>
     <string name="viz_ring">טבעת סביב העטיפה</string>
     <string name="viz_off">כבוי</string>
-    <string name="people_photos_desc">של המבצע, הכותב והמלחין, מוויקיפדיה</string>
+    <string name="people_photos_desc">מבצעים, יוצרים ומגישים, מוויקיפדיה</string>
     <string name="people_years_desc">שנות לידה ופטירה או גיל נוכחי; שנות פעילות ללהקות</string>
     <string name="people_band">להקה</string>
     <string name="people_words">מילים</string>
@@ -256,8 +256,8 @@
     <string name="music_off_crashed">כובה כי האפליקציה נסגרה במהלך ניתוח. הקישו כדי לנסות שוב.</string>
     <string name="music_off_low_memory">לא זמין בטלפונים עם מעט זיכרון.</string>
     <string name="music_off_error">לא הצליח לפעול בטלפון הזה. הקישו כדי לנסות שוב.</string>
-    <string name="photos_short">תמונות אמנים ויוצרים</string>
-    <string name="years_short">שנים וגילים</string>
+    <string name="photos_short">תמונות של אנשים</string>
+    <string name="years_short">גילים ושנים</string>
     <string name="theme_title">בהיר או כהה</string>
     <string name="theme_system">כמו בטלפון</string>
     <string name="theme_light">בהיר</string>
@@ -933,4 +933,23 @@
         <item quantity="two">%d קישורים</item>
         <item quantity="other">%d קישורים</item>
     </plurals>
+    <string name="years_where">כשפותחים תמונה, ובשורות</string>
+    <string name="pictures_title">התמונות בנגן</string>
+    <string name="pictures_desc">איפה העטיפה ואיפה האנשים</string>
+    <string name="pictures_need_photos">כדי לבחור באחרים צריך להפעיל למטה \"תמונות של אנשים\".</string>
+    <string name="pic_row">שורה מתחת לשם</string>
+    <string name="pic_around">סביב העטיפה</string>
+    <string name="pic_tiles">אריחים</string>
+    <string name="pic_list">תמונה ליד השם</string>
+    <string name="pic_duo">עטיפה ואמן באותו גודל</string>
+    <string name="pic_large">עטיפה גדולה, כמו קודם</string>
+    <string name="pic_box_people">עטיפה ואנשים</string>
+    <string name="chosen">נבחר</string>
+    <string name="person_picture">תמונה</string>
+    <string name="about_artist">על האמן</string>
+    <string name="the_artist">ביצוע</string>
+    <string name="the_artists">ביצוע</string>
+    <string name="follow_explained">כשעוקבים אחרי אמן, מסך הבית מראה מתי אחת התחנות המועדפות משמיעה אותו.</string>
+    <string name="layouts_hint">חדש: עוד דרכים להציג את התמונות. עוד ← התמונות בנגן.</string>
+    <string name="see_photo_fmt">תמונה של %s</string>
 </resources>
