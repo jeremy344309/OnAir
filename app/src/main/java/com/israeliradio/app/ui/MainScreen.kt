@@ -1,6 +1,7 @@
 package com.israeliradio.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import kotlinx.coroutines.ensureActive
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -193,7 +194,9 @@ private fun MiniPlayer(vm: PlayerViewModel, player: PlayerUi, song: com.israelir
             // The cover, and who sings in its corner.
             val photosOn by vm.peoplePhotos.collectAsStateWithLifecycle()
             val singer by androidx.compose.runtime.produceState<String?>(null, song?.key, song?.complete, photosOn) {
-                value = if (song == null || !photosOn || !song.complete) null else runCatching { vm.people(song, vm.songHebrew(song)) }.getOrNull()?.firstOrNull { it.performer }?.info?.imageUrl
+                // (Nobody of the song before, also while this one is being looked up.)
+                value = null; if (song == null || !photosOn || !song.complete) return@produceState
+                val found = runCatching { vm.people(song, vm.songHebrew(song)) }.getOrNull(); ensureActive(); value = found?.firstOrNull { it.performer }?.info?.imageUrl
             }
             Box(Modifier.size(if (singer != null) 56.dp else 48.dp, 48.dp)) {
                 SongArt(song, player.station, 48.dp, corner = if (style.corner == 0.dp) 0.dp else 9.dp)

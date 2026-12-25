@@ -278,7 +278,7 @@ fun FullPlayer(
                 val history = rememberHistory(vm, station)
                 if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     // Sideways and on tablets: the cover beside the tabs.
-                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - 96.dp * text - (if (LocalBox.current) 92.dp else 0.dp)).coerceIn(120.dp, 340.dp)
+                    val size = minOf(this@BoxWithConstraints.maxWidth * .36f, this@BoxWithConstraints.maxHeight - 96.dp * text - (if (LocalBox.current) 92.dp else 0.dp)).coerceIn(if (LocalBox.current) 120.dp else COVER_LEAST, 340.dp)
                     Column(Modifier.width(maxOf(size + 24.dp, 250.dp)).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                         val box = LocalBox.current
                         PlayerCover(vm, player, station, song, size, !box) { viewerAt = song?.artworkUrl }; Spacer(Modifier.height(10.dp)); PlayerTitle(player, np, song, he) { artists = true }
@@ -601,7 +601,9 @@ private fun SongTab(vm: PlayerViewModel, player: PlayerUi, station: Station, np:
             if (song.identifiedBy == "shazam") Text(stringResource(R.string.identified_by_shazam), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // Whoever is on air and has a picture isn't named again.
+        val unseen = hostsWithout(found.hosts, found.shown)
         if (found.shown.none { it.host }) OnAirLine(vm, np, song != null, refresh.tick, showPhotos, showYears)
+        else if (song != null && unseen.isNotEmpty()) OnAirLine(vm, np, true, refresh.tick, showPhotos, showYears, unseen)
         if (song == null && np?.songSource == "unrecognized") Text(stringResource(R.string.song_unrecognized), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (song == null) np?.nextProgram?.let { Text(stringResource(R.string.next_fmt, own(it)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
         RefreshNote(refresh.message)
@@ -658,7 +660,7 @@ private fun ArtistsSheet(vm: PlayerViewModel, song: SongInfo, people: List<SongP
                     Text(a.name(he), style = MaterialTheme.typography.titleMedium.byContent())
                     if (years) p?.info?.let { com.israeliradio.app.songinfo.yearsLine(it, isHebrew()) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                Spacer(Modifier.width(10.dp)); FollowButton(vm, a, he)
+                Spacer(Modifier.width(10.dp)); Box(Modifier.boxFirst(a === all.first())) { FollowButton(vm, a, he) }
             }
             Text(stringResource(R.string.follow_explained), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -667,10 +669,10 @@ private fun ArtistsSheet(vm: PlayerViewModel, song: SongInfo, people: List<SongP
 
 /** The show and its host: photo and age when known (or the show's own picture). */
 @Composable
-private fun OnAirLine(vm: PlayerViewModel, np: NowPlaying?, withSong: Boolean, tick: Int, showPhotos: Boolean, showYears: Boolean) {
-    val host = np?.host; val program = np?.program
+private fun OnAirLine(vm: PlayerViewModel, np: NowPlaying?, withSong: Boolean, tick: Int, showPhotos: Boolean, showYears: Boolean, /** only these of its hosts */ only: List<SongPerson>? = null) {
+    val host = only?.joinToString(", ") { it.name } ?: np?.host; val program = np?.program
     if (np == null || (host == null && program == null)) return
-    val hosts by produceState(emptyList<SongPerson>(), host, tick, showPhotos, showYears) { value = if (host != null && (showPhotos || showYears)) vm.hosts(host) else emptyList() }
+    val hosts by produceState(emptyList<SongPerson>(), host, tick, showPhotos, showYears) { value = if (host != null && (showPhotos || showYears)) only ?: vm.hosts(host) else emptyList() }
     val found = hosts.filter { it.info != null }
     var viewer by remember { mutableStateOf<String?>(null) }
     if (host == null && np.programImage == null) {
@@ -759,7 +761,7 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
-            if (song != null && !LocalBox.current) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
+            if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
             SettingsRow(stringResource(R.string.eq_title), stringResource(R.string.eq_more_desc), R.drawable.ic_tune) { page = "eq" }
             if (!isFile) {
                 SettingsRow(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label, R.drawable.ic_wifi) { page = "quality" }

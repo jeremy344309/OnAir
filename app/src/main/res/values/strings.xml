@@ -12,7 +12,7 @@
     <string name="add_favorite">Add to favorites</string>
     <string name="remove_favorite">Remove from favorites</string>
     <string name="live">Live</string>
-    <string name="tap_to_play">Tap to play</string>
+    <string name="tap_to_play">Press to play</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="next">Next station</string>
@@ -50,7 +50,7 @@
     <string name="quality_saver">Data saver</string>
     <string name="quality_saver_desc">Lower-quality streams that use the least data.</string>
     <string name="language_title">Language</string>
-    <string name="language_system">Phone default</string>
+    <string name="language_system">Same as this device</string>
     <string name="language_he" translatable="false">עברית</string>
     <string name="language_en" translatable="false">English</string>
     <string name="reset_confirm">Replace your favorites with the default list?</string>
@@ -63,7 +63,7 @@
     <string name="favorites_section">Favorites</string>
     <string name="widget_description">Play your favorite stations</string>
     <string name="saved_songs">Saved songs</string>
-    <string name="saved_empty">No saved songs yet. Tap the heart on a playing song to save it.</string>
+    <string name="saved_empty">No saved songs yet. Press the heart on a playing song to save it.</string>
     <string name="save_song">Save song</string>
     <string name="unsave_song">Remove from saved</string>
     <string name="lyrics">Lyrics</string>
@@ -188,8 +188,8 @@
     <string name="record">Record</string>
     <string name="stop">Stop</string>
     <string name="recordings">Recordings</string>
-    <string name="recordings_where">Saved on your phone in Music › OnAir, so other apps can play them too.</string>
-    <string name="recordings_empty">No recordings yet. Tap Record in the player while a station plays.</string>
+    <string name="recordings_where">Saved on this device in Music › OnAir, so other apps can play them too.</string>
+    <string name="recordings_empty">No recordings yet. Press Record in the player while a station plays.</string>
     <string name="recording_now_fmt">Recording %1$s…</string>
     <string name="recording_saved_fmt">Saved to Music › OnAir: %1$s</string>
     <string name="recording_failed_fmt">Recording stopped: %1$s</string>
@@ -222,7 +222,7 @@
     <string name="notifications_off_hint">Turn on notifications to see what\'s playing on the lock screen</string>
     <string name="car_hint">In the car, the song\'s year, album and writers are in the \"Song info\" tab: tap the back arrow on the playing screen, then the tab at the top.</string>
     <string name="got_it">Got it</string>
-    <string name="backup_desc">Save your favorites, your own stations, settings, saved songs and TV choices to a file (for example on Google Drive), and restore them later or on a new phone.</string>
+    <string name="backup_desc">Save your favorites, your own stations, settings, saved songs and TV choices to a file (for example on Google Drive), and restore them later or on a new device.</string>
     <string name="backup_save">Back up to a file</string>
     <string name="backup_restore">Restore from a file</string>
     <string name="backup_saved">Backup saved.</string>
@@ -233,17 +233,17 @@
     <string name="backup_restore_button">Restore</string>
     <string name="idle_stop_never">Never</string>
     <string name="idle_stop_after_fmt">After %1$d minutes</string>
-    <string name="recordings_where_old">Saved in the app\'s own storage on your phone (removed if you uninstall the app).</string>
+    <string name="recordings_where_old">Saved in the app\'s own storage on this device (removed if you uninstall the app).</string>
     <string name="song_unrecognized">Couldn\'t recognise this song · still listening</string>
     <string name="stop_after_pause">Stop after pause</string>
     <string name="open_player_short">Open player when I pick a station</string>
     <string name="leveler_short">Even out loudness</string>
     <string name="song_lang_short">Song details language</string>
     <string name="music_insights_title">Music insights</string>
-    <string name="music_insights_desc">Style, instruments, mood, key and tempo, worked out on your phone from the sound</string>
-    <string name="music_off_crashed">Switched off because the app closed during an analysis. Tap to try again.</string>
-    <string name="music_off_low_memory">Not available on phones with little memory.</string>
-    <string name="music_off_error">Couldn\'t start on this phone. Tap to try again.</string>
+    <string name="music_insights_desc">Style, instruments, mood, key and tempo, worked out on this device from the sound</string>
+    <string name="music_off_crashed">Switched off because the app closed during an analysis. Press to try again.</string>
+    <string name="music_off_low_memory">Not available on devices with little memory.</string>
+    <string name="music_off_error">Couldn\'t start on this device. Press to try again.</string>
     <string name="photos_short">Photos of people</string>
     <string name="years_short">Ages and years</string>
     <string name="theme_title">Light or dark</string>
@@ -257,7 +257,7 @@
     <string name="reset_replace">Replace</string>
     <string name="diagnostics_desc">A log to send if something doesn\'t work</string>
     <string name="about_onair">About OnAir</string>
-    <string name="credits_models">Music insights: Discogs-EffNet and classifier models by the Music Technology Group, Universitat Pompeu Fabra (Essentia, CC BY-NC-SA 4.0); YAMNet by Google (Apache 2.0). They run on your phone; no audio is sent anywhere.</string>
+    <string name="credits_models">Music insights: Discogs-EffNet and classifier models by the Music Technology Group, Universitat Pompeu Fabra (Essentia, CC BY-NC-SA 4.0); YAMNet by Google (Apache 2.0). They run on this device; no audio is sent anywhere.</string>
     <string name="updates_row">App updates</string>
     <string name="viz_music_wheel">Music wheel</string>
     <string name="close">Close</string>
@@ -265,7 +265,7 @@
     <string name="mi_talk">Talk or ads now: waiting for music</string>
     <string name="mi_details">Details</string>
     <string name="mi_sheet_title">What this music sounds like</string>
-    <string name="mi_estimated_fmt">Estimated on your phone from %1$d seconds of the music</string>
+    <string name="mi_estimated_fmt">Estimated on this device from %1$d seconds of the music</string>
     <string name="mi_style">Style</string>
     <string name="mi_genres_db">From music databases</string>
     <string name="mi_instruments">Instruments</string>
@@ -291,7 +291,7 @@
     <string name="mi_not_enough">Not enough music here yet to describe it.</string>
     <string name="mi_tempo_db_fmt">%1$s (music database)</string>
     <string name="album_unavailable">The album\'s track list isn\'t available.</string>
-    <string name="delete_recording_confirm">Delete this recording from your phone? This can\'t be undone.</string>
+    <string name="delete_recording_confirm">Delete this recording from this device? This can\'t be undone.</string>
     <string name="error_gave_up">Station unavailable. Press play to try again.</string>
     <string name="error_episode">Couldn\'t play this. Check the connection and try again.</string>
     <string name="my_files">My files</string>
@@ -362,10 +362,10 @@
     <string name="country_abroad">From abroad</string>
     <string name="country_all">All stations</string>
     <string name="mi_more">More</string>
-    <string name="mi_estimated_whole">Estimated on your phone from the whole file</string>
+    <string name="mi_estimated_whole">Estimated on this device from the whole file</string>
     <string name="eq_output_now_fmt">Playing through: %1$s</string>
     <string name="eq_output_desc">Each one keeps its own equalizer, also every Bluetooth device.</string>
-    <string name="output_speaker">Phone speaker</string>
+    <string name="output_speaker">This device\'s speaker</string>
     <string name="output_wired">Wired headphones</string>
     <string name="lyrics_search_web">Search the web</string>
     <string name="lyrics_none">No lyrics were found for this song.</string>
@@ -398,9 +398,9 @@
     <string name="any_key">Any key</string>
     <string name="my_listening">My listening</string>
     <string name="listening_clear_confirm">Delete everything counted so far? This can\'t be undone.</string>
-    <string name="listening_empty">Songs you hear for half a minute or more will be counted here. Only on this phone.</string>
+    <string name="listening_empty">Songs you hear for half a minute or more will be counted here. Only on this device.</string>
     <string name="listening_empty_period">Nothing was counted in this period.</string>
-    <string name="listening_since_fmt">Counting since %1$s, only on this phone.</string>
+    <string name="listening_since_fmt">Counting since %1$s, only on this device.</string>
     <string name="listening_time">Time</string>
     <string name="listening_songs">Songs</string>
     <string name="listening_artists">Artists</string>
@@ -496,7 +496,7 @@
     <string name="stream_info">Stream info</string>
     <string name="sound_only">Sound only</string>
     <string name="what_it_means">What it means</string>
-    <string name="tap_line">Tap any line to see what it means</string>
+    <string name="tap_line">Press any line to see what it means</string>
     <string name="terms_title">What do these mean?</string>
     <string name="terms_desc">Resolution, bitrate, buffer and the rest, explained</string>
     <string name="tab_radio">Radio</string>
@@ -621,7 +621,7 @@
     <string name="remove_list_confirm">Remove “%s” and its channels?</string>
     <string name="tv_settings">TV settings</string>
     <string name="channel_lists">Channel lists</string>
-    <string name="channels_order_hint">The arrows move a channel. The switch hides it. Tap its name for its country, category and schedule.</string>
+    <string name="channels_order_hint">The arrows move a channel. The switch hides it. Press its name for its country, category and schedule.</string>
     <string name="show_all_hidden">Show all hidden channels</string>
     <string name="group_names">Category names</string>
     <string name="group_names_desc">Give a category a name of your own</string>
@@ -893,7 +893,7 @@
         <item quantity="one">%d link</item>
         <item quantity="other">%d links</item>
     </plurals>
-    <string name="years_where">When you open a photo, and in the lines</string>
+    <string name="years_where">When you open a photo, and beside names in the song\'s details</string>
     <string name="pictures_title">Pictures in the player</string>
     <string name="pictures_desc">Where the cover and the people are</string>
     <string name="pictures_need_photos">Turn on \"Photos of people\" below to use the others.</string>
@@ -944,7 +944,7 @@
     <string name="set_songs">Songs</string>
     <string name="set_player_window">Player window</string>
     <string name="search_settings">Search settings</string>
-    <string name="short_home_desc">Shorter Home: only favorites, TV, recently played and stations for the time of day.</string>
+    <string name="short_home_desc">Shorter Home: only favorites, TV, recently played and stations for the time of day, in the first order.</string>
     <string name="all_countries">All countries</string>
     <string name="diag_holds">It holds: the names of the TV channels and stations you play, how their picture and sound come in, problems, songs that were identified, and crashes. Never in it: channel links (only their website) and the names of your files.</string>
     <string name="your_lists">Your lists</string>

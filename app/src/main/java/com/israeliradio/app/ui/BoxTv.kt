@@ -275,7 +275,7 @@ private fun BoxMore(st: TvState, onPage: (String) -> Unit, onClose: () -> Unit) 
                 SettingsRow(stringResource(R.string.stream_details), null, R.drawable.ic_info) { onPage("info") }
                 SettingsRow(stringResource(R.string.country_and_category), null, R.drawable.ic_public) { onPage("place") }
                 SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { onPage("schedule") }
-                SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
+                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
                 SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, false) }
                 SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
             }
@@ -309,7 +309,7 @@ internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose
                 SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
                 SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
                 SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { page = "guide" }
-                SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
+                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch, inFavorites), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
                 SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
             }
         },

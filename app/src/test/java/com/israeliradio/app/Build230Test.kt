@@ -71,4 +71,16 @@ class Build230Test {
         assertEquals(HomeSection.entries.size - 1, DEFAULT_HOME_ORDER.size); assertEquals(DEFAULT_HOME_ORDER.toSet(), HOME_ORDER_UNTIL_2_2.toSet()); assertEquals(HOME_ORDER_UNTIL_2_2, homeOrderFrom(HOME_ORDER_UNTIL_2_2.joinToString(",") { it.name })); assertEquals(DEFAULT_HOME_ORDER, homeOrderFrom(null))
         assertTrue(DEFAULT_HOME_ORDER.indexOf(HomeSection.FAVORITES) < DEFAULT_HOME_ORDER.indexOf(HomeSection.ON_TV))
     }
+
+    @Test fun anOlderOrderIsCompletedAsItWas() {
+        // An order saved before the TV row was there: that row belongs where it was until 2.2, not where new installations have it.
+        val old = HOME_ORDER_UNTIL_2_2.filter { it != HomeSection.ON_TV }.joinToString(",") { it.name }
+        assertEquals(HOME_ORDER_UNTIL_2_2, homeOrderFrom(old, HOME_ORDER_UNTIL_2_2))
+    }
+
+    @Test fun aHostWithoutPictureIsStillNamed() {
+        val a = p("Yael Stern", host = true); val b = p("Tamar Gil", photo = false, host = true); val singer = p("Noa Arbel", sings = true)
+        assertEquals(listOf(b), com.israeliradio.app.ui.hostsWithout(listOf(a, b), listOf(singer, a)))
+        assertEquals(emptyList<SongPerson>(), com.israeliradio.app.ui.hostsWithout(listOf(a, b), listOf(singer))); assertEquals(emptyList<SongPerson>(), com.israeliradio.app.ui.hostsWithout(listOf(a), listOf(singer, a)))
+    }
 }

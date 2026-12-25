@@ -76,7 +76,7 @@ fun rowSizes(room: PlayerRoom, n: Int, list: Boolean): RowSizes {
     return RowSizes(s, photo, p)
 }
 /** The buttons on the cover need this much. */
-private val COVER_LEAST = 177.dp
+internal val COVER_LEAST = 177.dp
 
 /**
  * @param cover draws the cover in a size, with the play buttons on it or not
@@ -89,8 +89,9 @@ fun CoverAndPeople(
 ) {
     val n = faces.size
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        when (val l = layoutFor(layout, room, n)) {
-            PlayerLayout.LARGE -> { cover(min(room.width - 64.dp, room.height - 216.dp - 66.dp * room.text - (if (room.file) 96.dp else 0.dp)).coerceIn(132.dp, 340.dp), true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(12.dp)) }
+        // (Decided for as many as may come, so the cover keeps its size when they do.)
+        when (val l = layoutFor(layout, room, if (n == 0 && searching) layout.places else n)) {
+            PlayerLayout.LARGE -> { cover(min(room.width - 64.dp, room.height - 216.dp - 66.dp * room.text - (if (room.file) 96.dp else 0.dp)).coerceIn(COVER_LEAST, 340.dp), true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(12.dp)) }
             PlayerLayout.ROW, PlayerLayout.LIST -> {
                 val z = rowSizes(room, n, l == PlayerLayout.LIST)
                 if (n == 0 && !searching) { cover(min(room.width - 64.dp, z.cover + z.people).coerceAtMost(340.dp), true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(16.dp)) }
@@ -126,9 +127,9 @@ private fun Direction(he: Boolean, content: @Composable () -> Unit) = androidx.c
 /** Up to four round photos side by side, names under them. */
 @Composable
 fun FaceRow(faces: List<Face>, photo: Dp, width: Dp, he: Boolean, onOpen: (Face) -> Unit) = Direction(he) {
-    val col = if (faces.size > 2) (width - 42.dp) / 4 else 140.dp
+    val col = if (faces.size > 2) (width - 42.dp) / 4 else 140.dp; val round = min(photo, col - 8.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (faces.size > 2) 4.dp else 12.dp, Alignment.CenterHorizontally)) {
-        for (f in faces) FaceColumn(f, photo, col.coerceAtMost(maxOf(photo + 24.dp, 116.dp)), he, onOpen)
+        for (f in faces) FaceColumn(f, round, col.coerceAtMost(maxOf(round + 24.dp, 116.dp)), he, onOpen)
     }
 }
 

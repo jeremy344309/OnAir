@@ -90,6 +90,8 @@ fun HomeScreen(
     if (editFavorites) EditFavorites(user.favorites, onMove = { id, d -> vm.moveFavorite(id, d) }, onRemove = { vm.removeFavorite(it) }) { editFavorites = false }
 
     // "What's on" under each favorite, refreshed every minute while Home is visible.
+    // (The TV has the small bar: a paused station isn't in it.)
+    val tvAway = androidx.compose.ui.platform.LocalContext.current.container.tv.state.collectAsStateWithLifecycle().value.channel != null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val following = show(HomeSection.ARTISTS_ON) && user.artists.isNotEmpty()
     if (show(HomeSection.NOW_ON_FAVORITES) || following) {
@@ -140,7 +142,7 @@ fun HomeScreen(
                     // Jump back in: only when nothing is playing (otherwise the player bar already shows it).
                     HomeSection.JUMP_BACK -> {
                         val last = user.lastStationId?.let { id -> (user.recents + user.favorites).firstOrNull { it.id == id } }
-                        if (player.station == null && last != null) item(key = "jump") { JumpBackCard(last) { vm.play(last) } }
+                        if ((player.station == null || tvAway && !player.wantsToPlay) && last != null) item(key = "jump") { JumpBackCard(last) { vm.play(last) } }
                     }
                     HomeSection.ON_TV -> if (tvOn) item(key = "ontv") { OnTvNow(onAll = onTv, onPlay = onPlayTv) }
                     HomeSection.FAVORITES -> {
@@ -272,15 +274,17 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
     // Without notifications Android can't show the player on the lock screen.
     val playing by vm.ui.collectAsStateWithLifecycle()
     var bell by remember { mutableStateOf(!prefs.getBoolean("bell_hint_done", false)) }
-    val off = remember(playing.playing) { playing.station != null && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    var back by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { back++; onPauseOrDispose { } }
+    val off = remember(playing.playing, back) { playing.station != null && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
     if (bell && off) HomeCard(stringResource(R.string.notifications_off_hint), stringResource(R.string.turn_on), {
         runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }) { bell = false; prefs.edit().putBoolean("bell_hint_done", true).apply() }
     // Said once to someone who has all the rows of before: Home can be shorter.
-    val hidden by vm.homeHidden.collectAsStateWithLifecycle()
+    val everything by vm.homeWhole.collectAsStateWithLifecycle()
     var shorter by remember { mutableStateOf(!prefs.getBoolean("short_home_done", false)) }
     fun shorterDone() { shorter = false; prefs.edit().putBoolean("short_home_done", true).apply() }
-    if (shorter && hidden.isEmpty()) HomeCard(stringResource(R.string.short_home_hint), stringResource(R.string.short_home), { vm.resetHome(); shorterDone() }, ::shorterDone)
+    if (shorter && everything) HomeCard(stringResource(R.string.short_home_hint), stringResource(R.string.short_home), { vm.shortenHome(); shorterDone() }, ::shorterDone)
 }
 
 @Composable

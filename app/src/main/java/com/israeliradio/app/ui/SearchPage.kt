@@ -29,6 +29,7 @@ import com.israeliradio.app.tv.TvBrowse
 import com.israeliradio.app.tv.TvChannel
 import com.israeliradio.app.tv.TvProgram
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Home's search: radio stations, TV channels and programmes at once. */
 @Composable
@@ -38,8 +39,8 @@ fun SearchEverywhere(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Str
     val channels by c.tvChannels.channels.collectAsStateWithLifecycle(); val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val byId = remember(channels) { channels.associateBy { it.id } }; val nowNext = rememberNowNext(); val now = rememberNow()
     val found = remember(word, channels, tvOn) { if (tvOn && word.length >= 2) TvBrowse.search(channels, word) else emptyList() }
-    val programs by produceState(emptyList<TvProgram>(), word, byId, tvOn) { value = if (!tvOn || word.length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(word, 60) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(20) } }
-    val stations by produceState<List<Station>?>(emptyList(), word) { if (word.length < 2) { value = emptyList(); return@produceState }; value = null; delay(300); value = runCatching { c.directory.search(word) }.getOrDefault(emptyList()) }
+    val programs by produceState(emptyList<TvProgram>(), word, byId, tvOn) { val r = if (!tvOn || word.length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(word, 60) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(20) }; ensureActive(); value = r }
+    val stations by produceState<List<Station>?>(emptyList(), word) { if (word.length < 2) { value = emptyList(); return@produceState }; value = null; delay(300); val r = runCatching { c.directory.search(word) }.getOrDefault(emptyList()); ensureActive(); value = r }
     var detail by remember { mutableStateOf<TvProgram?>(null) }
     @Composable fun Head(t: Int) = Text(stringResource(t), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
     Column(Modifier.fillMaxSize()) {

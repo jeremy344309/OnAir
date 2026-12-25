@@ -148,7 +148,7 @@ class Build220DeviceTest {
         s.tap("Options"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Country and category")) s.seen(t, 1_500)
         s.tap("Subtitles"); delay(700); s.shot("22_subtitles"); s.tap("English"); s.must(until(5_000) { c.tv.state.value.subtitles.any { it.selected } }, "subtitles on"); delay(800)
         s.tap("Picture quality"); delay(500); s.shot("23_quality"); val low = c.tv.state.value.heights.last(); s.tap("${low}p"); s.must(until(40_000) { shownHeight() == low }, "smallest picture chosen: ${shownHeight()}")
-        s.reach("Stream details"); s.tap("Stream details"); delay(800); s.shot("24_details"); s.seen("Tap any line"); s.back(); delay(400); s.back()
+        s.reach("Stream details"); s.tap("Stream details"); delay(800); s.shot("24_details"); s.seen("Press any line"); s.back(); delay(400); s.back()
     }
 
     private suspend fun bestSound() {

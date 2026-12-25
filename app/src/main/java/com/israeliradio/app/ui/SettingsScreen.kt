@@ -78,8 +78,8 @@ fun SettingsScreen(
     // Pages one level further down lead back to the page they are on.
     val up = mapOf("terms" to "help", "diag" to "help", "about" to "help", "pictures" to "player")
     // (Found by the search: back leads to the search.)
-    var fromSearch by rememberSaveable { mutableStateOf(false) }
-    fun back() { if (fromSearch && page != "search") { fromSearch = false; page = "search" } else { fromSearch = false; page = up[page].orEmpty() } }
+    var fromSearch by rememberSaveable { mutableStateOf("") }
+    fun back() { if (page == fromSearch) { fromSearch = ""; page = "search" } else page = up[page].orEmpty(); if (page.isEmpty()) fromSearch = "" }
     BackHandler { if (page.isEmpty()) onBack() else back() }
     val open: (String) -> Unit = { if (it == "tv") onTvSettings?.invoke() else page = it }
     @Composable fun Page(title: Int, reading: Boolean = false, content: @Composable () -> Unit) = SubPage(stringResource(title), ::back, reading, content)
@@ -88,14 +88,14 @@ fun SettingsScreen(
         "pictures" -> Page(R.string.pictures_title) { PicturesInPlayer(vm, title = false) }
         "sound" -> Page(R.string.set_sound) { SoundSettings(vm, quality, levelerOn) }
         "home" -> Page(R.string.set_home) { HomeLayoutPage(vm) }
-        "look" -> Page(R.string.set_look) { LanguageRow(vm); if (!isBox) ThemePage(vm) }
+        "look" -> Page(if (isBox) R.string.language_title else R.string.set_look) { LanguageRow(vm); if (!isBox) ThemePage(vm) }
         "car" -> Page(R.string.set_car) { CarPage(vm) }
         "data" -> Page(R.string.set_backup) { DataPage(vm) }
         "help" -> Page(R.string.set_help) { HelpPage(vm) { page = it } }
         "diag" -> Page(R.string.diag_send) { DiagnosticsPage(vm) }
         "terms" -> Page(R.string.terms_title, true) { AllTerms() }
         "about" -> Page(R.string.about_onair, true) { AboutPage() }
-        "search" -> SettingsSearch(isBox, onTvSettings != null, ::back) { fromSearch = it != "tv"; open(it) }
+        "search" -> SettingsSearch(isBox, onTvSettings != null, ::back) { fromSearch = if (it == "tv") "" else it; open(it) }
         else -> SettingsRoot(vm, isBox, onTvSettings != null, onBack, open)
     }
 }

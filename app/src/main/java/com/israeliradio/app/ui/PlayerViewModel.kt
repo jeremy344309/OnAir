@@ -307,6 +307,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val homeOrder: StateFlow<List<com.israeliradio.app.data.HomeSection>> = c.user.homeOrder
     fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
     fun resetHome() = viewModelScope.launch { c.user.resetHome() }
+    fun shortenHome() = viewModelScope.launch { c.user.shortenHome() }
+    val homeWhole: StateFlow<Boolean> = c.user.homeWhole
     val tvTab: StateFlow<Boolean> = c.user.tvTab
     val tvLists get() = c.tvChannels.lists
     val lyricsLookup: StateFlow<Boolean> = c.user.lyricsLookup

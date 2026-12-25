@@ -142,7 +142,7 @@ private class GuideChoice(val at: GuideWhen, val day: LocalDate, val zone: ZoneI
 private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> Unit = {}): GuideChoice {
     var whenAt by rememberSaveable(key) { mutableStateOf(GuideWhen.NOW) }
     var pickedDay by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf(false) }; var again by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }; var again by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val now = rememberNow(20_000)
     val zone = if (israel && timesDiffer()) ISRAEL else remember { ZoneId.systemDefault() }
     val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
@@ -175,7 +175,9 @@ private fun GuideList(
 ) {
     val state = rememberLazyListState()
     var whole by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(key) { if (at != GuideWhen.NOW || state.firstVisibleItemIndex > 0) state.scrollToItem(0) }
+    // (To the top when another day is chosen; not when you come back to it.)
+    var seen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(key) }
+    LaunchedEffect(key) { if (key != seen) { seen = key; state.scrollToItem(0) } }
     val evening = remember(day, zone) { GuideDays.start(day, zone).let { day.atTime(LocalTime.of(20, 0)).atZone(zone).toInstant().toEpochMilli() } }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
         items(rows, key = { it.first }) { (id, name) ->
@@ -202,10 +204,12 @@ private fun GuideList(
                             if (next != null) ProgramLine(next, zone, onItem)
                         }
                         else -> {
-                            val some = remember(list, evening) { list.filter { it.end > evening }.take(4) }
-                            if (some.isEmpty() && list.isEmpty()) Box(Modifier.padding(6.dp)) { RowNote(R.string.no_schedule_short) }
+                            // (Late in the evening: not what is over.)
+                            val since = if (at == GuideWhen.TONIGHT) maxOf(evening, now) else evening
+                            val some = remember(list, since) { list.filter { it.end > since }.take(4) }
+                            if (some.isEmpty()) Box(Modifier.padding(6.dp)) { RowNote(R.string.no_schedule_short) }
                             for (p in some) ProgramLine(p, zone, onItem)
-                            if (list.size > some.size && at != GuideWhen.TONIGHT) androidx.compose.material3.TextButton(onClick = { whole = id }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.whole_day)) }
+                            if (list.size > some.size && (at != GuideWhen.TONIGHT || some.isEmpty())) androidx.compose.material3.TextButton(onClick = { whole = id }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.whole_day)) }
                         }
                     }
                 }

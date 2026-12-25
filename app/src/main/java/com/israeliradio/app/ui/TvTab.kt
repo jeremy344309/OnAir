@@ -68,6 +68,7 @@ import com.israeliradio.app.tv.TvChannel
 import com.israeliradio.app.tv.TvFilter
 import com.israeliradio.app.tv.TvProgram
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Where the TV tab is. Kept by the main screen, so a tap on the tab can lead back to the first page. */
 class TvNav(val watching: MutableState<Boolean>, val guide: MutableState<Boolean>, /** "" the first page, "c:IL" a country, "k:news" a category */ val place: MutableState<String>, val searching: MutableState<Boolean>) {
@@ -190,6 +191,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         if (b.shown.isEmpty()) { item(key = "none") { NothingLeft() }; return@LazyColumn }
         // (One country, or none said: straight to the categories.)
         if (!b.oneCountry) item(key = "tabs") { TextTabs(listOf(stringResource(R.string.by_country), stringResource(R.string.by_category)), if (prefs.byCategory) 1 else 0) { i -> repo.edit { it.copy(byCategory = i == 1) } } }
+        if (byCategory && b.oneCountry && b.oneCategory) item(key = "hold") { HoldHint() }
         when {
             byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, b.shown) }
             byCategory -> items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
@@ -272,7 +274,7 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
 @Composable
 private fun ChipRow(options: List<Pair<String?, String>>, selected: String?, first: (@Composable () -> Unit)? = null, onSelect: (String?) -> Unit) {
     val state = rememberLazyListState((options.indexOfFirst { it.first == selected } - 1).coerceAtLeast(0))
-    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (first != null) item(key = "first") { first() }; items(options, key = { it.first ?: "*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (first != null) item(key = "\u0001first") { first() }; items(options, key = { it.first ?: "\u0001*" }) { (k, t) -> Pill(t, k == selected) { onSelect(k) } } }
 }
 
 /** Rows have no "…": this says how to get to a channel's menu, until it is closed or was done once. */
@@ -304,7 +306,7 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onMore: (TvChannel,
     val byId = remember(channels) { channels.associateBy { it.id } }
     val found = remember(q, channels) { TvBrowse.search(channels, q) }
     var looked by remember { mutableStateOf("") }
-    val programs by produceState(emptyList<TvProgram>(), q, byId) { value = if (q.trim().length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(q.trim(), 120) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(60) }; looked = q }
+    val programs by produceState(emptyList<TvProgram>(), q, byId) { val r = if (q.trim().length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(q.trim(), 120) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(60) }; ensureActive(); value = r; looked = q }
     var detail by remember { mutableStateOf<TvProgram?>(null) }
     val where = if (place.startsWith("c:")) placeName(place.substring(2)) else if (place.startsWith("k:")) categoryName(place.substring(2), prefs.groupNames) else null
     Column(Modifier.fillMaxSize()) {
@@ -312,6 +314,7 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onMore: (TvChannel,
         SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 20.dp))
         if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+            if (found.isNotEmpty()) item(key = "hold") { HoldHint() }
             channelRows(found, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, found) }
             itemsIndexed(programs, key = { _, p -> "p:${p.channel}:${p.start}" }) { _, p -> byId[p.channel]?.let { ch -> ProgramRow(p, ch, now) { if (p.on(now)) onPlay(ch, channels) else detail = p } } }
         }

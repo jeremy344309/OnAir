@@ -68,10 +68,10 @@ internal val HOME_ORDER_UNTIL_2_2 = listOf(
 )
 
 /** The saved order, with any rows added in newer versions put back in their default place. */
-fun homeOrderFrom(saved: String?): List<HomeSection> {
+fun homeOrderFrom(saved: String?, base: List<HomeSection> = DEFAULT_HOME_ORDER): List<HomeSection> {
     val list = saved?.split(',')?.mapNotNull { n -> runCatching { HomeSection.valueOf(n.trim()) }.getOrNull() }
         ?.filter { it in DEFAULT_HOME_ORDER }?.distinct().orEmpty().toMutableList()
-    for ((i, s) in DEFAULT_HOME_ORDER.withIndex()) if (s !in list) list.add(i.coerceAtMost(list.size), s)
+    for ((i, s) in base.withIndex()) if (s !in list) list.add(i.coerceAtMost(list.size), s)
     return list
 }
 
@@ -254,6 +254,11 @@ class UserRepository(
         .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, true)
     suspend fun setOpenPlayer(on: Boolean) { save { it[openPlayerKey] = on } }
 
+    // Until 2.2 nothing was written down for someone who never changed Home. The shorter Home is for new
+    // installations: everyone else's rows are written down once, as they were, before it counts.
+    private val homeKeptKey = booleanPreferencesKey("home_kept")
+    private val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime != it.lastUpdateTime } }.getOrDefault(false)
+
     /** Home sections the user turned off. */
     val homeHidden: StateFlow<Set<HomeSection>> = prefs
         .map { p -> hiddenHere(p).mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet() }
@@ -276,20 +281,27 @@ class UserRepository(
             p[homeOrderKey] = list.joinToString(",") { it.name }
         }
     }
+    /** Every row is shown (known only once the settings have been read). */
+    val homeWhole: StateFlow<Boolean> = prefs.map { hiddenHere(it).isEmpty() }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
+    /** The shorter Home, in the order you gave it. */
+    suspend fun shortenHome() { save { p -> p[homeHiddenKey] = hiddenHere(p) + DEFAULT_HOME_HIDDEN.map { it.name } } }
     /** Back to the first Home: favorites, TV, recently played and something for the time of day. */
     suspend fun resetHome() { save { it.remove(homeOrderKey); it.remove(homeHiddenKey); it[homeKeptKey] = true } }
 
-    // Until 2.2 nothing was written down for someone who never changed Home. The shorter Home is for new
-    // installations: everyone else's rows are written down once, as they were, before it counts.
-    private val homeKeptKey = booleanPreferencesKey("home_kept")
-    private val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime != it.lastUpdateTime } }.getOrDefault(false)
-    private fun asBefore(p: androidx.datastore.preferences.core.Preferences) = p[homeKeptKey] != true && updated
-    private fun orderHere(p: androidx.datastore.preferences.core.Preferences): String? = p[homeOrderKey] ?: if (asBefore(p)) HOME_ORDER_UNTIL_2_2.joinToString(",") { it.name } else null
+    private fun asBefore(p: androidx.datastore.preferences.core.Preferences) = p[homeKeptKey] != true && (updated || p[stateKey] != null)
+    private fun orderHere(p: androidx.datastore.preferences.core.Preferences): String? = if (asBefore(p)) homeOrderFrom(p[homeOrderKey], HOME_ORDER_UNTIL_2_2).joinToString(",") { it.name } else p[homeOrderKey]
     private fun hiddenHere(p: androidx.datastore.preferences.core.Preferences): Set<String> = p[homeHiddenKey] ?: if (asBefore(p)) emptySet() else DEFAULT_HOME_HIDDEN.map { it.name }.toSet()
     private fun writeHomeDown(p: androidx.datastore.preferences.core.MutablePreferences) {
         if (p[homeKeptKey] == true) return
-        if (updated) { orderHere(p)?.let { p[homeOrderKey] = it }; p[homeHiddenKey] = hiddenHere(p) }
+        if (asBefore(p)) {
+            val order = orderHere(p); val hidden = hiddenHere(p); order?.let { p[homeOrderKey] = it }; p[homeHiddenKey] = hidden
+            keepRing(p)
+        }
         p[homeKeptKey] = true
+    }
+    /** The ring and the wheel are drawn around a large cover: whoever had chosen one before 2.3 keeps it. */
+    private fun keepRing(p: androidx.datastore.preferences.core.MutablePreferences) {
+        if (p[playerLayoutKey] == null && p[visualizerKey] in listOf("RING", "MUSIC_WHEEL")) p[playerLayoutKey] = com.israeliradio.app.ui.PlayerLayout.LARGE.name
     }
     init { scope.launch { if (prefs.first()[homeKeptKey] != true) save(::writeHomeDown) } }
 
@@ -502,6 +514,7 @@ class UserRepository(
                 "d" -> p[androidx.datastore.preferences.core.doublePreferencesKey(e.key)] = e.value as Double
                 "ss" -> { @Suppress("UNCHECKED_CAST") val v = e.value as Set<String>; p[stringSetPreferencesKey(e.key)] = v }
             }
+            if (plan.none { it.key == homeKeptKey.name }) { p[homeOrderKey] = homeOrderFrom(p[homeOrderKey], HOME_ORDER_UNTIL_2_2).joinToString(",") { it.name }; keepRing(p) }
         }
     }
 

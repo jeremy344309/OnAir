@@ -461,8 +461,8 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames)) { page = "place" }
             OptionRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) } ?: "") { page = "details" }
             OptionRow(stringResource(R.string.last_channel), "") { tv.lastChannel(); onClose() }
-            OptionRow(stringResource(R.string.move_up_list), "") { c.tvChannels.move(ch.id, -1, false) }
-            OptionRow(stringResource(R.string.move_down_list), "") { c.tvChannels.move(ch.id, 1, false) }
+            OptionRow(stringResource(R.string.move_up_list), placeInList(ch)) { c.tvChannels.move(ch.id, -1, false) }
+            OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
             OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); onClose() }
             OptionRow(stringResource(R.string.close_channel), "") { tv.stop(); onClose() }
             androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
@@ -497,7 +497,7 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
             SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(c.id); onClose() }
             SettingsRow(stringResource(R.string.country_and_category), placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
             SettingsRow(stringResource(R.string.choose_schedule), stringResource(R.string.choose_schedule_desc), R.drawable.ic_guide) { page = "guide" }
-            SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
+            SettingsRow(stringResource(R.string.move_up_list), placeInList(c, inFavorites), R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
             SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(c.id, 1, inFavorites) }
             SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(c.id, true); onClose() }
         }
@@ -661,3 +661,11 @@ internal fun NoChannelsYet(onSettings: () -> Unit) {
     }
 }
 
+/** "3 of 12": where a channel is among those of its country and category (or your favorites). */
+@Composable
+internal fun placeInList(ch: TvChannel, favorites: Boolean = false): String {
+    val repo = LocalContext.current.container.tvChannels
+    val channels by repo.channels.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
+    val ids = remember(channels, prefs.favorites, ch.id, favorites) { if (favorites) prefs.favorites.filter { f -> channels.any { it.id == f } } else channels.filter { it.country == ch.country && it.category == ch.category }.map { it.id } }
+    val i = ids.indexOf(ch.id); return if (i < 0) "" else stringResource(R.string.source_of_fmt, i + 1, ids.size)
+}

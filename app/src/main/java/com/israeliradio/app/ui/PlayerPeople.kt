@@ -94,6 +94,9 @@ fun linesBeside(rows: List<CreditRow>, shown: List<SongPerson>, he: Boolean): Li
     }
 }
 
+/** The hosts nobody would know of: there is a picture of another one, and none of them. */
+fun hostsWithout(hosts: List<SongPerson>, shown: List<SongPerson>): List<SongPerson> = if (shown.none { it.host }) emptyList() else hosts.filter { h -> shown.none { it.host && same(it, h) } }
+
 // ---------------------------------------------------------------- finding them, without flicker
 
 /** The people of what is on now. [searching]: their photos are still being looked for (their place is kept free). */
@@ -134,17 +137,18 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
         if (!photos || places == 0) { shown = emptyList(); searching = false; return@LaunchedEffect }
         suspend fun opens(url: String) = runCatching { SingletonImageLoader.get(ctx).execute(ImageRequest.Builder(ctx).data(url).build()) is SuccessResult }.getOrDefault(false)
         /** Only photos that really open; the larger version where there is one. */
-        suspend fun ready(): List<SongPerson> = coroutineScope {
+        suspend fun ready(limit: Long): List<SongPerson> = coroutineScope {
             val all = (people + hosts).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
-            withTimeoutOrNull(3_000) { all.map { u -> async { val big = largerPhoto(u); if (opens(big)) loaded[u] = big else if (big != u && opens(u)) loaded[u] = u } }.awaitAll() }
+            withTimeoutOrNull(limit) { all.map { u -> async { val big = largerPhoto(u); if (opens(big)) loaded[u] = big else if (big != u && opens(u)) loaded[u] = u } }.awaitAll() }
             placesFor(people, hosts, places) { it.info?.imageUrl in loaded }
         }
         val all = snapshotFlow { peopleDone && hostsDone }
         withTimeoutOrNull(4_000) { all.first { it } }
         val whole = peopleDone && hostsDone
-        val found = ready(); shown = fillPlaces(shown.filter { !it.host }, found, places); if (shown.isNotEmpty() || whole) searching = false
-        if (!whole) { withTimeoutOrNull(25_000) { all.first { it } }; shown = fillPlaces(shown, ready(), places) }
-        searching = false
+        val found = ready(3_000); shown = fillPlaces(shown.filter { !it.host }, found, places); if (shown.isNotEmpty() || whole) searching = false
+        // The room for the pictures isn't kept free for ever, but late ones (a slow connection) still come once.
+        if (!whole) { withTimeoutOrNull(6_000) { all.first { it } }; shown = fillPlaces(shown, ready(3_000), places); searching = false; withTimeoutOrNull(20_000) { all.first { it } } }
+        shown = fillPlaces(shown, ready(20_000), places); searching = false
     }
     // Names and roles as they are known by now (a song's writers can come later than its artist).
     val faces = shown.map { s ->

@@ -73,7 +73,7 @@ class BoxPlace(mode: BoxMode? = null, first: String? = null, second: String? = n
 /** Between a category and a part of it in a key. (Names in a list can hold any ordinary sign: "24/7".) */
 private const val PART = '\u001F'
 /** Every country, or every category. */
-private const val ALL = "*"
+private const val ALL = "\u0001*"
 /** Categories with their parts under them: "sports", then its "Soccer". */
 private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + PART + it.key, it.count) } }
 private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore(PART), category?.substringAfter(PART, "")?.ifEmpty { null })
@@ -151,7 +151,7 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
         if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 128.dp else 150.dp)) {
             ColumnTitle(if (byCategory) R.string.country_word else R.string.category_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(insideFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                item(key = "*") { BoxPlaceRow(Place("*", list.size.takeIf { second == null } ?: inside.filter { PART !in it.key }.sumOf { it.count }), !byCategory, own, second == null, if (second == null) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
+                item(key = ALL) { BoxPlaceRow(Place(ALL, list.size.takeIf { second == null } ?: inside.filter { PART !in it.key }.sumOf { it.count }), !byCategory, own, second == null, if (second == null) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
                 items(inside, key = { it.key }) { p -> BoxPlaceRow(p, !byCategory, own, p.key == second, if (p.key == second) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = p.key }) { runCatching { listFocus.requestFocus() } } }
             }
         }

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.ensureActive
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.TvChannel
@@ -313,8 +314,8 @@ private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
     val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
     val nowNext = rememberNowNext(); val now = rememberNow(); val hebrew = isHebrew()
     val found = remember(q, channels) { com.israeliradio.app.tv.TvBrowse.search(channels, q) }
-    val programs by produceState(emptyList<TvProgram>(), q) { value = if (q.length < 2) emptyList() else runCatching { c.tvGuide.search(q) }.getOrDefault(emptyList()) }
-    val stations by produceState<List<com.israeliradio.app.data.Station>?>(emptyList(), q) { value = null; value = if (q.length < 2) emptyList() else runCatching { c.directory.search(q) }.getOrDefault(emptyList()) }
+    val programs by produceState(emptyList<TvProgram>(), q) { val r = if (q.length < 2) emptyList() else runCatching { c.tvGuide.search(q) }.getOrDefault(emptyList()); ensureActive(); value = r }
+    val stations by produceState<List<com.israeliradio.app.data.Station>?>(emptyList(), q) { value = null; val r = if (q.length < 2) emptyList() else runCatching { c.directory.search(q) }.getOrDefault(emptyList()); ensureActive(); value = r }
     // Something later on: its details first, never the channel by surprise.
     var later by remember { mutableStateOf<Pair<TvProgram, TvChannel>?>(null) }
     later?.let { (p, ch) -> AlertDialog(
