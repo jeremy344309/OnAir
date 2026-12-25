@@ -185,7 +185,7 @@ private fun GuideList(
                 Box(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = label, onLongClick = onRowHold?.let { h -> { h(id) } }, onLongClickLabel = if (onRowHold != null) stringResource(R.string.more_options) else null) { onRow(id) }.padding(4.dp)) { icon(id) }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+                    Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label) { onRow(id) }.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 2.dp))
                     when {
                         id in failed -> Box(Modifier.padding(6.dp)) { RowNote(R.string.schedule_error) }
                         list == null -> Box(Modifier.padding(6.dp)) { RowNote(R.string.loading) }

@@ -44,16 +44,17 @@ class Build221DeviceTest {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
         until(120_000) { runCatching { java.net.InetAddress.getByName("devstreaming-cdn.apple.com") }.isSuccess }
         s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(thumbnails = false) }
-        s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; c.user.setOpenPlayer(false)
+        s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; c.user.setOpenPlayer(false); c.user.setPeoplePhotos(false)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }; delay(3_000)
         try {
             s.step("the guide waits on mobile data") {
-                add(server.list(), "Oldest"); delay(6_000)
+                s.sh("svc wifi disable"); delay(8_000); add(server.list(), "Oldest"); delay(6_000)
                 if (c.tvGuide.waiting.value) {
-                    s.must(c.tvGuide.status().none { it.programs > 0 }, "nothing was downloaded"); s.tap("TV"); s.tap("Guide"); s.seen("hasn't been downloaded yet"); s.shot("01_guide_waits"); s.tap("Download now")
+                    s.must(c.tvGuide.status().none { it.programs > 0 }, "nothing was downloaded"); s.tap("TV"); delay(600); s.tap("Guide"); s.seen("hasn't been downloaded yet"); s.shot("01_guide_waits"); s.tap("Download now")
                     s.must(until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }, "one press downloads it"); s.must(until(5_000) { !c.tvGuide.waiting.value }, "and it waits no more"); delay(1_000); s.shot("02_guide_there"); s.tap("Channels")
                 } else { s.log("(this emulator's network doesn't count as mobile data)"); c.tvGuide.refreshNow(); until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 } }
+                s.sh("svc wifi enable"); delay(6_000)
             }
             s.step("overlapping lists") {
                 c.tvChannels.toggleFavorite(channel("Harbor").id); c.tvChannels.setHidden(channel("Quai Neuf").id, true); delay(600); val fav = c.tvChannels.prefs.value.favorites.single()
