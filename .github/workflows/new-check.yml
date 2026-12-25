@@ -1,6 +1,6 @@
 name: New version check
 # The newest version's own tests, each on the kind of device it is for: phones with Android 14 and 16,
-# a TV box with Android 11, and an update over version 2.1.0 with made-up data in it. Reports and
+# a TV box with Android 11, and an update over version 2.2.0 with made-up data in it. Reports and
 # screenshots go to the "new-check-results" branch, a folder for each device.
 on:
   push:
@@ -28,9 +28,9 @@ jobs:
           G="./gradlew --no-daemon assembleDebug assembleDebugAndroidTest"
           $G > build.txt 2>&1 || { sleep 20; $G > build.txt 2>&1; } || { grep -E '^e: |went wrong' -A3 build.txt | head -40; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk apks/new.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/new-test.apk
-      - name: Build version 2.1.0 with the same test key
+      - name: Build version 2.2.0 with the same test key
         run: |
-          git fetch -q --depth=1 origin tag v2.1.0; git worktree add -q ../old v2.1.0
+          git fetch -q --depth=1 origin tag v2.2.0; git worktree add -q ../old v2.2.0
           rm -f ../old/app/src/androidTest/java/com/israeliradio/app/*.kt; cp tools/update-check/SeedOldVersion.kt ../old/app/src/androidTest/java/com/israeliradio/app/
           cd ../old; chmod +x gradlew; ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest > old.txt 2>&1 || { grep -E '^e: |went wrong' -A3 old.txt | head -40; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apks/old.apk"; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$GITHUB_WORKSPACE/apks/old-test.apk"
@@ -45,10 +45,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: phone14, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
-          - { on: phone16, api: 36, target: google_apis, arch: x86_64, profile: pixel_7, tests: Build220DeviceTest, size: 1080x2424, density: 420 }
-          - { on: box11, api: 30, target: android-tv, arch: x86, profile: tv_1080p, tests: Build220BoxTest, size: 1920x1080, density: 320 }
-          - { on: update, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: UpdatedAppTest, size: 1080x2424, density: 420 }
+          - { on: phone14, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest", size: 1080x2424, density: 420 }
+          - { on: phone16, api: 36, target: google_apis, arch: x86_64, profile: pixel_7, tests: "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest", size: 1080x2424, density: 420 }
+          - { on: box11, api: 30, target: android-tv, arch: x86, profile: tv_1080p, tests: com.israeliradio.app.Build220BoxTest, size: 1920x1080, density: 320 }
+          - { on: update, api: 34, target: google_apis, arch: x86_64, profile: pixel_7, tests: com.israeliradio.app.UpdatedAppTest, size: 1080x2424, density: 420 }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apks, path: apks }
@@ -70,7 +70,7 @@ jobs:
           fi
           adb install -r -d apks/new.apk; adb install -r -d apks/new-test.apk
           adb logcat -G 8M; adb logcat -c
-          adb shell am instrument -w -e class $P.${{ matrix.tests }} $P.test/$R > out/instrument.txt 2>&1
+          adb shell am instrument -w -e class ${{ matrix.tests }} $P.test/$R > out/instrument.txt 2>&1
           # (The TV image lets nobody look into an app's shared folder: there the tests write into the app's own.)
           adb pull /sdcard/Android/data/$P/files/check out || adb exec-out run-as $P tar cf - -C files check | tar xf - -C out
           adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|FATAL|ANR in|ExoPlayer|israeliradio" | tail -500 > out/logcat.txt

@@ -17,6 +17,8 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
     val base get() = "http://127.0.0.1:${socket.localPort}"
     @Volatile var mainBroken = false
     @Volatile var spareBroken = false
+    /** The main link says "you may not" from now on, also in the middle of watching. */
+    @Volatile var mainRefused = false
     @Volatile var guideBroken = false
     @Volatile var asked = 0
     /** Every address that was asked for, without what follows a question mark. */
@@ -42,6 +44,10 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
             path.endsWith(".mp3") && sound.isNotEmpty() -> { val o = s.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n".toByteArray()); while (true) { var i = 0; while (i < sound.size) { val n = minOf(16_000, sound.size - i); o.write(sound, i, n); o.flush(); i += n; Thread.sleep(350) } } }
             path == "/guide.xml.gz" && !guideBroken -> send(s, "application/gzip", java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(guide().toByteArray()) } }.toByteArray())
             path == "/list.m3u" -> send(s, "audio/x-mpegurl", list().toByteArray())
+            path == "/main.m3u8" && mainRefused -> s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            // A playlist whose address doesn't say that it is one, nor does the server.
+            path == "/watch/7" -> send(s, "application/octet-stream", live().toByteArray())
+            path == "/tongues.m3u8" -> send(s, "application/vnd.apple.mpegurl", tongues().toByteArray())
             path == "/main.m3u8" && !mainBroken || path == "/spare.m3u8" && !spareBroken -> send(s, "application/vnd.apple.mpegurl", live().toByteArray())
             else -> s.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
         }
@@ -64,6 +70,18 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
         #EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=960x540,CODECS="avc1.640020,mp4a.40.2",AUDIO="full"
         $APPLE/img_bipbop_adv_example_ts/v5/prog_index.m3u8
     """.trimIndent()
+
+    /** Two languages; the player by itself takes the first. */
+    private fun tongues() = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="$APPLE/img_bipbop_adv_example_ts/a1/prog_index.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Hebrew",LANGUAGE="he",DEFAULT=NO,AUTOSELECT=YES,URI="$APPLE/bipbop_4x3/gear0/prog_index.m3u8"
+        #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.64001f,mp4a.40.2",AUDIO="a"
+        $APPLE/img_bipbop_adv_example_ts/v3/prog_index.m3u8
+    """.trimIndent()
+
+    /** A few channels with something special about each. */
+    fun extra(): String = "#EXTM3U\n#EXTINF:-1 group-title=\"Israel - General\",Nameless Link\n$base/watch/7\n#EXTINF:-1 group-title=\"Israel - General\",Two Voices\n$base/tongues.m3u8\n#EXTINF:-1 group-title=\"Israel - General\",Harbor TV | טלוויזיית הנמל\n$base/spare.m3u8\n"
 
     /** [newer]: the same list some weeks later. The links hold words no report may show. */
     fun list(newer: Boolean = false): String {
