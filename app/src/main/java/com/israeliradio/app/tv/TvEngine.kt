@@ -84,12 +84,14 @@ data class TvState(
     val size: PictureSize = PictureSize.FIT,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    /** The links that had their turn since you opened the channel. */
+    val tried: Set<Int> = emptySet(),
 ) {
     /** Nothing more is tried by itself: nothing helped, or the channel refused. */
     val gaveUp: Boolean get() = step == Step.GIVE_UP || refused
     val refused: Boolean get() = step == Step.REFUSED
     /** The link to offer when this one refused or failed: the next one after it, if there is another. */
-    val otherLink: Int? get() = channel?.sources?.indices?.toList()?.let { l -> if (l.size < 2) null else fallbackOrder(channel.sources, source).getOrNull(1) }
+    val otherLink: Int? get() = channel?.sources?.size?.let { n -> if (n < 2) null else fallbackOrder(channel.sources, source).drop(1).let { l -> l.firstOrNull { it !in tried } ?: ((source + 1) % n) } }
 }
 
 /** Live technical details of the channel; null means the channel doesn't report it. */
@@ -165,7 +167,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     init {
         // A change of the lists can give the open channel another id: it goes on under that one.
-        scope.launch { repo.movedIds.collect { m -> _state.value.channel?.let { c -> m[c.id]?.let { id -> _state.update { it.copy(channel = c.copy(id = id)) } } }; previousId = previousId?.let { m[it] ?: it } } }
+        scope.launch { repo.moved.collect { m -> if (m == null) return@collect
+            _state.update { s -> s.channel?.let { c -> s.copy(channel = c.copy(id = m.now(c.id))) } ?: s }; zapList = zapList.map(m::now).distinct(); previousId = previousId?.let(m::now) } }
     }
 
     // ---------------------------------------------------------------- opening a channel
@@ -182,7 +185,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (before != null) report.close(before)
         waitForInternet(false)
         recovery.opened(order.size - 1)
-        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; readAsHls = null; newLink()
+        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; readAsHls = null; picked = null; newLink()
         _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly, size = mem.size)
         stats.reset(); freeze.reset(); bufferingSince = 0
         val p = exo ?: build().also { exo = it }
@@ -301,9 +304,11 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun pause() {
         val p = exo ?: return
         // Whatever was about to be tried isn't tried any more.
-        if (stepJob?.isActive == true) { stepJob?.cancel(); if (!_state.value.gaveUp) _state.update { it.copy(step = null) } }
+        dropStep()
         pausedAt = now(); p.playWhenReady = false; waitForInternet(false); wake.release(); report.paused()
     }
+
+    private fun dropStep() { if (stepJob?.isActive == true) { stepJob?.cancel(); if (!_state.value.gaveUp) _state.update { it.copy(step = null) } } }
 
     fun resume() {
         val p = exo ?: return
@@ -319,14 +324,17 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun togglePlay() { if (_state.value.wantsToPlay && !_state.value.gaveUp) pause() else resume() }
 
     /** "Try again": the channel from the beginning, on the same link. */
-    fun retry() { val s = _state.value; s.channel?.let { play(it, s.source) } }
+    fun retry() { val s = _state.value; val p = picked; s.channel?.let { again(it, s.source, s.tried); picked = p } }
 
-    /** A link picked by hand: the channel opens with it from now on. */
+    /** A link picked by hand. Once it plays, the channel opens with it from now on. */
     fun useSource(i: Int) {
-        val c = _state.value.channel ?: return; val s = c.sources.getOrNull(i) ?: return
-        repo.remember(c.id) { it.copy(link = if (i == 0) null else linkKey(s)) }
-        play(c, i)
+        val s = _state.value; val c = s.channel ?: return; if (i !in c.sources.indices) return
+        again(c, i, s.tried + s.source); picked = i
     }
+    private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
+    private var picked: Int? = null
+    private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return
+        picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == 0) null else linkKey(l)) } } }
 
     fun setSoundOnly(on: Boolean) {
         val p = exo ?: return
@@ -434,7 +442,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         // (Often it just goes on loading, without a new start: the time counts from here again.)
         freeze.reset(); val ended = step == Step.GIVE_UP || step == Step.REFUSED
         bufferingSince = if (ended || step == Step.WAIT_FOR_INTERNET) 0 else now() + waitMs
-        if (ended) wake.release() else if (s.soundOnly) wake.hold(if (step == Step.WAIT_FOR_INTERNET) 120_000 else 45_000)
+        if (ended) wake.release() else if (s.soundOnly) wake.hold(if (step == Step.WAIT_FOR_INTERNET) 120_000 else 45_000 + waitMs)
         stepJob = scope.launch {
             when (step) {
                 // (A picture that stands still has no error to clear: prepare alone would do nothing.)
@@ -450,7 +458,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                     val at = order.indexOf(_state.value.source)
                     val next = order.getOrNull(at + 1)
                     delay(waitMs)
-                    if (next != null) { _state.update { it.copy(source = next) }; stats.reset(); newLink(); load(p); report.link(next) }
+                    if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; stats.reset(); newLink(); load(p); report.link(next) }
                 }
                 Step.GIVE_UP, Step.REFUSED -> { p.stop(); _state.update { it.copy(buffering = false, playing = false) } }
                 Step.WAIT_FOR_INTERNET -> waitForInternet(true)
@@ -500,10 +508,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             _state.update { it.copy(wantsToPlay = playWhenReady) }
             // Another app (or a call) took the sound.
-            if (!playWhenReady && pausedAt == 0L) pausedAt = now()
+            if (!playWhenReady) { if (pausedAt == 0L) pausedAt = now(); dropStep() }
             if (playWhenReady) startTicking()
         }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { _state.update { it.copy(playing = isPlaying) } }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { _state.update { it.copy(playing = isPlaying) }; if (isPlaying) keepPicked() }
         override fun onPlaybackStateChanged(state: Int) {
             _state.update { it.copy(buffering = state == Player.STATE_BUFFERING) }
             if (state == Player.STATE_BUFFERING) { if (bufferingSince == 0L) bufferingSince = now() } else bufferingSince = 0
@@ -518,7 +526,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             val http = answer?.responseCode
             // A link that is a playlist without saying so in its address: read once more as one.
             val link = _state.value.let { s -> s.channel?.sources?.getOrNull(s.source)?.url }
-            if (e.errorCode in 3001..3004 && link != null && readAsHls != link && exo?.currentManifest !is HlsManifest && exo?.currentMediaItem?.localConfiguration?.mimeType == null) {
+            if (e.errorCode in 3001..3004 && !_state.value.let { it.picture || it.playing } && link != null && readAsHls != link && exo?.currentManifest !is HlsManifest && exo?.currentMediaItem?.localConfiguration?.mimeType == null) {
                 readAsHls = link; exo?.let { load(it) }; return
             }
             val why = when {
@@ -900,7 +908,7 @@ internal object Politely : DefaultLoadErrorHandlingPolicy(3) {
     override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val a = answer(info.exception)
         if (a?.responseCode in REFUSALS) return C.TIME_UNSET
-        if (a?.responseCode == 429) askedToWait(a)?.let { return if (it <= 10_000) it else C.TIME_UNSET }
+        if (a?.responseCode == 429) askedToWait(a)?.let { return if (it <= 10_000) maxOf(it, super.getRetryDelayMsFor(info)) else C.TIME_UNSET }
         return super.getRetryDelayMsFor(info)
     }
 

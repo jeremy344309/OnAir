@@ -774,7 +774,7 @@
     <string name="sub_soccer">כדורגל</string>
     <string name="sub_basketball">כדורסל</string>
     <string name="sub_tennis">טניס</string>
-    <string name="all_of_fmt">כל %s</string>
+    <string name="all_of_fmt">הכול: %s</string>
     <string name="any_language">כל השפות</string>
     <string name="filter_title">סינון ערוצים</string>
     <string name="filter_scheduled">רק ערוצים עם לוח שידורים</string>

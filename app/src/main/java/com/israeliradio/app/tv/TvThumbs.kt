@@ -53,6 +53,8 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
     private val busyAt = HashMap<String, String>(); private val refused = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
     /** The websites the open channel plays from: the one of its link, and those its pieces really come from. */
     private val playingAt: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    /** Its website is the one that is playing: not now. */
+    private class Held : Exception()
     private var loop: Job? = null
     @Volatile private var playingSince = 0L
     private var loaded = false
@@ -98,6 +100,8 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                             try {
                                 val f = make(c)
                                 if (f != null) { made++; refused.remove(at); _pictures.update { it + (id to Thumb(f, System.currentTimeMillis())) } } else if (!fine || online()) { failed++; failedAt[id] = SystemClock.elapsedRealtime() } else delay(5_000)
+                            } catch (_: Held) { // (Not its fault: once more in a minute.)
+                                failedAt[id] = SystemClock.elapsedRealtime() - LEAVE_ALONE_MS + 60_000
                             } finally { if (busy[id] == coroutineContext[Job]) { busy.remove(id); busyAt.remove(id) } }
                         }
                     }
@@ -166,13 +170,13 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
         dir.mkdirs()
         val piece = File(dir, M3uReader.hash(c.id) + "-" + System.nanoTime().toString(36) + ".part")
         return try {
-            val got = withCalls { calls -> try { fetchPiece(s, piece, calls) } catch (e: Exception) { false } finally { if (calls.stopped) piece.delete() } }
+            val got = withCalls { calls -> val ok = try { fetchPiece(s, piece, calls) } catch (e: Exception) { false } finally { if (calls.stopped) piece.delete() }; if (!ok && calls.held) throw Held(); ok }
             if (!got) null else runInterruptible(Dispatchers.Default) { firstPicture(piece) }?.let { b ->
                 val out = fileOf(c.id)
                 withContext(Dispatchers.IO) { val tmp = File(out.path + ".tmp"); tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }; tmp.renameTo(out) }
                 out
             }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } finally { piece.delete() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Held) { throw e } catch (e: Exception) { null } finally { piece.delete() }
     }
 
     private fun ask(url: String, s: TvSource, calls: Calls, range: String? = null): okhttp3.Response? {
@@ -180,7 +184,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
         calls.check()
         val r = calls.add(http.newCall(req)).execute()
         // (Forwarded to the website that is playing: not a second connection there.)
-        if (r.isSuccessful) { if (TvGuide.siteOfHost(r.request.url.host) in playingAt) { r.close(); return null }; return r }
+        if (r.isSuccessful) { if (TvGuide.siteOfHost(r.request.url.host) in playingAt) { calls.held = true; r.close(); return null }; return r }
         // A list that answers says nothing yet: its pieces may be refused. Only a finished picture clears the count.
         val site = TvGuide.siteOf(s.url); val n = when (r.code) { 429, 509 -> 3; in REFUSALS -> 1; else -> 0 }
         r.close()

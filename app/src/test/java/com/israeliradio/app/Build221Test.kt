@@ -99,6 +99,8 @@ class Build221Test {
     @Test fun rareSpellingsOfLinksAreCleaned() {
         for (l in listOf("https://h.example/secret/key", "RTSP://h.example/secret", "https%3A%2f%2Fh.example%2Fsecret", "rtmp%3a%2F%2fh.example%2Fsecret", "https:\\/\\/h.example\\/secret", "udp://h.example/secret", "content%3A%2F%2Fd%2Fsecret", "content://d/tree/a secret song.mov", "file:///x/secret.m4b"))
             Diag.clean("got $l now").let { assertFalse("$l → $it", "secret" in it) }
+        for (l in listOf("Failed to determine if primary:Music/A - secret.mp3 is child of primary:Music: Missing file for primary:Music/A - secret.mp3 at /storage/emulated/0/Music/A - secret.mp3", "open 1A2B-3C4D:Songs/secret", "primary%3AMusic%2Fsecret one.mp3", "/sdcard/Music/secret"))
+            Diag.clean("got $l\nnext line").let { assertFalse("$l → $it", "secret" in it); assertTrue(it.endsWith("\nnext line")) }
         assertEquals("a h.example b", Diag.clean("a h.example b")); assertTrue("h.example" in Diag.clean("https://h.example/a"))
     }
 
@@ -272,6 +274,52 @@ class Build221Test {
         // The favorite was switched off after the update, under its new id: undoing the update doesn't bring it back.
         assertEquals(listOf("k", "m"), ChannelLists.undone(before, changed, changed.copy(favorites = changed.favorites - "b"), to).favorites)
         assertEquals(ChannelMemory(country = "IL"), ChannelLists.undone(before, changed, changed.copy(channels = mapOf("b" to ChannelMemory(country = "IL"))), to).channels["b"])
+    }
+
+    /** As the store does it: change the lists, choose something, take the change back. */
+    private fun undo(then: Joined, next: Joined, p: TvPrefs, choose: (TvPrefs) -> TvPrefs): TvPrefs {
+        val (left, to) = after(then.tidy(p), then, next)
+        return if (left == p) Joined.undone(then, next, choose(p), null, null, emptyMap()) else Joined.undone(then, next, choose(left), p, left, to)
+    }
+
+    @Test fun undoKeepsWhatWasChosenUnderANewId() {
+        val b = list("B", 2, ch("H", "Harbor"), ch("m", "Moss")); val then = Joined.of(listOf(list("A", 1, ch("k", "Kite")), b)); val next = Joined.of(listOf(list("A", 3, ch("k", "Kite"), ch("H@lA", "Harbor")), b)); assertEquals("H@lA", next.shown("H"))
+        val p = TvPrefs(favorites = listOf("H", "m"), channels = mapOf("H" to ChannelMemory(country = "FR")))
+        // Watching it, moving it among the favorites: all of that wrote it under the new list's id.
+        val u = undo(then, next, p) { next.watched(next.remember(it.copy(favorites = listOf("m", "H@lA")), "H@lA") { m -> m.copy(sound = "s") }, "H@lA") }
+        assertEquals(listOf("m", "H"), u.favorites); assertEquals(ChannelMemory(country = "FR", sound = "s"), u.channels["H"]); assertEquals("H", u.last); assertEquals(listOf("H"), u.recent)
+        val hidden = undo(then, next, p) { next.hide(it, "H@lA", true) }; assertTrue("H" in then.view(hidden).hidden)
+        // The favorites put into another order after a change that renamed some of them.
+        val two = Joined.of(listOf(list("A", 1, ch("a", "Harbor"), ch("k", "Kite")), b)); val one = Joined.of(listOf(b.copy(channels = b.channels + ch("k2", "Kite"))))
+        assertEquals(listOf("m", "a"), undo(two, one, TvPrefs(favorites = listOf("a", "m"))) { it.copy(favorites = it.favorites.reversed()) }.favorites)
+        // What 2.2.0 wrote down: only the choices of then. What was chosen since stays all the same.
+        val old = Joined.undone(two, one, TvPrefs(favorites = listOf("H", "m", "k2")), TvPrefs(favorites = listOf("a", "m")), null, emptyMap()); assertEquals(listOf("a", "m", "k"), old.favorites)
+    }
+
+    @Test fun choicesFindTheirChannelOnAnotherDevice() {
+        val one = Joined.of(listOf(list("A", 1, ch("tv:H", "Harbor"), ch("tv:M", "Moss")))); val two = Joined.of(listOf(list("A", 1, ch("tv:H", "Harbor"), ch("tv:M", "Moss")), list("B", 2, ch("tv:H@lb", "Harbor"))))
+        // The older list was removed on the first device: its choices carry the newer one's id.
+        val p = one.adopt(TvPrefs(favorites = listOf("tv:M", "tv:H@lc4"), hidden = setOf("tv:H@lc4"), last = "tv:H@lc4", channels = mapOf("tv:H@lc4" to ChannelMemory(audio = "he"))))
+        assertEquals(listOf("tv:M", "tv:H"), p.favorites); assertEquals(setOf("tv:H"), p.hidden); assertEquals("tv:H", p.last); assertEquals("he", p.channels["tv:H"]!!.audio)
+        assertEquals(setOf("tv:H"), two.view(two.adopt(TvPrefs(hidden = setOf("tv:H")))).hidden); assertEquals(TvPrefs(favorites = listOf("tv:Z")), one.adopt(TvPrefs(favorites = listOf("tv:Z"))))
+        // Two channels it could be: then it is neither.
+        assertEquals(listOf("tv:H@lx"), Joined.of(listOf(list("A", 1, ch("tv:H", "Harbor", number = 1), ch("tv:H@la-2", "Harbor", number = 2)))).adopt(TvPrefs(favorites = listOf("tv:H@lx"))).favorites)
+        // Added again after everything was removed: only the new list's own channels take them.
+        assertEquals(listOf("tv:H"), one.adopt(TvPrefs(favorites = listOf("tv:H@lc4")), setOf("tv:H")).favorites); assertEquals(listOf("tv:H@lc4"), one.adopt(TvPrefs(favorites = listOf("tv:H@lc4")), setOf("tv:M")).favorites)
+    }
+
+    @Test fun halfAMarkHidesNothingLater() {
+        val a = list("A", 1, ch("a", "Harbor")); val b = list("B", 2, ch("b", "Harbor")); val j = Joined.of(listOf(a, b)); val p = TvPrefs(hidden = setOf("a"), channels = mapOf("a" to ChannelMemory(country = "FR"), "b" to ChannelMemory(country = "IL", audio = "he")))
+        assertTrue(j.tidy(p).hidden.isEmpty()); assertEquals(setOf("a", "b"), j.tidy(p.copy(hidden = setOf("a", "b"))).hidden)
+        // Both copies had a word on the country: the one that is shown stays the one, also when its list goes.
+        assertEquals("FR", j.view(p).channels["a"]!!.country); val alone = Joined.of(listOf(b)); assertEquals(ChannelMemory(country = "FR", audio = "he"), alone.view(after(j.tidy(p), j, alone).first).channels["b"])
+        // Two entries without a country that you put into two countries yourself are two channels.
+        val own = mapOf("a" to ChannelMemory(country = "US"), "b" to ChannelMemory(country = "FR")); assertEquals(2, Joined.of(listOf(a, b), own).channels.size); assertEquals(1, Joined.of(listOf(a, b), own - "b").channels.size)
+    }
+
+    @Test fun theOtherLinkIsOneNotTriedYet() {
+        val c = ch("a", "Harbor", more = listOf("a2", "a3")); fun other(at: Int, vararg tried: Int) = com.israeliradio.app.tv.TvState(channel = c, source = at, tried = tried.toSet()).otherLink
+        assertEquals(1, other(0)); assertEquals(2, other(1, 0)); assertEquals(0, other(2, 0, 1)); assertEquals(1, other(0, 0, 1, 2)); assertNull(com.israeliradio.app.tv.TvState(channel = ch("b"), source = 0).otherLink)
     }
 
     @Test fun chosenBeatsMeasured() {

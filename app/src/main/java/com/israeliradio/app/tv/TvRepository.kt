@@ -61,6 +61,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     private val listFile = File(dir, "lists.json")
     /** The lists as they were before the last change, for one step back. */
     private val beforeFile = File(dir, "before.json")
+    /** The same while a change is being saved: it counts only once the lists themselves are saved. */
+    private val nextBefore = File(dir, "before.next")
     private val prefsFile = File(context.filesDir, "tv_prefs.json")
     private val lock = Mutex()
     private val ready = CompletableDeferred<Unit>()
@@ -103,8 +105,9 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun lastToStart(): TvChannel? { ready.await(); return _prefs.value.let { p -> if (p.startOnLast) findWhenReady(p.last) else null } }
     /** Every entry of every list, each with its own id (the guide knows them all by these). */
     fun stored(): List<TvChannel> = _lists.value.flatMap { it.channels }.distinctBy { it.id }
-    /** Set by the last change of the lists: ids that go by another one now (for what is playing). */
-    val movedIds = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Told after each change of the lists: what an id of before is called now (for what is playing). */
+    class Moved(private val to: Map<String, String>, private val joined: Joined) { fun now(id: String): String = joined.shown(to[id] ?: id) }
+    val moved = MutableStateFlow<Moved?>(null)
 
     private val _before = MutableStateFlow<Long?>(null)
     /** When the lists were last changed, while that can still be undone. */
@@ -120,6 +123,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
                 val now = if (was.version >= TvLists.NOW) was else runCatching { modern(was) }.onSuccess { runCatching { write(listFile, TvLists.serializer(), it) } }.getOrElse { Diag.log("tv", "couldn't bring the channel lists up to date: ${it.javaClass.simpleName}"); was }
                 setLists(now.lists)
             }
+            // (Closed in the middle of a change: the way back leads to the lists as they were, whichever are there now.)
+            if (nextBefore.exists()) runCatching { beforeFile.replaceWith(nextBefore) }
             if (beforeFile.exists()) _before.value = beforeFile.lastModified()
             _loaded.value = true
             ready.complete(Unit)
@@ -144,7 +149,20 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     /** The lists and what belongs together in them change in one go. */
-    private suspend fun setLists(l: List<TvList>, j: Joined? = null) { val x = j ?: withContext(Dispatchers.Default) { Joined.of(l) }; _lists.value = l; _joined.value = x }
+    private suspend fun setLists(l: List<TvList>, j: Joined? = null) { val x = j ?: join(l); _lists.value = l; _joined.value = x }
+    private suspend fun join(l: List<TvList>) = withContext(Dispatchers.Default) { Joined.of(l, _prefs.value.channels) }
+
+    /**
+     * Saves lists and choices that belong together, all or nothing. The choices go first: an id a
+     * choice moves to is nearly always in the old lists as well, so being closed in between costs nothing.
+     */
+    private suspend fun store(l: List<TvList>, p: TvPrefs, j: Joined? = null) {
+        val was = _prefs.value
+        if (p != was) write(prefsFile, TvPrefs.serializer(), p)
+        try { write(listFile, TvLists.serializer(), TvLists(l, TvLists.NOW)) }
+        catch (e: Throwable) { if (p != was) withContext(kotlinx.coroutines.NonCancellable) { runCatching { write(prefsFile, TvPrefs.serializer(), was) } }; throw e }
+        _prefs.value = p; setLists(l, j)
+    }
 
     /** Lists from before 2.2: ids that stay, and where each channel belongs. */
     private fun modern(was: TvLists): TvLists = TvLists(ChannelLists.withLastingIds(was.lists).map { l -> l.copy(channels = placed(l.channels) { TvFacts.RawPlace(null, null) }) }, TvLists.NOW)
@@ -245,10 +263,10 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
                 if (old.isEmpty()) ChannelLists.unique(p.channels, taken, id)
                 else ChannelLists.carry(old.map { it.channels }, p.channels, taken, id).also { renamed = it.renamed }.channels
             }
-            val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides)
+            val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides, (old.flatMap { it.kept } - p.guides.toSet()).distinct())
             val at = old.firstOrNull()?.let { o -> lists.indexOfFirst { it.id == o.id } } ?: lists.size
             val next = lists.take(at).filter { it in stay } + list + lists.drop(at).filter { it in stay }
-            change(next, renamed)
+            change(next, renamed, added = if (old.isEmpty()) list else null)
         }
         Diag.log("tv", "channel list ${if (p.url != null) "from a link" else "from a file"} ${if (update && p.replaces.isNotEmpty()) "updated (${p.replaces.size} replaced: ${p.change?.kept} kept, ${p.change?.added?.size} new, ${p.change?.gone?.size} gone)" else "added"}: ${p.main} channels, ${p.backups} backups, ${p.skipped} lines not usable, ${p.guides.size} guides")
         onChannelsChanged?.invoke()
@@ -261,16 +279,20 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /**
      * Saves new lists, keeping what was there for one step back. Choices stored under an entry that is
      * gone go over to another copy of the channel, if there is one. Inside the lock.
+     * @param added a list that wasn't there: choices left over from an earlier copy of it are its own again
      */
-    private suspend fun change(next: List<TvList>, renamed: Map<String, String> = emptyMap()) {
-        val was = _joined.value; val j = withContext(Dispatchers.Default) { Joined.of(next) }
-        val to = Joined.moves(was, j, renamed)
-        val before = _prefs.value; val prefs = Joined.hideNewCopies(ChannelLists.renamed(before, to), was, j)
-        write(beforeFile, Before.serializer(), if (prefs == before) Before(_lists.value) else Before(_lists.value, before, prefs, to))
-        _before.value = System.currentTimeMillis()
-        write(listFile, TvLists.serializer(), TvLists(next, TvLists.NOW))
-        if (prefs != before) { write(prefsFile, TvPrefs.serializer(), prefs); _prefs.value = prefs }
-        setLists(next, j); if (to.isNotEmpty()) movedIds.value = to
+    private suspend fun change(next: List<TvList>, renamed: Map<String, String> = emptyMap(), added: TvList? = null) {
+        val was = _joined.value; val j = join(next); val to = Joined.moves(was, j, renamed); val before = _prefs.value
+        val prefs = withContext(Dispatchers.Default) {
+            val p = Joined.hideNewCopies(ChannelLists.renamed(was.tidy(before), to), was, j)
+            if (added != null) j.adopt(p, added.channels.mapTo(HashSet()) { it.id }) else p
+        }
+        try {
+            write(nextBefore, Before.serializer(), if (prefs == before) Before(_lists.value) else Before(_lists.value, before, prefs, to))
+            store(next, prefs, j)
+        } catch (e: Throwable) { nextBefore.delete(); throw e }
+        withContext(Dispatchers.IO) { runCatching { beforeFile.replaceWith(nextBefore) } }
+        _before.value = System.currentTimeMillis(); moved.value = Moved(to, j)
     }
 
     @kotlinx.serialization.Serializable
@@ -284,16 +306,9 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         ready.await()
         val done = lock.withLock {
             val b = withContext(Dispatchers.IO) { read(beforeFile, Before.serializer()) } ?: return@withLock false
-            write(listFile, TvLists.serializer(), TvLists(b.lists, TvLists.NOW))
-            b.prefs?.let { was ->
-                // Only what the change did is taken back; what you chose since then stays.
-                val now = _prefs.value
-                val p = if (b.after != null) ChannelLists.undone(was, b.after, now, b.to) else now.copy(favorites = was.favorites, recent = was.recent, hidden = was.hidden, order = was.order, channels = was.channels, last = was.last)
-                write(prefsFile, TvPrefs.serializer(), p); _prefs.value = p
-            }
-            setLists(b.lists)
-            // (What plays under a new name gets its old one back.)
-            movedIds.value = b.to.entries.associate { (a, c) -> c to a }
+            val now = _joined.value; val then = join(b.lists)
+            val p = withContext(Dispatchers.Default) { Joined.undone(then, now, _prefs.value, b.prefs, b.after, b.to) }
+            store(b.lists, p, then); moved.value = Moved(Joined.moves(now, then, emptyMap()), then)
             withContext(Dispatchers.IO) { beforeFile.delete() }; _before.value = null
             true
         }
@@ -313,15 +328,15 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val (gone, stay) = _lists.value.partition { it.id in ids }
             if (gone.isEmpty()) return@withLock
             val newest = stay.maxByOrNull { it.updatedAt }?.id
-            val guides = if (keepGuides) gone.flatMap { it.guides } - stay.flatMap { it.guides }.toSet() else emptyList()
-            change(stay.map { if (it.id == newest && guides.isNotEmpty()) it.copy(guides = it.guides + guides.distinct()) else it })
+            val guides = if (keepGuides) gone.flatMap { it.guides + it.kept } - stay.flatMap { it.guides + it.kept }.toSet() else emptyList()
+            change(stay.map { if (it.id == newest && guides.isNotEmpty()) it.copy(kept = it.kept + guides.distinct()) else it })
         }
         onChannelsChanged?.invoke()
     }
 
     /** For a backup file, and only when its box was ticked: the playlists with their links. */
     fun exportLists(): kotlinx.serialization.json.JsonElement = json.encodeToJsonElement(TvLists.serializer(), TvLists(_lists.value, TvLists.NOW))
-    fun exportPrefs(): kotlinx.serialization.json.JsonElement = json.encodeToJsonElement(TvPrefs.serializer(), _joined.value.toKeep(_prefs.value))
+    fun exportPrefs(): kotlinx.serialization.json.JsonElement = json.encodeToJsonElement(TvPrefs.serializer(), _joined.value.tidy(_prefs.value))
     fun readLists(e: kotlinx.serialization.json.JsonElement): TvLists = json.decodeFromJsonElement(TvLists.serializer(), e)
     fun readPrefs(e: kotlinx.serialization.json.JsonElement): TvPrefs = json.decodeFromJsonElement(TvPrefs.serializer(), e)
 
@@ -332,8 +347,12 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun replace(p: TvPrefs?, l: TvLists?) {
         ready.await()
         lock.withLock {
-            if (l != null) { val now = if (l.version >= TvLists.NOW) l else withContext(Dispatchers.Default) { modern(l) }; write(listFile, TvLists.serializer(), now); setLists(now.lists) }
-            if (p != null) { write(prefsFile, TvPrefs.serializer(), p); _prefs.value = p }
+            val choices = p ?: _prefs.value
+            if (l != null) {
+                val now = if (l.version >= TvLists.NOW) l else withContext(Dispatchers.Default) { modern(l) }
+                val j = withContext(Dispatchers.Default) { Joined.of(now.lists, choices.channels) }
+                store(now.lists, if (p != null) j.tidy(choices) else j.adopt(choices), j)
+            } else { val fits = withContext(Dispatchers.Default) { _joined.value.adopt(choices) }; if (fits != _prefs.value) { write(prefsFile, TvPrefs.serializer(), fits); _prefs.value = fits } }
         }
         if (l != null) onChannelsChanged?.invoke()
     }

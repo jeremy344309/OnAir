@@ -230,7 +230,7 @@ private fun ListsPage(onDoubles: () -> Unit) {
     SettingsGroup(null) {
         for (l in lists) ListRow(l)
         if (lists.isEmpty()) SettingsNote(stringResource(R.string.tv_empty))
-        undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { repo.undo() } } }
+        undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { c.orSay { repo.undo() } } } }
     }
     SettingsGroup(stringResource(R.string.add_list)) { Column(Modifier.padding(16.dp)) { AddListButtons() } }
     if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups) { on -> repo.edit { it.copy(showBackups = on) } } }
@@ -265,7 +265,7 @@ private fun DoublesCard(onSee: () -> Unit) {
                 Text(stringResource(R.string.list_undo_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { asking = false; c.appScope.launch { repo.remove(older.map { it.id }.toSet(), keepGuides = true) } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { asking = false; c.appScope.launch { c.orSay { repo.remove(older.map { it.id }.toSet(), keepGuides = true) } } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { asking = false }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -336,7 +336,7 @@ private fun ListRow(l: TvList) {
     looked?.takeIf { it.first == l.id }?.second?.let { p -> PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; withContext(Dispatchers.Main) { note = if (r.isSuccess) R.string.list_updated else R.string.list_not_saved } } } }
     if (removing) AlertDialog(
         onDismissRequest = { removing = false }, text = { Text(stringResource(R.string.remove_list_confirm, l.name)) },
-        confirmButton = { TextButton(onClick = { removing = false; c.appScope.launch { c.tvChannels.remove(l.id) } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { removing = false; c.appScope.launch { c.orSay { c.tvChannels.remove(l.id) } } }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }

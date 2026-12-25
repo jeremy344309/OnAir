@@ -57,7 +57,7 @@ object Diag {
         // rule can find those among the other words.
         val prefs = context.getSharedPreferences("diag", Context.MODE_PRIVATE)
         if (prefs.getInt("scrubbed", 0) < SCRUB_VERSION) runCatching {
-            val gone = listOf(file, playFile, crashFile).all { !it.exists() || it.delete() }
+            val gone = listOf(file, playFile, crashFile).all { !it.exists() || it.delete() } && File(context.cacheDir, "reports").deleteRecursively()
             context.getSharedPreferences("life", Context.MODE_PRIVATE).edit().clear().apply()
             if (gone) prefs.edit().putInt("scrubbed", SCRUB_VERSION).apply()
         }
@@ -75,8 +75,10 @@ object Diag {
     fun scrubAll(text: String): String = text.lineSequence().joinToString("\n") { scrub(it) }
     // Links written the way they go inside another link.
     private val packedLink = Regex("(?i)\\b(?:https?|rtsps?|rtmps?|content|file)(?:%3A%2F%2F|:\\\\/\\\\/)\\S+")
+    // Android's own error texts name files by their folder ("primary:Music/…", "/storage/…"), and a name can hold anything: to the end of the line.
+    private val filePath = Regex("(?i)(?:/storage/|/sdcard/|/mnt/media_rw/|\\b(?:primary|raw|msf|[0-9a-f]{4}-[0-9a-f]{4})(?::|%3A)(?=\\S)).*")
     /** The rule for everything that is kept or shared: no file of yours by name, and of a link only its website. */
-    fun clean(text: String): String = packedLink.replace(hostsOnly(scrubAll(text)), "(a link)")
+    fun clean(text: String): String = filePath.replace(packedLink.replace(hostsOnly(scrubAll(text)), "(a link)"), "(a file)")
 
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
@@ -127,7 +129,7 @@ object Diag {
         else fileLinks.replace(message) { "a file of yours (#${it.value.hashCode().toUInt().toString(16)})" }
 
     fun log(tag: String, message0: String) {
-        val message = if ("://" in message0 || message0.contains("%3A%2F", true) || ":\\/\\/" in message0) clean(message0) else message0
+        val message = clean(message0)
         echo?.invoke("[$tag] $message")
         if (!enabled || !::file.isInitialized) return
         pending.add("${LocalDateTime.now().format(time)} [$tag] ${message.replace('\n', ' ').take(if (tag == "tv") 1_600 else 600)}")

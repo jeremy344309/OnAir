@@ -11,6 +11,8 @@ class Calls {
     private val open = ArrayList<Call>()
     @Volatile var stopped = false
         private set
+    /** The answer led to a website that is left alone just now: this is no failure. */
+    @Volatile var held = false
 
     @Synchronized fun add(c: Call): Call { if (stopped) c.cancel() else open += c; return c }
     @Synchronized fun stop() { stopped = true; open.forEach { it.cancel() }; open.clear() }

@@ -64,11 +64,34 @@ class Joined(
     /** [about]: the channels that were checked; [silent]: those of them that didn't answer. */
     fun checked(p: TvPrefs, about: Set<String>, silent: Set<String>): Set<String> = p.silent - about.flatMap(::copies).toSet() + silent.flatMap(::copies)
 
-    /** For a backup file: the shown ids (a copy's own id can hold a mark of this device). */
-    fun toKeep(p: TvPrefs): TvPrefs = view(p).copy(hidden = p.hidden, silent = p.silent)
+    /**
+     * The same choices said once: what several copies hold is put together under the shown one, and a
+     * mark is on every copy or on none. (A mark on one copy only, from before lists were joined, hides
+     * nothing now; left lying there it would hide the channel as soon as its lists change.)
+     */
+    fun tidy(p: TvPrefs): TvPrefs = if (groups.isEmpty()) p else view(p).let { v -> v.copy(hidden = everywhere(v.hidden), silent = everywhere(v.silent)) }
+    private fun everywhere(shown: Set<String>): Set<String> = shown.flatMapTo(LinkedHashSet()) { groups[it] ?: listOf(it) }
+
+    /**
+     * Choices that come from elsewhere: a backup without its lists, or lists that were removed and are
+     * added again. An id no list has means the one channel whose id differs only in the part that tells
+     * two lists apart. A hidden mark is all there is to go by then: it counts for every copy.
+     * @param among only ids of these channels may be meant (null: any)
+     */
+    fun adopt(p: TvPrefs, among: Set<String>? = null): TvPrefs {
+        val there = of.flatMapTo(HashSet()) { l -> l.channels.map { it.id } }
+        val lost = (p.favorites + p.recent + p.order + p.hidden + p.silent + p.channels.keys + listOfNotNull(p.last)).filterTo(LinkedHashSet()) { it !in there }
+        val by = if (lost.isEmpty()) emptyMap() else there.filter { among == null || it in among }.groupBy(::bare) { shown(it) }.mapValues { it.value.distinct().singleOrNull() }
+        val to = HashMap<String, String>(); for (id in lost) by[bare(id)]?.let { to[id] = it }
+        fun marks(m: Set<String>): Set<String> = m.filterTo(LinkedHashSet()) { it !in to && (among != null || it !in there) } + everywhere(m.mapNotNullTo(LinkedHashSet()) { to[it] ?: it.takeIf { among == null && it in there }?.let(::shown) })
+        return ChannelLists.renamed(p, to).copy(hidden = marks(p.hidden), silent = marks(p.silent))
+    }
 
     companion object {
         val NONE = Joined(emptyList(), emptyList(), emptyMap())
+        private val OF_LIST = Regex("@l[a-z0-9]+(-\\d+)?$")
+        /** An id without the part that tells the same name in two lists apart. */
+        private fun bare(id: String) = id.replace(OF_LIST, "")
         private val QUALITY = setOf("sd", "hd", "fhd", "uhd", "4k", "1080p", "720p", "hevc", "h265")
 
         /** A name to compare by. "Harbor 5+" is another channel than "Harbor 5". Empty: nothing to go by. */
@@ -79,7 +102,7 @@ class Joined(
             w.dropLastWhile { it in QUALITY }.ifEmpty { w }.joinToString(" ")
         }.filter { it.isNotEmpty() }.joinToString("|")
 
-        private class Entry(val c: TvChannel, val list: Int) {
+        private class Entry(val c: TvChannel, val list: Int, /** the country you gave this very entry */ val own: String?) {
             val name = plain(c.name)
             private val kind = if (c.backupOf != null || TvPlaces.isBackupGroup(c.group)) "b|" else "m|"
             private val guide = c.guideId?.trim()?.lowercase()?.ifEmpty { null }
@@ -94,20 +117,22 @@ class Joined(
         }
         private class Group(first: Entry) {
             val all = arrayListOf(first)
-            var country: String? = first.c.country
-            fun fits(e: Entry) = country == null || e.c.country == null || country == e.c.country
+            var country: String? = first.c.country; var own: String? = first.own
+            fun fits(e: Entry) = (country == null || e.c.country == null || country == e.c.country) && (own == null || e.own == null || own == e.own)
+            fun add(e: Entry) { all += e; if (country == null) country = e.c.country; if (own == null) own = e.own }
         }
 
         /**
          * Joins entries of different lists that are surely the same channel: the same name (or the
          * same guide channel with a name that differs only in a quality word) and no two different
          * countries. At most one entry of each list goes into a channel; where two would do, none does.
+         * @param choices to keep apart two entries that you gave different countries yourself
          */
-        fun of(lists: List<TvList>): Joined {
+        fun of(lists: List<TvList>, choices: Map<String, ChannelMemory> = emptyMap()): Joined {
             if (lists.size < 2) return Joined(lists, lists.flatMap { it.channels }.distinctBy { it.id }, emptyMap())
             val groups = ArrayList<Group>(); val seen = HashSet<String>()
             for ((n, list) in lists.withIndex()) {
-                val mine = list.channels.filter { seen.add(it.id) }.map { Entry(it, n) }
+                val mine = list.channels.filter { seen.add(it.id) }.map { Entry(it, n, choices[it.id]?.country?.ifEmpty { null }) }
                 val home = arrayOfNulls<Group>(mine.size)
                 if (n > 0) {
                     val taken = HashSet<Group>()
@@ -125,7 +150,7 @@ class Joined(
                         }
                     }
                 }
-                for (i in mine.indices) { val g = home[i]; if (g == null) groups += Group(mine[i]) else { g.all += mine[i]; if (g.country == null) g.country = mine[i].c.country } }
+                for (i in mine.indices) { val g = home[i]; if (g == null) groups += Group(mine[i]) else g.add(mine[i]) }
             }
             val several = LinkedHashMap<String, List<String>>()
             for (g in groups) if (g.all.size > 1) several[g.all[0].c.id] = g.all.map { it.c.id }
@@ -163,6 +188,20 @@ class Joined(
                 (before.copies(c.id).firstOrNull { it in there } ?: before.copies(c.id).firstNotNullOfOrNull { renamed[it] })?.let { out[c.id] = after.shown(it) }
             }
             return out
+        }
+
+        /**
+         * Your choices when the lists go back to [then]: only what the change did is taken back, and what
+         * was chosen since goes over to the ids of then.
+         * @param was your choices before the change (null: it didn't touch them); [left] as it left them
+         *   (null: version 2.2.0 wrote this down and didn't say), with what it renamed ([to])
+         */
+        fun undone(then: Joined, current: Joined, now: TvPrefs, was: TvPrefs?, left: TvPrefs?, to: Map<String, String>): TvPrefs {
+            val back = moves(current, then, emptyMap())
+            if (was == null) return ChannelLists.renamed(current.tidy(now), back)
+            if (left != null) return ChannelLists.renamed(ChannelLists.undone(was, left, now, to), back)
+            val guess = moves(then, current, emptyMap())
+            return ChannelLists.renamed(ChannelLists.undone(was, current.tidy(ChannelLists.renamed(was, guess)), current.tidy(now), guess), back)
         }
 
         /** Another copy of a channel you had hidden is hidden as well. */

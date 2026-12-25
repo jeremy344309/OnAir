@@ -189,6 +189,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
 
     fun isRecording(stationId: String?) = stationId != null && _state.value?.stationId == stationId && job?.isActive == true
 
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun start(station: Station, url: String, displayName: String) {
         stop()
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm"))
@@ -199,7 +200,7 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         RecordingService.start(context)
         com.israeliradio.app.Diag.log("record", "start ${station.id} ${com.israeliradio.app.Diag.safeUrl(url)}")
         hold.hold(maxMs + 60_000L)
-        job = scope.launch(Dispatchers.IO) {
+        job = scope.launch(Dispatchers.IO, kotlinx.coroutines.CoroutineStart.ATOMIC) { // (Atomic: stopped before it began, it still says how it ended.)
             var sink: Sink? = null
             var skipped = 0; var got = 0L; var error: String? = null
             val mine = { _state.value?.token == token }
@@ -255,10 +256,10 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
     class NotSound : IOException("This station sends something that can't be recorded")
 
     private fun isPlaylist(url: String): Boolean = runCatching {
-        http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
-            if (!r.isSuccessful) return false
-            val s = r.body?.source() ?: return false
-            s.request(64); String(s.buffer.clone().readByteArray(minOf(s.buffer.size, 64L)), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U")
+        cancellable(http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build())) { r ->
+            val s = if (r.isSuccessful) r.body?.source() else null
+            if (s == null) false
+            else { s.request(64); String(s.buffer.clone().readByteArray(minOf(s.buffer.size, 64L)), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U") }
         }
     }.getOrDefault(false)
 

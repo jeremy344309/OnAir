@@ -93,10 +93,13 @@ class Build221DeviceTest {
                 val got = CompletableDeferred<android.media.session.MediaSession.Token?>(); lateinit var b: MediaBrowser
                 main { b = MediaBrowser(ctx, ComponentName(ctx, PlaybackService::class.java), object : MediaBrowser.ConnectionCallback() { override fun onConnected() { got.complete(b.sessionToken) }; override fun onConnectionFailed() { got.complete(null) } }, null); b.connect() }
                 val token = withTimeoutOrNull(15_000) { got.await() }; if (token == null) s.problem("no connection of the old kind") else {
-                    val old = android.media.session.MediaController(ctx, token); s.must(old.queue.isNullOrEmpty(), "the queue with your files' names isn't handed out (${old.queue?.size})")
+                    val old = android.media.session.MediaController(ctx, token); val seen = java.util.Collections.synchronizedList(ArrayList<String>())
+                    main { old.registerCallback(object : android.media.session.MediaController.Callback() { override fun onQueueChanged(q: MutableList<android.media.session.MediaSession.QueueItem>?) { q?.forEach { seen += it.description.title.toString() + " " + it.description.mediaId } } }, android.os.Handler(android.os.Looper.getMainLooper())) }; s.must(old.queue.isNullOrEmpty(), "the queue with your files' names isn't handed out (${old.queue?.size})")
                     s.must(main { controller.hasNextMediaItem() }, "next still works in the app"); main { controller.seekToNextMediaItem() }; delay(1_500); s.must(main { controller.currentMediaItem?.mediaId == files[1].id }, "next goes to the second file"); s.must((old.playbackState?.actions ?: 0L) and android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L, "previous is still offered on the lock screen")
                     s.sh("cmd media_session dispatch previous"); delay(1_500); s.must(main { controller.currentMediaItem?.mediaId == files[0].id }, "a headset's button still works")
-                    main { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }; delay(4_000); s.log("queue of the radio: ${old.queue?.size}")
+                    main { controller.setMediaItem(MediaItem.Builder().setMediaId("galgalatz").build()); controller.prepare(); controller.play() }; delay(4_000); s.log("queue of the radio: ${old.queue?.size}, told about: ${seen.size}")
+                    // From the radio to your files: not even for a moment.
+                    main { controller.setMediaItems(files.map { MediaItem.Builder().setMediaId(it.id).setRequestMetadata(exact).build() }); controller.prepare(); controller.play() }; delay(4_000); s.must(old.queue.isNullOrEmpty() && seen.none { "PRIVATENAME" in it }, "no name of theirs was handed out in passing: ${seen.size} told")
                 }
                 main { b.disconnect(); controller.stop(); controller.clearMediaItems() }; val log = Diag.stored(); s.must("PRIVATENAME" !in log, "and no name of theirs is in the log")
             }

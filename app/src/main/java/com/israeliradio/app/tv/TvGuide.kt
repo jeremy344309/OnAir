@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -77,13 +78,15 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
 
     // (A moment later: the channels of a list just added are being put together.)
     fun refreshNow(force: Boolean = true, byHand: Boolean = true) { scope.launch { delay(400); runCatching { refresh(force, byHand) } } }
+    /** Asked for while a download was running: once more afterwards ([againByHand]: you asked for it yourself). */
     @Volatile private var again = false
+    @Volatile private var againByHand = false
 
-    private fun links(): List<String> = repo.lists.value.flatMap { it.guides }.distinct()
+    private fun links(): List<String> = repo.lists.value.flatMap { it.guides + it.kept }.distinct()
 
     /** Downloads what is due: every 12 hours, or sooner when a guide is running out. */
     suspend fun refresh(force: Boolean, byHand: Boolean = false, only: Set<String>? = null) = withContext(Dispatchers.IO) {
-        if (!one.tryLock()) { if (force) again = true; return@withContext }
+        if (!one.tryLock()) { if (force) { againByHand = againByHand || byHand; again = true }; return@withContext }
         try {
             repo.awaitLoaded()
             val links = links()
@@ -109,7 +112,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                 _version.value++
             }
             if (only == null) _waiting.value = waits
-        } finally { _updating.value = false; one.unlock(); if (again) { again = false; refreshNow(true, byHand = false) } }
+        } finally { _updating.value = false; one.unlock(); if (again) { val hand = againByHand; again = false; againByHand = false; refreshNow(true, hand) } }
     }
 
     private fun reason(e: Throwable): String = when (e) {
@@ -266,15 +269,15 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     }
 
     /** [nowNext], kept fresh once for every page that shows it, and only while one does. */
-    val current: StateFlow<Map<String, Pair<TvProgram?, TvProgram?>>> = version.transformLatest { while (true) { runCatching { nowNext(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(30_000) } }
+    val current: StateFlow<Map<String, Pair<TvProgram?, TvProgram?>>> = combine(version, repo.joined) { _, _ -> }.transformLatest { while (true) { runCatching { nowNext(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(30_000) } }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Channels that any guide has programmes for in the next day. */
-    val covered: StateFlow<Set<String>> = version.mapLatest { withContext(Dispatchers.IO) {
+    val covered: StateFlow<Set<String>> = combine(version, repo.joined) { _, j -> j }.mapLatest { joined -> withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         runCatching {
             db.readableDatabase.rawQuery("SELECT DISTINCT l.c FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?", arrayOf(now.toString(), (now + 24 * 3600_000L).toString()))
-                .use { c -> val joined = repo.joined.value; buildSet { while (c.moveToNext()) add(joined.shown(c.getString(0))) } }
+                .use { c -> buildSet { while (c.moveToNext()) add(joined.shown(c.getString(0))) } }
         }.getOrDefault(emptySet())
     } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
@@ -308,7 +311,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             try {
                 val d = db.writableDatabase
                 val had = d.rawQuery("SELECT shift FROM guide WHERE g = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getInt(0) else return@launch }
-                val by = ((repo.prefs.value.guideShift[key] ?: 0) - had) * 3600_000L
+                val by = (hours.coerceIn(-12, 12) - had) * 3600_000L
                 if (by == 0L) return@launch
                 d.beginTransactionNonExclusive()
                 try {

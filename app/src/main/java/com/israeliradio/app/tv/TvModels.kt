@@ -70,6 +70,8 @@ data class TvList(
     val updatedAt: Long = 0,
     val channels: List<TvChannel> = emptyList(),
     val guides: List<String> = emptyList(),
+    /** Guide links taken over from lists that were removed: a new copy of this list doesn't have them. */
+    val kept: List<String> = emptyList(),
 ) {
     override fun toString() = "TvList(${channels.size})"
 }

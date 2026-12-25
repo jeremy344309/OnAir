@@ -118,7 +118,10 @@ object ChannelLists {
         fun gone(after: Collection<String>, now: Collection<String>): Set<String> = (after - now.toSet()).flatMapTo(HashSet()) { back[it].orEmpty() + it }
         fun list(b: List<String>, a: List<String>, n: List<String>): List<String> {
             if (n == a) return b
-            val out = gone(a, n); return (b.filter { it !in out } + n.filter { it !in a }).distinct()
+            val out = gone(a, n); val stay = b.filter { it !in out }
+            // (Put into another order since: that order stays.)
+            val place = n.withIndex().associate { it.value to it.index }; val moved = n.filter { it in a } != a.filter { it in n }
+            return ((if (moved) stay.sortedBy { place[it] ?: place[to[it]] ?: n.size } else stay) + n.filter { it !in a }).distinct()
         }
         fun set(b: Set<String>, a: Set<String>, n: Set<String>): Set<String> = if (n == a) b else list(b.toList(), a.toList(), n.toList()).toSet()
         val memory = LinkedHashMap<String, ChannelMemory>()

@@ -536,7 +536,8 @@ class NowPlayingTracker(
 
     private fun setSong(st: Station, raw0: RawSong?, base: SongInfo? = null, matchTitle: String? = null) {
         val raw = raw0?.takeIf { it.key != hiddenKey }
-        if (raw?.key == songRaw?.key) return
+        // (Shazam can recognise what was only read off a file's name: from then on it counts as known.)
+        if (raw?.key == songRaw?.key && !(songRaw?.guessed == true && raw?.guessed == false)) return
         songRaw = raw
         enrichJob?.cancel()
         if (raw == null) {

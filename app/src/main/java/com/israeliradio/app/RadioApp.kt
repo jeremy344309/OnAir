@@ -98,6 +98,9 @@ class AppContainer(context: Context) {
         SupervisorJob() + Dispatchers.Default +
             kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Diag.log("error", "background task failed: $e") },
     )
+    private val app = context.applicationContext
+    /** Does something that saves; says so when it can't be saved. */
+    suspend fun orSay(work: suspend () -> Unit) { try { work() } catch (e: java.io.IOException) { com.israeliradio.app.data.SaveTrouble.say(app, "TV settings", e) } }
     private val ScheduleBrowserUa = com.israeliradio.app.schedule.ScheduleRepository.BROWSER_UA
     /** For stream servers and stations' sites. */
     val userAgent = "OnAir/${BuildConfig.VERSION_NAME} (Android)"
