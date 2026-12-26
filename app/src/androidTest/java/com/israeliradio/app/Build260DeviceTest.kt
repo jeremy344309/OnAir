@@ -84,7 +84,6 @@ class Build260DeviceTest {
         c.user.setSongIdMode(SongIdMode.OFF); c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", false); c.user.setOpenPlayer(true); c.user.setVisualizer(VisualizerStyle.BARS)
         val scenario = ActivityScenario.launch(MainActivity::class.java); language("en"); controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }
         try {
-            if (!box) s.step("the list, nothing playing") { chooser("01_silent") }
             main { controller.setMediaItem(MediaItem.Builder().setMediaId(st.id).build()); controller.prepare(); controller.play() }; s.must(until(20_000) { main { controller.isPlaying } }, "the station plays"); delay(1_500)
             main { c.nowPlaying.value = NowPlaying(st.id, song = SongInfo("Noa Arbel", "Paper Boats", year = 2019, artworkUrl = "${server.base}/face/4", complete = true)) }; delay(1_500)
             s.step("in the player") {
@@ -112,6 +111,7 @@ class Build260DeviceTest {
             if (!box) s.step("in Hebrew, nothing moves") {
                 language("he"); c.user.setVisualizer(VisualizerStyle.NEEDLES); delay(3_000); s.front(); delay(1_500); s.shot("40_he_player"); s.sh("settings put global animator_duration_scale 0"); chooser("41_he", "הגדרות", "נגן", "אנימציית צליל"); s.sh("settings put global animator_duration_scale 1"); language("en")
             }
+            if (!box) s.step("the list, nothing playing") { main { controller.stop() }; delay(1_500); chooser("01_silent") }
         } finally {
             s.step("putting things back") {
                 s.dev.unfreezeRotation(); main { controller.stop(); controller.clearMediaItems(); controller.release() }; c.user.removeFavorite(st.id); c.user.resetFavorites(); c.user.setVisualizer(VisualizerStyle.BARS); c.user.setSongIdMode(SongIdMode.AUTO); c.user.setSwitch("lyrics_lookup", true); c.user.setOpenPlayer(false); language("en"); c.user.setAppLanguage(""); server.close(); runCatching { scenario.close() }

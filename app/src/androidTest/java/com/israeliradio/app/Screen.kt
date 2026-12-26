@@ -25,10 +25,10 @@ class Screen(private val ctx: Context, private val tag: String) {
     val w get() = dev.displayWidth
     val h get() = dev.displayHeight
 
-    fun log(s: String) { report.append(s).append('\n'); File(out, "report_$tag.txt").writeText(report.toString()) }
+    fun log(s: String) { android.util.Log.i("CheckLog", s.take(300)); report.append(s).append('\n'); File(out, "report_$tag.txt").writeText(report.toString()) }
     fun problem(s: String) { problems += s; log("PROBLEM: $s"); shot("P${problems.size}") }
     fun must(ok: Boolean, s: String): Boolean { if (ok) log("ok: $s") else problem(s); return ok }
-    fun shot(name: String) { runCatching { ins.uiAutomation.takeScreenshot()?.let { b -> File(out, "${tag}_$name.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } } } }
+    fun shot(name: String) { android.util.Log.i("CheckLog", "picture $name"); runCatching { ins.uiAutomation.takeScreenshot()?.let { b -> File(out, "${tag}_$name.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 90, o) } } } }
     fun sh(cmd: String): String = dev.executeShellCommand(cmd)
     private fun one(s: BySelector, ms: Long): UiObject2? = dev.wait(Until.findObject(s), ms)
     /** The screen as it is now, not as it was read before. (Older versions forget what they read when their settings are set again.) */

@@ -81,10 +81,13 @@ jobs:
           fi
           adb install -r -d apks/new.apk; adb install -r -d apks/new-test.apk
           adb logcat -G 8M; adb logcat -c
+          # (Written down from outside while it runs: a device that freezes takes its own notes with it.)
+          (adb logcat -v time 2>/dev/null | grep --line-buffered -E "CheckLog|FATAL|ANR in|lowmemory|viz" | head -c 400000 > out/live.txt) &
           # (A test that hangs is cut off, and what it had written down is still saved.)
           timeout ${{ matrix.limit || 2700 }} adb shell am instrument -w -e class ${{ matrix.tests }} $P.test/$R > out/instrument.txt 2>&1
           # (The TV image lets nobody look into an app's shared folder: there the tests write into the app's own.)
           timeout 200 adb pull /sdcard/Android/data/$P/files/check out || adb exec-out run-as $P tar cf - -C files check | tar xf - -C out
+          tail -400 out/live.txt | cut -c1-300 > out/live_end.txt; rm -f out/live.txt
           timeout 100 adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|FATAL|ANR in|ExoPlayer|israeliradio" | tail -500 > out/logcat.txt
           true
           S
