@@ -293,6 +293,8 @@ map.on('load', () => {
     layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': false, 'icon-padding': 3, 'icon-anchor': 'bottom', 'symbol-sort-key': ['get', 'order'] } });
   ready = true;
   pending = null; tvPending = null;
+  // (Device test: where a flag is, to put a finger on it.)
+  if (q.get('diag') === '1') map.on('idle', () => { const l = map.queryRenderedFeatures({ layers: ['tv'] }); log('diag: flags ' + l.length + ' ' + l.slice(0, 6).map((f) => { const p = map.project(f.geometry.coordinates); return f.properties.country + '@' + Math.round(p.x * devicePixelRatio) + ',' + Math.round(p.y * devicePixelRatio); }).join(' ')); });
   // Credits folded into the small "i" button so they don't cover the station card.
   setTimeout(() => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e => e.classList.remove('maplibregl-compact-show')), 2500);
   log('step: loaded');

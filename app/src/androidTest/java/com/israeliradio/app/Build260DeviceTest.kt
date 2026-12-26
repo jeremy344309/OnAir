@@ -48,6 +48,36 @@ class Build260DeviceTest {
         val m = g.average(); return diff / n to kotlin.math.sqrt(g.sumOf { (it - m) * (it - m) } / g.size) / 3
     }
 
+    /** One map for radio and TV: flags, a country's channels, the filter, and the way back. */
+    @Test fun map() = runBlocking {
+        if (box) return@runBlocking
+        val server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx); com.israeliradio.app.ui.MapStatus.diag = true; com.israeliradio.app.ui.MapStatus.events.clear()
+        c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id)
+        c.tvChannels.add(server.list() + "#EXTINF:-1 tvg-country=\"FR\" tvg-language=\"French\" group-title=\"France - News\",Lumiere 7\n${server.base}/main.m3u8?fr\n#EXTINF:-1 tvg-country=\"BR\" tvg-language=\"Portuguese\" group-title=\"Brazil - Sports\",Praia Esporte HD\n${server.base}/main.m3u8?br\n#EXTINF:-1 tvg-country=\"INT\" tvg-language=\"English\" group-title=\"International - News\",Globe Desk\n${server.base}/main.m3u8?int\n", "Made-up list", null)
+        val scenario = ActivityScenario.launch(MainActivity::class.java); language("en")
+        val st = com.israeliradio.app.ui.MapStatus; fun flags() = st.events.toList().lastOrNull { "diag: flags" in it }.orEmpty()
+        try {
+            s.step("the map from the TV tab") {
+                s.front(); s.tap("TV"); delay(1_500); s.reach("World map"); s.shot("40_tv_tab"); s.tap("World map"); s.must(until(60_000) { st.ready }, "the map is there"); s.must(until(40_000) { st.shown > 50 }, "stations: ${st.shown}"); s.must(st.flags >= 3, "flags: ${st.flags}"); until(20_000) { flags().isNotEmpty() }; delay(4_000); s.shot("41_map_both"); s.log(flags())
+                s.seen("Radio and TV"); s.seen("Filter the map"); s.tap("TV", 1_500).let { }; delay(500)
+            }
+            s.step("a country's channels") {
+                s.dev.findObjects(By.text("TV")).minByOrNull { it.visibleBounds.top }?.click(); delay(3_500); s.shot("42_map_tv"); s.log(flags())
+                val at = Regex("([A-Z]{2})@(\\d+),(\\d+)").find(flags()); s.must(at != null, "a flag on the screen"); if (at != null) {
+                    val w = s.dev.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds; s.dev.click(at.groupValues[2].toInt() + (w?.left ?: 0), at.groupValues[3].toInt() - 30 + (w?.top ?: 0)); delay(2_000); s.shot("43_country"); s.must(s.dev.findObject(By.textContains("TV channel")) != null, "its channels"); s.back(); delay(800)
+                }
+                s.tap("No single country: 1 channels"); delay(1_200); s.shot("44_no_country"); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.shot("45_watching"); s.back(); delay(2_500); s.seen("Filter the map"); main { c.tv.stop() }
+            }
+            s.step("the filter") {
+                s.tap("Radio and TV"); delay(1_500); s.tap("Filter the map"); delay(1_500); s.shot("46_filter"); s.tap("News"); delay(1_500); s.shot("47_filter_news"); s.reach("Radio: sound quality"); s.shot("48_filter_low"); s.tap("Show the map"); delay(3_000); s.shot("49_map_news"); s.must(st.flags in 1..4, "news: ${st.flags}")
+                s.tap("News"); delay(1_000); s.reach("Only TV has these", 3); s.tap("Kids"); delay(800); s.tap("Show everything"); delay(800); s.tap("Show the map"); delay(1_500); s.back(); delay(1_000); s.seen("World map")
+            }
+            s.step("in Hebrew, from the radio tab") { language("iw"); s.tap("רדיו"); delay(1_500); s.reach("מפת העולם"); s.shot("50_he_radio"); s.tap("מפת העולם"); until(40_000) { st.ready && st.shown > 50 }; delay(6_000); s.shot("51_he_map"); s.tap("סינון המפה"); delay(1_500); s.shot("52_he_filter"); s.back(); language("en") }
+            s.log("  " + st.events.filter { "error" in it }.take(5).joinToString("\n  "))
+        } finally { scenario.close(); server.close(); st.diag = false; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id) }
+        s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
+    }
+
     @Test fun pictures() = runBlocking {
         val server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx); s.sh("settings put global animator_duration_scale 1")
         val st = Station("custom:harbor260", "Harbor FM", streams = listOf("${server.base}/harbor.mp3")); c.registry.remember(st); if (!c.user.isFavorite(st.id)) c.user.toggleFavorite(st)
