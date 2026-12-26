@@ -46,7 +46,7 @@ class PianoProbe {
         )
         var now: (Canvas) -> Unit = {}
         sc.onActivity { a -> a.addContentView(object : View(a) { override fun onDraw(c: Canvas) { c.drawColor(Color.BLACK); c.translate(40f, 200f); now(c); t++; invalidate() } }, ViewGroup.LayoutParams(-1, -1)) }
-        for ((name, f) in stages) { s.log("now: $name"); sc.onActivity { now = f; t = 0 }; Thread.sleep(8_000); s.log("drawn: $t"); s.shot(name.replace(' ', '_').replace(",", "")) }
+        for ((name, f) in stages) { s.log("now: $name"); now = f; t = 0; Thread.sleep(8_000); s.log("drawn: $t"); s.shot(name.replace(' ', '_').replace(",", "")) }
         s.log("== done, 0 problems"); runCatching { sc.close() }
     }
 }

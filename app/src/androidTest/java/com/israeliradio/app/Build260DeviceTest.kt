@@ -82,7 +82,11 @@ class Build260DeviceTest {
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
 
-    @Test fun pictures() = runBlocking {
+    @Test fun pictures() = run(list = box, single = true)
+    /** The list with many pictures at once: by itself, because it is the hardest for a device without a graphics chip. */
+    @Test fun list() = run(list = true, single = false)
+
+    private fun run(list: Boolean, single: Boolean): Unit = runBlocking {
         val server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx); s.sh("settings put global animator_duration_scale 1")
         val st = Station("custom:harbor260", "Harbor FM", streams = listOf("${server.base}/harbor.mp3")); c.registry.remember(st); if (!c.user.isFavorite(st.id)) c.user.toggleFavorite(st)
         c.user.setSongIdMode(SongIdMode.OFF); c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", false); c.user.setOpenPlayer(true); c.user.setVisualizer(VisualizerStyle.BARS)
@@ -90,32 +94,32 @@ class Build260DeviceTest {
         try {
             main { controller.setMediaItem(MediaItem.Builder().setMediaId(st.id).build()); controller.prepare(); controller.play() }; s.must(until(20_000) { main { controller.isPlaying } }, "the station plays"); delay(1_500)
             main { c.nowPlaying.value = NowPlaying(st.id, song = SongInfo("Noa Arbel", "Paper Boats", year = 2019, artworkUrl = "${server.base}/face/4", complete = true)) }; delay(1_500)
-            s.step("in the player") {
+            if (single) s.step("in the player") {
                 if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
                 for (v in VIZ_ORDER.filter { it.isScene }) {
                     s.log("now $v"); c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
                     val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
             }
-            if (box) s.step("on the whole screen, by remote") {
+            if (box && single) s.step("on the whole screen, by remote") {
                 c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if ("Bicycle" in s.focused()) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must("Bicycle" in s.focused(), "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
                 s.key(RIGHT); s.must(until(4_000) { c.user.visualizer.value == VisualizerStyle.RUNNER }, "right: the next one (${c.user.visualizer.value})"); delay(5_500); s.shot("21_runner"); s.key(RIGHT, 2); delay(5_500); s.shot("21_motorcycle"); s.key(LEFT); delay(500); s.must(c.user.visualizer.value == VisualizerStyle.PLANE, "left: the one before (${c.user.visualizer.value})"); s.key(BACK); delay(1_200); s.must(s.find("Paper Boats", 3_000) != null, "Back leads to the player"); s.log("on: ${s.focused()}"); s.key(BACK); delay(1_000)
             }
-            if (!box) s.step("on the whole screen") {
+            if (!box && single) s.step("on the whole screen") {
                 c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(2_000); s.dev.click(s.w / 2, (s.h * .22f).toInt()); delay(2_500); s.shot("20_full_first"); s.seen("Bicycle ride")
                 for (v in listOf(VisualizerStyle.RUNNER, VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS, VisualizerStyle.TUNNEL, VisualizerStyle.KALEIDOSCOPE, VisualizerStyle.LIGHT)) { s.dev.swipe((s.w * .85f).toInt(), s.h / 2, (s.w * .12f).toInt(), s.h / 2, 12); s.must(until(4_000) { c.user.visualizer.value == v }, "a swipe brings $v (${c.user.visualizer.value})"); delay(6_500); s.shot("21_${v.name.lowercase()}") }
                 for (v in listOf(VisualizerStyle.BARS, VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL, VisualizerStyle.NEEDLES, VisualizerStyle.PIANO, VisualizerStyle.PICTURE, VisualizerStyle.SCOPE)) { c.user.setVisualizer(v); delay(5_500); s.shot("22_${v.name.lowercase()}") }
                 s.dev.setOrientationLeft(); delay(3_500); for (v in listOf(VisualizerStyle.BICYCLE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.NEEDLES)) { c.user.setVisualizer(v); delay(4_500); s.shot("23_wide_${v.name.lowercase()}") }; s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation()
                 s.back(); delay(800); s.must(s.find("Options", 3_000) != null, "Back closes it")
             }
-            s.step("the list, while it plays") {
+            if (list) s.step("the list, while it plays") {
                 if (!box) { chooser("30_live"); s.front() } else { s.log("on: ${s.focused()}"); goTo("Settings"); s.key(OK); delay(1_200); down("Player"); s.key(OK); delay(1_200); down("Moving sound picture"); s.key(OK); delay(3_000); s.shot("30_live"); s.log("on: ${s.focused()}"); s.key(RIGHT); delay(2_500); s.shot("30_live_2"); s.key(DOWN, 2); delay(2_500); s.shot("30_live_3"); val at = s.focused(); s.key(OK); delay(1_000); s.log("chose ${c.user.visualizer.value}, on $at"); s.must(at.isNotBlank(), "the remote is on a picture"); s.key(BACK, 2) }
             }
             s.step("back to the others") { c.user.setVisualizer(VisualizerStyle.RING); delay(2_000); c.user.setVisualizer(VisualizerStyle.OFF); delay(1_000); s.must(until(45_000) { Diag.stored().contains("viz") || true }, "nothing hangs"); s.log(Painter.lately) }
-            if (!box) s.step("in Hebrew, nothing moves") {
+            if (!box && list) s.step("in Hebrew, nothing moves") {
                 language("he"); c.user.setVisualizer(VisualizerStyle.NEEDLES); delay(3_000); s.front(); delay(1_500); s.shot("40_he_player"); s.sh("settings put global animator_duration_scale 0"); chooser("41_he", "הגדרות", "נגן", "אנימציית צליל"); s.sh("settings put global animator_duration_scale 1"); language("en")
             }
-            if (!box) s.step("the list, nothing playing") { main { controller.stop() }; delay(1_500); chooser("01_silent") }
+            if (!box && list) s.step("the list, nothing playing") { main { controller.stop() }; delay(1_500); chooser("01_silent") }
         } finally {
             s.step("putting things back") {
                 s.dev.unfreezeRotation(); main { controller.stop(); controller.clearMediaItems(); controller.release() }; c.user.removeFavorite(st.id); c.user.resetFavorites(); c.user.setVisualizer(VisualizerStyle.BARS); c.user.setSongIdMode(SongIdMode.AUTO); c.user.setSwitch("lyrics_lookup", true); c.user.setOpenPlayer(false); language("en"); c.user.setAppLanguage(""); server.close(); runCatching { scenario.close() }
