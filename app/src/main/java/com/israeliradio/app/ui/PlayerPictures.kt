@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,11 +57,11 @@ fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, title: B
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title) Text(stringResource(R.string.pictures_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         if (!photos) Text(stringResource(R.string.pictures_need_photos), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        for (pair in all.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (pair in all.chunked(2)) Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (l in pair) {
                 val on = l == now; val can = photos || l == PlayerLayout.LARGE; val c = MaterialTheme.colorScheme
                 Column(
-                    Modifier.weight(1f).alpha(if (can) 1f else .45f).clip(RoundedCornerShape(20.dp)).background(if (on) c.secondaryContainer else c.surfaceContainerHigh)
+                    Modifier.weight(1f).fillMaxHeight().alpha(if (can) 1f else .45f).clip(RoundedCornerShape(20.dp)).background(if (on) c.secondaryContainer else c.surfaceContainerHigh)
                         .border(if (on) 3.dp else 1.dp, if (on) c.primary else c.outlineVariant, RoundedCornerShape(20.dp)).boxFirst(on)
                         .selectable(on, enabled = can, role = Role.RadioButton) { onPick(l) }.padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
