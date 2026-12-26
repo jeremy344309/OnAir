@@ -311,8 +311,9 @@ internal fun radioItems(stations: List<Station>, from: Long, to: Long, /** anoth
     val out = remember(from) { mutableStateMapOf<String, List<GuideItem>>() }
     val bad = remember(from) { mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(from, stations.map { it.id }, tries) {
-        for (st in stations) if (tries == 0 || bad.remove(st.id) != null || st.id !in out) launch {
-            try {
+        for (st in stations) launch {
+            // (Asked again: only those that failed; the others just go on being kept up to date.)
+            if (tries == 0 || bad.remove(st.id) != null || st.id !in out) try {
                 out[st.id] = c.schedules.programsBetween(st, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)).filterNot { ScheduleRepository.isShortItem(it) }
                     .map { GuideItem(st.id, it.start.toEpochMilli(), it.end?.toEpochMilli() ?: (it.start.toEpochMilli() + 3600_000L), it.title, it.host, it.typical) }.sortedBy { it.start }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { bad[st.id] = true }
@@ -323,7 +324,7 @@ internal fun radioItems(stations: List<Station>, from: Long, to: Long, /** anoth
                 if (known.any { now in it.start until it.end }) break
                 val on = try { c.schedules.onNow(st) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: break
                 val end = on.end?.toEpochMilli()?.takeIf { it > now }
-                out[st.id] = (known.filter { it.start > now || it.end <= now } + GuideItem(st.id, minOf(on.start.toEpochMilli(), now), end ?: (now + 30 * 60_000L), on.title, on.host, open = end == null)).sortedBy { it.start }
+                out[st.id] = (known.filter { (it.start > now || it.end <= now) && it.start != minOf(on.start.toEpochMilli(), now) } + GuideItem(st.id, minOf(on.start.toEpochMilli(), now), end ?: (now + 30 * 60_000L), on.title, on.host, open = end == null)).sortedBy { it.start }
                 kotlinx.coroutines.delay(120_000)
             }
         }

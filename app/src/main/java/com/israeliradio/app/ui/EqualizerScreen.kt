@@ -77,6 +77,10 @@ fun EqualizerPanel(vm: PlayerViewModel) {
     var picked by remember(now.key) { androidx.compose.runtime.mutableStateOf(now) }
     val eq = own[picked.key] ?: base
     fun save(s: EqSettings) { vm.setEq(picked.key, s) }
+    // Sliders set by hand would go: on a phone there is an Undo, on a TV it is asked first.
+    val box = LocalBox.current; var instead by remember { androidx.compose.runtime.mutableStateOf<EqSettings?>(null) }
+    fun replace(s: EqSettings) { if (box && eq.preset == "custom") instead = s else vm.setEqPreset(picked.key, eq, s) }
+    instead?.let { x -> AskFirst(stringResource(R.string.eq_replace_ask), stringResource(R.string.eq_replace_btn), { instead = null }) { save(x) } }
     val hebrew = isHebrew()
     // Sliders move freely; the setting is saved when a slider is let go.
     val gains = remember(eq) { mutableStateListOf<Float>().apply { addAll(eq.gains) } }
@@ -110,7 +114,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
             EqPresets.ALL.forEach { p ->
                 FilterChip(
                     selected = eq.preset == p.id,
-                    onClick = { vm.setEqPreset(picked.key, eq, EqSettings(enabled = true, preset = p.id, gains = p.gains)) },
+                    onClick = { replace(EqSettings(enabled = true, preset = p.id, gains = p.gains)) },
                     label = { Text(p.label(hebrew)) },
                 )
             }
@@ -118,6 +122,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
         }
         // When this sound is the right one.
         Text(stringResource(when (eq.preset) { "custom" -> R.string.eq_when_custom; "flat" -> R.string.eq_when_flat; "bass" -> R.string.eq_when_bass; "treble" -> R.string.eq_when_treble; "vocal" -> R.string.eq_when_voice; "car" -> R.string.eq_when_car; "night" -> R.string.eq_when_night; else -> R.string.eq_when_music }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (!box) UndoBar()
         Spacer(Modifier.height(12.dp))
         // A frequency scale (low notes on the left, sliders up = louder) reads the same in every language.
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -142,7 +147,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             // A headset you no longer have.
             val name = outputName(picked); if (picked.key in own && picked.key.startsWith("bt:") && picked.key != now.key) TextButton(onClick = { vm.forgetEq(picked.key, name); picked = now }) { Text(stringResource(R.string.eq_forget)) }
-            TextButton(onClick = { vm.setEqPreset(picked.key, eq, EqSettings(enabled = eq.enabled, preset = "flat", gains = List(10) { 0f })) }) {
+            TextButton(onClick = { replace(EqSettings(enabled = eq.enabled, preset = "flat", gains = List(10) { 0f })) }) {
                 Text(stringResource(R.string.eq_reset))
             }
         }

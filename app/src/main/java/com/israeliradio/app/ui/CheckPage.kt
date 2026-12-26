@@ -132,7 +132,7 @@ private fun Ready(vm: PlayerViewModel, check: DeviceCheck, picked: List<String>,
         SettingsNote(stringResource(if (box) R.string.ck_intro_box else R.string.ck_intro))
         SettingsGroup(stringResource(R.string.ck_how_long)) {
             PressRow(RowAct.Choose(!full) { full = false }, Modifier.boxFirst()) { RadioButton(!full, null); Spacer(Modifier.width(14.dp)); ChoiceWords(stringResource(R.string.ck_quick), stringResource(R.string.ck_quick_desc), stringResource(R.string.ck_quick_best)) }
-            PressRow(RowAct.Choose(full) { full = true }) { RadioButton(full, null); Spacer(Modifier.width(14.dp)); ChoiceWords(stringResource(R.string.ck_full), stringResource(R.string.ck_full_desc) + " " + stringResource(R.string.ck_full_when), null) }
+            PressRow(RowAct.Choose(full) { full = true }) { RadioButton(full, null); Spacer(Modifier.width(14.dp)); ChoiceWords(stringResource(R.string.ck_full), stringResource(R.string.ck_full_desc) + ". " + stringResource(R.string.ck_full_when), null) }
         }
         SettingsGroup(stringResource(R.string.tab_tv)) {
             if (channels.isEmpty()) SettingsNote(stringResource(R.string.ck_tv_none)) else if (!box && !tvTab) SettingsNote(stringResource(R.string.ck_tv_off))

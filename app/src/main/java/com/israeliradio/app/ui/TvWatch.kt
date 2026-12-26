@@ -492,8 +492,9 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
     val repo = LocalContext.current.container.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf("") }
+    val moved = stringResource(R.string.moved_fmt, own(c.displayName(isHebrew())))
     when (page) { "guide" -> { GuidePicker(c, onClose); return }; "place" -> { PlaceSheet(repo.find(c.id) ?: c, onClose); return }; "check" -> { LinksSheet(repo.find(c.id) ?: c, onClose); return }
-        "to" -> { TextDialog(stringResource(R.string.move_to_place), "", stringResource(R.string.move_to_place_note), KeyboardType.Number, stringResource(R.string.ok_word), onClose, stringResource(R.string.move_to_place_note)) { t -> t.toIntOrNull()?.let { repo.moveTo(c.id, it - 1) } }; return } }
+        "to" -> { TextDialog(stringResource(R.string.move_to_place), "", stringResource(R.string.move_to_place_note), KeyboardType.Number, stringResource(R.string.ok_word), onClose, stringResource(R.string.move_to_place_note)) { t -> t.toIntOrNull()?.let { val sort = prefs.sort; val was = prefs.order; repo.moveTo(c.id, it - 1); UndoNotes.say(moved) { repo.putOrder(sort, was) } } }; return } }
     val fav = c.id in prefs.favorites
     TvSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -520,10 +521,12 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
 @Composable
 private fun LinksSheet(c: TvChannel, onClose: () -> Unit) {
     val con = LocalContext.current.container; val repo = con.tvChannels; val book by repo.links.data.collectAsStateWithLifecycle(); val run by con.tvTest.state.collectAsStateWithLifecycle()
-    LaunchedEffect(c.id) { if (!run.running) { con.tv.stop(); con.tvTest.start(listOf(c)) } }
+    var other by remember { mutableStateOf(false) }
+    LaunchedEffect(c.id) { if (run.running) other = true else { con.tv.stop(); con.tvTest.startOne(c) } }
     TvSheet(onClose) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Text(c.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        if (run.running) { Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+        if (other) Text(stringResource(R.string.check_other), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        if (run.running && !other) { Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
         c.sources.forEachIndexed { i, s -> val l = book.links[repo.links.key(s)]
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text((if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)

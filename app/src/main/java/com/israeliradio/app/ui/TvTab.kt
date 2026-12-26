@@ -92,7 +92,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var options by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying()) { tv.play(last); watching = true } }
+    LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running) { tv.play(last); watching = true } }
     if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.
@@ -194,7 +194,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
                 FilterButton(onClick = onFilter)
             }
         }
-        if (b.shown.isEmpty()) { item(key = "none") { if (b.channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else NothingLeft() }; return@LazyColumn }
+        if (b.shown.isEmpty()) { item(key = "none") { if (b.channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else NothingLeft(b.unknownPicture) }; return@LazyColumn }
         if (b.unknownPicture > 0) item(key = "unknown") { UnknownPicture(b.unknownPicture) }
         // (One country, or none said: straight to the categories.)
         if (!b.oneCountry) item(key = "tabs") { TextTabs(listOf(stringResource(R.string.by_country), stringResource(R.string.by_category)), if (prefs.byCategory) 1 else 0) { i -> repo.edit { it.copy(byCategory = i == 1) } } }
@@ -235,10 +235,11 @@ internal fun UnknownPicture(n: Int) = Text(pluralStringResource(R.plurals.pictur
 
 /** The filter leaves nothing: said so, with the way out. */
 @Composable
-private fun NothingLeft() {
+private fun NothingLeft(/** channels of which nobody knows how sharp they are */ unknown: Int = 0) {
     val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Text(stringResource(if (prefs.filter.active) R.string.filter_nothing else R.string.group_empty), style = MaterialTheme.typography.bodyLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (unknown > 0) UnknownPicture(unknown)
         if (prefs.filter.active) Button(colors = mainButton(), onClick = { repo.edit { it.copy(filter = TvFilter()) } }) { Text(stringResource(R.string.clear_filter)) }
     }
 }
@@ -269,7 +270,7 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
         // What to show: the language first, then the categories (or countries), each with how many there are.
         ChipRow(if (choices.size > 1) listOf(null to stringResource(R.string.all) + " " + (here?.count ?: 0)) + choices.map { it.key to (if (isCountry) categoryName(it.key, own) else placeChip(it.key)) + " " + it.count } else emptyList(), pick, first = { FilterButton(onClick = onFilter) }) { chosen = it; sub = null }
         if (subs.isNotEmpty()) ChipRow(listOf(null to stringResource(R.string.all_of_fmt, categoryName(category.orEmpty(), own))) + subs.map { it.key to subName(it.key) + " " + it.count }, part) { sub = it }
-        if (list.isEmpty()) { NothingLeft(); return@Column }
+        if (list.isEmpty()) { NothingLeft(b.unknownPicture); return@Column }
         if (b.unknownPicture > 0) UnknownPicture(b.unknownPicture)
         HoldHint()
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {

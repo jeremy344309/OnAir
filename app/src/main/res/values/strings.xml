@@ -1087,8 +1087,8 @@
         <item quantity="other">%d more channels aren\'t shown: their picture quality isn\'t known yet. The channel check in TV settings finds it out.</item>
     </plurals>
     <plurals name="check_links_n">
-        <item quantity="one">%1$d link, about %2$s</item>
-        <item quantity="other">%1$d links, about %2$s</item>
+        <item quantity="one">%1$d link, %2$s</item>
+        <item quantity="other">%1$d links, %2$s</item>
     </plurals>
     <plurals name="check_btn_n">
         <item quantity="one">Check %d link</item>
@@ -1180,7 +1180,7 @@
     <string name="silent_note">A channel can be off for an hour. Check them again before you hide them; favorites are never hidden here.</string>
     <string name="show_them_again">Show them again</string>
     <string name="check_this">Check this channel</string>
-    <string name="check_this_desc">Tries each of its links now</string>
+    <string name="check_this_desc">Tries each of its links now. A channel that is playing stops first.</string>
     <string name="link_ok">Works</string>
     <string name="link_ok_fmt">Works, up to %s</string>
     <string name="link_unknown">Not checked yet</string>
@@ -1210,7 +1210,7 @@
     <string name="queue_title">Stations for Previous and Next</string>
     <string name="queue_desc">The list you chose this station from, or your favorites. After the last one comes the first.</string>
     <string name="quality_note">A change can stop the sound for a moment.</string>
-    <string name="quality_auto_best">Best sound, and it saves itself when the signal is weak.</string>
+    <string name="quality_auto_best">Right for almost everyone.</string>
     <string name="person_looking">Looking for dates…</string>
     <string name="person_no_photo">No free photo of this person was found.</string>
     <string name="person_nothing">No photo or dates were found for this person.</string>
@@ -1230,7 +1230,7 @@
     <string name="eq_best_off">Recommended: off. Stations already sound as they mean to.</string>
     <string name="eq_replaced">Your own slider settings were replaced</string>
     <string name="eq_forgotten_fmt">The sound for %s was deleted. The general sound is used now.</string>
-    <string name="look_press">Press one and the whole app changes. Press another to change it back.</string>
+    <string name="look_press">Press another one to change it back.</string>
     <string name="home_reset_done">Home is back to how it came</string>
     <string name="home_short_done">Home is shorter now</string>
     <string name="pic_when_row">Room for four people, and the cover stays large</string>
@@ -1250,7 +1250,7 @@
     <string name="tip_open_player">Turn off if you like to try several stations in a row.</string>
     <string name="tip_photos">Turn off if you want only the cover.</string>
     <string name="tip_years">Turn off if the numbers beside the names bother you.</string>
-    <string name="tip_lyrics">You see at once if there are words. Turn off if you don\'t want song names sent to LRCLIB.</string>
+    <string name="tip_lyrics">You see at once if there are words.</string>
     <string name="tip_leveler">Turn off with good speakers, to hear stations exactly as they send.</string>
     <string name="tip_living">Turn off to save battery, or if movement bothers you.</string>
     <string name="tip_mood">Turn off for the same calm movement always.</string>
@@ -1260,14 +1260,11 @@
     <string name="tip_car_photos">Turn off if the cover looks too full.</string>
     <string name="tip_car_writers">Turn off if the car\'s screen is small.</string>
     <string name="tip_log">Without it nobody can see what went wrong.</string>
-    <string name="tip_backups">The list stays short, and backups work anyway.</string>
-    <string name="tip_thumbs">Turn off if a channel elsewhere at home stops while you look through the lists.</string>
     <string name="tip_start_last">Turn on if you nearly always watch the same channel.</string>
     <string name="tip_refresh">Turn on if text running along the bottom jerks.</string>
     <string name="tip_pip">You don\'t lose the channel when you answer a message.</string>
-    <string name="tip_screen_off">The channel goes on like a radio, also in your pocket.</string>
     <string name="tip_guide_mobile">Wi-Fi at home is enough: the guide holds several days.</string>
-    <string name="tip_ck_pictures">A picture shows more than words, and you see each one before you share.</string>
+    <string name="tip_ck_pictures">A picture shows more than words.</string>
     <string name="diag_off_ask">Turn it off and delete the log? If something is wrong now, share a report first.</string>
     <string name="diag_off_btn">Turn off and delete</string>
     <string name="song_id_best">You get song names everywhere, and it only listens where it has to.</string>
@@ -1306,4 +1303,13 @@
     <string name="ck_tv_slow_net">The internet here is slower than this channel needs, so it may stop.</string>
     <string name="ck_tv_soft_fmt">The picture stayed soft: %1$dp, and the channel also has %2$dp. Usually the connection is too slow, or it needs a minute.</string>
     <string name="ck_page_cut_fmt">%1$d of the app\'s own words don\'t fit on the screen, such as “%2$s”</string>
+    <string name="reason_unreadable">The file couldn\'t be opened. Check that it is still there, or choose another one.</string>
+    <string name="reason_not_ours">The file isn\'t a genuine OnAir update, so it wasn\'t installed. Get the app from its official page.</string>
+    <string name="eq_replace_ask">Your own slider settings for this speaker will be replaced. There is no undo.</string>
+    <string name="eq_replace_btn">Replace</string>
+    <string name="sort_restart_ask">Your own order is replaced by the channel numbers. There is no undo.</string>
+    <string name="moved_fmt">%s was moved. Your own order is on now.</string>
+    <string name="check_other">A longer channel check is running, so this channel isn\'t tried now. Below is what is known already.</string>
+    <string name="about_fmt">about %s</string>
+    <string name="check_nearly">Nearly done</string>
 </resources>

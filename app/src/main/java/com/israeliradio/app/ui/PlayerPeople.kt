@@ -75,7 +75,9 @@ fun placesFor(people: List<SongPerson>, hosts: List<SongPerson>, places: Int, ok
 /** Later finds fill empty places; nobody who is shown leaves or changes places with another. */
 fun fillPlaces(shown: List<SongPerson>, wanted: List<SongPerson>, places: Int): List<SongPerson> {
     if (shown.isEmpty()) return wanted.take(places)
-    val more = wanted.filter { w -> shown.none { same(it, w) } }.take((places - shown.size).coerceAtLeast(0))
+    // (A picture that stands there already isn't shown for a second person.)
+    fun picture(p: SongPerson) = p.info?.imageUrl?.let(com.israeliradio.app.songinfo.PeopleLookup::pictureKey); val taken = shown.mapNotNull(::picture).toSet()
+    val more = wanted.filter { w -> shown.none { same(it, w) } && picture(w).let { it == null || it !in taken } }.take((places - shown.size).coerceAtLeast(0))
     val all = shown + more
     return all.filter { !it.host } + all.filter { it.host }
 }

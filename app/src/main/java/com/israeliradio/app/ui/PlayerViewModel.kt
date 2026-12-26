@@ -549,7 +549,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         near.forEach { c.registry.remember(it) }; c.registry.remember(station)
         withController { mc ->
             // Already playing this station: just show it, don't restart the stream.
-            if (mc.currentMediaItem?.mediaId == station.id && mc.playWhenReady) return@withController
+            if (mc.currentMediaItem?.mediaId == station.id && mc.playWhenReady && near.size < 2) return@withController
             val list = MediaItem.RequestMetadata.Builder().setExtras(android.os.Bundle().apply { if (near.size > 1) putStringArray(com.israeliradio.app.playback.MediaIds.FROM, near.map { it.id }.toTypedArray()) }).build()
             mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).setRequestMetadata(list).build())
             mc.prepare()

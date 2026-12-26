@@ -72,12 +72,13 @@ private fun RowIcon(icon: Int?) {
 }
 
 @Composable
-private fun RowTexts(title: String, summary: String?, modifier: Modifier, danger: Boolean = false) {
+private fun RowTexts(title: String, summary: String?, modifier: Modifier, danger: Boolean = false, /** advice, a little stronger than the description */ said: String? = null) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         if (!summary.isNullOrBlank()) {
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8, overflow = TextOverflow.Ellipsis)
         }
+        if (said != null) Text(said, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .9f), modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -107,8 +108,8 @@ fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
 fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, /** which way is better for most people; null: a matter of taste */ best: Boolean? = null, /** when to do otherwise */ tip: Int? = null, onChange: (Boolean) -> Unit) {
     PressRow(RowAct.Switch(checked) { onChange(!checked) }, enabled = enabled) {
         RowIcon(icon)
-        val said = tip?.let { (if (best != null) stringResource(if (best) R.string.best_on else R.string.best_off) + " " else "") + stringResource(it) }
-        RowTexts(title, listOfNotNull(summary, said).joinToString("\n").ifEmpty { null }, Modifier.weight(1f))
+        val said = listOfNotNull(best?.let { stringResource(if (it) R.string.best_on else R.string.best_off) }, tip?.let { stringResource(it) }).joinToString(" ").ifEmpty { null }
+        RowTexts(title, summary, Modifier.weight(1f), said = said)
         Spacer(Modifier.width(Spacing.m))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }

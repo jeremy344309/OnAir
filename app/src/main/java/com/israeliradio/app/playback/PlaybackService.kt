@@ -196,7 +196,9 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { (f, r, m) ->
                     if (!::session.isInitialized) return@collect
-                    requeue(c.user.state.value.favorites)
+                    // (Only a change of the favorites: every station played changes "recently played", and would put the one you came from out of the queue.)
+                    if (queuedFavorites != null && queuedFavorites != f) requeue(c.user.state.value.favorites)
+                    queuedFavorites = f
                     session.notifyChildrenChanged(MediaIds.FAVORITES, f.size, null)
                     session.notifyChildrenChanged(MediaIds.RECENT, r.size, null)
                     session.notifyChildrenChanged(MediaIds.MY_STREAMS, m.size, null)
@@ -924,7 +926,7 @@ class PlaybackService : MediaLibraryService() {
         if (!composing.add(key)) return
         c.appScope.launch {
             try {
-                val people = runCatching { c.people.forSong(song, songHebrew(song)) }.getOrElse { emptyList() }
+                val people = runCatching { com.israeliradio.app.songinfo.PeopleLookup.onePictureEach(c.people.forSong(song, songHebrew(song))) }.getOrElse { emptyList() }
                     .filter { it.info?.imageUrl != null && c.user.carPhotos.value }
                 val lines = if (c.user.carWriters.value) CarArt.strip(song, songHebrew(song)) else emptyList()
                 val singer = if (song.artworkUrl == null) people.firstOrNull { it.performer } else null
@@ -973,8 +975,8 @@ class PlaybackService : MediaLibraryService() {
         val out = mutableListOf<MediaItem>()
         val song = np?.song
         if (song != null) {
-            val people = kotlinx.coroutines.withTimeoutOrNull(8_000) { c.people.forSong(song, he) }
-                ?: c.people.forSong(song, he, lookUp = false)
+            val people = com.israeliradio.app.songinfo.PeopleLookup.onePictureEach(kotlinx.coroutines.withTimeoutOrNull(8_000) { c.people.forSong(song, he) }
+                ?: c.people.forSong(song, he, lookUp = false))
             val rows = com.israeliradio.app.ui.creditRows(song, people, he)
             val years = c.user.peopleYears.value
             val art = song.artworkUrl?.let { ArtworkProvider.tagUri(this, it) ?: ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
@@ -1043,7 +1045,10 @@ class PlaybackService : MediaLibraryService() {
             return want == player.currentMediaItem?.mediaId && player.playbackState != Player.STATE_IDLE && player.playerError == null
         }
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
-            if (!same(mediaItems, startIndex)) withFade { p.setMediaItems(mediaItems, startIndex, startPositionMs) }
+            if (!same(mediaItems, startIndex)) { withFade { p.setMediaItems(mediaItems, startIndex, startPositionMs) }; return }
+            // The same station, chosen from another list: it plays on, and Previous and Next go through that list.
+            val cur = currentStation()?.takeIf { !it.isOnDemand } ?: return; val list = mediaItems.mapNotNull { c.registry[it.mediaId] }
+            if (list.size == mediaItems.size) around(cur, list, startIndex.coerceIn(0, list.lastIndex))
         }
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
             if (!same(mediaItems, 0)) withFade { p.setMediaItems(mediaItems, resetPosition) }
@@ -1086,13 +1091,19 @@ class PlaybackService : MediaLibraryService() {
     /** Whether Previous and Next go through your favorites now: then a change of the favorites changes them too. */
     private var favoritesQueued = false
 
+    private var queuedFavorites: List<String>? = null
+
     /** Your favorites changed: the stations around the one playing are put in again, and it plays on untouched. */
     private fun requeue(favorites: List<Station>) {
         val cur = currentStation() ?: return
         if (!favoritesQueued || cur.isOnDemand) return
         val at = favorites.indexOfFirst { it.id == cur.id }
-        val list = if (at >= 0) favorites else listOf(cur) + favorites; val i = at.coerceAtLeast(0)
-        if (list.map { it.id } == (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }) return
+        around(cur, if (at >= 0) favorites else listOf(cur) + favorites, at.coerceAtLeast(0))
+    }
+
+    /** Puts other stations around the one playing, [cur], which is number [i] of [list]. */
+    private fun around(cur: Station, list: List<Station>, i: Int) {
+        if (list.map { it.id } == (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }) { goRound(cur); return }
         val now = player.currentMediaItemIndex
         if (player.mediaItemCount > now + 1) player.removeMediaItems(now + 1, player.mediaItemCount)
         if (now > 0) player.removeMediaItems(0, now)
@@ -1404,20 +1415,24 @@ class PlaybackService : MediaLibraryService() {
         list.forEach { c.registry.remember(it) }
         val idx = list.indexOfFirst { it.id == st.id }.coerceAtLeast(0)
         val items = list.mapIndexed { i, f -> if (i == idx) playable(st) else queued(f) }
-        if (!com.israeliradio.app.data.Quiet.on) getSharedPreferences("stations", Context.MODE_PRIVATE).edit().putString("queue", if (favoritesQueued) null else list.joinToString("\n") { it.id }).apply()
+        if (!com.israeliradio.app.data.Quiet.on) getSharedPreferences("stations", Context.MODE_PRIVATE).edit().putString("queue", if (favoritesQueued) null else runCatching { queueJson.encodeToString(QUEUE, list) }.getOrNull()).apply()
         return MediaSession.MediaItemsWithStartPosition(items, idx, C.TIME_UNSET)
     }
+
+    private val queueJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    /** The list that Previous and Next last went through, kept whole: after a restart nobody knows a directory's stations by their ids. */
+    private fun savedQueue(): List<Station>? = getSharedPreferences("stations", Context.MODE_PRIVATE).getString("queue", null)?.let { t -> runCatching { queueJson.decodeFromString(QUEUE, t) }.getOrNull() }?.onEach { c.registry.remember(it) }
 
     /** The stations of a list by their ids, as far as they are known without asking anyone. */
     private suspend fun known(ids: List<String>): List<Station> { val u = userState(); val own = (u.favorites + u.recents + u.myStreams).associateBy { it.id }; return ids.mapNotNull { c.registry[it] ?: own[it] } }
 
     /** The last lists each app (a car) was given: a station chosen there goes on through the list it was in. */
-    private val served = HashMap<String, ArrayDeque<List<String>>>()
-    private fun remember(who: MediaSession.ControllerInfo, items: List<MediaItem>) {
+    private val served = HashMap<String, LinkedHashMap<String, List<String>>>()
+    private fun remember(who: MediaSession.ControllerInfo, /** which list this is */ place: String, items: List<MediaItem>) {
         val ids = items.filter { it.mediaMetadata.isPlayable == true && !it.mediaId.startsWith(MediaIds.INFO_PREFIX) }.map { it.mediaId }; if (ids.size < 2) return
-        val l = served.getOrPut(who.packageName) { ArrayDeque() }; l.remove(ids); l.addLast(ids); while (l.size > 8) l.removeFirst()
+        val l = served.getOrPut(who.packageName) { LinkedHashMap() }; l.remove(place); l[place] = ids; while (l.size > 12) l.remove(l.keys.first())
     }
-    private fun servedWith(who: MediaSession.ControllerInfo, id: String): List<String>? = served[who.packageName]?.lastOrNull { id in it }
+    private fun servedWith(who: MediaSession.ControllerInfo, id: String): List<String>? = served[who.packageName]?.entries?.filter { id in it.value }?.let { l -> (l.lastOrNull { it.key != MediaIds.RECENT } ?: l.lastOrNull())?.value }
 
     private suspend fun stationForRequest(item: MediaItem): Station? {
         if (item.mediaId.startsWith(MediaIds.INFO_PREFIX)) {
@@ -1554,7 +1569,7 @@ class PlaybackService : MediaLibraryService() {
                     else if (OwnFiles.isPrivate(parentId) || parentId == MediaIds.NOW_INFO && currentStation()?.isOnDemand == true) emptyList()
                     else children(parentId).filterNot { OwnFiles.isPrivate(it.mediaId) }
                 val paged = if (pageSize in 1 until Int.MAX_VALUE) all.drop(page * pageSize).take(pageSize) else all
-                remember(browser, all)
+                remember(browser, parentId, all)
                 LibraryResult.ofItemList(paged, params)
             } catch (e: Exception) {
                 LibraryResult.ofError(SessionError.ERROR_IO)
@@ -1585,7 +1600,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
             val results = searchResults[query] ?: runCatching { c.directory.search(query) }.getOrElse { emptyList() }
             val paged = if (pageSize in 1 until Int.MAX_VALUE) results.drop(page * pageSize).take(pageSize) else results
-            remember(browser, results.map { stationItem(this@PlaybackService, it) })
+            remember(browser, "search:$query", results.map { stationItem(this@PlaybackService, it) })
             LibraryResult.ofItemList(paged.map { stationItem(this@PlaybackService, it) }, params)
         }
 
@@ -1609,7 +1624,9 @@ class PlaybackService : MediaLibraryService() {
             if (mediaItems.size == 1 && !exact) {
                 val st = stationForRequest(mediaItems[0]) ?: throw IllegalArgumentException("Unknown station")
                 val ids = mediaItems[0].requestMetadata.extras?.getStringArray(MediaIds.FROM)?.toList() ?: servedWith(controller, st.id)
-                playlistFor(st, ids?.let { known(it) }).also { hiddenFirst(it.mediaItems) }
+                // (From a widget, a tile or after a test nobody says which list: the last one, when this station was in it.)
+                val from = ids?.let { known(it) } ?: savedQueue()?.takeIf { l -> controller.packageName == packageName && st.id == userState().lastStationId && l.any { it.id == st.id } }
+                playlistFor(st, from).also { hiddenFirst(it.mediaItems) }
             } else {
                 // (A file that is gone drops out: the start is found again by its id, not by its place.)
                 val wanted = mediaItems.getOrNull(startIndex)?.mediaId
@@ -1630,13 +1647,14 @@ class PlaybackService : MediaLibraryService() {
             // Only asking what would play (e.g. the system's media controls after a restart):
             // no network, just the station.
             if (!isForPlayback) MediaSession.MediaItemsWithStartPosition(listOf(queued(st)), 0, C.TIME_UNSET)
-            else { wake("a play button"); playlistFor(st, getSharedPreferences("stations", Context.MODE_PRIVATE).getString("queue", null)?.split('\n')?.let { known(it) }?.takeIf { l -> l.any { it.id == st.id } }).also { hiddenFirst(it.mediaItems) } }
+            else { wake("a play button"); playlistFor(st, savedQueue()?.takeIf { l -> l.any { it.id == st.id } }).also { hiddenFirst(it.mediaItems) } }
         }
     }
 
     private fun isCar(controller: MediaSession.ControllerInfo): Boolean = controller.packageName in OwnFiles.CAR
 
     companion object {
+        private val QUEUE = kotlinx.serialization.builtins.ListSerializer(Station.serializer())
         /** True while the player service exists (for tests and the diagnostic report). */
         @Volatile var alive = false
         const val CMD_TOGGLE_FAVORITE = "com.israeliradio.app.TOGGLE_FAVORITE"

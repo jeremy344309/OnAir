@@ -12,8 +12,10 @@ internal fun plainReason(message: String?): Int {
         has("nothing was changed", "prepare the restore") -> R.string.reason_restore
         has("can't be recorded") -> R.string.reason_format
         has("keeps closing", "no variant") -> R.string.reason_station_closes
+        has("couldn't read the file") -> R.string.reason_unreadable
+        has("a different app", "different key") -> R.string.reason_not_ours
         has("isn't ready yet") -> R.string.reason_not_ready
-        has("not an app file", "incomplete download", "a different app", "not newer than", "unexpected version", "different key", "file too big", "download is gone", "isn't valid") -> R.string.reason_bad_file
+        has("not an app file", "incomplete download", "not newer than", "unexpected version", "file too big", "download is gone", "isn't valid") -> R.string.reason_bad_file
         has("enospc", "no space", "couldn't save", "create the file", "open the file") -> R.string.reason_storage
         has("resolve host", "failed to connect", "unable to connect", "timeout", "timed out", "connection reset", "connection abort", "unreachable", "network", "unexpected end of stream") -> R.string.reason_no_internet
         has("http ", "no public releases", "no version number", "empty") -> R.string.reason_server

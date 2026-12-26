@@ -57,7 +57,9 @@ class LinkRound<L>(
         val queue = ArrayDeque(links); val busy = HashSet<String>(); val answers = Channel<Answer<L>>(Channel.UNLIMITED); val silent = ArrayList<Answer<L>>()
         val nowhere = HashMap<String, Int>(); val tooMany = HashMap<String, Int>()
         var active = 0; var blockedUntil = Long.MIN_VALUE
-        suspend fun dead(l: List<Answer<L>>) { for (a in l) { if ((a.what as Tried.Silence).nowhere) nowhere.merge(host(a.link), 1, Int::plus); onDone(a.link, Tried.Bad(LinkResult.Why.NOT_THERE)) } }
+        val again = HashSet<L>()
+        // (Silent once is asked once more: a short hole in the connection also makes good links silent.)
+        suspend fun dead(l: List<Answer<L>>) { for (a in l) { if ((a.what as Tried.Silence).nowhere) nowhere.merge(host(a.link), 1, Int::plus) else if (again.add(a.link)) { queue.addLast(a.link); continue }; onDone(a.link, Tried.Bad(LinkResult.Why.NOT_THERE)) } }
         suspend fun settle() {
             if (control()) { val l = silent.toList(); silent.clear(); dead(l); return }
             silent.asReversed().forEach { queue.addFirst(it.link) }; silent.clear()
@@ -70,7 +72,7 @@ class LinkRound<L>(
                 val i = queue.indexOfFirst { site(it) !in busy }; if (i < 0) break
                 val l = queue.removeAt(i); val s = site(l)
                 // A website that isn't there, or asked to be left alone, isn't asked again and again.
-                if ((nowhere[host(l)] ?: 0) >= 2) { onDone(l, Tried.Bad(LinkResult.Why.NOT_THERE)); continue }
+                if (host(l) != "?" && (nowhere[host(l)] ?: 0) >= 3) { onDone(l, Tried.Bad(LinkResult.Why.NOT_THERE)); continue }
                 if ((tooMany[s] ?: 0) >= 2) { onDone(l, Tried.NotNow); continue }
                 busy += s; active++
                 launch { val t = now(); answers.send(Answer(l, check(l), t, now())) }
@@ -116,7 +118,7 @@ class ChannelTest(
     /** Since when the app isn't on the screen (0: it is). */
     @Volatile var awaySince = 0L
 
-    private class Link(val channel: TvChannel, val source: Int, val key: String) { val s get() = channel.sources[source] }
+    private class Link(val channel: TvChannel, val source: Int, val key: String) { val s get() = channel.sources[source]; val site by lazy(LazyThreadSafetyMode.NONE) { TvGuide.siteOf(s.url) }; val host by lazy(LazyThreadSafetyMode.NONE) { TvGuide.hostOf(s.url) } }
 
     private fun links(channels: List<TvChannel>, fits: (LinkState?) -> Boolean): List<Link> {
         val r = repo ?: return emptyList(); val seen = HashSet<String>()
@@ -129,9 +131,13 @@ class ChannelTest(
     /** How many links that would be, and about how long it takes (milliseconds). */
     fun size(channels: List<TvChannel>, only: Only): Pair<Int, Long> = links(channels) { fits(it, only) }.let { l -> l.size to timeFor(l) }
     private fun fits(s: LinkState?, only: Only) = when (only) { Only.ALL -> true; Only.UNCHECKED -> s == null; Only.FAILED -> s?.ok == false }
-    private fun timeFor(l: List<Link>): Long = if (l.isEmpty()) 0 else maxOf(l.size / 8, l.groupingBy { TvGuide.siteOf(it.s.url) }.eachCount().values.max()) * 1_800L
+    private fun timeFor(l: List<Link>): Long = if (l.isEmpty()) 0 else maxOf(l.size / 8, l.groupingBy { it.site }.eachCount().values.max()) * 1_800L
 
     fun start(channels: List<TvChannel>, only: Only = Only.ALL) = begin(links(channels) { fits(it, only) }, null)
+    /** One channel, by the way: a longer check that was stopped can still go on afterwards. */
+    fun startOne(c: TvChannel) = begin(links(listOf(c)) { true }, null, aside = true)
+    /** Stops, and returns when it has put away what it knew. */
+    suspend fun stopped() { stop(); job?.join() }
     /** Goes on with the links a stopped check didn't get to. */
     fun goOn() {
         val r = repo ?: return; val d = r.links.data.value; if (d.waiting.isEmpty()) return
@@ -141,7 +147,7 @@ class ChannelTest(
 
     fun stop(why: Stopped = Stopped.BY_YOU) { val j = job ?: return; if (!j.isActive) return; _run.update { if (it.running) it.copy(running = false, waiting = false, stopped = why) else it }; j.cancel() }
 
-    private fun begin(links: List<Link>, asked: Int?) {
+    private fun begin(links: List<Link>, asked: Int?, aside: Boolean = false) {
         val sc = scope ?: return; val r = repo ?: return
         if (links.isEmpty() || job?.isActive == true) return
         val last = job; val me = ++number
@@ -154,10 +160,10 @@ class ChannelTest(
             last?.join()
             val left = LinkedHashSet<String>(links.size * 2); links.forEach { left += it.key }
             val fresh = HashMap<String, LinkState>(); val whys = HashMap<String, Int>(); var done = 0; var fine = 0; var told = 0L; var saved = System.currentTimeMillis(); val began = System.currentTimeMillis()
-            fun tell() { r.links.put(HashMap(fresh), left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
+            fun tell() { val got = HashMap(fresh); if (aside) r.links.put(got, r.links.data.value.waiting.filter { it !in got }) else r.links.put(got, left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
             tell(); var end: Stopped? = null
             try {
-                LinkRound<Link>({ TvGuide.siteOf(it.s.url) }, { TvGuide.hostOf(it.s.url) }, control = { alwaysThere() }) { check(it.s) }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
+                LinkRound<Link>({ it.site }, { it.host }, control = { alwaysThere() }) { check(it.s) }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
                     val now = System.currentTimeMillis(); left -= l.key; done++
                     when (t) {
                         is Tried.Fine -> { fine++; fresh[l.key] = LinkState(true, null, t.height, now) }

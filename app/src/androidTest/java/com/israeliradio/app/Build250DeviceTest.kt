@@ -73,7 +73,7 @@ class Build250DeviceTest {
         main { controller.seekToPrevious() }; s.must(until(15_000) { main { now() == fav[2].id && controller.isPlaying } }, "Previous goes back over the end: ${main { now() }}")
         // A favorite less, while it plays: the queue follows and the sound goes on.
         c.user.removeFavorite(fav[0].id); s.must(until(5_000) { main { controller.mediaItemCount == 2 } }, "the queue follows the favorites"); delay(1_000); s.must(main { controller.isPlaying && now() == fav[2].id }, "and the sound goes on"); c.user.putFavorite(fav[0], 0)
-        s.openPlayer(); delay(1_200); s.shot("01_player"); s.seen("North FM"); s.seen("Harbor FM"); s.tap("Options"); delay(800); s.shot("02_options"); s.tap("Stations for Previous and Next"); delay(900); s.shot("03_queue"); s.back(); if (s.find("Home", 700) == null) s.back()
+        s.openPlayer(); delay(1_200); s.shot("01_player"); s.must(s.dev.findObject(By.descContains(": North FM")) != null && s.dev.findObject(By.descContains(": Harbor FM")) != null, "the buttons say which station comes: ${s.dev.findObjects(By.descContains("station")).map { it.contentDescription }}"); s.tap("Options"); delay(800); s.shot("02_options"); s.tap("Stations for Previous and Next"); delay(900); s.shot("03_queue"); s.back(); if (s.find("Home", 700) == null) s.back()
         main { controller.stop(); controller.clearMediaItems() }
     }
 
@@ -90,7 +90,7 @@ class Build250DeviceTest {
         fun israel() = c.tvChannels.channels.value.filter { it.country == "IL" }.mapNotNull { it.number }
         s.must(israel() == israel().sorted(), "by channel number: ${israel()}"); c.tvChannels.add("#EXTM3U\n#EXTINF:-1 tvg-country=\"IL\" tvg-chno=\"13\" group-title=\"Israel - General\",Tower TV 4K\n${server.base}/spare.m3u8?t=1\n#EXTINF:-1 tvg-country=\"FR\" group-title=\"France - Movies\",Rive Droite UHD\n${server.base}/spare.m3u8?t=2\n#EXTINF:-1 tvg-country=\"FR\" group-title=\"France - Movies\",Petit Canal 720p\n${server.base}/spare.m3u8?t=3\n", "Sharp", null)
         s.must(until(8_000) { 13 in israel() } && israel() == israel().sorted(), "13 stands between 12 and 21: ${israel()}")
-        c.tvChannels.edit { it.copy(filter = TvFilter(picture = 2160)) }; home(); s.tap("TV"); delay(1_500); s.shot("12_4k"); s.seen("Tower TV"); c.tvChannels.edit { it.copy(filter = TvFilter()) }
+        c.tvChannels.edit { it.copy(filter = TvFilter(picture = 2160)) }; home(); s.tap("TV"); delay(1_500); s.shot("12_4k"); s.tap("Israel"); delay(1_200); s.shot("12_4k_israel"); s.seen("Tower TV"); s.must(s.gone("Kite Kids"), "and nothing that isn't 4K"); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter()) }
         s.must(c.tvChannels.prefs.value.sorting == TvSort.NUMBER, "by number until you choose otherwise"); delay(800); s.shot("13_tv")
         s.tap("TV settings"); s.tap("Arrange channels"); delay(1_200); s.shot("14_arrange"); s.back(); s.back()
     }

@@ -131,7 +131,7 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     }
     val second = place.second?.takeIf { x -> inside.any { it.key == x } }
     val list = remember(b, first, second, byCategory) { val x = first?.takeIf { it != ALL }; if (byCategory) listOf3(b, second, x) else listOf3(b, x, second) }
-    if (firsts.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
+    if (firsts.isEmpty()) { Column { MessageBox(stringResource(R.string.filter_nothing)); if (b.unknownPicture > 0) UnknownPicture(b.unknownPicture) }; return }
     val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
     val state = remember(first, second, byCategory) { LazyListState((list.indexOfFirst { it.id == watched } - 1).coerceAtLeast(0)) }

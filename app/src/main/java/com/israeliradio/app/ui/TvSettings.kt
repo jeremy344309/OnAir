@@ -242,7 +242,7 @@ private fun ListsPage(onDoubles: () -> Unit) {
     }
     SettingsGroup(stringResource(R.string.add_list)) { Column(Modifier.padding(16.dp)) { AddListButtons() } }
     if (lists.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
-    if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups, best = false, tip = R.string.tip_backups) { on -> repo.edit { it.copy(showBackups = on) } } }
+    if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups, best = false) { on -> repo.edit { it.copy(showBackups = on) } } }
 }
 
 /** Channels that are in more than one list: that they are shown once, and what can be done about the lists. */
@@ -309,12 +309,12 @@ private fun WatchingPage(isBox: Boolean, onTerms: () -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle(); val tvOn by c.user.tvTab.collectAsStateWithLifecycle()
     SettingsGroup(null) {
-        SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails, best = true, tip = R.string.tip_thumbs) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
+        SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails, best = true) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
         SettingsNote(stringResource(R.string.live_thumbnails_note))
         SettingsSwitch(stringResource(R.string.start_on_last), stringResource(R.string.start_on_last_desc), R.drawable.ic_replay, prefs.startOnLast, best = if (isBox) null else false, tip = R.string.tip_start_last) { on -> repo.edit { it.copy(startOnLast = on) } }
         if (isBox) SettingsSwitch(stringResource(R.string.match_refresh), stringResource(R.string.match_refresh_desc), R.drawable.ic_tv, prefs.matchRefresh, best = false, tip = R.string.tip_refresh) { on -> repo.edit { it.copy(matchRefresh = on) } }
         else {
-            SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true, tip = R.string.tip_screen_off) { on -> repo.edit { it.copy(screenOffSound = on) } }
+            SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true) { on -> repo.edit { it.copy(screenOffSound = on) } }
             SettingsSwitch(stringResource(R.string.auto_pip), stringResource(R.string.auto_pip_desc), R.drawable.ic_pip, prefs.autoPip, best = true, tip = R.string.tip_pip) { on -> repo.edit { it.copy(autoPip = on) } }
             SettingsSwitch(stringResource(R.string.show_tv_tab), stringResource(R.string.show_tv_tab_desc), R.drawable.ic_tv, tvOn) { on -> c.appScope.launch { c.user.setSwitch("tab_tv", on) } }
         }
@@ -412,7 +412,9 @@ private fun ChannelOrderPage(onNames: () -> Unit) {
                     PickRow(stringResource(R.string.sort_name), prefs.sorting == com.israeliradio.app.tv.TvSort.NAME, stringResource(R.string.sort_name_desc)) { repo.sortBy(com.israeliradio.app.tv.TvSort.NAME) }
                     PickRow(stringResource(R.string.sort_own), own, stringResource(if (own) R.string.sort_own_on else R.string.sort_own_desc)) { repo.sortBy(com.israeliradio.app.tv.TvSort.OWN) }
                 }
-                if (own) SettingsButtons { OutlinedButton(onClick = { val sort = prefs.sort; val was = prefs.order; repo.orderByNumbers(); UndoNotes.say(restarted) { repo.putOrder(sort, was) } }) { Text(stringResource(R.string.sort_restart)) } }
+                val isBox = LocalBox.current; var sure by remember { mutableStateOf(false) }; val again = { val sort = prefs.sort; val was = prefs.order; repo.orderByNumbers(); UndoNotes.say(restarted) { repo.putOrder(sort, was) } }
+                if (sure) AskFirst(stringResource(R.string.sort_restart_ask), stringResource(R.string.sort_restart), { sure = false }) { again() }
+                if (own) SettingsButtons { OutlinedButton(onClick = { if (isBox) sure = true else again() }) { Text(stringResource(R.string.sort_restart)) } }
             }
             SettingsGroup(null) { SettingsRow(stringResource(R.string.group_names), stringResource(R.string.group_names_desc), R.drawable.ic_label, chevron = true) { onNames() } }
             SettingsNote(stringResource(R.string.order_switch_hint))
@@ -477,12 +479,13 @@ private fun TestPage() {
     val best = if (dead.isNotEmpty()) CheckWhat.FAILED else if (prefs.checkedAt == 0L && prefs.favorites.isNotEmpty() && channels.size > 60) CheckWhat.FAVORITES else CheckWhat.ALL
     var picked by rememberSaveable { mutableStateOf<String?>(null) }; val what = picked?.let(CheckWhat::valueOf) ?: best
     var country by rememberSaveable { mutableStateOf<String?>(null) }; var category by rememberSaveable { mutableStateOf<String?>(null) }; var ask by remember { mutableStateOf("") }
-    val only = when (what) { CheckWhat.FAILED -> com.israeliradio.app.tv.ChannelTest.Only.FAILED; CheckWhat.UNCHECKED -> com.israeliradio.app.tv.ChannelTest.Only.UNCHECKED; else -> com.israeliradio.app.tv.ChannelTest.Only.ALL }
-    fun among(w: CheckWhat): List<TvChannel> = when (w) { CheckWhat.FAVORITES -> channels.filter { it.id in prefs.favorites }; CheckWhat.COUNTRY -> channels.filter { it.country.orEmpty() == country }; CheckWhat.CATEGORY -> channels.filter { com.israeliradio.app.tv.TvBrowse.categoryOf(it) == category }
+    val only = when (what) { CheckWhat.FAILED -> if (book.links.isEmpty()) com.israeliradio.app.tv.ChannelTest.Only.ALL else com.israeliradio.app.tv.ChannelTest.Only.FAILED; CheckWhat.UNCHECKED -> com.israeliradio.app.tv.ChannelTest.Only.UNCHECKED; else -> com.israeliradio.app.tv.ChannelTest.Only.ALL }
+    // (An older version kept only which channels failed, not which links.)
+    fun among(w: CheckWhat): List<TvChannel> = when (w) { CheckWhat.FAILED -> if (book.links.isEmpty()) dead else channels; CheckWhat.FAVORITES -> channels.filter { it.id in prefs.favorites }; CheckWhat.COUNTRY -> channels.filter { it.country.orEmpty() == country }; CheckWhat.CATEGORY -> channels.filter { com.israeliradio.app.tv.TvBrowse.categoryOf(it) == category }
         // What you watch comes first, then the channels in their order.
         else -> channels.sortedBy { it.id !in prefs.favorites } }
     val size by produceState(0 to 0L, what, country, category, channels, book.links.size, run.running) { value = withContext(Dispatchers.Default) { test.size(among(what), only) } }
-    val again = remember(all, prefs.hidden, book.links) { if (book.links.isEmpty()) emptyList() else all.filter { h -> h.id in prefs.hidden && h.sources.any { repo.links[it]?.ok == true } } }
+    val again = remember(all, prefs.hidden, book.links) { if (book.links.isEmpty()) emptyList() else all.filter { h -> h.id in prefs.hidden && h.sources.any { repo.links.key(it) in book.hidden } && h.sources.any { repo.links[it]?.ok == true } } }
     val spare = remember(channels, book.links, prefs.silent) { channels.filter { it.id !in prefs.silent }.sumOf { ch -> ch.sources.count { repo.links[it]?.ok == false } } }
     val groups = remember(dead, book.links) { dead.groupBy { ch -> ch.sources.firstNotNullOfOrNull { repo.links[it]?.why } ?: LinkResult.Why.NOT_THERE }.toList().sortedByDescending { it.second.size } }
     var hiddenNow by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -493,7 +496,7 @@ private fun TestPage() {
             if (run.running) SettingsGroup(null) {
                 Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                 LinearProgressIndicator({ if (run.total == 0) 0f else run.done / run.total.toFloat() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                SettingsNote(if (run.waiting) stringResource(R.string.check_waits_long) else run.leftMs?.let { stringResource(R.string.check_left_fmt, aboutTime(it)) } ?: "")
+                SettingsNote(if (run.waiting) stringResource(R.string.check_waits_long) else run.leftMs?.let { if (it < 30_000) stringResource(R.string.check_nearly) else stringResource(R.string.check_left_fmt, aboutTime(it)) } ?: "")
                 SettingsButtons { OutlinedButton(onClick = { test.stop() }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.test_stop)) } }
             } else {
                 run.stopped?.let { SettingsNote(stringResource(when (it) { com.israeliradio.app.tv.ChannelTest.Stopped.BY_YOU -> R.string.check_by_you; com.israeliradio.app.tv.ChannelTest.Stopped.CHANNEL_OPENED -> R.string.check_by_channel; com.israeliradio.app.tv.ChannelTest.Stopped.RECORDING -> R.string.check_by_recording; com.israeliradio.app.tv.ChannelTest.Stopped.TOO_LONG -> R.string.check_by_time; com.israeliradio.app.tv.ChannelTest.Stopped.OFFLINE -> R.string.check_by_offline })) }
@@ -501,7 +504,7 @@ private fun TestPage() {
                 if (prefs.checkedAt > 0) SettingsNote(stringResource(R.string.check_result_fmt, (prefs.checkedCount - dead.size).coerceAtLeast(0), prefs.checkedCount, whenText(prefs.checkedAt)) + if (spare > 0) " " + pluralStringResource(R.plurals.backup_dead_n, spare, spare) else "")
                 SettingsGroup(stringResource(R.string.check_what)) {
                     Column(Modifier.selectableGroup()) {
-                        @Composable fun row(w: CheckWhat, name: Int, why: Int?, value: String? = null, press: () -> Unit = { picked = w.name }) = PickRow(stringResource(name) + (value?.let { ": $it" } ?: ""), what == w, if (what == w && size.first > 0) pluralStringResource(R.plurals.check_links_n, size.first, size.first, aboutTime(size.second)) else if (what == w && (w != CheckWhat.COUNTRY && w != CheckWhat.CATEGORY || value != null)) stringResource(R.string.check_none) else if (value == null && (w == CheckWhat.COUNTRY || w == CheckWhat.CATEGORY)) stringResource(R.string.check_pick) else null, why?.takeIf { w == best }?.let { stringResource(it) }, press)
+                        @Composable fun row(w: CheckWhat, name: Int, why: Int?, value: String? = null, press: () -> Unit = { picked = w.name }) = PickRow(stringResource(name) + (value?.let { ": $it" } ?: ""), what == w, if (what == w && size.first > 0) pluralStringResource(R.plurals.check_links_n, size.first, size.first, aboutTime(size.second).let { if (size.second < 30_000) it else stringResource(R.string.about_fmt, it) }) else if (what == w && (w != CheckWhat.COUNTRY && w != CheckWhat.CATEGORY || value != null)) stringResource(R.string.check_none) else if (value == null && (w == CheckWhat.COUNTRY || w == CheckWhat.CATEGORY)) stringResource(R.string.check_pick) else null, why?.takeIf { w == best }?.let { stringResource(it) }, press)
                         if (dead.isNotEmpty()) row(CheckWhat.FAILED, R.string.check_failed, R.string.check_failed_best)
                         if (prefs.favorites.isNotEmpty()) row(CheckWhat.FAVORITES, R.string.check_favs, R.string.check_favs_best)
                         if (prefs.checkedCount > 0) row(CheckWhat.UNCHECKED, R.string.check_unchecked, null)
@@ -518,7 +521,7 @@ private fun TestPage() {
             val toHide = dead.filter { it.id !in prefs.favorites && it.id !in prefs.hidden }
             if (!run.running && dead.isNotEmpty()) SettingsGroup(stringResource(R.string.silent_title)) {
                 SettingsNote(stringResource(if (mostly) R.string.check_mostly_dead else R.string.silent_note))
-                if (!mostly && toHide.isNotEmpty()) SettingsButtons { OutlinedButton(onClick = { hiddenNow = toHide.map { it.id }; repo.setHidden(hiddenNow, true) }) { Text(pluralStringResource(R.plurals.silent_hide_n, toHide.size, toHide.size)) } }
+                if (!mostly && toHide.isNotEmpty()) SettingsButtons { OutlinedButton(onClick = { hiddenNow = toHide.map { it.id }; repo.links.hid(toHide.flatMap { x -> x.sources.map(repo.links::key) }); c.appScope.launch { repo.links.save() }; repo.setHidden(hiddenNow, true) }) { Text(pluralStringResource(R.plurals.silent_hide_n, toHide.size, toHide.size)) } }
             }
         }
         if (!run.running) for ((why, l) in groups) {

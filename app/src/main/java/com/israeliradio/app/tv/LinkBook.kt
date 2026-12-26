@@ -18,7 +18,7 @@ data class LinkState(val ok: Boolean, val why: LinkResult.Why? = null, /** the b
 
 /** The results of the channel check by [linkKey], and which links were still waiting when it was stopped. Holds no link itself. */
 @Serializable
-data class LinkBookData(val links: Map<String, LinkState> = emptyMap(), val waiting: List<String> = emptyList(), val asked: Int = 0)
+data class LinkBookData(val links: Map<String, LinkState> = emptyMap(), val waiting: List<String> = emptyList(), val asked: Int = 0, /** links of channels that you hid because they didn't answer */ val hidden: Set<String> = emptySet())
 
 /**
  * Remembers what the channel check found, link by link, so a check can go on where it stopped and
@@ -38,18 +38,21 @@ class LinkBook(private val file: File?) {
         runCatching { json.decodeFromString(LinkBookData.serializer(), f.readText()) }.onSuccess { _data.value = it }.onFailure { Diag.log("tv", "results of the channel check unreadable (${it.javaClass.simpleName})"); runCatching { f.delete() } }
     }
 
-    suspend fun save() = withContext(Dispatchers.IO) { val f = file ?: return@withContext; runCatching { f.saveText(json.encodeToString(LinkBookData.serializer(), _data.value)) }.onFailure { Diag.log("tv", "couldn't save the results of the channel check: ${it.javaClass.simpleName}") }; Unit }
+    private val saving = kotlinx.coroutines.sync.Mutex()
+    suspend fun save() = withContext(Dispatchers.IO) { val f = file ?: return@withContext; saving.lock(); try { runCatching { f.saveText(json.encodeToString(LinkBookData.serializer(), _data.value)) }.onFailure { Diag.log("tv", "couldn't save the results of the channel check: ${it.javaClass.simpleName}") } } finally { saving.unlock() }; Unit }
 
     @Synchronized fun put(more: Map<String, LinkState>, waiting: List<String>? = null, asked: Int? = null) { _data.value = _data.value.let { d -> d.copy(links = if (more.isEmpty()) d.links else d.links + more, waiting = waiting ?: d.waiting, asked = asked ?: d.asked) } }
+
+    @Synchronized fun hid(keys: Collection<String>) { _data.value = _data.value.let { it.copy(hidden = it.hidden + keys) } }
 
     /** The link just played: whatever the check said about it is out of date. */
     @Synchronized fun played(s: TvSource): Boolean { val k = key(s); val was = _data.value.links[k] ?: return false; if (was.ok) return false; _data.value = _data.value.let { it.copy(links = it.links - k) }; return true }
 
     /** Only what is known about links that are still in a list. False: nothing to forget. */
     @Synchronized fun keep(there: Set<String>): Boolean {
-        val d = _data.value; val l = d.links.filterKeys { it in there }; val w = d.waiting.filter { it in there }
-        if (l.size == d.links.size && w.size == d.waiting.size) return false
-        _data.value = d.copy(links = l, waiting = w); return true
+        val d = _data.value; val l = d.links.filterKeys { it in there }; val w = d.waiting.filter { it in there }; val h = d.hidden.filterTo(HashSet()) { it in there }
+        if (l.size == d.links.size && w.size == d.waiting.size && h.size == d.hidden.size) return false
+        _data.value = d.copy(links = l, waiting = w, hidden = h); return true
     }
 
     companion object {

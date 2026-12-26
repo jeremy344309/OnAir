@@ -96,6 +96,16 @@ class Build250Test {
         assertTrue("asked ${log.count { it.startsWith("nowhere") }} times", log.count { it.startsWith("nowhere") } < 9)
     }
 
+    @Test fun aShortHoleInTheConnectionKillsNothing() = runBlocking {
+        // Eight links are silent the first time, although the address that is always there answers again right after.
+        val got = HashMap<String, Tried>(); val asked = java.util.concurrent.ConcurrentHashMap<String, Int>(); val links = (0 until 40).map { "s$it/$it" }
+        LinkRound<String>({ it.substringBefore('/') }, { it.substringBefore('/') }, waitMs = 5, patienceMs = 400, control = { true }) { l -> if (asked.merge(l, 1, Int::plus) == 1 && l in links.take(8)) Tried.Silence() else Tried.Fine(720) }.run(links) { l, t -> got[l] = t }
+        assertEquals(40, got.size); assertTrue(got.values.all { it is Tried.Fine }); assertEquals(48, asked.values.sum())
+        // Addresses nobody can read have nothing to do with each other.
+        val odd = HashMap<String, Tried>(); LinkRound<String>({ it }, { "?" }, waitMs = 5, control = { true }) { l -> if (l.startsWith("gone")) Tried.Silence(true) else Tried.Fine(null) }.run((0 until 6).map { "gone$it" } + (0 until 6).map { "fine$it" }) { l, t -> odd[l] = t }
+        assertEquals(6, odd.values.count { it is Tried.Fine })
+    }
+
     @Test fun aWebsiteThatIsAskedTooOftenIsLeftAlone() = runBlocking {
         val log = ArrayList<String>(); val got = HashMap<String, Tried>(); val busy = (0 until 20).map { "busy/$it" }
         round({ true }, log = log, many = busy.toSet()).run(busy + "s/1") { l, t -> got[l] = t }
@@ -186,7 +196,7 @@ class Build250Test {
         assertEquals(listOf("Stop recording"), com.israeliradio.app.check.ownCut(listOf("A very long song name", "Stop recording"), setOf("Stop recording", "Share")))
         // A folder called like something the app says is not covered; its other names are.
         val p = com.israeliradio.app.check.PrivateWords(listOf("tv.example.net"), listOf("Music", "2019", "Grandma sings"), listOf("Music", "Radio"))
-        assertFalse(p.has("Music")); assertFalse(p.has("Born 2019")); assertTrue(p.has("Grandma sings")); assertTrue(p.has("on tv.example.net"))
+        assertFalse(p.has("Music")); assertFalse(p.has("Born 2019")); assertTrue(p.has("Grandma sings")); assertTrue(p.has("on tv.example.net")); assertTrue(com.israeliradio.app.check.PrivateWords(emptyList(), listOf("0501234567")).has("0501234567"))
     }
 
     // ---------------------------------------------------------------- reasons in plain words
@@ -195,6 +205,6 @@ class Build250Test {
         fun r(m: String?) = com.israeliradio.app.ui.plainReason(m)
         assertEquals(R.string.reason_no_internet, r("Unable to resolve host \"x\": No address associated with hostname")); assertEquals(R.string.reason_no_internet, r("timeout"))
         assertEquals(R.string.reason_storage, r("write failed: ENOSPC (No space left on device)")); assertEquals(R.string.reason_not_backup, r("not an OnAir backup file")); assertEquals(R.string.reason_newer, r("made by a newer version of OnAir: update the app first"))
-        assertEquals(R.string.reason_server, r("HTTP 404")); assertEquals(R.string.reason_bad_file, r("signed with a different key")); assertEquals(R.string.reason_format, r("This station sends something that can't be recorded")); assertEquals(R.string.reason_other, r(null))
+        assertEquals(R.string.reason_server, r("HTTP 404")); assertEquals(R.string.reason_not_ours, r("signed with a different key")); assertEquals(R.string.reason_bad_file, r("incomplete download")); assertEquals(R.string.reason_format, r("This station sends something that can't be recorded")); assertEquals(R.string.reason_other, r(null))
     }
 }

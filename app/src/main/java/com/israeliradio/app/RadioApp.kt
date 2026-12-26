@@ -62,7 +62,6 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
             }
         }
         container.onWake = { startWork() }
-        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone(); container.appScope.launch { container.tvTest.stop(); container.tvChannels.pruneLinks() } } }
         // A recording and the channel check share the little time Android gives such work, and the connection.
         container.appScope.launch { container.recorder.state.collect { if (it != null) container.tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.RECORDING) } }
     }
@@ -77,6 +76,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         container.tvGuide.start()
+        // (After the guide has put in its own part.)
+        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone(); container.appScope.launch { container.tvTest.stopped(); container.tvChannels.pruneLinks() } } }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -125,11 +126,11 @@ class AppContainer(context: Context) {
     @Volatile var idleStopTestMs: Long? = null
 
     val http: OkHttpClient = OkHttpClient.Builder()
-        // Wikipedia/Wikimedia ask apps to identify themselves; other sites keep the default.
+        // Wikipedia/Wikimedia and MusicBrainz ask apps to identify themselves; other sites keep the default.
         .addInterceptor { chain ->
             val req = chain.request()
             val host = req.url.host
-            if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org"))) {
+            if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org") || host.endsWith("musicbrainz.org"))) {
                 chain.proceed(req.newBuilder().header("User-Agent", contactAgent).build())
             } else chain.proceed(req)
         }

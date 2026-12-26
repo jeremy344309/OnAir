@@ -65,7 +65,7 @@ class Backup(private val context: Context, private val user: UserRepository, pri
             val bytes = input.readNBytesCompat(MAX_BYTES + 1)
             if (bytes.size > MAX_BYTES) throw IOException("this file is too big to be an OnAir backup")
             String(bytes, Charsets.UTF_8)
-        } ?: throw IOException("couldn't open the file")
+        } ?: throw IOException("couldn't read the file")
         contentsOf(text)
     }
 

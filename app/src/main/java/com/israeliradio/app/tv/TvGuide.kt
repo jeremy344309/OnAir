@@ -373,6 +373,6 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             return p.takeLast(if (p.last().length == 2 && p[p.size - 2] in SECOND) 3 else 2).joinToString(".")
         }
         private val SECOND = setOf("co", "com", "org", "net", "ac", "gov", "edu", "muni", "k12")
-        fun hostOf(link: String): String = runCatching { java.net.URI(link).host }.getOrNull()?.removePrefix("www.") ?: "?"
+        fun hostOf(link: String): String = (runCatching { java.net.URI(link).host }.getOrNull() ?: runCatching { okhttp3.HttpUrl.Companion.run { link.toHttpUrlOrNull() }?.host }.getOrNull())?.removePrefix("www.") ?: "?"
     }
 }

@@ -1110,9 +1110,9 @@
         <item quantity="other">%d ערוצים נוספים לא מוצגים, כי איכות התמונה שלהם עוד לא ידועה. בדיקת הערוצים בהגדרות הטלוויזיה מגלה אותה.</item>
     </plurals>
     <plurals name="check_links_n">
-        <item quantity="one">קישור אחד, בערך %2$s</item>
-        <item quantity="two">שני קישורים, בערך %2$s</item>
-        <item quantity="other">%1$d קישורים, בערך %2$s</item>
+        <item quantity="one">קישור אחד, %2$s</item>
+        <item quantity="two">שני קישורים, %2$s</item>
+        <item quantity="other">%1$d קישורים, %2$s</item>
     </plurals>
     <plurals name="check_btn_n">
         <item quantity="one">בדיקת קישור אחד</item>
@@ -1214,7 +1214,7 @@
     <string name="silent_note">ערוץ יכול להיות כבוי לשעה. כדאי לבדוק שוב לפני שמסתירים; מועדפים לא מוסתרים כאן.</string>
     <string name="show_them_again">להציג אותם שוב</string>
     <string name="check_this">בדיקת הערוץ הזה</string>
-    <string name="check_this_desc">מנסה עכשיו כל אחד מהקישורים שלו</string>
+    <string name="check_this_desc">מנסה עכשיו כל אחד מהקישורים שלו. ערוץ שמתנגן ייעצר קודם.</string>
     <string name="link_ok">עובד</string>
     <string name="link_ok_fmt">עובד, עד %s</string>
     <string name="link_unknown">עוד לא נבדק</string>
@@ -1244,7 +1244,7 @@
     <string name="queue_title">התחנות של ״הקודמת״ ו״הבאה״</string>
     <string name="queue_desc">הרשימה שממנה בחרת את התחנה, או המועדפים שלך. אחרי האחרונה חוזרים לראשונה.</string>
     <string name="quality_note">ייתכן שהצליל ייעצר לרגע בזמן השינוי.</string>
-    <string name="quality_auto_best">הצליל הטוב ביותר, ומסתדר לבד כשהקליטה חלשה.</string>
+    <string name="quality_auto_best">מתאים כמעט לכולם.</string>
     <string name="person_looking">מחפש תאריכים…</string>
     <string name="person_no_photo">לא נמצאה תמונה חופשית של האדם הזה.</string>
     <string name="person_nothing">לא נמצאו תמונה או תאריכים לאדם הזה.</string>
@@ -1264,7 +1264,7 @@
     <string name="eq_best_off">מומלץ: כבוי. התחנות כבר נשמעות כמו שהתכוונו.</string>
     <string name="eq_replaced">המחוונים שכיוונת הוחלפו</string>
     <string name="eq_forgotten_fmt">הצליל של %s נמחק. מעכשיו חל הצליל הכללי.</string>
-    <string name="look_press">לחיצה משנה את כל האפליקציה. לחיצה על אחרת מחזירה.</string>
+    <string name="look_press">לחיצה על אחרת מחזירה.</string>
     <string name="home_reset_done">מסך הבית חזר למצב הראשון</string>
     <string name="home_short_done">מסך הבית קצר יותר עכשיו</string>
     <string name="pic_when_row">יש מקום לארבעה אנשים, והעטיפה נשארת גדולה</string>
@@ -1284,7 +1284,7 @@
     <string name="tip_open_player">לכבות אם רוצים לנסות כמה תחנות ברצף.</string>
     <string name="tip_photos">לכבות אם רוצים רק את העטיפה.</string>
     <string name="tip_years">לכבות אם המספרים ליד השמות מפריעים.</string>
-    <string name="tip_lyrics">רואים מיד אם יש מילים. לכבות אם לא רוצים ששמות השירים יישלחו ל־LRCLIB.</string>
+    <string name="tip_lyrics">רואים מיד אם יש מילים.</string>
     <string name="tip_leveler">לכבות עם רמקולים טובים, כדי לשמוע בדיוק את מה שהתחנה שולחת.</string>
     <string name="tip_living">לכבות כדי לחסוך סוללה, או אם התנועה מפריעה.</string>
     <string name="tip_mood">לכבות כדי שהתנועה תהיה תמיד רגועה ואחידה.</string>
@@ -1294,14 +1294,11 @@
     <string name="tip_car_photos">לכבות אם העטיפה נראית עמוסה.</string>
     <string name="tip_car_writers">לכבות אם מסך הרכב קטן.</string>
     <string name="tip_log">בלעדיו אי אפשר לראות מה השתבש.</string>
-    <string name="tip_backups">הרשימה נשארת קצרה, והגיבויים עובדים בכל מקרה.</string>
-    <string name="tip_thumbs">לכבות אם ערוץ במכשיר אחר בבית נעצר בזמן שמעיינים ברשימות.</string>
     <string name="tip_start_last">להפעיל אם כמעט תמיד צופים באותו ערוץ.</string>
     <string name="tip_refresh">להפעיל אם הכיתוב שרץ למטה קופץ.</string>
     <string name="tip_pip">הערוץ לא נעצר כשעונים להודעה.</string>
-    <string name="tip_screen_off">הערוץ ממשיך כמו רדיו, גם בכיס.</string>
     <string name="tip_guide_mobile">ה־Wi-Fi בבית מספיק: בלוח יש כמה ימים מראש.</string>
-    <string name="tip_ck_pictures">תמונה מראה יותר ממילים, ורואים כל אחת לפני השיתוף.</string>
+    <string name="tip_ck_pictures">תמונה מראה יותר ממילים.</string>
     <string name="diag_off_ask">לכבות ולמחוק את היומן? אם משהו לא עובד עכשיו, כדאי קודם לשתף דוח.</string>
     <string name="diag_off_btn">לכבות ולמחוק</string>
     <string name="song_id_best">מקבלים שמות שירים בכל מקום, וההאזנה נעשית רק כשצריך.</string>
@@ -1340,4 +1337,13 @@
     <string name="ck_tv_slow_net">האינטרנט כאן איטי ממה שהערוץ צריך, ולכן הוא עלול להיעצר.</string>
     <string name="ck_tv_soft_fmt">התמונה נשארה מטושטשת: %1$dp, ויש לערוץ גם %2$dp. בדרך כלל החיבור איטי מדי, או שצריך עוד דקה.</string>
     <string name="ck_page_cut_fmt">%1$d מהמילים של האפליקציה לא נכנסות במסך, למשל ”%2$s”</string>
+    <string name="reason_unreadable">אי אפשר היה לפתוח את הקובץ. כדאי לבדוק שהוא עדיין קיים, או לבחור אחר.</string>
+    <string name="reason_not_ours">הקובץ אינו עדכון מקורי של OnAir ולכן לא הותקן. כדאי להוריד את האפליקציה מהדף הרשמי שלה.</string>
+    <string name="eq_replace_ask">המחוונים שכיוונת לרמקול הזה יוחלפו. אי אפשר לבטל.</string>
+    <string name="eq_replace_btn">להחליף</string>
+    <string name="sort_restart_ask">הסדר שלך יוחלף בסדר לפי מספרי הערוצים. אי אפשר לבטל.</string>
+    <string name="moved_fmt">%s הועבר. עכשיו פועל הסדר שלך.</string>
+    <string name="check_other">בדיקת ערוצים ארוכה פועלת, ולכן הערוץ הזה לא נבדק עכשיו. למטה מופיע מה שכבר ידוע.</string>
+    <string name="about_fmt">בערך %s</string>
+    <string name="check_nearly">כמעט סיום</string>
 </resources>

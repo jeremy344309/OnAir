@@ -386,6 +386,7 @@ private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Uni
                     TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
                 }
             }
+            item(key = "undo") { UndoBar() }
             items(favorites, key = { it.id }) { st ->
                 val i = favorites.indexOf(st); val name = st.displayName(isHebrew())
                 Row(Modifier.fillMaxWidth().animateItem().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

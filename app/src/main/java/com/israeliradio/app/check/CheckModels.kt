@@ -40,7 +40,7 @@ fun tooSoft(shown: Int, heights: List<Int>, screen: Int): Boolean = bestFor(heig
 /** Finds what must never be on a picture or in the report: links, their websites, names of your own files and lists. */
 class PrivateWords(hosts: Collection<String>, names: Collection<String>, /** the app's own words: a folder called "Music" tells nothing */ common: Collection<String> = emptyList()) {
     private val hosts = hosts.map { it.lowercase() }.filter { it.length > 3 }.toSet()
-    private val names = names.map { it.trim().lowercase() }.filter { n -> n.length > 1 && n.any { it.isLetter() } }.toSet() - common.map { it.trim().lowercase() }.toSet()
+    private val names = names.map { it.trim().lowercase() }.filter { n -> n.length > 1 && (n.any { it.isLetter() } || n.count { it.isDigit() } >= 5) }.toSet() - common.map { it.trim().lowercase() }.toSet()
     private val link = Regex("(?i)\\b[a-z][a-z0-9+.-]{1,9}://\\S")
     /** [n] as a word or words of its own, not inside another one. */
     private fun within(t: String, n: String): Boolean {
