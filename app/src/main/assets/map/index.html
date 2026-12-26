@@ -56,6 +56,29 @@ window.setStations = (list) => {
   map.getSource('stations').setData(fc);
 };
 
+// ---- TV: a channel list only says the country, so each country has one flag with the number of its channels.
+let tvPending = null; const tvCount = {};
+window.setTv = (list) => {
+  // list: [[country, lon, lat, how many, "how many" in letters, the flag or its letters, name], ...]
+  const fc = { type: 'FeatureCollection', features: list.map(([c, lon, lat, n, words, flag, name]) => {
+    const icon = 'tv-' + c + '-' + n; tvCount[icon] = [flag, words];
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { country: c, name, icon, order: -n } }; }) };
+  if (!ready) { tvPending = fc; return; }
+  map.getSource('tv').setData(fc);
+};
+function flagPill(icon) {
+  const [flag, words] = tvCount[icon] || ['?', '?'], h = 52, c = document.createElement('canvas'), m = c.getContext('2d');
+  const ff = '30px sans-serif', wf = 'bold 25px sans-serif';
+  m.font = ff; const a = Math.ceil(m.measureText(flag).width); m.font = wf; const b = Math.ceil(m.measureText(words).width);
+  const w = c.width = a + b + 34; c.height = h;
+  const g = c.getContext('2d'), r = 14;
+  g.beginPath(); g.moveTo(r + 2, 2); g.arcTo(w - 2, 2, w - 2, h - 2, r); g.arcTo(w - 2, h - 2, 2, h - 2, r); g.arcTo(2, h - 2, 2, 2, r); g.arcTo(2, 2, w - 2, 2, r); g.closePath();
+  g.fillStyle = dark ? '#10141c' : '#ffffff'; g.fill(); g.lineWidth = 3; g.strokeStyle = dark ? '#dfe4ec' : '#3a3f4b'; g.stroke();
+  g.textBaseline = 'middle'; g.fillStyle = dark ? '#ffffff' : '#1d2433';
+  g.font = ff; g.fillText(flag, 13, h / 2 + 2); g.font = wf; g.fillText(words, 13 + a + 8, h / 2 + 2);
+  return g.getImageData(0, 0, w, h);
+}
+
 // ---- station pictures: the logo (fetched by the app, so any website's logo works), drawn as a
 // round badge; until it arrives, or if there is none, a colored badge with the station's initials.
 const BADGE = 64; // pixels (shown at 32 on screen)
@@ -226,6 +249,7 @@ if (q.get('diag') === '1') {
 }
 
 map.on('styleimagemissing', (e) => {
+  if (e.id && e.id.startsWith('tv-')) { try { map.addImage(e.id, flagPill(e.id), { pixelRatio: 2 }); } catch (err) { log('flag: ' + err); } return; }
   if (!e.id || !e.id.startsWith('st-')) return;
   const id = e.id.slice(3);
   try { map.addImage(e.id, initialsBadge(id, names[id] || '')); } catch (err) { return; }
@@ -263,8 +287,12 @@ map.on('load', () => {
       'text-color': dark ? '#f1f3f7' : '#1d2433',
       'text-halo-color': dark ? '#11151c' : '#ffffff', 'text-halo-width': 1.6,
     } });
+  // The flags: never one on top of another; where there's no room the country with more channels comes first, the others when you zoom in.
+  map.addSource('tv', { type: 'geojson', data: tvPending || { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'tv', type: 'symbol', source: 'tv',
+    layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': false, 'icon-padding': 3, 'icon-anchor': 'bottom', 'symbol-sort-key': ['get', 'order'] } });
   ready = true;
-  pending = null;
+  pending = null; tvPending = null;
   // Credits folded into the small "i" button so they don't cover the station card.
   setTimeout(() => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e => e.classList.remove('maplibregl-compact-show')), 2500);
   log('step: loaded');
@@ -299,6 +327,9 @@ const around = (p, r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
 const unique = (fs) => [...new Set(fs.map(f => String(f.properties.id)))];
 map.on('click', async (e) => {
   if (!ready) return;
+  // A country's flag lies on top of everything.
+  const flag = map.queryRenderedFeatures(around(e.point, 5), { layers: ['tv'] })[0];
+  if (flag) { A.tv(String(flag.properties.country)); return; }
   // Single stations (logo or dot) under the finger: one plays/opens, several open a list.
   const singles = unique(map.queryRenderedFeatures(around(e.point, 14), { layers: ['labels', 'points'] }));
   if (singles.length === 1) { A.pick(singles[0]); return; }

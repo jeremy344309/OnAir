@@ -304,12 +304,6 @@
         <item quantity="many">%1$d תחנות</item>
         <item quantity="other">%1$d תחנות</item>
     </plurals>
-    <plurals name="map_stations_fmt">
-        <item quantity="one">תחנה אחת במפה</item>
-        <item quantity="two">שתי תחנות במפה</item>
-        <item quantity="many">%1$d תחנות במפה</item>
-        <item quantity="other">%1$d תחנות במפה</item>
-    </plurals>
     <plurals name="map_stack_fmt">
         <item quantity="one">תחנה אחת כאן</item>
         <item quantity="two">שתי תחנות כאן</item>
@@ -1397,4 +1391,41 @@
     <string name="viz_w_bass">בס</string>
     <string name="viz_w_mono">מונו</string>
     <string name="viz_w_wide">רחב</string>
+    <string name="world_map">מפת העולם</string>
+    <string name="world_map_sub">תחנות רדיו וערוצי טלוויזיה, לפי מקום</string>
+    <string name="map_both">רדיו וטלוויזיה</string>
+    <string name="map_radio">רדיו</string>
+    <string name="map_tv">טלוויזיה</string>
+    <string name="map_signs_both">עיגולים ולוגואים: תחנות רדיו. דגלים: ערוצי הטלוויזיה של המדינה.</string>
+    <string name="map_signs_radio">עיגול עם מספר: כמה תחנות קרובות זו לזו. נוגעים כדי להתקרב.</string>
+    <string name="map_signs_tv">נוגעים בדגל כדי לראות את הערוצים של המדינה. למדינות קטנות כדאי להתקרב.</string>
+    <string name="map_filter">סינון המפה</string>
+    <string name="map_show">להציג את המפה</string>
+    <string name="map_kind_shared">קטגוריה (רדיו וטלוויזיה)</string>
+    <string name="map_kind_radio">קטגוריות שיש רק ברדיו</string>
+    <string name="map_kind_tv">קטגוריות שיש רק בטלוויזיה</string>
+    <string name="map_kind_music">סוג המוזיקה</string>
+    <string name="map_kind_more">עוד קטגוריות</string>
+    <string name="map_sound">רדיו: איכות הצליל</string>
+    <string name="map_sound_desc">128 kbps כבר נשמע טוב. יותר kbps נשמע קצת יותר טוב וצורך יותר נתונים.</string>
+    <string name="map_picture">טלוויזיה: איכות התמונה</string>
+    <string name="kbps_from_fmt">%1$d kbps ומעלה</string>
+    <string name="map_no_place">לא שייכים למדינה אחת</string>
+    <string name="map_no_place_fmt">לא שייכים למדינה אחת: %1$d ערוצים</string>
+    <plurals name="map_radio_n">
+        <item quantity="one">תחנת רדיו אחת</item>
+        <item quantity="two">שתי תחנות רדיו</item>
+        <item quantity="other">%1$,d תחנות רדיו</item>
+    </plurals>
+    <plurals name="map_tv_n">
+        <item quantity="one">ערוץ טלוויזיה אחד</item>
+        <item quantity="two">שני ערוצי טלוויזיה</item>
+        <item quantity="other">%1$,d ערוצי טלוויזיה</item>
+    </plurals>
+    <plurals name="map_sound_unknown_n">
+        <item quantity="one">תחנה נוספת אחת לא מוצגת, כי היא לא מציינת את האיכות שלה.</item>
+        <item quantity="two">שתי תחנות נוספות לא מוצגות, כי הן לא מציינות את האיכות שלהן.</item>
+        <item quantity="other">%1$,d תחנות נוספות לא מוצגות, כי הן לא מציינות את האיכות שלהן.</item>
+    </plurals>
+    <string name="map_show_all">להציג הכול</string>
 </resources>

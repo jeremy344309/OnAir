@@ -81,7 +81,7 @@ fun rememberTvNav() = TvNav(rememberSaveable { mutableStateOf(false) }, remember
  * With the phone on its side the picture fills the screen.
  */
 @Composable
-fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?) {
+fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?, /** the map of the world, without its bar */ map: @Composable () -> Unit = {}) {
     val c = LocalContext.current.container; val tv = c.tv; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
     val all by repo.all.collectAsStateWithLifecycle()
@@ -126,6 +126,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         holder.SaveableStateProvider("tv:$key") {
             when {
                 searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onPlace = { place = it; searching = false }, onMore = more, onPlay = play)
+                place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); map() }
                 place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
                     OnAirTopBar(stringResource(R.string.tab_tv)) {
@@ -158,6 +159,9 @@ fun filterText(f: TvFilter): String {
 /** "4K", "Full HD+" */
 @Composable
 private fun pictureShort(h: Int): String = when (h) { com.israeliradio.app.tv.TvQuality.UHD -> "4K"; com.israeliradio.app.tv.TvQuality.FULL_HD -> "Full HD+"; else -> "HD+" }
+
+/** The map's place in [TvNav.place]. */
+private const val MAP_PLACE = "map"
 
 /** With this many countries a name is quicker typed than looked for. */
 private const val MANY_COUNTRIES = 12
@@ -202,7 +206,8 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         when {
             byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, b.shown) }
             byCategory -> items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
-            else -> { if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
+            else -> { if (b.countries.size > 2) item(key = "map") { GradientTile(stringResource(R.string.world_map), "🗺️", 0xFF26A69A, 0xFF1565C0, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), subtitle = stringResource(R.string.world_map_sub), height = 76.dp) { onPlace(MAP_PLACE) } }
+                if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                 if (countries.isEmpty()) item(key = "nocountry") { MessageBox(stringResource(R.string.nothing_found)) }
                 items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }
         }

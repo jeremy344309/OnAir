@@ -304,10 +304,6 @@
         <item quantity="one">%1$d station</item>
         <item quantity="other">%1$d stations</item>
     </plurals>
-    <plurals name="map_stations_fmt">
-        <item quantity="one">%1$d station on the map</item>
-        <item quantity="other">%1$d stations on the map</item>
-    </plurals>
     <plurals name="map_stack_fmt">
         <item quantity="one">%1$d station here</item>
         <item quantity="other">%1$d stations here</item>
@@ -1363,4 +1359,38 @@
     <string name="viz_w_bass">Bass</string>
     <string name="viz_w_mono">Mono</string>
     <string name="viz_w_wide">Wide</string>
+    <string name="world_map">World map</string>
+    <string name="world_map_sub">Radio stations and TV channels, by place</string>
+    <string name="map_both">Radio and TV</string>
+    <string name="map_radio">Radio</string>
+    <string name="map_tv">TV</string>
+    <string name="map_signs_both">Circles and logos: radio stations. Flags: a country\'s TV channels.</string>
+    <string name="map_signs_radio">A circle with a number: several stations close together. Tap to zoom in.</string>
+    <string name="map_signs_tv">Tap a flag to see that country\'s channels. Zoom in for small countries.</string>
+    <string name="map_filter">Filter the map</string>
+    <string name="map_show">Show the map</string>
+    <string name="map_kind_shared">Category (radio and TV)</string>
+    <string name="map_kind_radio">Only radio has these</string>
+    <string name="map_kind_tv">Only TV has these</string>
+    <string name="map_kind_music">Kind of music</string>
+    <string name="map_kind_more">More categories</string>
+    <string name="map_sound">Radio: sound quality</string>
+    <string name="map_sound_desc">128 kbps already sounds good. More kbps sounds a little better and uses more data.</string>
+    <string name="map_picture">TV: picture quality</string>
+    <string name="kbps_from_fmt">%1$d kbps or more</string>
+    <string name="map_no_place">No single country</string>
+    <string name="map_no_place_fmt">No single country: %1$d channels</string>
+    <plurals name="map_radio_n">
+        <item quantity="one">%1$,d radio station</item>
+        <item quantity="other">%1$,d radio stations</item>
+    </plurals>
+    <plurals name="map_tv_n">
+        <item quantity="one">%1$,d TV channel</item>
+        <item quantity="other">%1$,d TV channels</item>
+    </plurals>
+    <plurals name="map_sound_unknown_n">
+        <item quantity="one">%1$,d more station isn\'t shown, because it doesn\'t say its quality.</item>
+        <item quantity="other">%1$,d more stations aren\'t shown, because they don\'t say their quality.</item>
+    </plurals>
+    <string name="map_show_all">Show everything</string>
 </resources>
