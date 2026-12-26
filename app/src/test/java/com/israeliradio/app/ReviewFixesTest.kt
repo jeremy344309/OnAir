@@ -47,7 +47,7 @@ class ReviewFixesTest {
         val today = LocalDate.of(2026, 12, 14)
         fun info(born: String?) = PersonInfo(query = "x", found = true, born = born)
         assertEquals("(27)", ageTag(info("1999-05-01"), false, today))
-        assertEquals("(~27)", ageTag(info("1999"), false, today))
+        assertEquals("(about 27)", ageTag(info("1999"), false, today))
         assertNull(ageTag(info("2030"), false, today))
         assertEquals("b. 1947 · age ~79", yearsLine(info("1947"), false, today))
         assertEquals("b. 1947 · age 79", yearsLine(info("1947-02-06"), false, today))

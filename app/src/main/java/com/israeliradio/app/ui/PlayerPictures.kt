@@ -45,8 +45,8 @@ fun PicturesInPlayer(vm: PlayerViewModel, title: Boolean = true) {
     val chosen by vm.playerLayout.collectAsStateWithLifecycle()
     val photos by vm.peoplePhotos.collectAsStateWithLifecycle(); val years by vm.peopleYears.collectAsStateWithLifecycle()
     PicturesChoice(if (photos) chosen else PlayerLayout.LARGE, photos, LocalBox.current, title) { vm.setPlayerLayout(it) }
-    SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, photos) { vm.setPeoplePhotos(it) }
-    SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, years) { vm.setPeopleYears(it) }
+    SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, photos, best = true, tip = R.string.tip_photos) { vm.setPeoplePhotos(it) }
+    SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, years, best = true, tip = R.string.tip_years) { vm.setPeopleYears(it) }
 }
 
 @Composable

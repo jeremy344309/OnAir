@@ -34,8 +34,8 @@ fun ownCut(cut: List<String>, app: Set<String>): List<String> = cut.filter { it.
 
 /** The sharpest picture this screen can use, of the ones a channel offers; null: it offers no choice. */
 fun bestFor(heights: List<Int>, screen: Int): Int? = if (heights.size < 2) null else heights.filter { it <= screen * 1.1 }.maxOrNull() ?: heights.min()
-/** Whether the picture stayed clearly below the best one for this screen. */
-fun tooSoft(shown: Int, heights: List<Int>, screen: Int): Boolean = bestFor(heights, screen)?.let { shown in 1 until it * 3 / 4 } == true
+/** Whether the picture stayed clearly below the best one for this screen. (Full HD is never called soft.) */
+fun tooSoft(shown: Int, heights: List<Int>, screen: Int): Boolean = bestFor(heights, screen)?.let { shown in 1 until minOf(it * 3 / 4, 1080) } == true
 
 /** Finds what must never be on a picture or in the report: links, their websites, names of your own files and lists. */
 class PrivateWords(hosts: Collection<String>, names: Collection<String>, /** the app's own words: a folder called "Music" tells nothing */ common: Collection<String> = emptyList()) {

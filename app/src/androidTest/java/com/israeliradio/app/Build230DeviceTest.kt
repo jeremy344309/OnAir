@@ -108,7 +108,7 @@ class Build230DeviceTest {
         plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); until(8_000) { shown().size == 4 }
         s.dev.findObject(By.descContains("Noa Arbel, "))?.click(); delay(1_500); s.shot("15_viewer"); s.seen("Follow artist"); s.tap("Follow artist"); s.must(until(3_000) { c.user.state.value.artists.any { it.name == "Noa Arbel" } }, "followed from the picture"); s.tap("Close"); delay(600)
         s.dev.findObjects(By.text("Noa Arbel")).minByOrNull { it.visibleBounds.top }?.click(); delay(900); s.shot("16_artist"); s.tap("Following"); s.must(until(3_000) { c.user.state.value.artists.none { it.name == "Noa Arbel" } }, "and not any more"); s.back()
-        c.user.setPeoplePhotos(false); delay(1_500); s.must(shown().isEmpty(), "no photos when they are off"); s.shot("17_photos_off"); s.tap("Options"); delay(600); s.tap("Pictures in the player"); delay(700); s.shot("18_choice_off"); s.seen("Turn on"); s.back(); delay(500); c.user.setPeoplePhotos(true)
+        c.user.setPeoplePhotos(false); delay(1_500); s.must(shown().isEmpty(), "no photos when they are off"); s.shot("17_photos_off"); s.tap("Options"); delay(600); s.tap("Pictures in the player"); delay(700); s.shot("18_choice_off"); s.seen("Photos of people"); s.back(); delay(500); c.user.setPeoplePhotos(true)
     }
 
     private suspend fun talk() {
@@ -122,7 +122,7 @@ class Build230DeviceTest {
 
     private suspend fun settings() {
         s.front(); if (s.find("Settings", 1_500) == null) s.back(); s.tap("Settings"); delay(900); s.shot("30_settings"); for (t in listOf("Player", "Sound", "TV", "Look and language", "Home and tabs", "Car", "Backup", "Help and updates")) s.seen(t, 1_500)
-        for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Same loudness everywhere", "Look and language" to "Language / שפה", "Home and tabs" to "Make Home shorter", "Car" to "Android Auto", "Backup" to "Reset favorites", "Help and updates" to "Share a problem report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
+        for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Same loudness everywhere", "Look and language" to "Language / שפה", "Home and tabs" to "Use the short Home", "Car" to "Android Auto", "Backup" to "Reset favorites", "Help and updates" to "Share a problem report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
         s.tap("Search settings"); s.type("dark"); delay(700); s.shot("32_search"); s.tap("Theme"); delay(900); s.seen("Language / שפה"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back(); s.back()
     }
 
