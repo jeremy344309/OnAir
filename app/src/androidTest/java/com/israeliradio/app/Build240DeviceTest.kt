@@ -54,9 +54,9 @@ class Build240DeviceTest {
                 main { check.forget(); check.open.value = false }; delay(800)
                 if (!box) { s.front(); s.tap("Settings"); s.reach("Help and updates"); s.tap("Help and updates"); s.tap("Test this device") } else main { check.open.value = true }
                 delay(1_200); s.shot("02_page"); s.seen("Test this device")
-                if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { s.reach(n); s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
+                if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
             }
-            main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor").build()); controller.prepare(); controller.play() }; until(15_000) { controller.isPlaying }; delay(35_000)
+            main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor").build()); controller.prepare(); controller.play() }; until(15_000) { main { controller.isPlaying } }; delay(35_000)
             val user = c.user.state.value; val tv = c.tvChannels.prefs.value; val heard = c.history.list("custom:harbor").size
             s.step("a quick test") {
                 if (!box) { s.reach("Start the test"); s.tap("Start the test") } else { val vm = main { (check.activity as MainActivity).let { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java] } }; main { check.start(vm, false, listOf(channel("Harbor TV"), channel("Closed Door"), channel("After It")), true) } }

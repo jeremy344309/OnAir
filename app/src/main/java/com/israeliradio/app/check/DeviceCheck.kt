@@ -65,6 +65,15 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
     @Volatile private var stopping: Say? = null
     val running: Boolean get() = _progress.value != null
 
+    // ---------------------------------------------------------------- words
+
+    private val inEnglish by lazy { context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }) }
+    private fun word(res: Int, vararg args: Any): String = (activity ?: context).getString(res, *args)
+    private fun english(res: Int, vararg args: Any): String = inEnglish.getString(res, *args)
+    private fun Say.here() = word(res, *args.map { if (it is Say) word(it.res, *it.args) else it }.toTypedArray())
+    private fun Say.english() = english(res, *args.map { if (it is Say) english(it.res, *it.args) else it }.toTypedArray())
+
+    // (After the words above: this runs on another thread at once and needs them.)
     init {
         c.appScope.launch(Dispatchers.IO) {
             val old = runCatching { json.decodeFromString(CheckRun.serializer(), file.readText()) }.getOrNull() ?: return@launch
@@ -75,14 +84,6 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             })
         }
     }
-
-    // ---------------------------------------------------------------- words
-
-    private val inEnglish by lazy { context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }) }
-    private fun word(res: Int, vararg args: Any): String = (activity ?: context).getString(res, *args)
-    private fun english(res: Int, vararg args: Any): String = inEnglish.getString(res, *args)
-    private fun Say.here() = word(res, *args.map { if (it is Say) word(it.res, *it.args) else it }.toTypedArray())
-    private fun Say.english() = english(res, *args.map { if (it is Say) english(it.res, *it.args) else it }.toTypedArray())
 
     // ---------------------------------------------------------------- before it starts
 
