@@ -58,25 +58,31 @@ internal class MeterScene(words: VizWords) : FlatScene(words) {
         for ((t, v) in listOf(words.quiet to .10, words.good to .46, words.loud to .88)) { c.save(); c.translate(x(v, r - 24 * u), y(v, r - 24 * u)); c.rotate(Math.toDegrees(angle(v)).toFloat() + 90); text(c, t, 0f, 0f, 11 * u, a(.72, 0x2A221C)); c.restore() }
         text(c, words.loudness, px, h * .125f, 12 * u, a(.6, 0x2A221C)); c.restore(); return b
     }
-    private val path = Path()
+    /** What lies over the needles and never changes: the foot they turn in, the names, the shine of the glass. */
+    private fun cover(W: Float, H: Float): Bitmap {
+        val b = Bitmap.createBitmap(max(1, W.toInt()), max(1, H.toInt()), Bitmap.Config.ARGB_8888); val c = Canvas(b); val m = 7 * u; val path = Path()
+        c.clipPath(Path().apply { addRoundRect(m, m, W - m, H - m, 20 * u, 20 * u, Path.Direction.CW) })
+        path.moveTo(0f, H); path.lineTo(0f, py + 13 * u); path.quadTo(px - 42 * u, py + 13 * u, px - 25 * u, py); path.arcTo(px - 25 * u, py - 23 * u, px + 25 * u, py + 27 * u, 183.6f, 172.8f, false); path.quadTo(px + 42 * u, py + 13 * u, W, py + 13 * u); path.lineTo(W, H); path.close()
+        c.drawPath(path, ink(down(py - 20 * u, H, 0f to solid(0x45403C), .25f to solid(0x24201E), 1f to solid(0x121010)))); c.drawCircle(px, py, 9 * u, ink(around(px - 3 * u, py - 4 * u, 12 * u, 0f to solid(0x8D857D), 1f to solid(0x322D2A))))
+        // The names, as far apart as they are long.
+        val y = py + 29 * u; val size = 12.5f * u; var x = 22 * u
+        for ((t, col) in listOf(words.left to 0xFF6A55, words.right to 0x4FCE84)) { c.drawCircle(x, y, 4.2f * u, ink(solid(col))); text(c, t, x + 8 * u, y, size, solid(0xEFE6D4), Paint.Align.LEFT); x += 24 * u + p.measureText(t) }
+        c.drawRect(0f, 0f, W, H, ink(LinearGradient(0f, 0f, W * .5f, H * .8f, intArrayOf(a(.30, 0xFFFFFF), a(.05, 0xFFFFFF), a(.0, 0xFFFFFF)), floatArrayOf(0f, .42f, .425f), Shader.TileMode.CLAMP))); return b
+    }
+    private var front: Bitmap? = null; private val path = Path(); private var spread: Shader? = null
     override fun draw(c: Canvas, w: Float, h: Float, s: Hearing) {
-        val W = min(w, h * 1.12f); val H = min(h, W); if (face == null || forW != W || forH != H) { face = make(W, H); forW = W; forH = H }
-        c.save(); c.translate((w - W) / 2, (h - H) / 2); c.drawBitmap(face!!, 0f, 0f, ink(Color.WHITE)); val m = 7 * u; c.clipPath(path.apply { rewind(); addRoundRect(m, m, W - m, H - m, 20 * u, 20 * u, Path.Direction.CW) })
-        // Between the needles: how far the two sides are apart.
+        val W = min(w, h * 1.12f); val H = min(h, W); if (face == null || forW != W || forH != H) { face = make(W, H); front = cover(W, H); spread = around(px, py, r, .2f to a(.0, 0xFFAA3C), 1f to a(.42, 0xFFA028)); forW = W; forH = H }
+        c.save(); c.translate((w - W) / 2, (h - H) / 2); c.drawBitmap(face!!, 0f, 0f, ink(Color.WHITE))
+        // Only the needles are drawn anew each time. Between them: how far the two sides are apart.
         val at = DoubleArray(2) { angle(min(1.06, s.needles[it].toDouble())) }; val lo = min(at[0], at[1]); val hi = max(at[0], at[1]); val q = r - 3 * u
-        c.drawArc(px - q, py - q, px + q, py + q, Math.toDegrees(lo).toFloat(), Math.toDegrees(hi - lo).toFloat(), true, ink(around(px, py, r, .2f to a(.0, 0xFFAA3C), 1f to a(.42, 0xFFA028))))
+        if (hi - lo > .004) c.drawArc(px - q, py - q, px + q, py + q, Math.toDegrees(lo).toFloat(), Math.toDegrees(hi - lo).toFloat(), true, ink(spread!!))
         for (i in intArrayOf(1, 0)) { val l = r + (if (i == 1) 3 else 7) * u; val dx = cos(at[i]).toFloat(); val dy = sin(at[i]).toFloat(); val nx = -dy; val ny = dx; val k = 2.5f * u; val e = .45f * u; val off = if (i == 1) 4 * u else 7 * u
             fun needle(ox: Float, oy: Float, color: Int) { path.rewind(); path.moveTo(px + nx * k + ox, py + ny * k + oy); path.lineTo(px + dx * l + nx * e + ox, py + dy * l + ny * e + oy); path.lineTo(px + dx * l - nx * e + ox, py + dy * l - ny * e + oy); path.lineTo(px - nx * k + ox, py - ny * k + oy); path.close(); c.drawPath(path, ink(color)) }
             needle(off, off * .8f, a(.20, 0x462300)); needle(0f, 0f, solid(if (i == 1) 0x1F7A45 else 0xC4301F)) }
-        path.rewind(); path.moveTo(0f, H); path.lineTo(0f, py + 13 * u); path.quadTo(px - 42 * u, py + 13 * u, px - 25 * u, py); path.arcTo(px - 25 * u, py - 23 * u, px + 25 * u, py + 27 * u, 183.6f, 172.8f, false); path.quadTo(px + 42 * u, py + 13 * u, W, py + 13 * u); path.lineTo(W, H); path.close()
-        c.drawPath(path, ink(down(py - 20 * u, H, 0f to solid(0x45403C), .25f to solid(0x24201E), 1f to solid(0x121010)))); c.drawCircle(px, py, 9 * u, ink(around(px - 3 * u, py - 4 * u, 12 * u, 0f to solid(0x8D857D), 1f to solid(0x322D2A))))
-        // The names, as far apart as they are long.
-        val y = py + 29 * u; val size = 12.5f * u; val ivory = solid(0xEFE6D4); var x = 22 * u
-        for ((t, col) in listOf(words.left to 0xFF6A55, words.right to 0x4FCE84)) { c.drawCircle(x, y, 4.2f * u, ink(solid(col))); text(c, t, x + 8 * u, y, size, ivory, Paint.Align.LEFT); x += 24 * u + p.measureText(t) }
-        val hot = max(s.hot[0], s.hot[1]).toDouble(); val lx = W - 24 * u; text(c, words.tooLoud, lx - 10 * u, y, size, if (hot > .3) solid(0xFF8A70) else a(.55, 0xEFE6D4), Paint.Align.RIGHT); if (hot > .02) c.drawCircle(lx, y, 18 * u, ink(around(lx, y, 18 * u, 0f to a(.8 * hot, 0xFF4623), 1f to a(.0, 0xFF3C1E))))
+        c.drawBitmap(front!!, 0f, 0f, ink(Color.WHITE))
+        val hot = max(s.hot[0], s.hot[1]).toDouble(); val lx = W - 24 * u; val y = py + 29 * u; text(c, words.tooLoud, lx - 10 * u, y, 12.5f * u, if (hot > .3) solid(0xFF8A70) else a(.55, 0xEFE6D4), Paint.Align.RIGHT); if (hot > .02) c.drawCircle(lx, y, 18 * u, ink(around(lx, y, 18 * u, 0f to a(.8 * hot, 0xFF4623), 1f to a(.0, 0xFF3C1E))))
         fun part(from: Int, to: Int) = (from + (to - from) * hot).toInt()
-        c.drawCircle(lx, y, 4.6f * u, ink(Color.rgb(part(0x5A, 0xFF), part(0x1A, 0x5A), part(0x14, 0x3C))))
-        c.drawRect(0f, 0f, W, H, ink(LinearGradient(0f, 0f, W * .5f, H * .8f, intArrayOf(a(.30, 0xFFFFFF), a(.05, 0xFFFFFF), a(.0, 0xFFFFFF)), floatArrayOf(0f, .42f, .425f), Shader.TileMode.CLAMP))); c.restore()
+        c.drawCircle(lx, y, 4.6f * u, ink(Color.rgb(part(0x5A, 0xFF), part(0x1A, 0x5A), part(0x14, 0x3C)))); c.restore()
     }
     private companion object { val BIG = setOf(-20, -10, -7, -5, -3, 0, 3) }
 }

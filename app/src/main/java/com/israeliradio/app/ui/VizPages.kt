@@ -131,6 +131,9 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
     }
 }
 
+/** The whole screen is on. Kept outside the player: turning the phone lays the player out anew, and this stays. */
+internal var vizFull by androidx.compose.runtime.mutableStateOf(false)
+
 /**
  * The moving picture on the whole screen. Swipe (or left and right on a remote) for the next one, a
  * tap shows the buttons, Back closes it. The screen stays on meanwhile.
