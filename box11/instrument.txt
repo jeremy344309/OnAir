@@ -1,0 +1,79 @@
+
+com.israeliradio.app.Build220BoxTest:
+Error in remote(com.israeliradio.app.Build220BoxTest):
+java.lang.AssertionError: search: the remote is on "Channels, programmes" (is: "Channels, shows and stations")
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build220BoxTest$remote$1.invokeSuspend(Build220BoxTest.kt:133)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build220BoxTest.remote(Build220BoxTest.kt:40)
+
+com.israeliradio.app.Build240DeviceTest:
+Error in test(com.israeliradio.app.Build240DeviceTest):
+java.lang.AssertionError: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”, Home, second time: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build240DeviceTest$test$1.invokeSuspend(Build240DeviceTest.kt:125)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build240DeviceTest.test(Build240DeviceTest.kt:42)
+
+
+Time: 708.426
+There were 2 failures:
+1) remote(com.israeliradio.app.Build220BoxTest)
+java.lang.AssertionError: search: the remote is on "Channels, programmes" (is: "Channels, shows and stations")
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build220BoxTest$remote$1.invokeSuspend(Build220BoxTest.kt:133)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build220BoxTest.remote(Build220BoxTest.kt:40)
+2) test(com.israeliradio.app.Build240DeviceTest)
+java.lang.AssertionError: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”, Home, second time: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build240DeviceTest$test$1.invokeSuspend(Build240DeviceTest.kt:125)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build240DeviceTest.test(Build240DeviceTest.kt:42)
+
+FAILURES!!!
+Tests run: 2,  Failures: 2
+
+

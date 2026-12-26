@@ -1,0 +1,97 @@
+== the page
+ok: shows "Test this device"
+   (2 s)
+== a quick test
+ok: it runs
+ok: nothing is saved meanwhile
+ok: it ends by itself
+took 69 s; OK 16, PROBLEM 4, UNSURE 0, SKIPPED 1
+  PROBLEM This device · There is no chip for video: TV uses the main processor. [language en, theme NIGHT, player ROW, moving picture BARS, song search OFF, quality AUTO; 1 favorites, 0 own stations, 0 saved songs, 0 files; TV tab on, 2 lists, 15 channels, 0 TV favorites, order NUMBER, sound with the screen off on; 4120 MB memory, 2866 free, app may use 201; storage free 5637 MB; screen 1920×1080 at 60.0 Hz, density 2.0, text 1.0; H.264 no chip, H.265 no chip, AV1 no chip, MPEG-2 no chip; sound to speaker; notifications on] 
+  OK Internet ·  [Wi-Fi, about 141 Mbps by Android's estimate, VPN no; station directory: 93 in 953 ms] 
+  OK Radio: Harbor FM ·  [started in 134 ms; MP3 · 96 kbps; stopped to load 0×; dropouts 0; reconnects 0; pause ok, on again ok] 01_radio_harbor_fm_96946.jpg
+  OK Player ·  [opened in 363 ms, calm after 2 ms; 37 pictures drawn, 36 slow (over 50 ms), longest 83 ms; 18 texts, 9 buttons, without a name 0, small 0; cut off 0: -; remote on: Find out this song's nam > In favorites > In favorites > Find out this song's nam] 02_player_96946.jpg
+  PROBLEM TV: Harbor TV · The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute. [picture after 611 ms; 416×234 of 1080/720/540/360/234; connection measured 123.9 Mbps; 30.1 pictures a second (the channel sends 30); H.264 on the processor; skipped 0; stopped to load 0×; longest still 0 s; radio silent] 03_tv_harbor_tv_96946.jpg
+  PROBLEM TV: Closed Door · The channel refused. Nothing more was tried. [refused by the channel; nothing more was tried] 04_tv_closed_door_96946.jpg
+  SKIPPED TV: After It · A channel refused, so no others were tried. [] 
+  PROBLEM Home · 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel” [opened in 486 ms, calm after 0 ms; 7 pictures drawn, 0 slow (over 50 ms), longest 25 ms; 25 texts, 13 buttons, without a name 0, small 0; cut off 2: Harbor FM | No TV schedule for this channel; remote on: HF > מבט אל הים > HF > Weather and Tides] 05_home_96946.jpg
+  OK Radio ·  [opened in 536 ms, calm after 1 ms; 8 pictures drawn, 2 slow (over 50 ms), longest 101 ms; 42 texts, 23 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Guide > Search stations by name > 🇫🇷 > See all] 06_radio_96946.jpg
+  OK TV ·  [opened in 489 ms, calm after 0 ms; 9 pictures drawn, 2 slow (over 50 ms), longest 51 ms; 66 texts, 31 buttons, without a name 0, small 1; cut off 1: Harbor FM; remote on: 21 > 30 > Goal Line > 30] 07_tv_96946.jpg
+  OK By country ·  [opened in 605 ms, calm after 0 ms; 9 pictures drawn, 2 slow (over 50 ms), longest 61 ms; 62 texts, 30 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: 30 > Goal Line > Court and Field > Goal Line] 08_by_country_96946.jpg
+  OK By category ·  [opened in 609 ms, calm after 1 ms; 9 pictures drawn, 0 slow (over 50 ms), longest 50 ms; 47 texts, 25 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Goal Line > Court and Field > Court and Field > Goal Line] 09_by_category_96946.jpg
+  OK TV guide ·  [opened in 621 ms, calm after 1 ms; 13 pictures drawn, 2 slow (over 50 ms), longest 59 ms; 77 texts, 17 buttons, without a name 0, small 0; cut off 3: Harbor FM | Morning on the Pier | The Lighthouse Keepers; remote on: Saturday, 26 Dec > Saturday, 26 Dec > Saturday, 26 Dec > Saturday, 26 Dec] 10_tv_guide_96946.jpg
+  OK My media ·  [opened in 486 ms, calm after 0 ms; 5 pictures drawn, 0 slow (over 50 ms), longest 38 ms; 21 texts, 12 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: My files > Recordings > Saved songs > Recordings] 11_my_media_96946.jpg
+  OK Search ·  [opened in 482 ms, calm after 0 ms; 2 pictures drawn, 0 slow (over 50 ms), longest 19 ms; 11 texts, 8 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Channels, shows and stat > Channels, shows and stat > Channels, shows and stat > Channels, shows and stat] 12_search_96946.jpg
+  OK Settings ·  [opened in 484 ms, calm after 0 ms; 5 pictures drawn, 0 slow (over 50 ms), longest 31 ms; 23 texts, 13 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Player > Sound > TV > Sound] 13_settings_96946.jpg
+  OK Player ·  [opened in 605 ms, calm after 0 ms; 9 pictures drawn, 0 slow (over 50 ms), longest 38 ms; 23 texts, 11 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Ages and years > Identify songs > Song details language > Identify songs] 14_player_96946.jpg
+  OK Sound ·  [opened in 603 ms, calm after 0 ms; 6 pictures drawn, 0 slow (over 50 ms), longest 32 ms; 20 texts, 11 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Close the player after a > Close the player after a > Close the player after a > Same loudness everywhere] 15_sound_96946.jpg
+  OK Language ·  [opened in 605 ms, calm after 0 ms; 5 pictures drawn, 0 slow (over 50 ms), longest 32 ms; 13 texts, 8 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Language / שפה > Language / שפה > Language / שפה > Language / שפה] 16_language_96946.jpg
+  OK Backup ·  [opened in 606 ms, calm after 1 ms; 6 pictures drawn, 0 slow (over 50 ms), longest 30 ms; 18 texts, 11 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: Start over with the firs > Start over with the firs > Start over with the firs > Bring back from a file] 17_backup_96946.jpg
+  OK Help and updates ·  [opened in 606 ms, calm after 0 ms; 6 pictures drawn, 0 slow (over 50 ms), longest 38 ms; 21 texts, 12 buttons, without a name 0, small 0; cut off 1: Harbor FM; remote on: About OnAir > About OnAir > About OnAir > What do these mean?] 18_help_and_updates_96946.jpg
+ok: not ended early (null)
+ok: saving goes on
+ok: the station: 
+PROBLEM: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+ok: a refusal is said: The channel refused. Nothing more was tried.
+ok: after it nothing is tried
+ok: only what was picked was opened: [Harbor TV | טלוויזיית הנמל, Closed Door]
+ok: really nothing
+asked the closed one 1×
+PROBLEM: pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+   (70 s)
+== nothing stayed
+ok: TV choices as before
+ok: favorites, recently played and saved songs as before
+ok: song history as before
+ok: the station goes on
+   (3 s)
+== the result
+ok: shows "Share the result"
+ok: picture 01_radio_harbor_fm_96946.jpg
+ok: picture 02_player_96946.jpg
+ok: picture 03_tv_harbor_tv_96946.jpg
+ok: picture 04_tv_closed_door_96946.jpg
+ok: picture 05_home_96946.jpg
+ok: picture 06_radio_96946.jpg
+ok: picture 07_tv_96946.jpg
+ok: picture 08_by_country_96946.jpg
+ok: picture 09_by_category_96946.jpg
+ok: picture 10_tv_guide_96946.jpg
+ok: picture 11_my_media_96946.jpg
+ok: picture 12_search_96946.jpg
+ok: picture 13_settings_96946.jpg
+ok: picture 14_player_96946.jpg
+ok: picture 15_sound_96946.jpg
+ok: picture 16_language_96946.jpg
+ok: picture 17_backup_96946.jpg
+ok: picture 18_help_and_updates_96946.jpg
+OnAir-test-2.5-dev-20261226-1457.zip: 830 KB, 20 files
+ok: everything is in the file
+ok: nothing private in the text
+ok: channel names are there
+ok: taken out
+   (0 s)
+== private words are covered
+   (0 s)
+== stopping
+ok: Stop stops it
+ok: and says so (you stopped it)
+ok: saving goes on
+   (12 s)
+== a full test
+ok: it runs
+ok: it ends by itself
+took 246 s; OK 32, PROBLEM 4, UNSURE 0, SKIPPED 0
+  PROBLEM This device · There is no chip for video: TV uses the main processor. [language en, theme NIGHT, player ROW, moving picture BARS, song search OFF, quality AUTO; 1 favorites, 0 own stations, 0 saved songs, 0 files; TV tab on, 2 lists, 15 channels, 0 TV favorites, order NUMBER, sound with the screen off on; 4120 MB memory, 2840 free, app may use 201; storage free 5634 MB; screen 1920×1080 at 60.0 Hz, density 2.0, text 1.0; H.264 no chip, H.265 no chip, AV1 no chip, MPEG-2 no chip; sound to speaker; notifications on]
+  OK Radio: Harbor FM ·  [started in 112 ms; MP3 · 96 kbps; stopped to load 1×; dropouts 2; reconnects 0; pause ok, on again ok]
+  PROBLEM Radio: Harbor FM · The station didn't play. [after 20 s; No connection – will reconnect automatically]
+  OK TV: Harbor TV ·  [picture after 648 ms; 1920×1080 of 1080/720/540/360/234; connection measured 14.0 Mbps; 29.4 pictures a second (the channel sends 29); H.264 on the processor; skipped 0; stopped to load 0×; longest still 0 s; radio silent]
+  PROBLEM Home · 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel” [opened in 486 ms, calm after 0 ms; 6 pictures drawn, 0 slow (over 50 ms), longest 31 ms; 24 texts, 13 buttons, without a name 0, small 0; cut off 3: ⁨North One⁩, 60 min left | ⁨Harbor TV⁩, 60 min left | No TV schedule for this channel; remote on: Galgalatz > Weather and Tides > HF > סיפורים מהנמל]
+  PROBLEM Home, second time · 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel” [opened in 483 ms, calm after 0 ms; 0 pictures drawn, 0 slow (over 50 ms), longest 0 ms; 24 texts, 13 buttons, without a name 0, small 0; cut off 2: ⁨North One⁩, 59 min left | No TV schedule for this channel]
+  OK Memory ·  [before 264 MB, after two rounds 260 MB]
+ok: not ended early (null)
+ok: every page twice, and the memory
+PROBLEM: pages without problems: Home: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”, Home, second time: 1 of the app's own words don't fit on the screen, such as “No TV schedule for this channel”
+   (248 s)
+== putting things back
+   (4 s)
+== done, 3 problems

@@ -1,0 +1,500 @@
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       ... 8 more
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:297)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connect(RealConnection.kt:207)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findConnection(ExchangeFinder.kt:226)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findHealthyConnection(ExchangeFinder.kt:106)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.find(ExchangeFinder.kt:74)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.initExchange$okhttp(RealCall.kt:255)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ConnectInterceptor.intercept(ConnectInterceptor.kt:32)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.cache.CacheInterceptor.intercept(CacheInterceptor.kt:95)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.BridgeInterceptor.intercept(BridgeInterceptor.kt:83)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(RetryAndFollowUpInterceptor.kt:76)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$2.intercept(OkHttpClient.kt:1082)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$1.intercept(OkHttpClient.kt:1084)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(RealCall.kt:201)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall$AsyncCall.run(RealCall.kt:517)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       ... 3 more
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: failed to connect to /127.0.0.1 (port 33433) from /127.0.0.1 (port 56372) after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:287)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connectErrno(IoBridge.java:192)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connect(IoBridge.java:134)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at java.net.Socket.connect(Socket.java:621)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.platform.Platform.connectSocket(Platform.kt:128)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:295)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       ... 22 more
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:   Caused by: android.system.ErrnoException: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:274)
+12-26 14:58:21.925  4397  4472 E ExoPlayerImplInternal:       ... 32 more
+12-26 14:58:21.930   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=658339, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:21.934   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:21.934   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=658343, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:21.934   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:23.934   469   609 I MediaFocusControl: requestAudioFocus() from uid/pid 10076/4397 clientId=android.media.AudioManager@e1d6b79androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@c6d563a callingPack=com.israeliradio.app req=1 flags=0x1 sdk=36
+12-26 14:58:23.935  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 14:58:23.935   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=660345, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:23.939   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal: Playback error
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:993)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:223)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: androidx.media3.datasource.HttpDataSource$HttpDataSourceException: java.io.IOException: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:277)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:277)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:89)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1298)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:923)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: java.io.IOException: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.executeCall(OkHttpDataSource.java:450)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:272)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       ... 7 more
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture.getDoneValue(AbstractFuture.java:596)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture.get(AbstractFuture.java:575)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture$TrustedFuture.get(AbstractFuture.java:111)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.executeCall(OkHttpDataSource.java:445)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       ... 8 more
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:297)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connect(RealConnection.kt:207)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findConnection(ExchangeFinder.kt:226)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findHealthyConnection(ExchangeFinder.kt:106)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.find(ExchangeFinder.kt:74)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.initExchange$okhttp(RealCall.kt:255)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ConnectInterceptor.intercept(ConnectInterceptor.kt:32)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.cache.CacheInterceptor.intercept(CacheInterceptor.kt:95)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.BridgeInterceptor.intercept(BridgeInterceptor.kt:83)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(RetryAndFollowUpInterceptor.kt:76)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$2.intercept(OkHttpClient.kt:1082)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$1.intercept(OkHttpClient.kt:1084)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(RealCall.kt:201)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall$AsyncCall.run(RealCall.kt:517)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       ... 3 more
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: failed to connect to /127.0.0.1 (port 33433) from /127.0.0.1 (port 56376) after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:287)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connectErrno(IoBridge.java:192)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connect(IoBridge.java:134)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at java.net.Socket.connect(Socket.java:621)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.platform.Platform.connectSocket(Platform.kt:128)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:295)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       ... 22 more
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:   Caused by: android.system.ErrnoException: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:274)
+12-26 14:58:24.947  4397  4472 E ExoPlayerImplInternal:       ... 32 more
+12-26 14:58:24.950   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=661359, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:24.954   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:24.955   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=661361, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:24.956   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:29.952   469   609 I MediaFocusControl: requestAudioFocus() from uid/pid 10076/4397 clientId=android.media.AudioManager@e1d6b79androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@c6d563a callingPack=com.israeliradio.app req=1 flags=0x1 sdk=36
+12-26 14:58:29.953  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 14:58:29.955   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=666362, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:29.959   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal: Playback error
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:993)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:223)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: androidx.media3.datasource.HttpDataSource$HttpDataSourceException: java.io.IOException: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:277)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:277)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:89)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1298)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:923)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: java.io.IOException: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.executeCall(OkHttpDataSource.java:450)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:272)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       ... 7 more
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: java.util.concurrent.ExecutionException: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture.getDoneValue(AbstractFuture.java:596)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture.get(AbstractFuture.java:575)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at com.google.common.util.concurrent.AbstractFuture$TrustedFuture.get(AbstractFuture.java:111)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at androidx.media3.datasource.okhttp.OkHttpDataSource.executeCall(OkHttpDataSource.java:445)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       ... 8 more
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: Failed to connect to /127.0.0.1:33433
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:297)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connect(RealConnection.kt:207)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findConnection(ExchangeFinder.kt:226)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.findHealthyConnection(ExchangeFinder.kt:106)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ExchangeFinder.find(ExchangeFinder.kt:74)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.initExchange$okhttp(RealCall.kt:255)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.ConnectInterceptor.intercept(ConnectInterceptor.kt:32)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.cache.CacheInterceptor.intercept(CacheInterceptor.kt:95)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.BridgeInterceptor.intercept(BridgeInterceptor.kt:83)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(RetryAndFollowUpInterceptor.kt:76)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$2.intercept(OkHttpClient.kt:1082)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at com.israeliradio.app.AppContainer$special$$inlined$-addInterceptor$1.intercept(OkHttpClient.kt:1084)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:109)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(RealCall.kt:201)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealCall$AsyncCall.run(RealCall.kt:517)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       ... 3 more
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: java.net.ConnectException: failed to connect to /127.0.0.1 (port 33433) from /127.0.0.1 (port 56382) after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:287)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connectErrno(IoBridge.java:192)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.connect(IoBridge.java:134)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at java.net.Socket.connect(Socket.java:621)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.platform.Platform.connectSocket(Platform.kt:128)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.kt:295)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       ... 22 more
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:   Caused by: android.system.ErrnoException: isConnected failed: ECONNREFUSED (Connection refused)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       at libcore.io.IoBridge.isConnected(IoBridge.java:274)
+12-26 14:58:30.971  4397  4472 E ExoPlayerImplInternal:       ... 32 more
+12-26 14:58:30.973   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=667383, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:30.976   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:30.976   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=7, position=0, buffered position=0, speed=0.0, updated=667385, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=Source error}
+12-26 14:58:30.976   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:40.977  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 14:58:40.978   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=677386, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:40.981   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:40.982   469   794 I MediaFocusControl: requestAudioFocus() from uid/pid 10076/4397 clientId=android.media.AudioManager@e1d6b79androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@c6d563a callingPack=com.israeliradio.app req=1 flags=0x1 sdk=36
+12-26 14:58:41.102   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:58:41.108  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Galgalatz, 🇮🇱 music, hits, null}
+12-26 14:58:41.113   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:41.113   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=677520, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:41.113   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:41.113   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=677521, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:41.114   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:41.115  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Galgalatz, 🇮🇱 music, hits, null}
+12-26 14:58:41.115  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Galgalatz, 🇮🇱 music, hits, null}
+12-26 14:58:41.116   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=677526, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:41.117   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:41.122  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Galgalatz, 🇮🇱 music, hits, null}
+12-26 14:58:41.135   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:58:41.135   663   663 W AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:41.150  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Galgalatz, 🇮🇱 music, hits, null}
+12-26 14:58:41.653   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:58:41.656  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:42.033   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:58:42.046  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:42.191  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:42.192   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=678601, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:42.196   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=678603, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:42.197  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:44.216   663   663 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.israeliradio.app
+12-26 14:58:44.218   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:45.353   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=681758, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:45.353   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:45.354  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:45.724   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:58:45.724   663   663 W AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:45.736  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:45.989  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:48.009   663   663 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.israeliradio.app
+12-26 14:58:48.010   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:58:48.410   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=684813, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:48.411   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:48.413  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:51.506   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=687912, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:51.510  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:51.511   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:54.578  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:54.580   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=690986, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:54.580   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:58:57.670  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:58:57.673   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=694063, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:58:57.673   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:00.768  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:00.768   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=697177, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:00.771   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:03.856  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:03.859   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=700260, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:03.860   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:06.924   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=703325, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:06.924  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:06.991   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:10.006  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:10.006   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=706415, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:10.006   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:13.094  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:13.094   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=709504, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:13.099   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:16.191   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=712582, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:16.193   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:16.232  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:19.334   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=715743, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:19.334  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:19.334   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:22.499  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Baby Can I Hold You, Tracy Chapman · Galgalatz, null}
+12-26 14:59:22.501   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=718847, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:22.502   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:22.507   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 14:59:22.515  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:22.584  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:24.589   663   663 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.israeliradio.app
+12-26 14:59:24.590   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:59:25.646  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:25.662   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=721996, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:25.664   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:28.710   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=725118, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:28.711   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:28.712  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:31.792   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=728198, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:31.792   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:31.793  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:34.938  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:34.955   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=731333, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:34.955   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:38.039  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:38.041   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=734445, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:38.041   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:41.128   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=737529, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:41.128   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:41.133  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:42.427   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=738833, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:42.497   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=738904, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:43.331   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=739740, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:43.331   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:43.336  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:43.381  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = יניב יוסף, Galgalatz, null}
+12-26 14:59:43.381   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=-1, buffered position=-1, speed=0.0, updated=739748, actions=7339699, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:43.382   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:44.521   663   663 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.israeliradio.app
+12-26 14:59:46.128   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=742538, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:46.132   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=742540, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:46.489  4397  4397 I ExoPlayerImpl: Init 61e1ef0 [AndroidXMedia3/1.11.2] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 14:59:46.503  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[android.media.session.MediaController@8e0ccbe]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 14:59:46.503  2446  2446 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+12-26 14:59:46.503   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 14:59:46.503   663   663 D AvrcpMediaPlayerList: Already have a controller for the player: com.israeliradio.app, updating instead
+12-26 14:59:46.503  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 2}
+12-26 14:59:46.526  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[android.media.session.MediaController@f0d411f, android.media.session.MediaController@f765c6c]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 14:59:46.526  2446  2446 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+12-26 14:59:46.526  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 2}
+12-26 14:59:46.526  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 0}
+12-26 14:59:46.527   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 14:59:46.527   663   663 D AvrcpMediaPlayerList: Already have a controller for the player: com.israeliradio.app, updating instead
+12-26 14:59:46.529   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 14:59:46.533  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor TV, null, null}
+12-26 14:59:46.536   469  1301 I MediaFocusControl: requestAudioFocus() from uid/pid 10076/4397 clientId=android.media.AudioManager@e1d6b79androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@95cfe68 callingPack=com.israeliradio.app req=1 flags=0x1 sdk=36
+12-26 14:59:46.568  4397  4408 I sraeliradio.ap: Compiler allocated 5596KB to compile void com.israeliradio.app.ui.BoxTvKt.BoxWatch(com.israeliradio.app.ui.BoxKeys, kotlin.jvm.functions.Function0, androidx.compose.runtime.Composer, int)
+12-26 14:59:46.606   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=743010, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 14:59:46.609   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 14:59:46.681  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor TV, null, null}
+12-26 14:59:46.682  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor TV, null, null}
+12-26 14:59:46.915   469   469 D MediaSessionService: Media button session is changed to com.israeliradio.app/androidx.media3.session.id.tv (userId=0)
+12-26 14:59:46.916   663   663 I AvrcpMediaPlayerList: onMediaKeyEventSessionChanged: token=com.israeliradio.app
+12-26 14:59:46.916   663   663 W AvrcpMediaPlayerList: com.israeliradio.app is already the active player
+12-26 14:59:46.916   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 14:59:46.916   663   663 D AvrcpMediaPlayerList: Already have a controller for the player: com.israeliradio.app, updating instead
+12-26 14:59:46.917  2446  2446 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+12-26 14:59:46.917  2446  2446 D WargMsAppMgr: Creating media session app info for package name: com.israeliradio.app
+12-26 14:59:46.917  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[android.media.session.MediaController@2503517, android.media.session.MediaController@31dcd04]], lastActiveMediaController = NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor TV, null, null}, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 14:59:46.921  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 3}
+12-26 14:59:46.922   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 14:59:46.922  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 2}
+12-26 14:59:46.923  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 14:59:46.924   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=0, buffered position=8942, speed=1.0, updated=743332, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 14:59:46.924   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:59:51.526  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 14:59:51.527   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=4589, buffered position=69845, speed=1.0, updated=747936, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 14:59:51.529   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:59:54.527  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 14:59:54.527   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=7583, buffered position=69845, speed=1.0, updated=750937, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 14:59:54.529   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 14:59:57.528  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 14:59:57.528   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=10588, buffered position=69845, speed=1.0, updated=753938, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 14:59:57.529   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:00.532  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:00.532   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=13591, buffered position=69845, speed=1.0, updated=756939, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:00.534   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:03.530  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:03.531   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=16587, buffered position=69845, speed=1.0, updated=759939, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:03.531   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:06.530  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:06.531   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=19595, buffered position=69845, speed=1.0, updated=762940, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:06.532   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:09.549   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=22550, buffered position=69845, speed=1.0, updated=765943, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:09.550   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:09.553  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:12.572  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:12.574   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=25522, buffered position=69845, speed=1.0, updated=768945, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:12.574   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:15.558  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:15.598   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=28552, buffered position=69845, speed=1.0, updated=771963, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:15.598   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:18.592  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:18.593   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=31584, buffered position=69845, speed=1.0, updated=775002, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:18.599   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:21.593  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:21.594   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=34608, buffered position=69845, speed=1.0, updated=778002, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:21.595   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:24.595   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=37614, buffered position=69845, speed=1.0, updated=781004, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:24.597  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:24.601   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:27.595  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:27.596   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=40613, buffered position=69845, speed=1.0, updated=784005, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:27.598   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:30.619  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:30.622   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=43558, buffered position=69845, speed=1.0, updated=787007, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:30.622   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:33.606   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=46541, buffered position=69845, speed=1.0, updated=790009, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:33.607  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:33.643   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:36.631  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:36.632   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=49552, buffered position=69845, speed=1.0, updated=793018, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:36.632   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:40.224   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=53203, buffered position=99334, speed=1.0, updated=796607, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:40.224  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:40.228   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:45.991  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}
+12-26 15:00:45.995   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=59031, buffered position=119722, speed=1.0, updated=802398, actions=7339699, custom actions=[], active item id=0, error=null}
+12-26 15:00:45.996   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:00:47.755  4397  4397 I ExoPlayerImpl: Release 61e1ef0 [AndroidXMedia3/1.11.2] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.session, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.datasource.okhttp, media3.ui, media3.extractor]
+12-26 15:00:47.761   663   663 I AvrcpMediaPlayerList: onMediaKeyEventSessionChanged: packageName=com.israeliradio.app
+12-26 15:00:47.761   663   663 W AvrcpMediaPlayerList: com.israeliradio.app is already the active player
+12-26 15:00:47.761   663   663 W AvrcpMediaPlayerWrapper: The session was destroyed com.israeliradio.app
+12-26 15:00:47.761   663   663 D AvrcpMediaPlayerList: sessionUpdatedCallback(): packageName: com.israeliradio.app
+12-26 15:00:47.762  2446  2446 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+12-26 15:00:47.762  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[android.media.session.MediaController@7e3b419]], lastActiveMediaController = NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor TV, null, null}, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 15:00:47.762   663   663 D AvrcpMediaPlayerList: Removing media player com.israeliradio.app
+12-26 15:00:47.762   663   663 D AvrcpMediaPlayerList: com.israeliradio.app doesn't have a browse service. Recycle player ID.
+12-26 15:00:47.762   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 15:00:47.763   663   663 I AvrcpMediaPlayerList: Adding wrapped media player: com.israeliradio.app at key: 1
+12-26 15:00:47.804  2446  2446 D WargMsAppMgr: Creating media session app info for package name: com.israeliradio.app
+12-26 15:00:47.805  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 2}
+12-26 15:00:47.945   469   469 D MediaSessionService: Media button session is changed to com.israeliradio.app/androidx.media3.session.id. (userId=0)
+12-26 15:00:47.946  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[android.media.session.MediaController@1297cde]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 15:00:47.946  2446  2446 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+12-26 15:00:47.946   663   663 I AvrcpMediaPlayerList: onMediaKeyEventSessionChanged: token=com.israeliradio.app
+12-26 15:00:47.947  1196  1196 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 2}
+12-26 15:00:47.948   663   663 D AvrcpMediaPlayerList: setActivePlayer(): setting player to com.israeliradio.app
+12-26 15:00:47.949   663   663 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+12-26 15:00:47.949   663   663 D AvrcpMediaPlayerList: Already have a controller for the player: com.israeliradio.app, updating instead
+12-26 15:00:47.979  4397  4397 W ExoPlayerImplInternal: Ignoring messages sent after release.
+12-26 15:00:49.331   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=805740, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:00:49.332   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:00:52.332   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=808741, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:00:52.333   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:00:55.333   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=811742, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:00:55.333   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:00:58.334   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=814743, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:00:58.335   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:01.341   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=817744, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:01.341   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:04.341   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=820750, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:04.341   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:07.342   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=823752, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:07.343   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:10.361   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=826765, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:10.361   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:13.363   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=829772, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:13.363   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:16.368   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=832774, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:16.369   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:19.370   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=-1, buffered position=-1, speed=0.0, updated=835779, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:19.370   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.137   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 15:01:22.138   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:01:22.140   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=0, buffered position=0, speed=0.0, updated=838550, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.140   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.141   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=0, buffered position=0, speed=0.0, updated=838551, actions=7339701, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.142   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.150   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=0, buffered position=0, speed=0.0, updated=838559, actions=7339669, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.151   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.156   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=0, buffered position=0, speed=0.0, updated=838565, actions=7339669, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.156   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.165   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=2, position=0, buffered position=0, speed=0.0, updated=838575, actions=7339669, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.165   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.170  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.170   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=838579, actions=7339667, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.171   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:01:22.174   469  1301 I MediaFocusControl: requestAudioFocus() from uid/pid 10076/4397 clientId=android.media.AudioManager@e1d6b79androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@c6d563a callingPack=com.israeliradio.app req=1 flags=0x1 sdk=36
+12-26 15:01:22.181   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=0, speed=0.0, updated=838590, actions=7339667, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.181   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.181  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.235  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.236   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 15:01:22.236   663   663 W AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.239  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.240   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=862, speed=0.0, updated=838644, actions=7339995, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.241   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.242   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=862, speed=0.0, updated=838645, actions=7339995, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.242   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.245  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.418  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.516  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 6, metadata = Harbor FM, null, null}
+12-26 15:01:22.521   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=6, position=0, buffered position=862, speed=0.0, updated=838919, actions=7339995, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.521   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:22.866  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor FM, null, null}
+12-26 15:01:22.867   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=0, buffered position=3526, speed=1.0, updated=839276, actions=7339995, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.871   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=3, position=0, buffered position=3526, speed=1.0, updated=839276, actions=7339995, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:22.876  1196  1196 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.israeliradio.app, state = 3, metadata = Harbor FM, null, null}
+12-26 15:01:24.158   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=1409, buffered position=1409, speed=0.0, updated=840567, actions=7339997, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.160   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=1409, buffered position=1409, speed=0.0, updated=840567, actions=7339997, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.160   663   663 V AvrcpMediaPlayerWrapper: onQueueChanged(): com.israeliradio.app
+12-26 15:01:24.160   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:01:24.163   663   663 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.israeliradio.app
+12-26 15:01:24.164   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840571, actions=7339653, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.166   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.166   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840571, actions=7339653, custom actions=[Action:mName='Remove from favorites, mIcon=2131230977, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.167   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.167   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840576, actions=7339653, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.168   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.176   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840582, actions=7339653, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.176   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.285   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840692, actions=7339653, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.285   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.366   663   663 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=840775, actions=7339653, custom actions=[Action:mName='Add to favorites, mIcon=2131230978, mExtras=Bundle[EMPTY_PARCEL]], active item id=0, error=null}
+12-26 15:01:24.366   663   663 W AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.israeliradio.app tried to update with no new data
+12-26 15:01:24.495   469  3605 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=com.israeliradio.app.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity} from uid 10076
+12-26 15:01:24.512  4397  4397 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@aa3f901 in: PAUSED
+12-26 15:01:24.512  4397  4397 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=com.israeliradio.app.MainActivity@aa3f901
+12-26 15:01:27.303  4397  4397 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@aa3f901 in: STOPPED
+12-26 15:01:27.303  4397  4397 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=com.israeliradio.app.MainActivity@aa3f901
+12-26 15:01:27.328  4397  4397 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@aa3f901 in: DESTROYED
+12-26 15:01:27.330  4397  4419 E TestRunner: failed: test(com.israeliradio.app.Build240DeviceTest)
+12-26 15:01:27.331  4397  4419 E TestRunner: 	at com.israeliradio.app.Build240DeviceTest$test$1.invokeSuspend(Build240DeviceTest.kt:125)
+12-26 15:01:27.331  4397  4419 E TestRunner: 	at com.israeliradio.app.Build240DeviceTest.test(Build240DeviceTest.kt:42)
+12-26 15:01:27.332  4397  4419 I TestRunner: finished: test(com.israeliradio.app.Build240DeviceTest)
+12-26 15:01:27.360   469  1350 I ActivityManager: Force stopping com.israeliradio.app appid=10076 user=0: finished inst
+12-26 15:01:27.360   469  1350 I ActivityManager: Killing 4397:com.israeliradio.app/u0a76 (adj 0): stop com.israeliradio.app due to finished inst
+12-26 15:01:27.368  4381  4381 D AndroidRuntime: Shutting down VM
+12-26 15:01:27.497   469  1350 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ], android.os.BinderProxy@3180763)
+12-26 15:01:27.497   469   620 D ConnectivityService: releasing NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] (release request)
+12-26 15:01:27.503  1196  1196 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.israeliradio.app
+12-26 15:01:27.503   663   663 W AvrcpMediaPlayerWrapper: The session was destroyed com.israeliradio.app
+12-26 15:01:27.503   663   663 D AvrcpMediaPlayerList: sessionUpdatedCallback(): packageName: com.israeliradio.app
+12-26 15:01:27.504   663   663 D AvrcpMediaPlayerList: Removing media player com.israeliradio.app
+12-26 15:01:27.504   663   663 D AvrcpMediaPlayerList: com.israeliradio.app doesn't have a browse service. Recycle player ID.
