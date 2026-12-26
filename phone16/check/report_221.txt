@@ -1,0 +1,61 @@
+== the guide waits on mobile data
+ok: nothing was downloaded
+ok: shows "hasn't been downloaded yet"
+ok: one press downloads it
+ok: and it waits no more
+   (30 s)
+== overlapping lists
+ok: three lists
+ok: every channel once: 17
+ok: Harbor keeps its id and has the newest list's number
+ok: the hidden one stays hidden although two more lists have it
+ok: schedules are found under the joined channel
+ok: shows "channels are in more than one list"
+ok: shows "Harbor TV"
+ok: shows "Middle"
+PROBLEM: a list with a channel of its own isn't offered for removal
+PROBLEM: the older one is gone
+ok: the favorite stays
+ok: also when the list it was chosen in goes
+ok: and hidden stays hidden
+PROBLEM: undone
+   (43 s)
+== a refusal ends it
+ok: refused is said at once (REFUSED)
+ok: asked once: [/refused.m3u8]
+ok: shows "This channel refused to play"
+ok: shows "Try again"
+ok: and the details say why
+ok: North One (North One | צפון אחת step=null source=0)
+ok: a refusal while watching (REFUSED)
+ok: nothing is asked for by itself: []
+ok: shows "Try another link"
+ok: the other link plays (North One | צפון אחת step=null source=1)
+ok: it is the spare one
+ok: next time it opens with that link (North One | צפון אחת step=null source=1)
+ok: the refusing link isn't asked: [/spare.m3u8, /spare.m3u8]
+   (70 s)
+== links and sounds
+ok: a playlist that doesn't say so in its address (Nameless Link step=null source=0)
+ok: Two Voices (Two Voices step=null source=0)
+ok: two sounds: [TvTrack(id=1:0, language=en, label=English, selected=true, surround=false, key=en|english|stereo), TvTrack(id=2:0, language=he, label=Hebrew, selected=false, surround=false, key=he|hebrew|stereo)]
+ok: English by itself
+ok: Hebrew by hand
+ok: opened again (Two Voices step=null source=0)
+ok: the same sound after opening it again: [TvTrack(id=1:0, language=en, label=English, selected=false, surround=false, key=en|english|stereo), TvTrack(id=2:0, language=he, label=Hebrew, selected=true, surround=false, key=he|hebrew|stereo)]
+ok: paused is paused (1 requests)
+   (14 s)
+== your files stay yours
+ok: two files of yours play, one after the other
+ok: the queue with your files' names isn't handed out (null)
+ok: next still works in the app
+ok: next goes to the second file
+ok: previous is still offered on the lock screen
+ok: a headset's button still works
+queue of the radio: 8, told about: 40
+ok: no name of theirs was handed out in passing: 40 told
+ok: and no name of theirs is in the log
+   (13 s)
+== putting things back
+   (45 s)
+== done, 3 problems

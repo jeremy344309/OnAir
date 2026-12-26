@@ -1,0 +1,353 @@
+
+com.israeliradio.app.Build220DeviceTest:
+Error in phone(com.israeliradio.app.Build220DeviceTest):
+java.lang.AssertionError: "United States" not reached by scrolling
+"United States" not on screen
+"Show 4 channels" not on screen
+shows "Metro Desk 24"
+"Channels" not on screen
+shows "It refused"
+shows "Show the TV tab"
+"אפשרויות" not reached by scrolling
+"אפשרויות" not on screen
+"לוח" not on screen
+"כל הערוצים" not on screen
+"המדיה שלי" not on screen
+"רדיו" not on screen
+"אפשרויות" not reached by scrolling
+"אפשרויות" not on screen
+"לוח" not on screen
+"כל הערוצים" not on screen
+"המדיה שלי" not on screen
+"רדיו" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build220DeviceTest$phone$1.invokeSuspend(Build220DeviceTest.kt:93)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build220DeviceTest.phone(Build220DeviceTest.kt:55)
+
+com.israeliradio.app.Build221DeviceTest:
+Error in phone(com.israeliradio.app.Build221DeviceTest):
+java.lang.AssertionError: a list with a channel of its own isn't offered for removal
+the older one is gone
+undone
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build221DeviceTest$phone$1.invokeSuspend(Build221DeviceTest.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build221DeviceTest.phone(Build221DeviceTest.kt:43)
+
+com.israeliradio.app.Build230DeviceTest:
+Error in phone(com.israeliradio.app.Build230DeviceTest):
+java.lang.AssertionError: shows "Pictures in the player"
+the new ones are there: [Yael Stern]
+two hosts: []
+"Reset favorites" not reached by scrolling
+"More" not on screen
+"Equalizer" not on screen
+"More" not on screen
+"Stream quality" not on screen
+"More" not on screen
+"Station info" not on screen
+"More" not on screen
+"Moving sound picture" not on screen
+"Settings" not on screen
+"Help and updates" not reached by scrolling
+"Help and updates" not on screen
+"Share a problem report" not on screen
+"What do these mean?" not on screen
+"About OnAir" not on screen
+"TV" not on screen
+"TV settings" not on screen
+"Channel lists" not on screen
+"Arrange channels" not on screen
+"TV guide" not on screen
+"Watching" not on screen
+"Check channels" not on screen
+"בית" not on screen
+"רדיו" not on screen
+"מדינות" not reached by scrolling
+"המדיה שלי" not on screen
+"הקבצים שלי" not on screen
+"הקלטות" not on screen
+"שירים שמורים" not on screen
+"ההאזנה שלי" not on screen
+"אמנים במעקב" not on screen
+"מילים" not on screen
+"תובנות" not on screen
+"שיר" not on screen
+"עוד" not on screen
+"אקולייזר" not on screen
+"עוד" not on screen
+"איכות שידור" not on screen
+"עוד" not on screen
+"פרטי התחנה" not on screen
+"עוד" not on screen
+"אנימציית צליל" not on screen
+"בית" not on screen
+"הגדרות" not on screen
+"עזרה ועדכונים" not reached by scrolling
+"עזרה ועדכונים" not on screen
+"שיתוף דוח תקלות" not on screen
+"מה המילים האלה אומרות?" not on screen
+"אודות OnAir" not on screen
+"טלוויזיה" not on screen
+"הגדרות טלוויזיה" not on screen
+"רשימות ערוצים" not on screen
+"סידור הערוצים" not on screen
+"לוח שידורים" not on screen
+"צפייה" not on screen
+"בדיקת ערוצים" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build230DeviceTest$phone$1.invokeSuspend(Build230DeviceTest.kt:77)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build230DeviceTest.phone(Build230DeviceTest.kt:51)
+
+com.israeliradio.app.Build240DeviceTest:
+Error in test(com.israeliradio.app.Build240DeviceTest):
+java.lang.AssertionError: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+pages without problems: More, in the player: "More" couldn't be found., Pictures in the player: "More" couldn't be found., Equalizer: "More" couldn't be found., Station info: "More" couldn't be found.
+not ended early (you left the app)
+every page twice, and the memory
+"לבדוק שוב" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build240DeviceTest$test$1.invokeSuspend(Build240DeviceTest.kt:125)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build240DeviceTest.test(Build240DeviceTest.kt:42)
+
+com.israeliradio.app.Build250DeviceTest:
+Error in phone(com.israeliradio.app.Build250DeviceTest):
+java.lang.AssertionError: the second favorite plays
+after the last comes the first: custom:harbor
+Previous goes back over the end: custom:pier
+and the sound goes on
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build250DeviceTest$phone$1.invokeSuspend(Build250DeviceTest.kt:65)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build250DeviceTest.phone(Build250DeviceTest.kt:43)
+
+
+Time: 3,837.627
+There were 5 failures:
+1) phone(com.israeliradio.app.Build220DeviceTest)
+java.lang.AssertionError: "United States" not reached by scrolling
+"United States" not on screen
+"Show 4 channels" not on screen
+shows "Metro Desk 24"
+"Channels" not on screen
+shows "It refused"
+shows "Show the TV tab"
+"אפשרויות" not reached by scrolling
+"אפשרויות" not on screen
+"לוח" not on screen
+"כל הערוצים" not on screen
+"המדיה שלי" not on screen
+"רדיו" not on screen
+"אפשרויות" not reached by scrolling
+"אפשרויות" not on screen
+"לוח" not on screen
+"כל הערוצים" not on screen
+"המדיה שלי" not on screen
+"רדיו" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build220DeviceTest$phone$1.invokeSuspend(Build220DeviceTest.kt:93)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build220DeviceTest.phone(Build220DeviceTest.kt:55)
+2) phone(com.israeliradio.app.Build221DeviceTest)
+java.lang.AssertionError: a list with a channel of its own isn't offered for removal
+the older one is gone
+undone
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build221DeviceTest$phone$1.invokeSuspend(Build221DeviceTest.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build221DeviceTest.phone(Build221DeviceTest.kt:43)
+3) phone(com.israeliradio.app.Build230DeviceTest)
+java.lang.AssertionError: shows "Pictures in the player"
+the new ones are there: [Yael Stern]
+two hosts: []
+"Reset favorites" not reached by scrolling
+"More" not on screen
+"Equalizer" not on screen
+"More" not on screen
+"Stream quality" not on screen
+"More" not on screen
+"Station info" not on screen
+"More" not on screen
+"Moving sound picture" not on screen
+"Settings" not on screen
+"Help and updates" not reached by scrolling
+"Help and updates" not on screen
+"Share a problem report" not on screen
+"What do these mean?" not on screen
+"About OnAir" not on screen
+"TV" not on screen
+"TV settings" not on screen
+"Channel lists" not on screen
+"Arrange channels" not on screen
+"TV guide" not on screen
+"Watching" not on screen
+"Check channels" not on screen
+"בית" not on screen
+"רדיו" not on screen
+"מדינות" not reached by scrolling
+"המדיה שלי" not on screen
+"הקבצים שלי" not on screen
+"הקלטות" not on screen
+"שירים שמורים" not on screen
+"ההאזנה שלי" not on screen
+"אמנים במעקב" not on screen
+"מילים" not on screen
+"תובנות" not on screen
+"שיר" not on screen
+"עוד" not on screen
+"אקולייזר" not on screen
+"עוד" not on screen
+"איכות שידור" not on screen
+"עוד" not on screen
+"פרטי התחנה" not on screen
+"עוד" not on screen
+"אנימציית צליל" not on screen
+"בית" not on screen
+"הגדרות" not on screen
+"עזרה ועדכונים" not reached by scrolling
+"עזרה ועדכונים" not on screen
+"שיתוף דוח תקלות" not on screen
+"מה המילים האלה אומרות?" not on screen
+"אודות OnAir" not on screen
+"טלוויזיה" not on screen
+"הגדרות טלוויזיה" not on screen
+"רשימות ערוצים" not on screen
+"סידור הערוצים" not on screen
+"לוח שידורים" not on screen
+"צפייה" not on screen
+"בדיקת ערוצים" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build230DeviceTest$phone$1.invokeSuspend(Build230DeviceTest.kt:77)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build230DeviceTest.phone(Build230DeviceTest.kt:51)
+4) test(com.israeliradio.app.Build240DeviceTest)
+java.lang.AssertionError: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+pages without problems: More, in the player: "More" couldn't be found., Pictures in the player: "More" couldn't be found., Equalizer: "More" couldn't be found., Station info: "More" couldn't be found.
+not ended early (you left the app)
+every page twice, and the memory
+"לבדוק שוב" not on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build240DeviceTest$test$1.invokeSuspend(Build240DeviceTest.kt:125)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build240DeviceTest.test(Build240DeviceTest.kt:42)
+5) phone(com.israeliradio.app.Build250DeviceTest)
+java.lang.AssertionError: the second favorite plays
+after the last comes the first: custom:harbor
+Previous goes back over the end: custom:pier
+and the sound goes on
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.israeliradio.app.Build250DeviceTest$phone$1.invokeSuspend(Build250DeviceTest.kt:65)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:266)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.israeliradio.app.Build250DeviceTest.phone(Build250DeviceTest.kt:43)
+
+FAILURES!!!
+Tests run: 5,  Failures: 5
+
+

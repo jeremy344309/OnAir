@@ -1,0 +1,243 @@
+== first visit
+ok: shows "Home"
+ok: shows "Radio"
+ok: shows "TV"
+ok: shows "My media"
+ok: four tabs
+ok: shows "Choose a file"
+ok: a web page isn't taken for a list
+ok: a single broadcast is named after its website, never after its link (127.0.0.1)
+ok: shows "What this list holds"
+ok: shows "13 channels"
+ok: nothing is saved before you say so
+ok: 13 channels (13)
+ok: the backup became its second link
+ok: guide for 7 channels
+North One | צפון אחת: IL general  [he]
+Harbor TV | טלוויזיית הנמל: IL general  [he]
+Kite Kids | עפיפון: IL kids  [he]
+Silent Hill Walks: IL lifestyle  [he]
+Goal Line: IL sports Soccer [he]
+Court and Field: IL sports  [he]
+Metro Desk 24: US news  [en]
+Prairie Weather: US weather  [en]
+Two Tongues (Spanish): US entertainment  [es]
+Members Only: US movies  [en]
+Quai Neuf: FR culture  [fr]
+Sound Garden Hall: GB music  [en]
+Blue Planet Hours: INT documentary  []
+ok: a language from the name
+ok: a part of a category
+   (12 s)
+== browsing
+ok: shows "Israel"
+ok: shows "United States"
+ok: shows "International"
+ok: no favorites row yet
+ok: shows "News"
+ok: shows "Sports"
+ok: the choice is remembered
+ok: shows "Soccer 1"
+ok: only soccer
+ok: shows "All 6"
+ok: shows "General 2"
+ok: shows "Hold a channel to hide it"
+ok: shows "min left"
+ok: pictures of what is on: 5
+THUMBNAILS: 5 made, 269 KB each
+ok: only kids
+ok: shows "Fix country or category"
+ok: a favorite
+ok: held once: the hint is gone
+ok: your own word on a category
+ok: shows "Favorites"
+   (48 s)
+== filter
+ok: shows "English"
+ok: no Hebrew channels left
+ok: shows "Show all channels"
+ok: shows "Israel"
+   (6 s)
+== search
+after a tap on a programme: channel null
+ok: shows "A made-up programme"
+   (18 s)
+== watching
+ok: Harbor TV plays with a picture (1280x720 step=null source=0)
+ok: the buttons on the picture fade, and the tag with them
+ok: shows "Full screen"
+ok: shows "In favorites"
+ok: shows "Next on"
+info: TvStreamInfo(width=1280, height=720, fps=30.0, videoFormat=H.264, hardware=true, colors=SDR, versions=5, chosenHeight=null, audioFormat=AAC, audioChannels=2, sampleRate=22050, audioLanguage=en, bitrate=1924009, connection=67073912, bufferSec=52, behindSec=null, skipped=0, pauses=0, source=1, sources=1, host=devstreaming-cdn.apple.com, health=STEADY, reason=null)
+ok: stream details are known
+ok: shows "All 6"
+ok: and the picture goes on in the small bar
+ok: shows "Stop watching"
+ok: CH+ stays in this country
+ok: the small bar leads back to the picture
+   (33 s)
+== options
+ok: shows "Picture quality"
+ok: shows "Sound"
+ok: shows "Subtitles"
+ok: shows "Link"
+ok: shows "Picture size"
+ok: shows "Schedule"
+ok: shows "Fix country or category"
+ok: subtitles on
+ok: smallest picture chosen: 234
+ok: shows "Press any line"
+   (30 s)
+== the best sound
+ok: two sounds are two: [a, b]
+ok: a spare stays a spare: [null, null]
+ok: Sound Garden Hall plays with a picture (960x540 step=null source=0)
+ok: the fuller sound is taken although the thin one comes first: full
+LOG 12-26 14:52:39 [tv] open: Sound Garden Hall, GB/music/en, link 1 of 1 (127.0.0.1)
+LOG 12-26 14:52:39 [tv] Sound Garden Hall: schedule from 127.0.0.1, by its id
+LOG 12-26 14:52:40 [tv] Sound Garden Hall: offers 2 pictures: 640x360 900k avc1.64001f,mp4a.40.2 sound A; 960x540 2.2M avc1.640020,mp4a.40.2 sound B | 2 sounds: A: en mp4a.40.2 rate not said default; B: en mp4a.40.2 rate not said default
+LOG 12-26 14:52:40 [tv] Sound Garden Hall: sound chosen: B: en mp4a.40.2 rate not said default, because of best picture
+LOG 12-26 14:52:40 [tv] Sound Garden Hall: first picture after 1.0 s
+LOG 12-26 14:52:50 [sum] TV Sound Garden Hall | link 1 of 1 | 960x540 avc1.640020 c2.goldfish.h264.decoder (hardware) fps said - counted 59.94 said 2.2M measured 2.1M | sound: mp4a.40.2 2ch 48000Hz said - measured 162k c2.android.aac.decoder | buffer 56s, connection 15.2M, skipped 6
+ok: the log says what was offered and chosen
+ok: and how it plays
+   (13 s)
+== full screen
+ok: Harbor TV plays with a picture (1920x1080 step=null source=0)
+ok: on its side
+ok: swiping up changes the channel
+ok: upright again: the watching page
+   (21 s)
+== trouble
+ok: North One plays with a picture (640x480 step=null source=0)
+ok: time behind live known: 45
+ok: the main link broke: the backup plays (1, BACKUP)
+ok: both broke: it says so (tried [null, RELOAD, GIVE_UP])
+ok: shows "isn't sending video right now"
+ok: stopped is called stopped: STOPPED
+ok: and it stops asking (0 in 8 s)
+ok: North One plays with a picture (640x480 step=null source=1)
+without internet: WAIT_FOR_INTERNET
+ok: the internet is back, the pause stays a pause
+   (137 s)
+== guide
+ok: shows "Now and next"
+ok: shows "min left"
+ok: shows "Show as timeline"
+ok: shows "A made-up programme"
+ok: shows "Show as list"
+ok: the timeline is remembered
+ok: shows "Israel time"
+PROBLEM: "United States" not reached by scrolling
+PROBLEM: "United States" not on screen
+PROBLEM: "Show 4 channels" not on screen
+PROBLEM: shows "Metro Desk 24"
+ok: the guide shows one country
+PROBLEM: "Channels" not on screen
+   (118 s)
+== update a list
+ok: shows "Channel lists"
+ok: shows "Arrange channels"
+ok: shows "TV guide"
+ok: shows "Watching"
+ok: shows "Check channels"
+ok: shows "Replace my list with this one"
+ok: shows "12 channels stay as they are."
+ok: 14 channels now (14, 1 lists)
+ok: the favorite is still the same channel
+ok: undone
+ok: added beside it
+ok: each channel once: 15
+ok: the favorite is one channel
+ok: the first list went: the favorite goes on in the second
+ok: undone: as it was
+   (30 s)
+== check channels
+ok: the check ends: 8 of 8
+bad: [(Silent Hill Walks, [NOT_THERE]), (Members Only, [REFUSED])]
+ok: exactly the two dead channels; a forwarded link with a broken first version passes
+PROBLEM: shows "It refused"
+ok: kept for the filter
+ok: shows "All 5"
+   (21 s)
+== settings
+PROBLEM: shows "Show the TV tab"
+   (23 s)
+== radio and tv
+ok: Harbor TV plays with a picture (1920x1080 step=null source=0)
+ok: the radio starts: TV stops
+ok: radio plays
+ok: TV starts: the radio pauses
+ok: Harbor TV plays with a picture (1920x1080 step=null source=0)
+ok: sound goes on in the background
+ok: the picture comes back
+   (39 s)
+== mini window
+ok: mini window open
+ok: and playing
+ok: without it, TV rests in the background
+ok: and goes on when you come back
+   (17 s)
+== home, my media, radio
+ok: shows "On TV now"
+ok: no podcasts
+ok: shows "My files"
+ok: shows "My files"
+ok: shows "My files"
+ok: shows "My files"
+ok: shows "My files"
+ok: built-in stations are found at once
+   (54 s)
+== radio quality after a pause
+ok: a station of your own plays
+ok: its normal link
+ok: changed while paused: it goes on with the small link ([/a-low.mp3])
+ok: and so does the next one
+   (4 s)
+== backup
+ok: a backup holds no TV links unless asked
+ok: and does when asked
+ok: a restore that breaks says so
+ok: and changes nothing
+ok: the whole one restores
+   (0 s)
+== the report
+ok: "secret" isn't in the report []
+ok: "main.m3u8" isn't in the report []
+ok: "bipbop" isn't in the report []
+ok: "MYSONGNAME" isn't in the report []
+ok: "sounds.m3u8" isn't in the report []
+ok: "test-a" isn't in the report []
+ok: "a-high" isn't in the report []
+ok: a table of what was played
+TABLE == Channels and stations played (the last summary of each, newest first)
+TABLE 12-26 15:00:39  radio Galgalatz | MP3, said 128 kbps, measured - kbps, 44100 Hz, 2ch, stereo width -18 dB, Continuous, nginx, link 1 of 3, buffer 58s, dropouts 0, reconnects 0, 1166 KB
+TABLE 12-26 14:59:41  TV Harbor TV (12) | link 1 of 1 | 1920x1080 avc1.4D4028 c2.goldfish.h264.decoder (hardware) fps said - counted - SDR said 1.9M measured 888k | sound: mp4a.40.2 2ch 22050Hz said - measured 19k c2.android.aac.decoder | buffer 0s, connection 26.2M, skipped 34
+TABLE 12-26 14:55:32  TV North One (11) | link 2 of 2 | 640x480 avc1.4D401E c2.goldfish.h264.decoder (hardware) fps said - counted - SDR | sound: mp4a.40.2 2ch 22050Hz said - measured only with the picture c2.android.aac.decoder | together 649k, buffer 0s, behind live 62s, connection 47.8M, skipped 0
+TABLE 12-26 14:52:53  TV Sound Garden Hall | link 1 of 1 | 960x540 avc1.640020 c2.goldfish.h264.decoder (hardware) fps said - counted 60.00 said 2.2M measured 2.1M | sound: mp4a.40.2 2ch 48000Hz said - measured 162k c2.android.aac.decoder | buffer 59s, connection 18.7M, skipped 6
+ok: with the radio in it
+   (5 s)
+== thousands of channels
+ok: 5,000 channels in 2300 ms
+ok: shows "All 1"
+Total frames rendered: 0 | Janky frames: 0 (0.00%) | Janky frames (legacy): 0 (0.00%) | 50th percentile: 4950ms | 90th percentile: 4950ms | 95th percentile: 4950ms | 99th percentile: 4950ms | 50th gpu percentile: 4950ms | 90th gpu percentile: 4950ms | 95th gpu percentile: 4950ms | 99th gpu percentile: 4950ms
+   (24 s)
+== hebrew, large, light, small
+PROBLEM: "אפשרויות" not reached by scrolling
+PROBLEM: "אפשרויות" not on screen
+PROBLEM: "לוח" not on screen
+PROBLEM: "כל הערוצים" not on screen
+PROBLEM: "המדיה שלי" not on screen
+PROBLEM: "רדיו" not on screen
+PROBLEM: "אפשרויות" not reached by scrolling
+PROBLEM: "אפשרויות" not on screen
+PROBLEM: "לוח" not on screen
+PROBLEM: "כל הערוצים" not on screen
+PROBLEM: "המדיה שלי" not on screen
+PROBLEM: "רדיו" not on screen
+   (396 s)
+== putting things back
+ok: lists removed
+(closing the screen took too long: Activity never becomes requested state "[DESTROYED]" (last lifecycle transition )
+   (48 s)
+== done, 19 problems

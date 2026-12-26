@@ -1,0 +1,49 @@
+== previous and next
+PROBLEM: the second favorite plays
+ok: all favorites are in the queue: 3
+ok: Next: the third
+PROBLEM: after the last comes the first: custom:harbor
+PROBLEM: Previous goes back over the end: custom:pier
+ok: the queue follows the favorites
+PROBLEM: and the sound goes on
+ok: the buttons say which station comes: [Previous station: North FM, Next station: Harbor FM]
+   (66 s)
+== TV with the screen off
+ok: the channel plays
+ok: the screen is off: only the sound goes on
+ok: still playing after a while
+ok: the picture is back
+ok: with the switch off it pauses
+   (39 s)
+== the order of channels and the picture filter
+ok: by channel number: [11, 12, 21, 30]
+ok: 13 stands between 12 and 21: [11, 12, 13, 21, 30]
+ok: shows "Tower TV"
+ok: and nothing that isn't 4K
+ok: by number until you choose otherwise
+   (21 s)
+== the check goes on in the background
+ok: the check runs
+ok: it ends with the app in the background: Run(total=11, done=11, fine=9, running=false, waiting=false, finishedAt=1798300185157, stopped=null, leftMs=null)
+ok: every link was asked: 11 of 11
+ok: the good one answered
+ok: the dead one didn't
+failed: 2
+   (11 s)
+== undo
+ok: Home is short
+ok: and back as it was
+   (17 s)
+== every choice, with its advice
+ok: shows "Recommended"
+ok: shows "Recommended"
+ok: shows "Recommended"
+ok: shows "Recommended"
+ok: shows "מומלץ"
+ok: shows "מומלץ"
+ok: shows "מומלץ"
+ok: shows "מומלץ"
+   (179 s)
+== putting things back
+   (45 s)
+== done, 4 problems
