@@ -28,7 +28,7 @@ jobs:
           python3 - <<'E' >> "$GITHUB_OUTPUT"
           import json, os, re
           m = re.search(r"\[only ([\w,]+)\]", os.environ["MESSAGE"]); d = json.load(open("tools/check-devices.json"))
-          d = [x for x in d if (x["on"] in m[1].split(",") if m else x["on"] != "new")]
+          d = [x for x in d if (x["on"] in m[1].split(",") if m else not x["on"].startswith("new"))]
           print("devices=" + json.dumps(d)); print("old=" + " ".join(x["on"] + "=" + x["from"] for x in d if "from" in x))
           E
       - uses: actions/setup-java@v4

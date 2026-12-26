@@ -12,6 +12,7 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -85,9 +86,11 @@ class ScreenWalker(private val activity: () -> Activity?) {
     suspend fun back() {
         val up = over().lastOrNull()
         if (up == null) { goingBack = true; try { (activity() as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() } finally { goingBack = false } }
-        else { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) up.dispatchKeyEvent(KeyEvent(t, t, a, KeyEvent.KEYCODE_BACK, 0)) }
+        // (Since Android 16 a Back key no longer reaches a window: it is asked itself.)
+        else if (up.answersBack()?.let { it.onBackPressed(); true } != true) { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) up.dispatchKeyEvent(KeyEvent(t, t, a, KeyEvent.KEYCODE_BACK, 0)) }
         delay(450)
     }
+    private fun View.answersBack() = findViewTreeOnBackPressedDispatcherOwner()?.takeIf { it !== activity() }?.onBackPressedDispatcher?.takeIf { it.hasEnabledCallbacks() }
     /** A key of the remote, the way it reaches the app on a TV. */
     suspend fun key(code: Int) {
         val a = activity() ?: return; val t = android.os.SystemClock.uptimeMillis(); val up = over().lastOrNull(); pressing = true

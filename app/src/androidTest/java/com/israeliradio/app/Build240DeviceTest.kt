@@ -87,7 +87,7 @@ class Build240DeviceTest {
                 java.util.zip.ZipFile(zip).use { z -> val names = z.entries().toList().map { it.name }; s.log("${zip.name}: ${zip.length() / 1024} KB, ${names.size} files"); s.must("test.txt" in names && "diagnostics.txt" in names && names.count { it.startsWith("pictures/") } >= 10, "everything is in the file")
                     val t = z.getInputStream(z.getEntry("test.txt")).reader().readText(); s.must(listOf("127.0.0.1", "://", "secret").none { it in t }, "nothing private in the text"); s.must("Harbor TV" in t, "channel names are there") }
                 // A picture is taken out before sharing.
-                val first = r.results.first { it.picture != null }; if (!box) { s.reach(first.title); s.tap(first.title); delay(900); s.shot("07_large"); s.tap("Take it out"); delay(700) } else main { check.drop(first.picture!!) }
+                val first = r.results.first { it.picture != null && it.verdict == Verdict.OK }; if (!box) { s.reach(first.title); s.tap(first.title); delay(900); s.shot("07_large"); s.tap("Take it out"); delay(700) } else main { check.drop(first.picture!!) }
                 s.must(until(3_000) { !check.picture(first.picture!!).exists() && check.run.value!!.results.none { it.picture == first.picture } }, "taken out")
             }
             s.step("private words are covered") {
