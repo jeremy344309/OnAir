@@ -45,7 +45,7 @@ class SharpnessProbe {
                     override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, f: Format, r: DecoderReuseEvaluation?) = s.log("${at()} decoder ${f.height}")
                 })
             }
-            repeat(28) { delay(2_500); withContext(Dispatchers.Main) { val p: Player = c.tv.player.value!!; s.log("${at()} position ${p.currentPosition} stored ${p.totalBufferedDuration} ms, live ${p.isCurrentMediaItemLive}, ${p.videoSize.height}p, loading ${p.isLoading}") } }
+            repeat(28) { delay(2_500); withContext(Dispatchers.Main) { val p: Player = c.tv.player.value!!; s.log("${at()} position ${p.currentPosition} stored ${p.totalBufferedDuration} ms, live ${p.isCurrentMediaItemLive}, ${p.videoSize.height}p, says ${c.tv.state.value.videoHeight}p, loading ${p.isLoading}") } }
         } finally { scenario.close(); server.close() }
         s.log("== done, 0 problems")
     }
