@@ -2,6 +2,8 @@ package com.israeliradio.app.songinfo
 
 import android.content.Context
 import com.israeliradio.app.data.saveText
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -326,8 +328,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      */
     private suspend fun together(key: String, work: suspend () -> PersonInfo?): PersonInfo? {
         // (Work on a file of yours stays marked as that: its names never reach the log.)
-        val own = coroutineContext[OwnFile]
-        return flying.computeIfAbsent(key + (own != null)) { k -> io.async(own ?: kotlin.coroutines.EmptyCoroutineContext) { try { work() } finally { flying.remove(k) } } }.await()
+        val own = currentCoroutineContext()[OwnFile]; val k = key + (own != null)
+        val job: kotlinx.coroutines.Deferred<PersonInfo?> = flying.computeIfAbsent(k) { io.async(own ?: kotlin.coroutines.EmptyCoroutineContext) { try { work() } finally { flying.remove(k) } } }
+        return job.await()
     }
 
     private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }

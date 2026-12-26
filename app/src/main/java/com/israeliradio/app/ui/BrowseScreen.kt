@@ -333,7 +333,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 StationListState(state, retry, rowFor)
             }
             BrowseRoute.MyStreams -> {
-                if (myStreams.isEmpty()) MessageBox(stringResource(R.string.no_results)) else LazyColumn(Modifier.fillMaxSize()) {
+                if (myStreams.isEmpty()) MessageBox(stringResource(R.string.my_streams_empty)) else LazyColumn(Modifier.fillMaxSize()) {
                     items(myStreams, key = { it.id }) { st ->
                         androidx.compose.material3.ListItem(
                             modifier = Modifier.clickable { vm.play(st, myStreams) }, colors = clearList(),
@@ -345,7 +345,8 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                                     IconButton(onClick = { vm.toggleFavorite(st) }) {
                                         Icon(painterResource(if (st.id in favoriteIds) R.drawable.ic_star else R.drawable.ic_star_border), stringResource(if (st.id in favoriteIds) R.string.remove_favorite else R.string.add_favorite))
                                     }
-                                    IconButton(onClick = { vm.removeMyStream(st.id) }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove)) }
+                                    var ask by remember { mutableStateOf(false) }; if (ask) DeleteStation(vm, st) { ask = false }
+                                    IconButton(onClick = { ask = true }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove_my_station)) }
                                 }
                             },
                         )
@@ -425,6 +426,10 @@ private fun FlagBubble(code: String?, label: String, onClick: () -> Unit) {
         Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
+
+/** Deleting a station of your own: its link goes with it, so it is asked first. */
+@Composable
+internal fun DeleteStation(vm: PlayerViewModel, st: Station, onClose: () -> Unit) = AskFirst(stringResource(R.string.my_station_ask_fmt, own(st.displayName(isHebrew()))), stringResource(R.string.delete_forever), onClose) { vm.removeMyStream(st.id) }
 
 /** The list a station row stands in: Previous and Next in the player then go through it. */
 val LocalStationList = androidx.compose.runtime.compositionLocalOf<List<Station>> { emptyList() }

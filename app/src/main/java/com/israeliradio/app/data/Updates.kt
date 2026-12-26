@@ -39,7 +39,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val fraction: Float) : State
         data class Ready(val release: Release, val file: File) : State
-        data class Failed(val message: String) : State
+        data class Failed(val message: String, /** looking for a new version, not fetching it */ val checking: Boolean = false) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -82,7 +82,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         _state.value = State.Checking
         val result = runCatching { latest() }.fold(
             onSuccess = { r -> if (r != null && r.versionCode > BuildConfig.VERSION_CODE) State.Available(r) else State.UpToDate },
-            onFailure = { State.Failed(it.message ?: "error") },
+            onFailure = { State.Failed(it.message ?: "error", checking = true) },
         )
         if (result !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
         if (result is State.Available) prefs.edit()

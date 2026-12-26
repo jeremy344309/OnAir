@@ -278,7 +278,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val eqOutputs: StateFlow<Map<String, com.israeliradio.app.data.EqSettings>> = c.user.eqOutputs
     val audioOutput: StateFlow<com.israeliradio.app.playback.AudioOutput> get() = c.outputs.output
     fun setEq(output: String, s: com.israeliradio.app.data.EqSettings) = viewModelScope.launch { c.user.setEq(output, s) }
-    fun forgetEq(output: String) = viewModelScope.launch { c.user.forgetEq(output) }
+    fun forgetEq(output: String, name: String) = viewModelScope.launch { val was = c.user.eqOutputs.value[output]; c.user.forgetEq(output); if (was != null) note(R.string.eq_forgotten_fmt, name) { c.user.setEq(output, was) } }
+    /** A ready-made sound in the place of sliders set by hand: they can be had back. */
+    fun setEqPreset(output: String, was: com.israeliradio.app.data.EqSettings, s: com.israeliradio.app.data.EqSettings) = viewModelScope.launch { c.user.setEq(output, s); if (was.preset == "custom" && s.preset != "custom") note(R.string.eq_replaced) { c.user.setEq(output, was) } }
 
     /** Adds a stream link to "My streams" (and favorites) and plays it. */
     fun addStream(name: String, url: String) = viewModelScope.launch {
@@ -309,8 +311,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------- tabs and Home order
     val homeOrder: StateFlow<List<com.israeliradio.app.data.HomeSection>> = c.user.homeOrder
     fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
-    fun resetHome() = viewModelScope.launch { c.user.resetHome() }
-    fun shortenHome() = viewModelScope.launch { c.user.shortenHome() }
+    fun resetHome() = viewModelScope.launch { val o = homeOrder.value; val h = homeHidden.value; c.user.resetHome(); note(R.string.home_reset_done) { c.user.putHome(o, h) } }
+    fun shortenHome() = viewModelScope.launch { val o = homeOrder.value; val h = homeHidden.value; c.user.shortenHome(); note(R.string.home_short_done) { c.user.putHome(o, h) } }
     val homeWhole: StateFlow<Boolean> = c.user.homeWhole
     val tvTab: StateFlow<Boolean> = c.user.tvTab
     val tvLists get() = c.tvChannels.lists
@@ -576,7 +578,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         ((u.favorites + u.recents + u.myStreams).firstOrNull { it.id == id } ?: c.registry[id])?.let { play(it) }
     }
 
-    fun toggleArtist(a: com.israeliradio.app.data.FollowedArtist) = viewModelScope.launch { c.user.toggleArtist(a) }
+    fun toggleArtist(a: com.israeliradio.app.data.FollowedArtist) = viewModelScope.launch {
+        val n = c.user.current().artists.size; c.user.toggleArtist(a)
+        if (c.user.current().artists.size < n) note(R.string.artist_gone_fmt, a.name(isHebrew())) { c.user.toggleArtist(a) }
+    }
 
     val listeningVersion: StateFlow<Int> get() = c.listening.version
     suspend fun listening(p: com.israeliradio.app.data.ListeningPeriod) = c.listening.summary(p)
@@ -598,9 +603,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun next() = withController { it.seekToNextMediaItem() }
     fun previous() = withController { it.seekToPreviousMediaItem() }
 
-    fun toggleFavorite(station: Station) = viewModelScope.launch { c.user.toggleFavorite(station) }
+    /** What was just done, in the app's language, with the way back. */
+    private fun note(text: Int, vararg args: Any, undo: (suspend () -> Unit)?) = UndoNotes.say(com.israeliradio.app.playback.AppLanguage.wrap(getApplication()).getString(text, *args), undo?.let { u -> { viewModelScope.launch { u() } } })
+    fun toggleFavorite(station: Station) = viewModelScope.launch {
+        val at = c.user.current().favorites.indexOfFirst { it.id == station.id }; c.user.toggleFavorite(station)
+        if (at >= 0) note(R.string.favorite_gone_fmt, station.displayName(isHebrew())) { c.user.putFavorite(station, at) }
+    }
     fun moveFavorite(id: String, delta: Int) = viewModelScope.launch { c.user.moveFavorite(id, delta) }
-    fun removeFavorite(id: String) = viewModelScope.launch { c.user.removeFavorite(id) }
+    fun removeFavorite(id: String) = viewModelScope.launch { c.user.current().favorites.firstOrNull { it.id == id }?.let { toggleFavorite(it) } }
     fun resetFavorites() = viewModelScope.launch { c.user.resetFavorites() }
     fun setQuality(q: Quality) = viewModelScope.launch { c.user.setQuality(q) }
     fun setSongLanguage(l: SongLanguage) = viewModelScope.launch { c.user.setSongLanguage(l) }
@@ -608,8 +618,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setSongIdMode(m: com.israeliradio.app.songid.SongIdMode) = viewModelScope.launch { c.user.setSongIdMode(m) }
     val idleStopMinutes: StateFlow<Int> = c.user.idleStopMinutes
     fun setIdleStopMinutes(m: Int) = viewModelScope.launch { c.user.setIdleStopMinutes(m) }
-    fun toggleSavedSong(song: SongInfo, stationName: String?) = viewModelScope.launch { c.user.toggleSavedSong(song, stationName) }
-    fun removeSavedSong(key: String) = viewModelScope.launch { c.user.removeSavedSong(key) }
+    fun toggleSavedSong(song: SongInfo, stationName: String?) = viewModelScope.launch {
+        val before = c.user.current().savedSongs; val at = before.indexOfFirst { it.song.key == song.key }
+        c.user.toggleSavedSong(song, stationName)
+        if (at >= 0) note(R.string.saved_song_gone) { c.user.putSavedSong(before[at], at) } else if (before.size >= 500) note(R.string.saved_songs_full, undo = null)
+    }
+    fun removeSavedSong(key: String) = viewModelScope.launch { c.user.current().savedSongs.firstOrNull { it.song.key == key }?.let { toggleSavedSong(it.song, it.stationName) } }
 
     /** Refreshes the "what's on now" line shown under each favorite. */
     suspend fun refreshFavoritesNow(favorites: List<Station>) = coroutineScope {

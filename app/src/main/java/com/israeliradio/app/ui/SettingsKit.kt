@@ -104,10 +104,11 @@ fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
 
 /** A row with a switch: the whole row toggles (one stop for TalkBack). */
 @Composable
-fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, /** which way is better for most people; null: a matter of taste */ best: Boolean? = null, /** when to do otherwise */ tip: Int? = null, onChange: (Boolean) -> Unit) {
     PressRow(RowAct.Switch(checked) { onChange(!checked) }, enabled = enabled) {
         RowIcon(icon)
-        RowTexts(title, summary, Modifier.weight(1f))
+        val said = tip?.let { (if (best != null) stringResource(if (best) R.string.best_on else R.string.best_off) + " " else "") + stringResource(it) }
+        RowTexts(title, listOfNotNull(summary, said).joinToString("\n").ifEmpty { null }, Modifier.weight(1f))
         Spacer(Modifier.width(Spacing.m))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
@@ -185,3 +186,11 @@ fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T,
 fun SettingsButtons(content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { content() }
 }
+
+/** A question before something goes for good: what is lost, and a button that says what it does. */
+@Composable
+fun AskFirst(text: String, yes: String, onNo: () -> Unit, title: String? = null, extra: (@Composable () -> Unit)? = null, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onNo, title = title?.let { { Text(it) } }, text = { Column { Text(text); extra?.invoke() } },
+    confirmButton = { TextButton(onClick = { onNo(); onYes() }) { Text(yes, color = MaterialTheme.colorScheme.error) } },
+    dismissButton = { TextButton(onClick = onNo, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.cancel)) } },
+)

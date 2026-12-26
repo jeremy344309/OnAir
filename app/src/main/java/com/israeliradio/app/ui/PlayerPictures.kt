@@ -69,6 +69,8 @@ fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, title: B
                     Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerLowest), contentAlignment = Alignment.Center) { Drawing(l) }
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(if (box && l == PlayerLayout.ROW) R.string.pic_box_people else l.label), style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Bold else null, textAlign = TextAlign.Center, color = if (on) c.onSecondaryContainer else c.onSurface)
+                    if (l == PlayerLayout.ROW) BestMark(Modifier.padding(top = 4.dp))
+                    if (!box) Text(stringResource(l.whenTo), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = if (on) c.onSecondaryContainer else c.onSurface, modifier = Modifier.padding(top = 4.dp))
                     if (!box) Text(if (l.places == 0) stringResource(R.string.pic_nobody) else if (l.places == 1) stringResource(R.string.pic_one) else stringResource(R.string.pic_up_to_fmt, l.places), style = MaterialTheme.typography.bodySmall, color = if (on) c.onSecondaryContainer else c.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
@@ -76,6 +78,9 @@ fun PicturesChoice(chosen: PlayerLayout, photos: Boolean, box: Boolean, title: B
         }
     }
 }
+
+/** When to choose it. */
+private val PlayerLayout.whenTo: Int get() = when (this) { PlayerLayout.ROW -> R.string.pic_when_row; PlayerLayout.AROUND -> R.string.pic_when_around; PlayerLayout.TILES -> R.string.pic_when_tiles; PlayerLayout.LIST -> R.string.pic_when_list; PlayerLayout.DUO -> R.string.pic_when_duo; PlayerLayout.LARGE -> R.string.pic_when_large }
 
 private val ORANGE = Color(0xFFF4A259); private val PEOPLE = listOf(Color(0xFFC75D7B), Color(0xFF5A8F7B), Color(0xFF3F7CB5), Color(0xFF8E6BB0))
 

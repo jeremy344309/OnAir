@@ -131,8 +131,8 @@ private fun Ready(vm: PlayerViewModel, check: DeviceCheck, picked: List<String>,
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 32.dp)) {
         SettingsNote(stringResource(if (box) R.string.ck_intro_box else R.string.ck_intro))
         SettingsGroup(stringResource(R.string.ck_how_long)) {
-            PressRow(RowAct.Choose(!full) { full = false }, Modifier.boxFirst()) { RadioButton(!full, null); Spacer(Modifier.width(14.dp)); TwoLines(stringResource(R.string.ck_quick), stringResource(R.string.ck_quick_desc)) }
-            PressRow(RowAct.Choose(full) { full = true }) { RadioButton(full, null); Spacer(Modifier.width(14.dp)); TwoLines(stringResource(R.string.ck_full), stringResource(R.string.ck_full_desc)) }
+            PressRow(RowAct.Choose(!full) { full = false }, Modifier.boxFirst()) { RadioButton(!full, null); Spacer(Modifier.width(14.dp)); ChoiceWords(stringResource(R.string.ck_quick), stringResource(R.string.ck_quick_desc), stringResource(R.string.ck_quick_best)) }
+            PressRow(RowAct.Choose(full) { full = true }) { RadioButton(full, null); Spacer(Modifier.width(14.dp)); ChoiceWords(stringResource(R.string.ck_full), stringResource(R.string.ck_full_desc) + " " + stringResource(R.string.ck_full_when), null) }
         }
         SettingsGroup(stringResource(R.string.tab_tv)) {
             if (channels.isEmpty()) SettingsNote(stringResource(R.string.ck_tv_none)) else if (!box && !tvTab) SettingsNote(stringResource(R.string.ck_tv_off))
@@ -141,15 +141,12 @@ private fun Ready(vm: PlayerViewModel, check: DeviceCheck, picked: List<String>,
                 SettingsNote(stringResource(R.string.ck_tv_how))
             }
         }
-        SettingsGroup(stringResource(R.string.ck_pictures)) { SettingsSwitch(stringResource(R.string.ck_pictures_on), stringResource(R.string.ck_pictures_desc), null, pictures) { pictures = it } }
+        SettingsGroup(stringResource(R.string.ck_pictures)) { SettingsSwitch(stringResource(R.string.ck_pictures_on), stringResource(R.string.ck_pictures_desc), null, pictures, best = true, tip = R.string.tip_ck_pictures) { pictures = it } }
         why?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp)) }
         Button(onClick = { onStarted(); check.start(vm, full, chosen, pictures) }, enabled = why == null, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth()) { Text(stringResource(R.string.ck_start), Modifier.padding(vertical = 6.dp)) }
         SettingsNote(stringResource(R.string.ck_not))
     }
 }
-
-@Composable
-private fun TwoLines(title: String, text: String) = Column { Text(title, style = MaterialTheme.typography.bodyLarge); Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
 /** Up to three; your favorites first. */
 @Composable
@@ -174,7 +171,7 @@ private fun PickChannels(picked: List<String>, onPick: (List<String>) -> Unit) {
 private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgain: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }; var big by remember { mutableStateOf<String?>(null) }; val box = LocalBox.current
     big?.let { p -> r.results.firstOrNull { it.picture == p }?.let { PictureDialog(check, it, p) { big = null } } ?: run { big = null } }
-    fun pack(use: suspend (java.io.File) -> Unit) { if (busy) return; busy = true; scope.launch { try { runCatching { use(check.pack(vm)) }.onFailure { android.widget.Toast.makeText(ctx, ctx.getString(R.string.load_error), android.widget.Toast.LENGTH_LONG).show() } } finally { busy = false } } }
+    fun pack(use: suspend (java.io.File) -> Unit) { if (busy) return; busy = true; scope.launch { try { runCatching { use(check.pack(vm)) }.onFailure { android.widget.Toast.makeText(ctx, ctx.getString(R.string.not_saved), android.widget.Toast.LENGTH_LONG).show() } } finally { busy = false } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "sum") {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -188,7 +185,7 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(stringResource(R.string.ck_share_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                    val save = @Composable { m: Modifier -> FilledTonalButton(onClick = { pack { f -> val ok = vm.saveReportToDownloads(f) != null; android.widget.Toast.makeText(ctx, if (ok) ctx.getString(R.string.diag_saved_fmt, f.name) else ctx.getString(R.string.load_error), android.widget.Toast.LENGTH_LONG).show() } }, modifier = m, enabled = !busy) { Text(stringResource(R.string.diag_save)) } }
+                    val save = @Composable { m: Modifier -> FilledTonalButton(onClick = { pack { f -> val ok = vm.saveReportToDownloads(f) != null; android.widget.Toast.makeText(ctx, if (ok) ctx.getString(R.string.diag_saved_fmt, f.name) else ctx.getString(R.string.not_saved), android.widget.Toast.LENGTH_LONG).show() } }, modifier = m, enabled = !busy) { Text(stringResource(R.string.diag_save)) } }
                     val can = android.os.Build.VERSION.SDK_INT >= 29 // (Older ones let nobody write there.)
                     if (box && can) save(Modifier.boxFirst())
                     Button(onClick = { pack { f ->
@@ -217,7 +214,7 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
             }
         }
         lines(r, Verdict.OK, R.string.ck_h_fine); lines(r, Verdict.SKIPPED, R.string.ck_h_skipped)
-        item(key = "end") { Column(Modifier.padding(top = 12.dp)) { SettingsNote(stringResource(R.string.ck_not)); TextButton(onClick = { check.forget() }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.ck_forget)) } } }
+        item(key = "end") { Column(Modifier.padding(top = 12.dp)) { SettingsNote(stringResource(R.string.ck_not)); var ask by remember { mutableStateOf(false) }; if (ask) AskFirst(stringResource(R.string.ck_forget_ask), stringResource(R.string.ck_forget), { ask = false }) { check.forget() }; TextButton(onClick = { ask = true }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.ck_forget)) } } }
     }
 }
 
@@ -241,6 +238,7 @@ private fun PictureDialog(check: DeviceCheck, x: CheckResult, name: String, onCl
         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(x.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
             AsyncImage(check.picture(name), x.title, Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
+            Text(stringResource(R.string.ck_take_out_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { check.drop(name); onClose() }) { Text(stringResource(R.string.ck_take_out)) }
                 FilledTonalButton(onClick = onClose, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.close)) }

@@ -183,6 +183,7 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
         FilledTonalButton(onClick = { nudge -= .5 }) { Text(stringResource(R.string.lyrics_early)) }
         FilledTonalButton(onClick = { nudge += .5 }) { Text(stringResource(R.string.lyrics_late)) }
     }
+    if (follow == Follow.YES) Text(stringResource(R.string.lyrics_shift_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().boxScroll(list) { hold = true; moved++ }, state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {
             itemsIndexed(words.lines, key = { i, _ -> i }) { i, l ->

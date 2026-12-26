@@ -156,8 +156,8 @@ people = keepFound(people, vm.peopleOneByOne(song, he) { people = keepFound(peop
             if (shown.isNotEmpty()) steady = true
             // The room for the pictures isn't kept free for ever, but late ones (a slow connection) still come.
             val left = 10_000 - (System.currentTimeMillis() - began); if (left <= 0) searching = false
-            withTimeoutOrNull(if (left > 0) left else 60_000) { snapshotFlow { peopleDone && hostsDone || (ownNow + speakingNow).any { p -> p.info?.imageUrl.let { it != null && it !in seen } } }.first { it } }
-                ?: if (left <= 0) break
+            val more = withTimeoutOrNull(if (left > 0) left else 60_000) { snapshotFlow { peopleDone && hostsDone || (ownNow + speakingNow).any { p -> p.info?.imageUrl.let { it != null && it !in seen } } }.first { it } }
+            if (more == null && left <= 0) break
         }
         searching = false
     }

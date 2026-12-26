@@ -79,7 +79,7 @@ class RecordingService : Service() {
             .setUsesChronometer(true)
             .setWhen(st?.startedAt ?: System.currentTimeMillis())
             .setContentIntent(open)
-            .addAction(R.drawable.ic_stop, getString(R.string.stop), stop)
+            .addAction(R.drawable.ic_stop, getString(R.string.stop_recording), stop)
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(ID, n)

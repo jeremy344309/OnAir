@@ -86,7 +86,7 @@ class ShowcaseActivity : ComponentActivity() {
             val cover: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { z, on -> Column { Box(Modifier.size(z).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF4A259)), contentAlignment = Alignment.BottomCenter) { if (on) Buttons() }; if (on) Box(Modifier.padding(top = 8.dp).size(z, 26.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .3f))) } }
             Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (s.page == "host") { HostPictures(faces, room, s.he) {}; Box(Modifier.padding(vertical = 12.dp)) { Buttons() }; title() }
-                else CoverAndPeople(s.layout, room, faces, s.searching, s.he, cover, { Buttons() }, title) {}
+                else CoverAndPeople(s.layout, room, faces, s.searching, s.he, cover = cover, buttons = { Buttons() }, title = title) {}
                 Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).onGloballyPositioned { below = with(d) { (all - (it.positionInParent().y + it.size.height).toDp()).value } }, contentAlignment = Alignment.CenterStart) { Text(if (s.he) "  שיר    מילים    תובנות    לוח" else "  Song    Lyrics    Insights    Schedule", maxLines = 1) }
                 Box(Modifier.padding(horizontal = 20.dp)) { SongCredits(if (s.he) listOf(CreditRow("אלבום", emptyList(), "נמל קטן", true), CreditRow("כותבים נוספים", listOf(SongPerson("תום גליל")))) else listOf(CreditRow("Album", emptyList(), "Small Harbor", true), CreditRow("Other writers", listOf(SongPerson("Tom Galil")))), s.he, true, true, {}, {}) }
             }

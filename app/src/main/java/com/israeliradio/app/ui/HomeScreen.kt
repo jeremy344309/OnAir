@@ -87,6 +87,7 @@ fun HomeScreen(
     }
     fun show(s: HomeSection) = s !in hidden
     var editFavorites by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Station?>(null) }; deleting?.let { st -> DeleteStation(vm, st) { deleting = null } }
     if (editFavorites) EditFavorites(user.favorites, onMove = { id, d -> vm.moveFavorite(id, d) }, onRemove = { vm.removeFavorite(it) }) { editFavorites = false }
 
     // "What's on" under each favorite, refreshed every minute while Home is visible.
@@ -152,7 +153,7 @@ fun HomeScreen(
                                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(stringResource(R.string.favorites_empty), textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(12.dp))
-                                    Button(onClick = onBrowse) { Text(stringResource(R.string.tab_browse)) }
+                                    Button(onClick = onBrowse) { Text(stringResource(R.string.go_to_radio)) }
                                 }
                             }
                         } else if (style.tiles == com.israeliradio.app.ui.theme.TileStyle.LIST) {
@@ -206,9 +207,9 @@ fun HomeScreen(
                         RowHeader(stringResource(R.string.my_streams))
                         StationCardRow(user.myStreams, player, favoriteIds, vm) { st, close ->
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.remove)) },
+                                text = { Text(stringResource(R.string.remove_my_station)) },
                                 leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) },
-                                onClick = { close(); vm.removeMyStream(st.id) },
+                                onClick = { close(); deleting = st },
                             )
                         }
                     }
@@ -262,10 +263,10 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
     val s = update; var hiddenFor by remember { mutableStateOf(prefs.getString("upd_dismissed", null)) }
     when (s) {
         is com.israeliradio.app.data.Updates.State.Available -> if (hiddenFor != s.release.versionName) HomeCard(
-            stringResource(R.string.update_banner_fmt, s.release.versionName), stringResource(R.string.update_install), { scope.launch { vm.installUpdate(s.release) } },
+            stringResource(R.string.update_banner_fmt, s.release.versionName) + "\n" + stringResource(R.string.update_what_happens), stringResource(R.string.update_install), { scope.launch { vm.installUpdate(s.release) } },
         ) { hiddenFor = s.release.versionName; prefs.edit().putString("upd_dismissed", s.release.versionName).apply() }
         is com.israeliradio.app.data.Updates.State.Downloading -> HomeCard(stringResource(R.string.update_downloading_fmt, (s.fraction * 100).toInt()), null, {}, null)
-        is com.israeliradio.app.data.Updates.State.Ready -> HomeCard(stringResource(R.string.update_ready_fmt, s.release.versionName), stringResource(R.string.update_install), { vm.openInstaller(s) }, null)
+        is com.israeliradio.app.data.Updates.State.Ready -> HomeCard(stringResource(R.string.update_ready_fmt, s.release.versionName), stringResource(R.string.update_install_ready), { vm.openInstaller(s) }, null)
         else -> Unit
     }
     // Once, after the first time in the car: where the song's details are there.
@@ -277,7 +278,7 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
     var back by remember { mutableStateOf(0) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { back++; onPauseOrDispose { } }
     val off = remember(playing.playing, back) { playing.station != null && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-    if (bell && off) HomeCard(stringResource(R.string.notifications_off_hint), stringResource(R.string.turn_on), {
+    if (bell && off) HomeCard(stringResource(R.string.notifications_off_hint), stringResource(R.string.open_android_settings), {
         runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }) { bell = false; prefs.edit().putBoolean("bell_hint_done", true).apply() }
     // Said once to someone who has all the rows of before: Home can be shorter.

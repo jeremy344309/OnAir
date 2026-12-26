@@ -252,7 +252,7 @@ fun RecordingEnds(vm: PlayerViewModel) {
             val text = when (e) {
                 is com.israeliradio.app.playback.RecordingEnd.Saved -> ctx.getString(R.string.recording_saved_fmt, e.fileName)
                 is com.israeliradio.app.playback.RecordingEnd.Nothing -> ctx.getString(R.string.recording_nothing)
-                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, e.why)
+                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, ctx.getString(plainReason(e.why)))
             }
             android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
         }
