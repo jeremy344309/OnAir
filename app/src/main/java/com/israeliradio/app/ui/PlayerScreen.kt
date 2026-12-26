@@ -57,6 +57,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -143,7 +147,7 @@ fun PlayerHeader(vm: PlayerViewModel, player: PlayerUi, onMore: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            TextButton(onClick = onMore) { Text(stringResource(R.string.more), maxLines = 1) }
+            TextButton(onClick = onMore) { Text(stringResource(R.string.player_options), maxLines = 1) }
         }
     }
 }
@@ -274,7 +278,7 @@ fun FullPlayer(
     val strong = if (livingOn && ambience != null) plain.copy(onSurfaceVariant = androidx.compose.ui.graphics.lerp(plain.onSurfaceVariant, plain.onSurface, .65f)) else plain
     val press = androidx.compose.foundation.LocalIndication.current // (MaterialTheme brings its own; on a TV it is the ring around the remote's place.)
     MaterialTheme(colorScheme = strong) { CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides press) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (livingOn && ambience != null) LivingBackground(ambience, player.playing, strength = if (dark) 0.5f else 0.34f, beat = { vm.visualizerEngine.beat }, modifier = Modifier.matchParentSize())
+        if (livingOn && ambience != null) LivingBackground(ambience, player.playing, strength = if (dark) 0.5f else 0.34f, beat = { vm.visualizerEngine.beatNow() }, modifier = Modifier.matchParentSize())
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val text = LocalDensity.current.fontScale
@@ -305,8 +309,9 @@ fun FullPlayer(
                     }
                 } else if (tab == PlayerTab.SONG) {
                     val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz != VisualizerStyle.OFF && viz != VisualizerStyle.RING && viz != VisualizerStyle.MUSIC_WHEEL, isFile)
+                    val top = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
-                        Modifier.widthIn(max = 640.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(bottom = 24.dp),
+                        Modifier.widthIn(max = 640.dp).fillMaxSize().softTop { if (top.firstVisibleItemIndex == 0) top.firstVisibleItemScrollOffset else 0 }, top, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                     ) {
                         item(key = "cover") {
                             val title: @Composable () -> Unit = {
@@ -317,7 +322,7 @@ fun FullPlayer(
                             // Someone speaks and nobody sings: they are the picture.
                             if (song == null && found.faces.size in 1..2) Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 HostPictures(found.faces, room, speaks, openFace); Spacer(Modifier.height(14.dp)); buttons(); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(12.dp))
-                            } else CoverAndPeople(if (song == null && layout != PlayerLayout.LARGE) PlayerLayout.ROW else layout, room, found.faces, found.searching && song != null, speaks, cover, buttons, title, openFace)
+                            } else CoverAndPeople(if (song == null && layout != PlayerLayout.LARGE) PlayerLayout.ROW else layout, room, found.faces, found.searching && song != null, speaks, found.steady, cover, buttons, title, openFace)
                         }
                         stickyHeader(key = "tabs") { Box(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) { tabRow() } }
                         item(key = "song") { Box(Modifier.padding(horizontal = 20.dp)) { songTab() } }
@@ -407,7 +412,7 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
             }
             androidx.compose.animation.AnimatedVisibility(shown && withButtons, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
                 Box(Modifier.size(size).background(Brush.verticalGradient(.35f to Color.Transparent, 1f to Color.Black.copy(alpha = .62f))), contentAlignment = if (round) Alignment.Center else Alignment.BottomCenter) {
-                    CoverButtons(player, size, vm::previous, { vm.togglePlay(); poke++ }, vm::next)
+                    CoverButtons(vm, player, size, { vm.togglePlay(); poke++ })
                 }
             }
             if (player.buffering && !shown && withButtons) CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
@@ -423,44 +428,78 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
 @Composable
 private fun StandingButtons(vm: PlayerViewModel, player: PlayerUi, viz: VisualizerStyle) {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.width(190.dp).height(72.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.widthIn(max = 236.dp).fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
         if (viz != VisualizerStyle.OFF && viz != VisualizerStyle.RING && viz != VisualizerStyle.MUSIC_WHEEL)
             VisualizerStrip(viz, vm.visualizerEngine, player.playing, c.primary.copy(alpha = .3f), c.tertiary.copy(alpha = .3f), Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)))
-        CoverButtons(player, 236.dp, vm::previous, vm::togglePlay, vm::next, onCover = false)
+        CoverButtons(vm, player, maxWidth, vm::togglePlay, onCover = false)
     }
 }
 
+/** Previous, pause and next, with the name of the station (or song) that each of the outer ones goes to. Held: all of them. */
 @Composable
-private fun CoverButtons(player: PlayerUi, size: Dp, onPrevious: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onCover: Boolean = true) {
+private fun CoverButtons(vm: PlayerViewModel, player: PlayerUi, size: Dp, onToggle: () -> Unit, onCover: Boolean = true) {
     val big = (size * .25f).coerceIn(56.dp, 76.dp); val small = (size * .18f).coerceIn(48.dp, 54.dp)
-    val he = isHebrew()
+    val he = isHebrew(); val isFile = player.station?.kind == LocalFiles.KIND; var all by remember { mutableStateOf(false) }
+    val before = player.previousStation?.displayName(he); val after = player.nextStation?.displayName(he)
+    val more: (() -> Unit)? = if (isFile || LocalBox.current) null else ({ all = true })
+    if (all) QueueSheet(vm, player) { all = false }
     // Media controls keep their direction in Hebrew too (previous on the left, next on the right).
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.padding(bottom = if (onCover) size * .06f else 0.dp), horizontalArrangement = Arrangement.spacedBy(size * .07f), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(R.drawable.ic_skip_previous, stringResource(R.string.previous) + player.previousStation?.let { ": " + it.displayName(he) }.orEmpty(), small, player.hasPrevious, onCover, onPrevious)
-            // (On a TV yellow is only where the remote is.)
-            var here by remember { mutableStateOf(false) }; val quiet = LocalBox.current && !here
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(big).clip(CircleShape).background(if (quiet) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary).boxFirst().onFocusChanged { here = it.isFocused }.clickable(role = Role.Button, onClick = onToggle), contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(if (player.wantsToPlay) R.string.pause else R.string.play),
-                        Modifier.size(big * .52f), tint = if (quiet) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
+        Column(Modifier.width(size).padding(bottom = if (onCover) 8.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(size * .07f), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(R.drawable.ic_skip_previous, stringResource(if (isFile) R.string.previous_song else R.string.previous) + before?.let { ": $it" }.orEmpty(), small, player.hasPrevious, onCover, more, vm::previous)
+                // (On a TV yellow is only where the remote is.)
+                var here by remember { mutableStateOf(false) }; val quiet = LocalBox.current && !here
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(big).clip(CircleShape).background(if (quiet) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary).boxFirst().onFocusChanged { here = it.isFocused }.clickable(role = Role.Button, onClick = onToggle), contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(if (player.wantsToPlay) R.string.pause else R.string.play),
+                            Modifier.size(big * .52f), tint = if (quiet) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                    if (player.buffering) CircularProgressIndicator(Modifier.size(big + 8.dp), strokeWidth = 3.dp, color = Color.White)
+                }
+                RoundButton(R.drawable.ic_skip_next, stringResource(if (isFile) R.string.next_song else R.string.next) + after?.let { ": $it" }.orEmpty(), small, player.hasNext, onCover, more, vm::next)
+            }
+            // (Said by the buttons themselves to a screen reader.)
+            if (before != null || after != null) CappedText(1.25f) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (n in listOf(before, after)) Text(
+                        n.orEmpty(), color = if (onCover) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 }
-                if (player.buffering) CircularProgressIndicator(Modifier.size(big + 8.dp), strokeWidth = 3.dp, color = Color.White)
             }
-            RoundButton(R.drawable.ic_skip_next, stringResource(R.string.next) + player.nextStation?.let { ": " + it.displayName(he) }.orEmpty(), small, player.hasNext, onCover, onNext)
         }
     }
 }
 
+/** The stations that Previous and Next go through; a press plays one. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RoundButton(icon: Int, label: String, size: Dp, enabled: Boolean, onCover: Boolean, onClick: () -> Unit) {
+private fun QueueSheet(vm: PlayerViewModel, player: PlayerUi, onClose: () -> Unit) {
+    val list = remember { vm.stationQueue() }; val he = isHebrew()
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        LazyColumn(Modifier.fillMaxWidth(), state = androidx.compose.foundation.lazy.rememberLazyListState((list.indexOfFirst { it.id == player.station?.id } - 2).coerceAtLeast(0)), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) { Text(stringResource(R.string.queue_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(stringResource(R.string.queue_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) } }
+            items(list, key = { it.id }) { st -> val on = st.id == player.station?.id
+                Row(Modifier.fillMaxWidth().clickable { vm.playQueued(st.id); onClose() }.background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StationLogo(st, 40.dp); Spacer(Modifier.width(14.dp)); Text(st.displayName(he), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (on) Text(stringResource(R.string.on_now), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RoundButton(icon: Int, label: String, size: Dp, enabled: Boolean, onCover: Boolean, onHold: (() -> Unit)?, onClick: () -> Unit) {
     val on = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (onCover) Color.Black.copy(alpha = .55f) else on.surfaceContainerHighest.copy(alpha = .9f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center,
+        Modifier.size(size).clip(CircleShape).background(if (onCover) Color.Black.copy(alpha = .55f) else on.surfaceContainerHighest.copy(alpha = .9f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = if (onHold != null) stringResource(R.string.queue_title) else null, onLongClick = onHold, onClick = onClick), contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icon), label, Modifier.size(size * .56f), tint = (if (onCover) Color.White else on.onSurface).copy(alpha = if (enabled) 1f else .35f)) }
 }
 
@@ -523,6 +562,12 @@ private fun FileControls(vm: PlayerViewModel, player: PlayerUi, station: Station
     }
 }
 
+/** A picture that slides under the header fades out there instead of being cut off flat. [scrolled]: how far, in pixels. */
+private fun Modifier.softTop(scrolled: () -> Int): Modifier = graphicsLayer { compositingStrategy = if (scrolled() > 0) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent {
+    drawContent()
+    val y = scrolled(); if (y > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = minOf(y.toFloat(), 28.dp.toPx())), size = size.copy(height = minOf(y.toFloat(), 28.dp.toPx())), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+}
+
 // ---------------------------------------------------------------- tabs
 
 @Composable
@@ -531,8 +576,9 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
     CappedText(1.3f) {
         Surface(shape = RoundedCornerShape(50), color = on.surfaceContainerHigh.copy(alpha = .94f), modifier = Modifier.fillMaxWidth()) {
             BoxWithConstraints {
-                // With large text the row is wider than the screen: the chosen tab comes into sight.
-                val sight = chosenInSight(selected)
+                // Too wide for the screen: less room around the words, then a small sign for the lyrics instead of a word;
+                // only with very large text the row can be moved, and the chosen tab comes into sight.
+                val sight = chosenInSight(selected); val tight = tabRoom(tabs, tag != null, maxWidth)
                 EvenTabs(Modifier.horizontalScroll(sight.scroll).widthIn(min = maxWidth).padding(4.dp)) {
                     for (t in tabs) {
                         val sel = t == selected
@@ -540,15 +586,44 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
                         val spoken = shownTag?.let { stringResource(it.spoken) }
                         Row(
                             Modifier.then(if (sel) sight.here else Modifier).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
-                                .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = 14.dp),
+                                .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = if (tight > 0) 8.dp else 14.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(t.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (!sel) on.onSurface else if (LocalBox.current) on.onSecondaryContainer else on.onPrimary, maxLines = 1)
-                            if (shownTag != null) { Spacer(Modifier.width(6.dp)); LyricsTagChip(shownTag, sel && !LocalBox.current) }
+                            if (shownTag != null) { Spacer(Modifier.width(6.dp)); if (tight > 1) LyricsDot(shownTag, if (!sel) on.onSurface else if (LocalBox.current) on.onSecondaryContainer else on.onPrimary) else LyricsTagChip(shownTag, sel && !LocalBox.current) }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * How the tabs fit: 0 as they are, 1 with less room around the words, 2 with a sign instead of the
+ * lyrics word. Reckoned with the longest of those words, so nothing jumps when the lyrics are found.
+ */
+@Composable
+private fun tabRoom(tabs: List<PlayerTab>, tag: Boolean, width: Dp): Int {
+    val m = androidx.compose.ui.text.rememberTextMeasurer(); val d = LocalDensity.current
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold); val small = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val words = tabs.map { stringResource(it.label) }; val tags = if (tag) LyricsTag.entries.map { stringResource(it.label) } else emptyList()
+    return remember(words, tags, width, d, style, small) { with(d) {
+        val w = words.sumOf { m.measure(it, style, maxLines = 1).size.width + 1 }; val t = tags.maxOfOrNull { m.measure(it, small, maxLines = 1).size.width }?.let { it + 18.dp.roundToPx() } ?: 0
+        val room = width.roundToPx() - 8.dp.roundToPx()
+        if (w + t + 28.dp.roundToPx() * words.size <= room) 0 else if (w + t + 16.dp.roundToPx() * words.size <= room) 1 else 2
+    } }
+}
+
+/** The lyrics tag as a sign: filled = moving with the song, lines = plain text, a ring = none, nothing while looking. */
+@Composable
+private fun LyricsDot(tag: LyricsTag, color: Color) {
+    if (tag == LyricsTag.CHECKING) { Spacer(Modifier.width(9.dp)); return }
+    androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
+        when (tag) {
+            LyricsTag.LIVE -> drawCircle(color)
+            LyricsTag.TEXT -> for (i in 0..2) drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height * (.2f + i * .3f)), androidx.compose.ui.geometry.Offset(size.width * (if (i == 2) .6f else 1f), size.height * (.2f + i * .3f)), 1.5.dp.toPx())
+            else -> drawCircle(color, size.minDimension / 2 - .8.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
         }
     }
 }
@@ -627,22 +702,6 @@ private fun SongTab(vm: PlayerViewModel, player: PlayerUi, station: Station, np:
         RefreshNote(refresh.message)
         TextButton(onClick = refresh.run, enabled = refresh.message != R.string.refresh_checking, modifier = Modifier.align(if (song != null) Alignment.Start else Alignment.CenterHorizontally), contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
             Text(stringResource(if (song != null) R.string.wrong_song else R.string.which_song))
-        }
-        if (!LocalBox.current) LayoutsHint()
-    }
-}
-
-/** Said once after the update (until it is closed): that the pictures can be arranged in other ways. */
-@Composable
-private fun LayoutsHint() {
-    val ctx = LocalContext.current; val store = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
-    var on by remember { mutableStateOf(!store.getBoolean("layouts_hint_done", false)) }
-    if (!on) return
-    fun done() { store.edit().putBoolean("layouts_hint_done", true).apply(); on = false }
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .9f), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.layouts_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-            TextButton(onClick = ::done) { Text(stringResource(R.string.close)) }
         }
     }
 }
@@ -739,7 +798,7 @@ private fun PlayerActions(vm: PlayerViewModel, player: PlayerUi, station: Statio
                     }
                 }
                 val onStation = stringResource(R.string.share_on_fmt, name)
-                if (!LocalBox.current) Action(R.drawable.ic_share, stringResource(R.string.share), false, song != null || !isFile) {
+                if (!LocalBox.current) Action(R.drawable.ic_share, stringResource(if (song != null) R.string.share_song else R.string.share_station), false, song != null || !isFile) {
                     val text = if (song != null) "${song.displayTitle(he)} – ${song.displayArtist(he)}" + (if (isFile) "" else "\n$onStation") else listOfNotNull(name, station.homepage?.takeIf { it.startsWith("http") }).joinToString("\n")
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
                 }
@@ -772,13 +831,15 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
     when (page) {
         "eq" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { EqualizerPanel(vm) }; return }
         "pictures" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { PicturesInPlayer(vm) } }; return }
+        "queue" -> { QueueSheet(vm, player, onClose); return }
         "info" -> { StationInfoSheet(station, streamInfo, now, player.playing, onClose); return }
-        "quality" -> { ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, onClose) { vm.setQuality(it) }; return }
-        "viz" -> { ChoiceDialog(stringResource(R.string.viz_title), vizOptions(), viz, onClose) { vm.setVisualizer(it) }; return }
+        "quality" -> { ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, onClose, stringResource(R.string.quality_note)) { vm.setQuality(it) }; return }
+        "viz" -> { ChoiceDialog(stringResource(R.string.viz_title), vizOptions(), viz, onClose, stringResource(R.string.matter_of_taste)) { vm.setVisualizer(it) }; return }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
+            if (!isFile && !LocalBox.current) SettingsRow(stringResource(R.string.queue_title), stringResource(R.string.queue_desc), R.drawable.ic_skip_next) { page = "queue" }
             if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
             SettingsRow(stringResource(R.string.eq_title), stringResource(R.string.eq_more_desc), R.drawable.ic_tune) { page = "eq" }
             if (!isFile) {
@@ -793,7 +854,7 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
 
 @Composable
 fun qualityOptions(): List<ChoiceOption<Quality>> = listOf(
-    ChoiceOption(Quality.AUTO, stringResource(R.string.quality_auto), stringResource(R.string.quality_auto_desc)),
+    ChoiceOption(Quality.AUTO, stringResource(R.string.quality_auto), stringResource(R.string.quality_auto_desc), stringResource(R.string.quality_auto_best)),
     ChoiceOption(Quality.HIGH, stringResource(R.string.quality_high), stringResource(R.string.quality_high_desc)),
     ChoiceOption(Quality.DATA_SAVER, stringResource(R.string.quality_saver), stringResource(R.string.quality_saver_desc)),
 )

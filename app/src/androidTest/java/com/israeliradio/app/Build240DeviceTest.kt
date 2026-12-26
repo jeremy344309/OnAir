@@ -87,7 +87,7 @@ class Build240DeviceTest {
                 java.util.zip.ZipFile(zip).use { z -> val names = z.entries().toList().map { it.name }; s.log("${zip.name}: ${zip.length() / 1024} KB, ${names.size} files"); s.must("test.txt" in names && "diagnostics.txt" in names && names.count { it.startsWith("pictures/") } >= 10, "everything is in the file")
                     val t = z.getInputStream(z.getEntry("test.txt")).reader().readText(); s.must(listOf("127.0.0.1", "://", "secret").none { it in t }, "nothing private in the text"); s.must("Harbor TV" in t, "channel names are there") }
                 // A picture is taken out before sharing.
-                val first = r.results.first { it.picture != null && it.verdict == Verdict.OK }; if (!box) { s.reach(first.title); s.tap(first.title); delay(900); s.shot("07_large"); s.tap("Take it out"); delay(700) } else main { check.drop(first.picture!!) }
+                val first = r.results.first { it.picture != null && it.verdict == Verdict.OK }; if (!box) { s.reach(first.title); s.tap(first.title); delay(900); s.shot("07_large"); s.tap("Delete this picture"); delay(700) } else main { check.drop(first.picture!!) }
                 s.must(until(3_000) { !check.picture(first.picture!!).exists() && check.run.value!!.results.none { it.picture == first.picture } }, "taken out")
             }
             s.step("private words are covered") {
@@ -98,7 +98,7 @@ class Build240DeviceTest {
             s.step("stopping") {
                 val vm = main { androidx.lifecycle.ViewModelProvider(check.activity as MainActivity)[com.israeliradio.app.ui.PlayerViewModel::class.java] }
                 main { check.start(vm, false, emptyList(), true) }; until(5_000) { check.running }; delay(9_000)
-                if (box) s.key(KeyEvent.KEYCODE_BACK) else s.tap("Stop"); s.must(until(8_000) { !check.running }, "Stop stops it"); s.must(check.run.value?.stoppedEn == "you stopped it", "and says so (${check.run.value?.stoppedEn})"); delay(1_000); s.shot("10_stopped"); s.must(!Quiet.on, "saving goes on")
+                if (box) s.key(KeyEvent.KEYCODE_BACK) else s.tap("Stop the test"); s.must(until(8_000) { !check.running }, "Stop stops it"); s.must(check.run.value?.stoppedEn == "you stopped it", "and says so (${check.run.value?.stoppedEn})"); delay(1_000); s.shot("10_stopped"); s.must(!Quiet.on, "saving goes on")
                 if (!box) {
                     // Your Back, on a page that answers Back itself; and Stop while a sheet is open.
                     main { check.start(vm, false, emptyList(), false) }; until(90_000) { check.progress.value?.step == "Sound" }; delay(700); s.dev.pressBack(); s.must(until(8_000) { !check.running } && check.run.value?.stoppedEn == "you stopped it", "Back stops it (${check.run.value?.stoppedEn})")

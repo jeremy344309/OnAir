@@ -57,6 +57,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.israeliradio.app.songinfo.PersonInfo
 import com.israeliradio.app.songinfo.SongInfo
+import com.israeliradio.app.container
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.israeliradio.app.songinfo.SongPerson
 import com.israeliradio.app.songinfo.normalizeTitle
 import java.time.LocalDate
@@ -76,7 +78,7 @@ fun ageTag(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()):
     val date = runCatching { LocalDate.parse(born.take(10)) }.getOrNull()
     val age = if (date != null) java.time.Period.between(date, today).years else today.year - by
     // Only the birth year known: the age may be one less, so it's shown as approximate.
-    return if (age !in 0..120) null else if (date != null) "($age)" else "(~$age)"
+    return if (age !in 0..120) null else if (date != null) "($age)" else if (hebrew) "(בערך $age)" else "(about $age)"
 }
 
 /** [album] marks the album row (tap: its track list). */
@@ -130,7 +132,8 @@ fun creditRows(song: SongInfo, people: List<SongPerson>, hebrew: Boolean): List<
 }
 
 /** Pictures the phone couldn't decode. */
-private val badPhotos: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+// (Watched by the screen: whatever showed one of them draws itself again without it.)
+private val badPhotos = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
 /** [url], unless its picture is known to be unreadable. */
 fun readablePhoto(url: String?): String? = url?.takeIf { it !in badPhotos }
@@ -138,9 +141,58 @@ fun readablePhoto(url: String?): String? = url?.takeIf { it !in badPhotos }
 /** A photo that couldn't be shown is noted in the diagnostic report (which site, and why). */
 fun photoFailed(url: String?, e: Throwable?) {
     // The phone can't read this picture (an odd format): not asked for again until the app restarts.
-    if (url != null && e?.javaClass?.simpleName?.contains("Decode") == true) { if (badPhotos.size > 200) badPhotos.clear(); if (!badPhotos.add(url)) return }
+    if (url != null && e?.javaClass?.simpleName?.contains("Decode") == true) { if (badPhotos.size > 200) badPhotos.clear(); if (badPhotos.put(url, true) != null) return }
     val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "?"
     com.israeliradio.app.Diag.log("photo", "couldn't show a photo from $host: ${e?.javaClass?.simpleName ?: ""} ${e?.message?.take(80) ?: ""}")
+}
+
+/** The same picture in another format or size, for when the first can't be opened. */
+internal fun otherFormat(url: String): String? = when {
+    "glz.co.il/media/" in url -> url.substringBefore('?') + "?format=png&width=480"
+    "wikimedia.org" in url && "/thumb/" in url -> url.replace(Regex("/\\d+px-"), "/330px-").takeIf { it != url }
+    else -> null
+}
+
+/** One or two letters of a name, for whoever has no picture. */
+internal fun personInitials(name: String): String = name.split(' ').filter { w -> w.any { it.isLetterOrDigit() } }.let { w -> if (w.isEmpty()) "" else if (w.size == 1) w[0].take(1) else w.first().take(1) + w.last().take(1) }.uppercase()
+
+/**
+ * Someone's picture. While it loads, and when it can't be opened in any format, their initials: never
+ * an empty circle.
+ */
+@Composable
+fun PersonPicture(name: String, picture: Any?, modifier: Modifier, alignment: Alignment = Alignment.Center, description: String? = null) {
+    val links = remember(picture) { if (picture is String) listOfNotNull(picture, otherFormat(picture)) else listOfNotNull(picture) }
+    var at by remember(picture) { androidx.compose.runtime.mutableIntStateOf(0) }; var seen by remember(picture) { mutableStateOf(false) }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+        val size = minOf(maxWidth, maxHeight)
+        if (!seen) Text(remember(name) { personInitials(name) }, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold, fontSize = with(LocalDensity.current) { (size * .36f).toSp() }, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+        links.getOrNull(at)?.let { p -> AsyncImage(p, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment, onSuccess = { seen = true }, onError = { photoFailed((p as? String)?.takeIf { at == links.lastIndex }, it.result.throwable); at++ }) }
+    }
+}
+
+/** Someone without a picture, opened: what is known about them, or that nothing was found. */
+@Composable
+internal fun PersonDialog(p: SongPerson, hebrew: Boolean, onClose: () -> Unit) {
+    val people = androidx.compose.ui.platform.LocalContext.current.container.people
+    val known = p.info?.takeIf { it.born != null || it.died != null }
+    // (Asked for only now, when somebody wants to know.)
+    val dates by androidx.compose.runtime.produceState<com.israeliradio.app.songinfo.PeopleLookup.Dates?>(null, p.name) { value = if (known != null) com.israeliradio.app.songinfo.PeopleLookup.Dates.Known(known) else people.dates(p) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val query = p.name + " " + roleText(p, hebrew)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose, icon = { PersonPicture(p.name, null, Modifier.size(72.dp).clip(CircleShape)) }, title = { Text(p.name, textAlign = TextAlign.Center) },
+        text = { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            roleText(p, isHebrew()).ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
+            Text(when (val d = dates) {
+                null -> androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.person_looking)
+                is com.israeliradio.app.songinfo.PeopleLookup.Dates.Known -> (com.israeliradio.app.songinfo.yearsLine(d.info, isHebrew())?.let { it + ". " } ?: "") + androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.person_no_photo)
+                com.israeliradio.app.songinfo.PeopleLookup.Dates.NotFound -> androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.person_nothing)
+                com.israeliradio.app.songinfo.PeopleLookup.Dates.NotReached -> androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.person_not_reached)
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close)) } },
+        dismissButton = if (LocalBox.current) null else ({ androidx.compose.material3.TextButton(onClick = { openUrl(ctx, "https://www.google.com/search?q=" + java.net.URLEncoder.encode(query, "UTF-8")); onClose() }) { Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.person_search)) } }),
+    )
 }
 
 // ------------------------------------------------------------------ larger pictures
@@ -193,7 +245,7 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
                     Text(
                         row.label,
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(104.dp).padding(top = if (showPhotos && row.people.any { it.info?.imageUrl != null }) 6.dp else 1.dp),
+                        modifier = Modifier.width(104.dp).padding(top = if (showPhotos && row.people.isNotEmpty()) 7.dp else 1.dp),
                     )
                     if (row.text != null && row.album && onAlbum != null) {
                         // The album opens its track list.
@@ -233,21 +285,13 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
 
 @Composable
 private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
-    val img = readablePhoto(p.info?.imageUrl)?.takeIf { showPhotos }
+    val img = readablePhoto(p.info?.imageUrl)?.takeIf { showPhotos }; var opened by remember(p.name) { mutableStateOf(false) }
+    if (opened) PersonDialog(p, hebrew) { opened = false }
     Row(
-        Modifier.clip(RoundedCornerShape(16.dp))
-            .then(if (img != null) Modifier.clickable { onOpen(img) } else Modifier)
-            .padding(end = 4.dp),
+        Modifier.clip(RoundedCornerShape(16.dp)).clickable { if (img != null) onOpen(img) else opened = true }.padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (img != null) {
-            AsyncImage(
-                model = img, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                onError = { photoFailed(img, it.result.throwable) },
-            )
-            Spacer(Modifier.width(6.dp))
-        }
+        if (showPhotos) { PersonPicture(p.name, img, Modifier.size(34.dp).clip(CircleShape)); Spacer(Modifier.width(6.dp)) }
         val age = if (showYears) ageTag(p.info, hebrew) else null
         Text(
             buildAnnotatedString {

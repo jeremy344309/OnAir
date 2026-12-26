@@ -335,7 +335,7 @@ private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
             items(programs) { p -> byId[p.channel]?.let { ch -> val live = p.on(now); BoxLine(p.title, own(ch.displayName(hebrew)) + ", " + if (p.on(now)) stringResource(R.string.now) else dayName(java.time.Instant.ofEpochMilli(p.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) + " " + clockTime(p.start)) { if (live) onWatch(ch) else later = p to ch } } }
             val list = stations
             if (list == null) item { LoadingBox() }
-            else if (list.isNotEmpty()) { item { Text(stringResource(R.string.tab_radio), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }; items(list.take(40)) { s -> BoxLine(s.displayName(hebrew), stationSubtitle(s)) { vm.play(s) } } }
+            else if (list.isNotEmpty()) { item { Text(stringResource(R.string.tab_radio), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }; items(list.take(40)) { s -> BoxLine(s.displayName(hebrew), stationSubtitle(s)) { vm.play(s, list) } } }
             else if (q.length >= 2 && found.isEmpty() && programs.isEmpty()) item { MessageBox(stringResource(R.string.nothing_found)) }
         }
     }

@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        container.wake()
         if (container.isTvBox) setContent { com.israeliradio.app.ui.BoxTheme { com.israeliradio.app.ui.CheckHost(vm) { com.israeliradio.app.ui.BoxMain(vm) } } }
         else setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()

@@ -179,7 +179,7 @@ fun StationCardRow(
                 isCurrent = player.station?.id == st.id,
                 playing = player.station?.id == st.id && player.wantsToPlay,
                 isFavorite = st.id in favoriteIds,
-                onPlay = { vm.play(st) },
+                onPlay = { vm.play(st, stations) },
                 onToggleFavorite = { vm.toggleFavorite(st) },
                 extraMenu = extraMenu?.let { m -> { close -> m(st, close) } },
             )

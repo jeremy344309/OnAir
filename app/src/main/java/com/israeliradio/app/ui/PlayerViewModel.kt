@@ -72,6 +72,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setPeoplePhotos(on: Boolean) = viewModelScope.launch { c.user.setPeoplePhotos(on) }
     fun setPeopleYears(on: Boolean) = viewModelScope.launch { c.user.setPeopleYears(on) }
     suspend fun people(song: com.israeliradio.app.songinfo.SongInfo, he: Boolean, lookUp: Boolean = true) = c.people.forSong(song, he, lookUp)
+    /** The same, with everyone found so far each time one more is. */
+    suspend fun peopleOneByOne(song: com.israeliradio.app.songinfo.SongInfo, he: Boolean, onFound: suspend (List<com.israeliradio.app.songinfo.SongPerson>) -> Unit) = c.people.forSong(song, he, true, onFound)
+    suspend fun personDates(p: com.israeliradio.app.songinfo.SongPerson) = c.people.dates(p)
 
     /** Hosts of the show on air (photo and years when Wikipedia knows them). */
     suspend fun hosts(names: String) = c.people.forHosts(names)
@@ -340,10 +343,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun cycleRepeat() = withController { mc ->
         mc.repeatMode = when (mc.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
     }
-    /** Plays the queued file with this id (from "Up next"). */
+    /** The stations Previous and Next go through, in order. */
+    fun stationQueue(): List<Station> = c.queue?.invoke().orEmpty().mapNotNull { c.registry[it] }
+    /** Plays the queued file or station with this id. */
     fun playQueued(id: String) = withController { mc ->
         val i = (0 until mc.mediaItemCount).firstOrNull { mc.getMediaItemAt(it).mediaId == id } ?: return@withController
-        mc.seekTo(i, 0L); mc.play()
+        if (c.registry[id]?.isOnDemand == false) mc.seekToDefaultPosition(i) else mc.seekTo(i, 0L)
+        mc.play()
     }
 
     /** The next files in play order (shuffle included), at most 30. */
@@ -490,7 +496,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("Recorder: ${if (c.recorder.state.value != null) "recording" else "idle"}")
     }
 
-    suspend fun buildReport(): java.io.File = com.israeliradio.app.Diag.buildReport(getApplication(), runCatching { details() }.getOrElse { "(error: $it)" })
+    suspend fun buildReport(): java.io.File = com.israeliradio.app.Diag.buildReport(getApplication(), runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { details() } }.getOrElse { "(error: $it)" })
     suspend fun saveReportToDownloads(f: java.io.File) = com.israeliradio.app.Diag.saveToDownloads(getApplication(), f)
 
     /** Fires when the full player should open (a station was started from the app). */
@@ -534,13 +540,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun styleDefinition(name: String, parent: String?, he: Boolean) = c.definitions.style(name, parent, he)
     fun setOpenPlayer(on: Boolean) = viewModelScope.launch { c.user.setOpenPlayer(on) }
 
-    fun play(station: Station) {
+    /** @param from the list it is in: Previous and Next then go through that list */
+    fun play(station: Station, from: List<Station>? = null) {
         if (c.user.openPlayer.value || c.isTvBox) openPlayerAsks.trySend(Unit)
-        c.registry.remember(station)
+        val near = from?.let { com.israeliradio.app.playback.queueWindow(it, station) }.orEmpty()
+        near.forEach { c.registry.remember(it) }; c.registry.remember(station)
         withController { mc ->
             // Already playing this station: just show it, don't restart the stream.
             if (mc.currentMediaItem?.mediaId == station.id && mc.playWhenReady) return@withController
-            mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).build())
+            val list = MediaItem.RequestMetadata.Builder().setExtras(android.os.Bundle().apply { if (near.size > 1) putStringArray(com.israeliradio.app.playback.MediaIds.FROM, near.map { it.id }.toTypedArray()) }).build()
+            mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).setRequestMetadata(list).build())
             mc.prepare()
             mc.play()
         }

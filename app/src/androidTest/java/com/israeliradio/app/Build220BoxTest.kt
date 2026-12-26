@@ -53,11 +53,11 @@ class Build220BoxTest {
         s.log("screen ${s.w}×${s.h}, box=${c.isTvBox}, Android ${android.os.Build.VERSION.RELEASE}")
         try {
             s.step("first start") {
-                s.shot("01_first"); somewhere("home"); section("TV"); s.shot("02_no_channels"); s.seen("From a link"); s.must(s.gone("Guide"), "no guide in the menu any more")
+                s.shot("01_first"); somewhere("home"); section("TV"); s.shot("02_no_channels"); s.seen("Enter a link"); s.must(s.gone("Guide"), "no guide in the menu any more")
                 // The list goes in with the remote and the on-screen keyboard's text.
-                to("From a link", RIGHT, 3); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
-                if (s.find("In this list", 6_000) == null) { s.log("typing by remote: on \"${s.focused()}\""); for (k in listOf(BACK, DOWN, RIGHT, RIGHT)) { if (s.focused() == "Add") break; s.key(k) }; if (s.focused() == "Add") s.key(OK) }
-                if (s.seen("In this list", 10_000)) { s.shot("04_preview"); for (i in 0 until 6) { if (s.focused() == "Add") break; s.key(if (i % 2 == 0) DOWN else RIGHT) }; on("Add", "preview"); s.key(OK) }
+                to("Enter a link", RIGHT, 3); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
+                if (s.find("What this list holds", 6_000) == null) { s.log("typing by remote: on \"${s.focused()}\""); for (k in listOf(BACK, DOWN, RIGHT, RIGHT)) { if (s.focused() == "Read this list") break; s.key(k) }; if (s.focused() == "Read this list") s.key(OK) }
+                if (s.seen("What this list holds", 10_000)) { s.shot("04_preview"); for (i in 0 until 6) { if (s.focused() == "Add this list") break; s.key(if (i % 2 == 0) DOWN else RIGHT) }; on("Add this list", "preview"); s.key(OK) }
                 if (!until(10_000) { c.tvChannels.channels.value.size == 13 }) { s.problem("the list didn't go in with the remote (${c.tvChannels.channels.value.size})"); s.key(BACK, 2); c.tvChannels.add(server.list(), "Test", null) }
                 until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }; delay(1_500)
             }
@@ -82,7 +82,7 @@ class Build220BoxTest {
             }
             s.step("hold OK") {
                 holdOk(); s.shot("22_hold"); on("Add to favorites", "menu of the channel"); s.key(OK); delay(900); s.must(c.tvChannels.prefs.value.favorites.size == 1, "favorite by holding OK"); on("Kite Kids", "back in the list")
-                holdOk(); to("Country and category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(700)
+                holdOk(); to("Fix country or category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(700)
                 on("Kite Kids", "after closing it"); holdOk(); s.key(DOWN); s.key(OK); delay(1_200); s.must(c.tvChannels.prefs.value.hidden.size == 1, "hidden by holding OK"); s.shot("24_hidden"); somewhere("list after hiding"); c.tvChannels.showAllHidden(); delay(500)
             }
             s.step("chips") {

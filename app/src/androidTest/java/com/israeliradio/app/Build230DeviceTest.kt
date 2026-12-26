@@ -83,14 +83,14 @@ class Build230DeviceTest {
         s.tap("Search"); s.type("harbor"); delay(5_000); s.shot("02_search"); s.seen("TV channels"); s.seen("Harbor TV"); s.back(); if (s.find("Settings", 800) == null) s.back(); s.seen("Settings")
     }
 
-    private suspend fun open() { s.front(); if (s.find("More", 800) == null) { s.dev.findObject(By.desc("Pause"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500) } }
+    private suspend fun open() { s.front(); if (s.find("Options", 800) == null) { s.dev.findObject(By.desc("Pause"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500) } }
 
     private suspend fun pictures() {
         main { controller.setMediaItem(MediaItem.Builder().setMediaId(harbor.id).build()); controller.prepare(); controller.play() }; s.must(until(20_000) { main { controller.isPlaying } }, "the made-up station plays"); delay(2_000); open()
         plays(song("Paper Boats", "Noa Arbel", listOf("Noa Arbel", "Lior Katz", "Tom Galil"), listOf("Dan Peretz"))); s.must(until(8_000) { shown().size == 4 }, "four people under the title: ${shown()}"); s.must(shown() == listOf("Noa Arbel", "Lior Katz", "Dan Peretz", "Yael Stern"), "in their order, the host last: ${shown()}"); delay(800); s.shot("10_ROW")
         s.seen("Other writers"); s.seen("Tom Galil"); s.seen("Wrong song? Check again"); s.seen("Pictures in the player") // (the line that is shown once)
         for (l in PlayerLayout.entries.drop(1) + PlayerLayout.ROW) {
-            s.tap("More"); delay(700); s.tap("Pictures in the player"); delay(900); if (l == PlayerLayout.AROUND) s.shot("11_choice"); s.reach(ctx.getString(l.labelForTest())); s.tap(ctx.getString(l.labelForTest())); s.must(until(3_000) { c.user.playerLayout.value == l }, "$l chosen in the player"); s.back(); delay(4_500)
+            s.tap("Options"); delay(700); s.tap("Pictures in the player"); delay(900); if (l == PlayerLayout.AROUND) s.shot("11_choice"); s.reach(ctx.getString(l.labelForTest())); s.tap(ctx.getString(l.labelForTest())); s.must(until(3_000) { c.user.playerLayout.value == l }, "$l chosen in the player"); s.back(); delay(4_500)
             s.must(shown().size == l.places, "$l shows ${l.places}: ${shown()}"); if (l != PlayerLayout.ROW) s.shot("12_$l")
         }
     }
@@ -108,7 +108,7 @@ class Build230DeviceTest {
         plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); until(8_000) { shown().size == 4 }
         s.dev.findObject(By.descContains("Noa Arbel, "))?.click(); delay(1_500); s.shot("15_viewer"); s.seen("Follow artist"); s.tap("Follow artist"); s.must(until(3_000) { c.user.state.value.artists.any { it.name == "Noa Arbel" } }, "followed from the picture"); s.tap("Close"); delay(600)
         s.dev.findObjects(By.text("Noa Arbel")).minByOrNull { it.visibleBounds.top }?.click(); delay(900); s.shot("16_artist"); s.tap("Following"); s.must(until(3_000) { c.user.state.value.artists.none { it.name == "Noa Arbel" } }, "and not any more"); s.back()
-        c.user.setPeoplePhotos(false); delay(1_500); s.must(shown().isEmpty(), "no photos when they are off"); s.shot("17_photos_off"); s.tap("More"); delay(600); s.tap("Pictures in the player"); delay(700); s.shot("18_choice_off"); s.seen("Turn on"); s.back(); delay(500); c.user.setPeoplePhotos(true)
+        c.user.setPeoplePhotos(false); delay(1_500); s.must(shown().isEmpty(), "no photos when they are off"); s.shot("17_photos_off"); s.tap("Options"); delay(600); s.tap("Pictures in the player"); delay(700); s.shot("18_choice_off"); s.seen("Turn on"); s.back(); delay(500); c.user.setPeoplePhotos(true)
     }
 
     private suspend fun talk() {
@@ -122,7 +122,7 @@ class Build230DeviceTest {
 
     private suspend fun settings() {
         s.front(); if (s.find("Settings", 1_500) == null) s.back(); s.tap("Settings"); delay(900); s.shot("30_settings"); for (t in listOf("Player", "Sound", "TV", "Look and language", "Home and tabs", "Car", "Backup", "Help and updates")) s.seen(t, 1_500)
-        for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Even out loudness", "Look and language" to "Language / שפה", "Home and tabs" to "Shorter Home", "Car" to "Android Auto", "Backup" to "Reset favorites", "Help and updates" to "Send a report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
+        for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Same loudness everywhere", "Look and language" to "Language / שפה", "Home and tabs" to "Make Home shorter", "Car" to "Android Auto", "Backup" to "Reset favorites", "Help and updates" to "Share a problem report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
         s.tap("Search settings"); s.type("dark"); delay(700); s.shot("32_search"); s.tap("Theme"); delay(900); s.seen("Language / שפה"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back(); s.back()
     }
 
@@ -152,7 +152,7 @@ class Build230DeviceTest {
         for ((lang, scale, look) in listOf(Triple("he", "1.0", "NIGHT"), Triple("en", "1.3", "RETRO"), Triple("he", "1.3", "DAY"), Triple("en", "2.0", "STUDIO"), Triple("en", "1.0", "NEON"), Triple("he", "1.0", "BLOCKS"), Triple("en", "1.0", "SEA"))) {
             val n = "40_${lang}_${scale}_$look"; s.sh("settings put system font_scale $scale"); c.user.setLook(look); s.front(); language(lang); s.front(); delay(1_200); fun t(e: String, h: String) = if (lang == "he") h else e
             s.tap(t("Home", "בית")); delay(700); s.shot("${n}_home")
-            bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); if (s.find(t("More", "עוד"), 1_500) != null) s.back()
+            bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); if (s.find(t("Options", "אפשרויות"), 1_500) != null) s.back()
             s.tap(t("Settings", "הגדרות")); delay(800); s.shot("${n}_settings"); s.tap(t("Player", "נגן")); delay(800); s.shot("${n}_settings_player"); s.back(); s.back()
         }
         s.sh("settings put system font_scale 1.0"); c.user.setLook("NIGHT"); language("en")

@@ -362,7 +362,7 @@ fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
                             station = st,
                             isFavorite = st.id in favoriteIds,
                             isCurrent = player.station?.id == st.id,
-                            onClick = { vm.play(st) },
+                            onClick = { vm.play(st, state.value) },
                             onToggleFavorite = { vm.toggleFavorite(st) },
                         )
                         HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp)

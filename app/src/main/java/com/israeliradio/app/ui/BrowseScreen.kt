@@ -165,11 +165,12 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         Spacer(Modifier.height(8.dp))
 
         val rowFor: @Composable (Station) -> Unit = { st ->
+            val near = LocalStationList.current
             StationRow(
                 station = st,
                 isFavorite = st.id in favoriteIds,
                 isCurrent = player.station?.id == st.id,
-                onClick = { focus.clearFocus(); vm.play(st) },
+                onClick = { focus.clearFocus(); vm.play(st, near) },
                 onToggleFavorite = { vm.toggleFavorite(st) },
             )
         }
@@ -190,7 +191,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             val f = found ?: return@Column
             if (f.stations.isEmpty()) { if (f.more) LoadingBox() else MessageBox(stringResource(if (f.offline) R.string.search_offline else R.string.no_results), onRetry = if (f.offline) ({ again++ }) else null); return@Column }
             LazyColumn(Modifier.fillMaxSize()) {
-                items(f.stations, key = { it.id }) { st -> rowFor(st); HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp) }
+                items(f.stations, key = { it.id }) { st -> androidx.compose.runtime.CompositionLocalProvider(LocalStationList provides f.stations) { rowFor(st) }; HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp) }
                 item(key = "end") { if (f.more) Text(stringResource(R.string.search_more), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)) else if (f.offline) MessageBox(stringResource(R.string.search_offline), onRetry = { again++ }) }
             }
             return@Column
@@ -335,7 +336,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 if (myStreams.isEmpty()) MessageBox(stringResource(R.string.no_results)) else LazyColumn(Modifier.fillMaxSize()) {
                     items(myStreams, key = { it.id }) { st ->
                         androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { vm.play(st) }, colors = clearList(),
+                            modifier = Modifier.clickable { vm.play(st, myStreams) }, colors = clearList(),
                             leadingContent = { StationLogo(st, 48.dp) },
                             headlineContent = { Text(st.displayName(hebrew), maxLines = 1) },
                             supportingContent = { Text(st.streams.firstOrNull().orEmpty().substringAfter("://").substringBefore('/'), maxLines = 1) },
@@ -425,18 +426,21 @@ private fun FlagBubble(code: String?, label: String, onClick: () -> Unit) {
     }
 }
 
+/** The list a station row stands in: Previous and Next in the player then go through it. */
+val LocalStationList = androidx.compose.runtime.compositionLocalOf<List<Station>> { emptyList() }
+
 @Composable
 private fun StationListState(state: Load<List<Station>>, retry: () -> Unit, row: @Composable (Station) -> Unit) {
     when (state) {
         Load.Loading -> LoadingBox()
         is Load.Error -> MessageBox(stringResource(R.string.load_error), onRetry = retry)
         is Load.Ready -> if (state.value.isEmpty()) MessageBox(stringResource(R.string.no_results)) else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStationList provides state.value) { LazyColumn(Modifier.fillMaxSize()) {
                 items(state.value, key = { it.id }) { st ->
                     row(st)
                     HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp)
                 }
-            }
+            } }
         }
     }
 }

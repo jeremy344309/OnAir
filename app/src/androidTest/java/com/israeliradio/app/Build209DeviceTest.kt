@@ -220,7 +220,7 @@ class Build209DeviceTest {
         must(until0, "insights ready")
         player { repeatMode = Player.REPEAT_MODE_ONE; play() }
         openPlayer(he)
-        val title = if (he) "תובנות מוזיקה" else "Music insights"; val tab = if (he) "תובנות" else "Insights"
+        val title = if (he) "ניתוח המוזיקה" else "Music insights"; val tab = if (he) "תובנות" else "Insights"
         one(By.text(tab), 3_000)?.click() ?: problem("no $tab tab"); delay(1_200)
         if (!must(find(title) != null, "insights in the player")) return
         shot("06_card_$he")

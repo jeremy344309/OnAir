@@ -34,11 +34,11 @@ class ScheduleRepository(baseClient: OkHttpClient) {
     private val cache = ConcurrentHashMap<String, Entry<Any>>()
 
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T : Any> cached(key: String, ttlMs: Long, load: suspend () -> T): T {
+    private suspend fun <T : Any> cached(key: String, ttlMs: Long, /** whether this answer is worth keeping: an empty one never is */ keep: (T) -> Boolean = { true }, load: suspend () -> T): T {
         val hit = cache[key]
         if (hit != null && System.currentTimeMillis() - hit.at < ttlMs) return hit.value as T
         return try {
-            load().also { cache[key] = Entry(System.currentTimeMillis(), it) }
+            load().also { if (keep(it)) cache[key] = Entry(System.currentTimeMillis(), it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -102,6 +102,14 @@ class ScheduleRepository(baseClient: OkHttpClient) {
         }
     }
 
+    /** What is on right now as the station itself says (not its schedule); null when it doesn't say. Its end isn't always known. */
+    suspend fun onNow(station: Station, now: Instant = Instant.now()): Program? {
+        live(station)?.current(now)?.let { s -> return Program(s.title, s.desc?.takeIf { !GlzLiveParser.looksLikeSong(it) }, s.start ?: now, s.end, s.image) }
+        val kan = station.schedule?.takeIf { it.startsWith("kan:") }?.removePrefix("kan:") ?: return null
+        val text = cached("kannow:$kan", 60_000L) { get("https://www.kan.org.il/api/arc-cloud/get-live-track-data?channelId=$kan", mapOf("Referer" to "https://www.kan.org.il/", "X-Requested-With" to "XMLHttpRequest")) }
+        return com.israeliradio.app.songinfo.KanTrackParser.show(text)?.let { (name, image) -> Program(name, null, now, null, image) }
+    }
+
     // ---- Kan ----
     private val kanDay = DateTimeFormatter.ofPattern("dd-MM-yyyy")
 
@@ -109,26 +117,28 @@ class ScheduleRepository(baseClient: OkHttpClient) {
         val first = from.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(1)
         val last = to.atOffset(ZoneOffset.UTC).toLocalDate()
         val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
-        days.map { d ->
+        val got = days.map { d ->
             async {
                 runCatching {
-                    cached("kan:$channel:$d", 3 * 3600_000L) {
+                    cached<List<Program>>("kan:$channel:$d", 3 * 3600_000L, { it.isNotEmpty() }) {
                         val url = "https://www.kan.org.il/umbraco/surface/LoadBroadcastSchedule/LoadSchedule" +
                             "?day=${kanDay.format(d)}&channelId=$channel&currentPageId=1517"
                         KanScheduleParser.parse(get(url, mapOf("X-Time-Offset" to "0", "X-Requested-With" to "XMLHttpRequest")))
                     }
-                }.getOrElse { emptyList() }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             }
-        }.awaitAll().flatten().withEnds()
+        }.awaitAll()
+        // (Nothing arrived at all: that is a failure, not an empty schedule.)
+        if (got.isNotEmpty() && got.all { it.isFailure }) throw got.first().exceptionOrNull() ?: IOException("not reached")
+        got.flatMap { it.getOrDefault(emptyList()) }.withEnds()
     }
 
     // ---- Galei Tzahal / Galgalatz ----
     private suspend fun glzWeek(path: String, from: Instant, to: Instant): List<Program> {
-        val grid = cached("glzweek:$path", 6 * 3600_000L) {
+        val grid = cached<List<Program>>("glzweek:$path", 6 * 3600_000L) {
             val url = "https://glz.co.il/" + enc(path) + "/" + enc("לוח-שידורים")
-            GlzWeekParser.parse(get(url))
+            GlzWeekParser.parse(get(url)).ifEmpty { throw IOException("empty lineup") }
         }
-        if (grid.isEmpty()) return emptyList()
         // The grid covers this week (Sun-Sat, each day from 06:00). For days outside it,
         // reuse the same weekday from the grid: the lineup repeats weekly.
         fun gridDay(p: Program): LocalDate = p.start.atZone(ISRAEL).minusHours(6).toLocalDate()
@@ -160,7 +170,7 @@ class ScheduleRepository(baseClient: OkHttpClient) {
 
     // ---- Radius 100FM ----
     private suspend fun fm100(from: Instant, to: Instant): List<Program> {
-        val week = cached("fm100", 12 * 3600_000L) { Fm100Parser.parseWeek(get("https://www.100fm.co.il/broadcast/")) }
+        val week = cached("fm100", 12 * 3600_000L) { Fm100Parser.parseWeek(get("https://www.100fm.co.il/broadcast/")).also { if (it.isEmpty()) throw IOException("empty lineup") } }
         val first = from.atZone(ISRAEL).toLocalDate().minusDays(1)
         val last = to.atZone(ISRAEL).toLocalDate()
         val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()

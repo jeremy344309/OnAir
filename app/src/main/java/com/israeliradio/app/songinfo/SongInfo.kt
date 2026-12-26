@@ -17,7 +17,7 @@ private val DOUBLED = Regex("(.)\\1+")
 
 /** A person credited on a song, with names in Hebrew and/or English when known. */
 @Serializable
-data class Person(val he: String? = null, val en: String? = null) {
+data class Person(val he: String? = null, val en: String? = null, /** MusicBrainz's number for this person, when the credit came from there */ val mbid: String? = null) {
     fun name(hebrew: Boolean): String? = if (hebrew) he ?: en else en ?: he
     fun key(): String = normalizeName(en ?: he ?: "")
 }

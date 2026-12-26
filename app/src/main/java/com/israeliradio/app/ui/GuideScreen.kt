@@ -86,7 +86,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** One programme in the grid. Times in milliseconds. */
-data class GuideItem(val row: String, val start: Long, val end: Long, val title: String, val about: String? = null, val typical: Boolean = false)
+data class GuideItem(val row: String, val start: Long, val end: Long, val title: String, val about: String? = null, val typical: Boolean = false, /** on now as the station itself says; when it ends isn't known */ val open: Boolean = false)
 
 /** The part of the day the grid begins with. */
 internal enum class GuideWhen(val label: Int) { NOW(R.string.now), TONIGHT(R.string.tonight), TOMORROW(R.string.tomorrow), DAY(R.string.pick_day) }
@@ -171,7 +171,7 @@ private fun GuideHead(day: LocalDate, zone: ZoneId, timeline: Boolean, onSwitch:
 @Composable
 private fun GuideList(
     rows: List<Pair<String, String>>, items: Map<String, List<GuideItem>>, failed: Set<String>, at: GuideWhen, day: LocalDate, zone: ZoneId, now: Long, key: String,
-    icon: @Composable (String) -> Unit, rowLabel: Int, onRow: (String) -> Unit, onRowHold: ((String) -> Unit)? = null, onItem: (GuideItem) -> Unit,
+    icon: @Composable (String) -> Unit, rowLabel: Int, onRow: (String) -> Unit, onRowHold: ((String) -> Unit)? = null, onRetry: (() -> Unit)? = null, onItem: (GuideItem) -> Unit,
 ) {
     val state = rememberLazyListState()
     var whole by remember { mutableStateOf<String?>(null) }
@@ -189,14 +189,14 @@ private fun GuideList(
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label) { onRow(id) }.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 2.dp))
                     when {
-                        id in failed -> Box(Modifier.padding(6.dp)) { RowNote(R.string.schedule_error) }
+                        id in failed && list == null -> Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { RowNote(R.string.schedule_error) }; if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) } }
                         list == null -> Box(Modifier.padding(6.dp)) { RowNote(R.string.loading) }
                         at == GuideWhen.NOW -> {
                             val i = list.indexOfFirst { now in it.start until it.end }; val on = list.getOrNull(i); val next = list.firstOrNull { it.start > now }
                             if (on == null && next == null) Box(Modifier.padding(6.dp)) { RowNote(R.string.no_schedule_short) }
                             if (on != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onItem(on) }.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Text((if (on.typical) "~ " else "") + on.title, style = MaterialTheme.typography.titleMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(Modifier.padding(top = 5.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(usually(on), style = MaterialTheme.typography.titleMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!on.open) Row(Modifier.padding(top = 5.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     ProgressLine(((now - on.start).toFloat() / (on.end - on.start).coerceAtLeast(1)), Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
                                     Text(minLeft(((on.end - now + 59_999) / 60_000).toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -225,11 +225,15 @@ private fun GuideList(
     }
 }
 
+/** "Morning show (usually)": from the station's usual week, when it doesn't publish this very day. */
+@Composable
+internal fun usually(p: GuideItem): String = if (p.typical) stringResource(R.string.usually_fmt, own(p.title)) else p.title
+
 @Composable
 private fun ProgramLine(p: GuideItem, zone: ZoneId, onItem: (GuideItem) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onItem(p) }.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(clockTime(p.start, zone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
-        Text((if (p.typical) "~ " else "") + p.title, style = MaterialTheme.typography.bodyMedium.besideTime(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(usually(p), style = MaterialTheme.typography.bodyMedium.besideTime(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 
@@ -284,10 +288,11 @@ fun RadioGuidePage(vm: PlayerViewModel) {
         val apart = timesDiffer()
         val g = guideChoice("radio", prefs.israelTime) { if (apart) Pill(stringResource(if (prefs.israelTime) R.string.israel_time else R.string.your_time), false) { c.tvChannels.edit { it.copy(israelTime = !it.israelTime) } } }
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
-        val items = radioItems(stations, from, to)
+        var tries by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val items = radioItems(stations, from, to, tries)
         GuideHead(g.day, g.zone, prefs.guideTimeline) { c.tvChannels.edit { it.copy(guideTimeline = !prefs.guideTimeline) } }
         val rows = remember(stations, hebrew) { stations.map { it.id to it.displayName(hebrew) } }
-        if (!prefs.guideTimeline) GuideList(rows, items.first, items.second, g.at, g.day, g.zone, g.now, "${g.at}|${g.day}|${g.zone}|${g.again}", icon = { id -> stations.firstOrNull { it.id == id }?.let { StationLogo(it, 46.dp) } }, rowLabel = R.string.schedule_of_fmt, onRow = { station = it }) { detail = it }
+        if (!prefs.guideTimeline) GuideList(rows, items.first, items.second, g.at, g.day, g.zone, g.now, "${g.at}|${g.day}|${g.zone}|${g.again}", icon = { id -> stations.firstOrNull { it.id == id }?.let { StationLogo(it, 46.dp) } }, rowLabel = R.string.schedule_of_fmt, onRow = { station = it }, onRetry = { tries++ }) { detail = it }
         else GuideGrid(
             rows, items.first, items.second, from, to, g.zone, g.now, opensAt = GuideDays.openAt(g.at, g.day, g.zone, g.now), key = "${g.at}|${g.day}|${g.zone}|${g.again}", dayLabel = g.zone == ISRAEL,
             icon = { id -> stations.firstOrNull { it.id == id }?.let { StationLogo(it, 34.dp) } }, onRow = { station = it }, onItem = { detail = it },
@@ -301,16 +306,26 @@ private fun PlayNamed(onPlay: () -> Unit) { FilledTonalButton(onClick = onPlay, 
 
 /** Radio schedules, station by station as they arrive; second: rows that couldn't be loaded. */
 @Composable
-internal fun radioItems(stations: List<Station>, from: Long, to: Long): Pair<Map<String, List<GuideItem>>, Set<String>> {
+internal fun radioItems(stations: List<Station>, from: Long, to: Long, /** another number: those that failed are asked again */ tries: Int = 0): Pair<Map<String, List<GuideItem>>, Set<String>> {
     val c = LocalContext.current.container
     val out = remember(from) { mutableStateMapOf<String, List<GuideItem>>() }
     val bad = remember(from) { mutableStateMapOf<String, Boolean>() }
-    LaunchedEffect(from, stations.map { it.id }) {
-        for (st in stations) launch {
+    LaunchedEffect(from, stations.map { it.id }, tries) {
+        for (st in stations) if (tries == 0 || bad.remove(st.id) != null || st.id !in out) launch {
             try {
                 out[st.id] = c.schedules.programsBetween(st, Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)).filterNot { ScheduleRepository.isShortItem(it) }
                     .map { GuideItem(st.id, it.start.toEpochMilli(), it.end?.toEpochMilli() ?: (it.start.toEpochMilli() + 3600_000L), it.title, it.host, it.typical) }.sortedBy { it.start }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { bad[st.id] = true }
+            // Nothing in the schedule for this moment: what the station says is on, as in the player.
+            while (true) {
+                val now = System.currentTimeMillis(); if (now !in from until to) break
+                val known = out[st.id].orEmpty().filter { !it.open }
+                if (known.any { now in it.start until it.end }) break
+                val on = try { c.schedules.onNow(st) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: break
+                val end = on.end?.toEpochMilli()?.takeIf { it > now }
+                out[st.id] = (known.filter { it.start > now || it.end <= now } + GuideItem(st.id, minOf(on.start.toEpochMilli(), now), end ?: (now + 30 * 60_000L), on.title, on.host, open = end == null)).sortedBy { it.start }
+                kotlinx.coroutines.delay(120_000)
+            }
         }
     }
     return out to bad.keys
@@ -517,7 +532,7 @@ fun ProgramSheet(p: GuideItem, channel: String, zone: ZoneId, now: Long, onPlay:
     val local = ZoneId.systemDefault()
     TvSheet(onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text((if (p.typical) "~ " else "") + p.title, style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold)
+            Text(p.title, style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold)
             Text(channel, style = MaterialTheme.typography.titleMedium.byContent(), color = MaterialTheme.colorScheme.primary)
             val start = Instant.ofEpochMilli(p.start)
             val both = local.rules.getOffset(start) != zone.rules.getOffset(start) || zone != ISRAEL && local.rules.getOffset(start) != ISRAEL.rules.getOffset(start)

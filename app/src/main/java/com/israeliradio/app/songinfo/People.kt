@@ -98,6 +98,8 @@ data class SongPerson(
     val info: PersonInfo? = null,
     /** Speaks on the show on air. */
     val host: Boolean = false,
+    /** MusicBrainz's number, for the dates of someone Wikipedia doesn't know. */
+    val mbid: String? = null,
 )
 
 /** Short "years" line: "1930–2004", "b. 1947 · age 79", "formed 1996" (bands), "1987–2010". */
@@ -196,10 +198,10 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     )
 
     /** People on a song (performer first), merged when one person has several roles. */
-    suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true): List<SongPerson> =
-        forOwnFile(song.ownFile) { people(song, hebrew, lookUp && !song.guessed) }
+    suspend fun forSong(song: SongInfo, hebrew: Boolean, lookUp: Boolean = true, /** told each time one more is found, with everyone so far */ onFound: suspend (List<SongPerson>) -> Unit = {}): List<SongPerson> =
+        forOwnFile(song.ownFile) { people(song, hebrew, lookUp && !song.guessed, onFound) }
 
-    private suspend fun people(song: SongInfo, hebrew: Boolean, lookUp: Boolean): List<SongPerson> {
+    private suspend fun people(song: SongInfo, hebrew: Boolean, lookUp: Boolean, onFound: suspend (List<SongPerson>) -> Unit): List<SongPerson> {
         val list = mutableListOf<SongPerson>()
         val credited = song.lyricists + song.composers + song.writers
         fun add(name: String?, alt: String?, mark: (SongPerson) -> SongPerson) {
@@ -209,6 +211,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             if (i < 0) wholeName(n, list.filter { it.performer }.map { it.name }, credited.mapNotNull { it.name(hebrew) })?.let { w -> i = list.indexOfFirst { it.name == w } }
             if (i >= 0) list[i] = mark(list[i]) else list += mark(SongPerson(n))
         }
+        fun Person.marked(f: (SongPerson) -> SongPerson): (SongPerson) -> SongPerson = { s -> f(s).let { if (it.mbid == null && mbid != null) it.copy(mbid = mbid) else it } }
         val artist = if (hebrew) song.artistHe ?: song.artist else song.artistEn ?: song.artist
         val artistAlt = if (hebrew) song.artistEn else song.artistHe
         // "אבנר טואג,שי המבר" or "A feat. B": one card per artist. But a band whose name has a comma
@@ -220,9 +223,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
         val altParts = splitArtists(artistAlt).takeIf { it.size == parts.size }
         parts.forEachIndexed { i, a -> add(a, altParts?.get(i)) { it.copy(performer = true) } }
-        song.lyricists.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(words = true) } }
-        song.composers.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(music = true) } }
-        song.writers.forEach { p -> add(p.name(hebrew), p.name(!hebrew)) { it.copy(writer = true) } }
+        song.lyricists.forEach { p -> add(p.name(hebrew), p.name(!hebrew), p.marked { it.copy(words = true) }) }
+        song.composers.forEach { p -> add(p.name(hebrew), p.name(!hebrew), p.marked { it.copy(music = true) }) }
+        song.writers.forEach { p -> add(p.name(hebrew), p.name(!hebrew), p.marked { it.copy(writer = true) }) }
         val alts = HashMap<String, String?>()
         parts.forEachIndexed { i, a -> alts[a] = altParts?.get(i) }
         credited.forEach { p -> p.name(hebrew)?.let { alts[it] = p.name(!hebrew) } }
@@ -230,9 +233,16 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         // few are looked up, the rest show their names.
         if (!lookUp) return mergeSamePeople(list)
         val hint = SongHint(song.inHebrew, song.year)
-        return mergeSamePeople(list.mapIndexed { i, sp ->
-            if (i >= 8) sp else sp.copy(info = try { fits(lookup(sp.name, alts[sp.name], sp.performer, hint), song.year, sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null })
-        })
+        val known = list.toTypedArray(); val turn = Mutex()
+        // Two at a time, the performers first: one who takes long doesn't hold up the others.
+        kotlinx.coroutines.coroutineScope { val two = kotlinx.coroutines.sync.Semaphore(2)
+            for (i in list.indices.take(8)) launch { two.acquire(); try {
+                val sp = list[i]
+                val info = try { fits(lookup(sp.name, alts[sp.name], sp.performer, hint), song.year, sp.performer) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (info != null) turn.withLock { known[i] = sp.copy(info = info); onFound(mergeSamePeople(known.toList())) }
+            } finally { two.release() } }
+        }
+        return mergeSamePeople(known.toList())
     }
 
     private fun same(a: String, b: String) = normalizeName(a) == normalizeName(b)
@@ -301,12 +311,23 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     suspend fun lookup(name: String, alt: String? = null, performer: Boolean = false, hint: SongHint? = null): PersonInfo? {
         if (isGarbled(name) || name.isBlank() || isFolk(name) || !tellsSomeone(name)) return null
         val key = normalizeName(name)
-        val found = withKey(key) { lookupOne(name, alt, performer, key) } ?: return null
+        val found = together("$key|$performer") { withKey(key) { lookupOne(name, alt, performer, key) } } ?: return null
         if (hint?.fits(found) == false) {
             logNamed("people") { "$name: ${found.qid} is another band of that name, left out" }
             return null
         }
         return found
+    }
+
+    private val flying = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<PersonInfo?>>()
+    /**
+     * One search for everyone who asks for the same person, and it goes on when they leave (another tab,
+     * the player closed): the next one to ask finds it done.
+     */
+    private suspend fun together(key: String, work: suspend () -> PersonInfo?): PersonInfo? {
+        // (Work on a file of yours stays marked as that: its names never reach the log.)
+        val own = coroutineContext[OwnFile]
+        return flying.computeIfAbsent(key + (own != null)) { k -> io.async(own ?: kotlin.coroutines.EmptyCoroutineContext) { try { work() } finally { flying.remove(k) } } }.await()
     }
 
     private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }
@@ -510,6 +531,24 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
     }
 
+    /** What came of asking for someone's dates. */
+    sealed interface Dates { data class Known(val info: PersonInfo) : Dates; data object NotFound : Dates; data object NotReached : Dates }
+
+    /**
+     * When someone was born and died, from their MusicBrainz entry (asked for only when you open them;
+     * at most one request a second goes there).
+     */
+    suspend fun dates(p: SongPerson): Dates {
+        val id = p.mbid ?: return Dates.NotFound
+        cacheGet("mb:$id")?.let { return if (it.found) Dates.Known(it) else Dates.NotFound }
+        return try {
+            val o = Gates.musicBrainz.run { fetch("https://musicbrainz.org/ws/2/artist/$id?fmt=json".toHttpUrl()) }
+            val life = o["life-span"] as? JsonObject; val born = life?.s("begin"); val died = life?.s("end")
+            val info = PersonInfo(query = "mb:$id", found = born != null || died != null, born = born, died = died, isGroup = o.s("type").let { it == "Group" || it == "Orchestra" || it == "Choir" }, checkedAt = System.currentTimeMillis())
+            cachePut("mb:$id", info); if (info.found) Dates.Known(info) else Dates.NotFound
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Dates.NotReached }
+    }
+
     private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
         if (u.host == "api.deezer.com") deezerPace()
         http.newCall(Request.Builder().url(u).build()).execute().use { r ->
@@ -625,11 +664,29 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         /** Enough of a name to look someone up by: two letters or digits besides a "Jr.". */
         fun tellsSomeone(name: String): Boolean = !isNameSuffix(name) && name.count { it.isLetterOrDigit() } >= 2
 
+        /** Which picture a link shows: the same photo has many links on Wikipedia, one for each size. */
+        fun pictureKey(url: String): String {
+            val path = url.substringBefore('?')
+            fun name(s: String) = runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s).replace(' ', '_')
+            return when {
+                "Special:FilePath/" in path -> "w:" + name(path.substringAfter("Special:FilePath/"))
+                "wikimedia.org" in path && "/thumb/" in path -> "w:" + name(path.substringBeforeLast('/').substringAfterLast('/'))
+                "wikimedia.org" in path -> "w:" + name(path.substringAfterLast('/'))
+                "dzcdn.net" in path -> "d:" + path.substringBeforeLast('/').substringAfterLast('/')
+                else -> url
+            }
+        }
+
+        /** One picture never stands for two people: the first who has it keeps it, the others go without. */
+        fun onePictureEach(people: List<SongPerson>, taken: List<SongPerson> = emptyList()): List<SongPerson> {
+            val seen = taken.mapNotNullTo(HashSet()) { p -> p.info?.imageUrl?.let { pictureKey(it) } }
+            return people.map { p -> val u = p.info?.imageUrl; if (u == null || seen.add(pictureKey(u))) p else p.copy(info = p.info.copy(imageUrl = null)) }
+        }
+
         private fun samePerson(a: SongPerson, b: SongPerson): Boolean {
             val qa = a.info?.qid
             if (qa != null && qa == b.info?.qid) return true
-            val img = a.info?.imageUrl
-            if (img != null && img == b.info?.imageUrl) return true
+            // (The same picture says nothing: a photo of two people stands on both their pages.)
             val na = listOfNotNull(a.name, a.info?.nameHe, a.info?.nameEn).map { normalizeName(it) }.filter { it.isNotEmpty() }.toSet()
             return listOfNotNull(b.name, b.info?.nameHe, b.info?.nameEn).any { normalizeName(it) in na }
         }

@@ -121,7 +121,7 @@ private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            (if (p.typical) "~ " else "") + p.title,
+                            if (p.typical) stringResource(R.string.usually_fmt, own(p.title)) else p.title,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.weight(1f, fill = false),
@@ -155,7 +155,7 @@ private fun ProgramList(list: List<Program>, now: Instant, zone: ZoneId, isToday
                 if (showIsrael) Text(stringResource(R.string.schedule_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (list.any { it.typical }) {
                     Spacer(Modifier.height(4.dp))
-                    Text("~ " + stringResource(R.string.schedule_typical), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.schedule_typical), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

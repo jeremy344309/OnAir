@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.israeliradio.app.songinfo.PeopleLookup
 import com.israeliradio.app.songinfo.SongInfo
 import com.israeliradio.app.songinfo.SongPerson
 import com.israeliradio.app.songinfo.normalizeName
@@ -53,7 +54,7 @@ fun roleText(p: SongPerson, he: Boolean): String {
     }
 }
 
-private fun same(a: SongPerson, b: SongPerson) = normalizeName(a.name) == normalizeName(b.name) || a.info?.imageUrl != null && a.info.imageUrl == b.info?.imageUrl
+private fun same(a: SongPerson, b: SongPerson) = normalizeName(a.name) == normalizeName(b.name) || a.info?.qid != null && a.info.qid == b.info?.qid
 
 /**
  * Who gets one of the [places]: two performers at most, then words, music, other writers; whoever is
@@ -100,7 +101,7 @@ fun hostsWithout(hosts: List<SongPerson>, shown: List<SongPerson>): List<SongPer
 // ---------------------------------------------------------------- finding them, without flicker
 
 /** The people of what is on now. [searching]: their photos are still being looked for (their place is kept free). */
-class PlayerPeople(val people: List<SongPerson>, val hosts: List<SongPerson>, val shown: List<SongPerson>, val faces: List<Face>, val searching: Boolean)
+class PlayerPeople(val people: List<SongPerson>, val hosts: List<SongPerson>, val shown: List<SongPerson>, val faces: List<Face>, val searching: Boolean, /** the pictures came one after another: they keep the size they began with */ val steady: Boolean = false)
 
 /** A larger version of a person's photo (Wikipedia keeps ready-made sizes; 500 is one of them). */
 internal fun largerPhoto(url: String): String = when {
@@ -110,9 +111,9 @@ internal fun largerPhoto(url: String): String = when {
 }
 
 /**
- * Looks the people up. All their photos appear together, once they are loaded, when the search ends
- * or after four seconds; what comes later fills empty places once, and then nothing moves until the
- * next song. The old ones leave in the moment the new title comes.
+ * Looks the people up. Whoever is there after a second and a half is shown; each photo that comes later
+ * takes a free place, and nobody who is shown leaves or moves until the next song. The old ones leave
+ * in the moment the new title comes.
  */
 @Composable
 fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, stationId: String, he: Boolean, tick: Int, photos: Boolean, places: Int): PlayerPeople {
@@ -125,35 +126,45 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
     LaunchedEffect(song?.key, song?.complete, he, song?.hashCode()) {
         if (song == null) return@LaunchedEffect
         if (people.isEmpty()) people = vm.people(song, he, lookUp = false)
-        people = keepFound(people, vm.people(song, he)); if (song.complete || song.guessed) peopleDone = true
+people = keepFound(people, vm.peopleOneByOne(song, he) { people = keepFound(people, it) }); if (song.complete || song.guessed) peopleDone = true
     }
     LaunchedEffect(host, tick) { if (host != null) { hosts = keepFound(hosts, vm.hosts(host)); hostsDone = true } }
+    // (One picture under two names: only the first of them has it.)
+    val own = remember(people) { PeopleLookup.onePictureEach(people) }; val speaking = remember(own, hosts) { PeopleLookup.onePictureEach(hosts, own.filter { o -> hosts.none { same(it, o) } }) }
+    val ownNow by androidx.compose.runtime.rememberUpdatedState(own); val speakingNow by androidx.compose.runtime.rememberUpdatedState(speaking)
     /** Photo links as they are drawn; only what has been loaded gets here. */
     val loaded = remember { HashMap<String, String>() }
     var shown by remember(now, places) { mutableStateOf(emptyList<SongPerson>()) }
     var searching by remember(now, places) { mutableStateOf(photos && places > 0) }
+    var steady by remember(now, places) { mutableStateOf(false) }
     // (Another host in the middle of a song: only that picture changes.)
     LaunchedEffect(now, places, photos, host) {
         if (!photos || places == 0) { shown = emptyList(); searching = false; return@LaunchedEffect }
         suspend fun opens(url: String) = runCatching { SingletonImageLoader.get(ctx).execute(ImageRequest.Builder(ctx).data(url).build()) is SuccessResult }.getOrDefault(false)
         /** Only photos that really open; the larger version where there is one. */
         suspend fun ready(limit: Long): List<SongPerson> = coroutineScope {
-            val all = (people + hosts).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
+            val all = (ownNow + speakingNow).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
             withTimeoutOrNull(limit) { all.map { u -> async { val big = largerPhoto(u); if (opens(big)) loaded[u] = big else if (big != u && opens(u)) loaded[u] = u } }.awaitAll() }
-            placesFor(people, hosts, places) { it.info?.imageUrl in loaded }
+            placesFor(ownNow, speakingNow, places) { it.info?.imageUrl in loaded }
         }
-        val all = snapshotFlow { peopleDone && hostsDone }
-        withTimeoutOrNull(4_000) { all.first { it } }
-        val whole = peopleDone && hostsDone
-        val found = ready(3_000); shown = fillPlaces(shown.filter { !it.host }, found, places); if (shown.isNotEmpty() || whole) searching = false
-        // The room for the pictures isn't kept free for ever, but late ones (a slow connection) still come once.
-        if (!whole) { withTimeoutOrNull(6_000) { all.first { it } }; shown = fillPlaces(shown, ready(3_000), places); searching = false; withTimeoutOrNull(20_000) { all.first { it } } }
-        shown = fillPlaces(shown, ready(20_000), places); searching = false
+        withTimeoutOrNull(1_500) { snapshotFlow { peopleDone && hostsDone }.first { it } }
+        val began = System.currentTimeMillis(); shown = shown.filter { !it.host }
+        while (true) {
+            val whole = peopleDone && hostsDone; val seen = (ownNow + speakingNow).mapNotNull { it.info?.imageUrl }.toSet()
+            shown = fillPlaces(shown, ready(if (whole) 20_000 else 3_000), places)
+            if (whole) break
+            if (shown.isNotEmpty()) steady = true
+            // The room for the pictures isn't kept free for ever, but late ones (a slow connection) still come.
+            val left = 10_000 - (System.currentTimeMillis() - began); if (left <= 0) searching = false
+            withTimeoutOrNull(if (left > 0) left else 60_000) { snapshotFlow { peopleDone && hostsDone || (ownNow + speakingNow).any { p -> p.info?.imageUrl.let { it != null && it !in seen } } }.first { it } }
+                ?: if (left <= 0) break
+        }
+        searching = false
     }
     // Names and roles as they are known by now (a song's writers can come later than its artist).
     val faces = shown.map { s ->
-        val p = (people + hosts).firstOrNull { it.host == s.host && same(it, s) } ?: s
+        val p = (own + speaking).firstOrNull { it.host == s.host && same(it, s) } ?: s
         Face(p.name, roleText(p, he), loaded[s.info?.imageUrl] ?: s.info?.imageUrl ?: "", p.host, p)
     }
-    return PlayerPeople(people, hosts, shown, faces, searching)
+    return PlayerPeople(own, speaking, shown, faces, searching, steady)
 }

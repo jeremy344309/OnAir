@@ -81,15 +81,11 @@ fun ArtistLine(
             val step = if (compact) 24.dp else 36.dp
             Box(Modifier.width(size + step * (withPhoto.size - 1)).height(size)) {
                 withPhoto.forEachIndexed { i, (url, name) ->
-                    AsyncImage(
-                        model = url,
-                        contentDescription = name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.offset(x = step * i).size(size).clip(CircleShape)
-                            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                    PersonPicture(
+                        name, url,
+                        Modifier.offset(x = step * i).size(size).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                             .then(if (onOpen != null) Modifier.clickable { onOpen(url) } else Modifier),
-                        onError = { photoFailed(url, it.result.throwable) },
+                        description = name,
                     )
                 }
             }

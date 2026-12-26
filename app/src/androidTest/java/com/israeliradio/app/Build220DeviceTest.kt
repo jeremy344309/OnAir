@@ -95,11 +95,11 @@ class Build220DeviceTest {
 
     private suspend fun firstVisit() {
         s.shot("01_home"); for (t in listOf("Home", "Radio", "TV", "My media")) s.seen(t, 2_000); s.must(s.gone("Guide") && s.gone("Library"), "four tabs")
-        s.tap("TV"); s.seen("From a file"); s.shot("02_tv_empty")
+        s.tap("TV"); s.seen("Choose a file"); s.shot("02_tv_empty")
         s.must(runCatching { c.tvChannels.add("<html><body>404</body></html>", "x", null) }.isFailure && c.tvChannels.lists.value.isEmpty(), "a web page isn't taken for a list")
         c.tvChannels.previewLink("${server.base}/main.m3u8?key=secret").let { p -> s.must(p.oneStream && p.name == "127.0.0.1" && p.channels[0].name == "127.0.0.1", "a single broadcast is named after its website, never after its link (${p.name})") }
-        s.tap("From a link"); s.type("${server.base}/list.m3u"); s.tap("Add")
-        s.seen("In this list", 15_000); s.seen("13 channels"); s.shot("03_preview"); s.must(c.tvChannels.lists.value.isEmpty(), "nothing is saved before you say so"); s.tap("Add")
+        s.tap("Enter a link"); s.type("${server.base}/list.m3u"); s.tap("Read this list")
+        s.seen("What this list holds", 15_000); s.seen("13 channels"); s.shot("03_preview"); s.must(c.tvChannels.lists.value.isEmpty(), "nothing is saved before you say so"); s.tap("Add this list")
         s.must(until(15_000) { c.tvChannels.channels.value.size == 13 }, "13 channels (${c.tvChannels.channels.value.size})"); s.must(channel("North One").sources.size == 2, "the backup became its second link")
         s.must(until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }, "guide for ${c.tvGuide.nowNext(System.currentTimeMillis()).size} channels")
         s.log(c.tvChannels.channels.value.joinToString("\n") { "${it.name}: ${it.country} ${it.category} ${it.sub ?: ""} ${it.languages}" })
@@ -114,8 +114,8 @@ class Build220DeviceTest {
         s.must(until(90_000) { c.tvThumbs.pictures.value.size >= 3 }, "pictures of what is on: ${c.tvThumbs.pictures.value.size}"); delay(1_500); s.shot("07_israel")
         val (n, bytes) = c.tvThumbs.totals(); s.log("THUMBNAILS: $n made, ${if (n > 0) bytes / n / 1024 else 0} KB each")
         s.tap("Kids 1"); delay(600); s.shot("08_kids"); s.must(s.gone("Harbor TV"), "only kids"); s.tap("All")
-        s.hold("Harbor TV"); s.shot("09_channel_menu"); s.seen("Country and category"); s.tap("Add to favorites"); s.must(until(3_000) { c.tvChannels.prefs.value.favorites.size == 1 }, "a favorite")
-        s.must(s.gone("Hold a channel to hide it, move it or make it a favorite"), "held once: the hint is gone"); s.hold("Kite Kids"); s.tap("Country and category"); delay(600); s.shot("10_place"); s.tap("Category"); s.tap("Culture"); delay(500); s.tap("Done")
+        s.hold("Harbor TV"); s.shot("09_channel_menu"); s.seen("Fix country or category"); s.tap("Add to favorites"); s.must(until(3_000) { c.tvChannels.prefs.value.favorites.size == 1 }, "a favorite")
+        s.must(s.gone("Hold a channel to hide it, move it or make it a favorite"), "held once: the hint is gone"); s.hold("Kite Kids"); s.tap("Fix country or category"); delay(600); s.shot("10_place"); s.tap("Category"); s.tap("Culture"); delay(500); s.tap("Done")
         s.must(until(3_000) { channel("Kite Kids").category == "culture" }, "your own word on a category"); c.tvChannels.place(channel("Kite Kids").id, null, null, null)
         s.back(); s.seen("Favorites"); delay(800); s.shot("11_with_favorites")
     }
@@ -123,11 +123,11 @@ class Build220DeviceTest {
     private suspend fun filter() {
         toTv(); s.tap("Filter channels"); delay(800); s.shot("12_filter"); s.tap("English"); delay(500); s.shot("13_filter_english"); val n = com.israeliradio.app.tv.TvBrowse(c.tvChannels.channels.value, TvFilter(setOf("en"))).shown.size
         s.tap("Show $n channels"); delay(600); s.seen("English"); s.shot("14_filtered"); s.must(s.gone("Israel"), "no Hebrew channels left")
-        c.tvChannels.edit { it.copy(filter = TvFilter(setOf("ko"))) }; s.seen("Clear filter"); s.shot("15_nothing_left"); s.tap("Clear filter"); s.seen("Israel")
+        c.tvChannels.edit { it.copy(filter = TvFilter(setOf("ko"))) }; s.seen("Show all channels"); s.shot("15_nothing_left"); s.tap("Show all channels"); s.seen("Israel")
     }
 
     private suspend fun search() {
-        toTv(); s.tap("Search channels and programmes"); delay(500); s.type("Lighthouse"); delay(2_000); s.shot("16_search")
+        toTv(); s.tap("Search channels and shows"); delay(500); s.type("Lighthouse"); delay(2_000); s.shot("16_search")
                 // Something later on opens its details, not the channel.
         s.dev.findObjects(By.text("The Lighthouse Keepers")).lastOrNull()?.click(); delay(1_000); s.shot("17_search_detail"); s.log("after a tap on a programme: channel ${c.tv.state.value.channel?.name}"); if (c.tv.state.value.channel == null) s.seen("A made-up programme")
         main { c.tv.stop() }; s.back(); s.back()
@@ -145,7 +145,7 @@ class Build220DeviceTest {
     }
 
     private suspend fun options() {
-        s.tap("Channel settings"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Country and category")) s.seen(t, 1_500)
+        s.tap("Channel settings"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Fix country or category")) s.seen(t, 1_500)
         s.tap("Subtitles"); delay(700); s.shot("22_subtitles"); s.tap("English"); s.must(until(5_000) { c.tv.state.value.subtitles.any { it.selected } }, "subtitles on"); delay(800)
         s.tap("Picture quality"); delay(500); s.shot("23_quality"); val low = c.tv.state.value.heights.last(); s.tap("${low}p"); s.must(until(40_000) { shownHeight() == low }, "smallest picture chosen: ${shownHeight()}")
         s.reach("Stream details"); s.tap("Stream details"); delay(800); s.shot("24_details"); s.seen("Press any line"); s.back(); delay(400); s.back()
@@ -172,7 +172,7 @@ v2.m3u8
         main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); s.front(); if (s.find("Channel settings", 1_500) == null) { toTv(); s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000) }
         s.dev.setOrientationLeft(); delay(3_500); s.must(s.w > s.h, "on its side"); s.dev.click(s.w / 2, s.h / 3); delay(700); s.shot("25_full")
         val before = c.tv.state.value.channel?.id; s.dev.swipe(s.w / 2, (s.h * .7f).toInt(), s.w / 2, (s.h * .25f).toInt(), 12); delay(1_500); s.must(c.tv.state.value.channel?.id != before, "swiping up changes the channel")
-        s.dev.click(s.w / 2, s.h / 3); delay(500); if (s.find("Lock touch", 800) == null) s.dev.click(s.w / 2, s.h / 3); s.tap("Channels"); delay(1_200); s.shot("26_full_channels"); s.tap("Close")
+        s.dev.click(s.w / 2, s.h / 3); delay(500); if (s.find("Lock the buttons", 800) == null) s.dev.click(s.w / 2, s.h / 3); s.tap("Channels"); delay(1_200); s.shot("26_full_channels"); s.tap("Close")
         s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation(); s.must(s.find("Channel settings", 3_000) != null, "upright again: the watching page"); s.shot("27_upright")
     }
 
@@ -202,8 +202,8 @@ v2.m3u8
 
     private suspend fun updateList() {
         val fav = channel("Harbor").id; toTv(); s.tap("TV settings"); delay(900); s.shot("36_tv_settings"); for (t in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) s.seen(t, 1_500)
-        s.tap("Channel lists"); delay(600); s.reach("From a link"); s.tap("From a link"); s.type("${server.base}/new.m3u"); s.tap("Add")
-        s.seen("Update your list", 15_000); s.shot("37_update_preview"); s.tap("Update your list"); s.seen("12 channels stay."); s.shot("37_update_chosen"); s.tap("Update"); s.must(until(15_000) { c.tvChannels.channels.value.size == 14 }, "14 channels now (${c.tvChannels.channels.value.size}, ${c.tvChannels.lists.value.size} lists)")
+        s.tap("Channel lists"); delay(600); s.reach("Enter a link"); s.tap("Enter a link"); s.type("${server.base}/new.m3u"); s.tap("Read this list")
+        s.seen("Replace my list with this one", 15_000); s.shot("37_update_preview"); s.tap("Replace my list with this one"); s.seen("12 channels stay as they are."); s.shot("37_update_chosen"); s.tap("Replace my list"); s.must(until(15_000) { c.tvChannels.channels.value.size == 14 }, "14 channels now (${c.tvChannels.channels.value.size}, ${c.tvChannels.lists.value.size} lists)")
         s.must(c.tvChannels.lists.value.size == 1 && c.tvChannels.prefs.value.favorites == listOf(fav) && channel("Harbor").id == fav && channel("Harbor").number == 14, "the favorite is still the same channel"); delay(800); s.shot("38_lists")
         s.reach("Undo the last change"); s.tap("Undo the last change"); s.must(until(8_000) { c.tvChannels.channels.value.size == 13 }, "undone"); s.back(); s.back()
         // Beside each other, then the first one goes: favorites stay with their own channel.
@@ -213,8 +213,8 @@ v2.m3u8
     }
 
     private suspend fun checkChannels() {
-        toTv(); s.tap("TV settings"); s.tap("Check channels"); delay(500); s.shot("39_check"); s.tap("Check all channels"); s.must(until(90_000) { c.tvTest.state.value.let { !it.running && it.finishedAt > 0 } }, "the check ends: ${c.tvTest.state.value.done} of ${c.tvTest.state.value.total}"); delay(800); s.shot("40_checked")
-        val bad = c.tvTest.state.value.bad.map { it.channel.name to it.why }; s.log("bad: $bad"); s.must(bad.map { it.first }.toSet() == setOf("Silent Hill Walks", "Members Only"), "exactly the two dead channels; a forwarded link with a broken first version passes"); s.seen("It refused")
+        toTv(); s.tap("TV settings"); s.tap("Check channels"); delay(500); s.shot("39_check"); s.reach("Everything"); s.tap("Everything"); delay(400); s.reach("Check "); s.dev.findObjects(By.textStartsWith("Check ")).lastOrNull { it.text.endsWith("links") }?.click() ?: s.problem("no button to check"); s.must(until(90_000) { c.tvTest.state.value.let { !it.running && it.finishedAt > 0 } }, "the check ends: ${c.tvTest.state.value.done} of ${c.tvTest.state.value.total}"); delay(800); s.shot("40_checked")
+        val bad = c.tvChannels.all.value.filter { it.id in c.tvChannels.prefs.value.silent }.map { ch -> ch.name to ch.sources.map { c.tvChannels.links[it]?.why } }; s.log("bad: $bad"); s.must(bad.map { it.first }.toSet() == setOf("Silent Hill Walks", "Members Only"), "exactly the two dead channels; a forwarded link with a broken first version passes"); s.seen("It refused")
         s.must(c.tvChannels.prefs.value.silent.size == 2, "kept for the filter"); s.back(); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter(answering = true)) }; delay(800); s.tap("Israel"); s.seen("All 5"); s.shot("41_answering"); c.tvChannels.edit { it.copy(filter = TvFilter()) }; s.back()
     }
 

@@ -928,7 +928,6 @@
     <string name="the_artist">ביצוע</string>
     <string name="the_artists">ביצוע</string>
     <string name="follow_explained">כשעוקבים אחרי אמן, מסך הבית מראה מתי אחת התחנות המועדפות משמיעה אותו.</string>
-    <string name="layouts_hint">חדש: עוד דרכים להציג את התמונות. עוד ← התמונות בנגן.</string>
     <string name="see_photo_fmt">תמונה של %s</string>
     <string name="no_schedule_short">אין לוח שידורים</string>
     <string name="now_and_next">עכשיו והבא</string>
@@ -1264,4 +1263,14 @@
     <string name="place_best">לשנות רק אם הערוץ מופיע במקום הלא נכון.</string>
     <string name="shift_note">אם תוכנית שמתחילה ב־20:00 מופיעה ב־19:00, בוחרים שעה אחת מאוחר יותר.</string>
     <string name="shift_best">ברוב הלוחות השעות נכונות.</string>
+    <string name="queue_title">התחנות של ״הקודמת״ ו״הבאה״</string>
+    <string name="queue_desc">הרשימה שממנה בחרת את התחנה, או המועדפים שלך. אחרי האחרונה חוזרים לראשונה.</string>
+    <string name="quality_note">ייתכן שהצליל ייעצר לרגע בזמן השינוי.</string>
+    <string name="quality_auto_best">הצליל הטוב ביותר, ומסתדר לבד כשהקליטה חלשה.</string>
+    <string name="person_looking">מחפש תאריכים…</string>
+    <string name="person_no_photo">לא נמצאה תמונה חופשית של האדם הזה.</string>
+    <string name="person_nothing">לא נמצאו תמונה או תאריכים לאדם הזה.</string>
+    <string name="person_not_reached">אין תמונה. לא היה אפשר לחפש את התאריכים עכשיו; כדאי לנסות מאוחר יותר.</string>
+    <string name="person_search">חיפוש ברשת</string>
+    <string name="usually_fmt">%s (בדרך כלל)</string>
 </resources>
