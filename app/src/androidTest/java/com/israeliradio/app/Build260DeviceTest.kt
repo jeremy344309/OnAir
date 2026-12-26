@@ -9,7 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import com.israeliradio.app.data.NowPlaying
+import com.israeliradio.app.playback.NowPlaying
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.playback.PlaybackService
 import com.israeliradio.app.songid.SongIdMode
@@ -43,7 +43,8 @@ class Build260DeviceTest {
     /** How different two pictures of the same place are (0..255 on average), and how much one of them has in it. */
     private fun shotNow(): android.graphics.Bitmap = s.ins.uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
     private fun compare(a: android.graphics.Bitmap, b: android.graphics.Bitmap, x0: Float, y0: Float, x1: Float, y1: Float): Pair<Double, Double> {
-        var diff = 0.0; var n = 0; val g = ArrayList<Int>(); for (i in 0 until 60) for (j in 0 until 60) { val x = ((x0 + (x1 - x0) * i / 60) * a.width).toInt(); val y = ((y0 + (y1 - y0) * j / 60) * a.height).toInt(); val p = a.getPixel(x, y); val q = b.getPixel(x, y); fun ch(k: Int) = kotlin.math.abs((p shr k and 255) - (q shr k and 255)); diff += (ch(16) + ch(8) + ch(0)) / 3.0; n++; g += (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
+        var diff = 0.0; var n = 0; val g = ArrayList<Int>(); for (i in 0 until 60) for (j in 0 until 60) { val x = ((x0 + (x1 - x0) * i / 60) * a.width).toInt(); val y = ((y0 + (y1 - y0) * j / 60) * a.height).toInt(); val p = a.getPixel(x, y); val q = b.getPixel(x, y); fun ch(k: Int) = kotlin.math.abs((p shr k and 255) - (q shr k and 255))
+            diff += (ch(16) + ch(8) + ch(0)) / 3.0; n++; g += (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
         val m = g.average(); return diff / n to kotlin.math.sqrt(g.sumOf { (it - m) * (it - m) } / g.size) / 3
     }
 
