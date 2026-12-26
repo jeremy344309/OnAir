@@ -60,7 +60,7 @@ internal object Painter {
         stage = Stage(AndroidGl())
     }
     private fun free() {
-        stage = null; for (c in shown) { c.surface?.let { EGL14.eglDestroySurface(display, it) }; c.surface = null; c.scene = null }
+        stage = null; for (c in shown) { c.surface?.let { EGL14.eglDestroySurface(display, it) }; c.surface = null; c.scene = null; c.dirty = true }
         if (display != EGL14.EGL_NO_DISPLAY) { EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); if (idle != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, idle); if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context); EGL14.eglReleaseThread() }
         context = EGL14.EGL_NO_CONTEXT; idle = EGL14.EGL_NO_SURFACE; display = EGL14.EGL_NO_DISPLAY
     }
@@ -69,7 +69,7 @@ internal object Painter {
     private val frame = Choreographer.FrameCallback { now ->
         ticking = false; if (now < pause) { tick(); return@FrameCallback }
         val began = System.nanoTime()
-        for (c in shown.toList()) if (c.wanted && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
+        for (c in shown.toList()) if (c.wanted && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; c.surface?.let { s -> runCatching { EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, s) } }; c.surface = null; c.scene = null; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
         // On a weak chip several pictures at once could take all of it: then it rests as long as it drew, so that everything else gets its turn.
         val took = System.nanoTime() - began; pause = if (took > 14_000_000L) System.nanoTime() + minOf(took, 400_000_000L) else 0
         tick()
@@ -86,10 +86,12 @@ internal object Painter {
         val scene = c.scene ?: c.make(stage).also { c.scene = it }; val ear = c.hearing ?: Hearing(c.source, scene.wants).also { c.hearing = it }
         val began = System.nanoTime(); val dt = if (c.last == 0L || now - c.last > 500_000_000L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.rate - 3_000_000L
         ear.next(dt); scene.draw(w, h, ear, c.cover)
+        // (Waits until it is really drawn: only then is it known how hard the chip has to work.)
+        android.opengl.GLES20.glFinish()
         if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }
         c.drawn++; val took = System.nanoTime() - began; c.spent += took
         // Can't it keep up for a second: smaller. Ten good seconds: a little larger again.
-        val late = dt > 1.6f / c.rate || took > 900_000_000L / c.rate; if (late) { c.slow++; c.good = 0 } else { c.good++; if (c.good > c.rate / 2) c.slow = 0 }
+        val late = dt > 1.6f / c.rate || took > 900_000_000L / c.rate; if (late) { c.slow += if (took > 3_000_000_000L / c.rate) 12 else 1; c.good = 0 } else { c.good++; if (c.good > c.rate / 2) c.slow = 0 }
         if (c.slow > c.rate && c.scale > .45) { c.scale *= .8; c.slow = 0 } else if (c.good > c.rate * 10 && c.scale < 1) { c.scale = minOf(1.0, c.scale * 1.12); c.good = 0 }
     }
 }

@@ -66,10 +66,11 @@ window.setTv = (list) => {
   if (!ready) { tvPending = fc; return; }
   map.getSource('tv').setData(fc);
   // The pictures of numbers that no flag has any more are thrown away.
-  const used = new Set(fc.features.map((f) => f.properties.icon));
-  map.once('idle', () => { for (const id of [...flagIcons]) if (!used.has(id)) { flagIcons.delete(id); delete tvCount[id]; if (map.hasImage(id)) map.removeImage(id); } });
+  flagsUsed = new Set(fc.features.map((f) => f.properties.icon));
+  if (tidying) return; tidying = true;
+  map.once('idle', () => { tidying = false; const used = flagsUsed; for (const id of [...flagIcons]) if (!used.has(id)) { flagIcons.delete(id); delete tvCount[id]; if (map.hasImage(id)) map.removeImage(id); } });
 };
-const flagIcons = new Set();
+const flagIcons = new Set(); let flagsUsed = new Set(), tidying = false;
 function flagPill(icon) {
   const [flag, words] = tvCount[icon] || ['?', '?'], h = 52, c = document.createElement('canvas'), m = c.getContext('2d');
   const ff = '30px sans-serif', wf = 'bold 25px sans-serif';
@@ -321,6 +322,8 @@ map.once('idle', () => {
       }
       log('step: colours on screen ' + seen.size);
       if (seen.size > 1) return;
+      // (Looking closely at open sea or desert, one colour is all there is.)
+      if (map.getZoom() > 2.5) return;
       if (q.get('again') !== '1') { log('nothing was drawn: loading the map again'); q.set('again', '1'); }
       else if (!dark) { log('light map stayed blank: using the dark map'); q.set('dark', '1'); }
       else return;

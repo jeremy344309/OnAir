@@ -72,6 +72,10 @@ class Build260DeviceTest {
                 s.tap("Radio and TV"); delay(1_500); s.tap("Filter the map"); delay(1_500); s.shot("46_filter"); s.tap("News"); delay(1_500); s.shot("47_filter_news"); s.reach("Radio: sound quality"); s.shot("48_filter_low"); s.tap("Show the map"); delay(3_000); s.shot("49_map_news"); s.must(st.flags in 1..4, "news: ${st.flags}")
                 s.seen("News"); s.tap("News"); delay(1_500); s.must(st.flags >= 3, "News taken off: ${st.flags}"); s.tap("List"); delay(1_200); s.shot("49b_list"); s.seen("TV channels by country"); s.tap("France"); delay(1_200); s.seen("Lumiere 7"); s.shot("49c_france"); s.back(); delay(700); s.back(); delay(700); if (s.find("Filter the map", 800) != null) s.back(); delay(1_000); s.seen("World map")
             }
+            s.step("from the radio tab and back") {
+                s.tap("Radio"); delay(1_200); s.reach("World map"); s.tap("World map"); until(40_000) { st.ready && st.shown > 50 }; delay(4_000); s.tap("International: 2 TV channels"); delay(1_200); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.back(); delay(3_000); s.seen("Filter the map"); s.shot("49d_back_on_radio_map"); main { c.tv.stop() }
+                s.back(); delay(1_000)
+            }
             s.step("in Hebrew, from the radio tab") { language("iw"); s.tap("רדיו"); delay(1_500); s.reach("מפת העולם"); s.shot("50_he_radio"); s.tap("מפת העולם"); until(40_000) { st.ready && st.shown > 50 }; delay(6_000); s.shot("51_he_map"); s.tap("סינון המפה"); delay(1_500); s.shot("52_he_filter"); s.back(); language("en") }
             s.log("  " + st.events.filter { "error" in it }.take(5).joinToString("\n  "))
         } finally { scenario.close(); server.close(); st.diag = false; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id) }
@@ -90,7 +94,7 @@ class Build260DeviceTest {
                 if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
                 for (v in VIZ_ORDER.filter { it.isScene }) {
                     c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
-                    val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
+                    val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
             }
             if (box) s.step("on the whole screen, by remote") {

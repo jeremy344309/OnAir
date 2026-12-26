@@ -106,13 +106,14 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, /** it opens with the map this once */ onMap: androidx.compose.runtime.MutableState<Boolean>? = null, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
     val hebrew = isHebrew()
-    var route by remember { mutableStateOf<BrowseRoute>(BrowseRoute.Home) }
+    var route by remember { mutableStateOf(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
     val stack = remember { mutableListOf<BrowseRoute>() }
+    LaunchedEffect(Unit) { onMap?.value = false }
     var query by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var allGenres by remember { mutableStateOf(false) }

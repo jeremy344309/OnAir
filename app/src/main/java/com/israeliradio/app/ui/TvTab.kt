@@ -76,7 +76,7 @@ class TvNav(val watching: MutableState<Boolean>, val guide: MutableState<Boolean
 }
 
 @Composable
-fun rememberTvNav() = TvNav(rememberSaveable { mutableStateOf(false) }, rememberSaveable { mutableStateOf(false) }, rememberSaveable { mutableStateOf("") }, rememberSaveable { mutableStateOf(false) })
+fun rememberTvNav(): TvNav { val a = rememberSaveable { mutableStateOf(false) }; val b = rememberSaveable { mutableStateOf(false) }; val c = rememberSaveable { mutableStateOf("") }; val d = rememberSaveable { mutableStateOf(false) }; return remember(a, b, c, d) { TvNav(a, b, c, d) } }
 
 /**
  * The TV tab: channels by country or category, the guide, and the page of the channel being watched.
@@ -103,7 +103,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
         watching = true // (the search stays as it is, for the way back)
     }
-    val toGuide = { watching = false; searching = false; place = ""; guide = true }
+    val toGuide = { nav.back = null; watching = false; searching = false; place = ""; guide = true }
     val picture = remember { movableContentOf<Modifier> { m -> TvPicture(m) } }
     val channel = st.channel
     val holder = rememberSaveableStateHolder()

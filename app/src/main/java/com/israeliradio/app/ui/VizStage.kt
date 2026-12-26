@@ -167,15 +167,15 @@ fun rememberSample(): VizSource? { val s by produceState<VizSource?>(null) { val
 @Composable
 fun VizPicture(style: VisualizerStyle, source: () -> VizSource, moving: Boolean, cover: Cover, modifier: Modifier = Modifier, pixels: Int = 400_000, rate: Int = 60, guarded: Boolean = false, onFail: () -> Unit = {}) {
     val make = remember(style) { sceneOf(style) }
-    if (make == null) FlatPicture(style, source, moving, modifier) else ChipPicture(style, make, source, moving, cover, modifier, pixels, rate, guarded, onFail)
+    if (make == null) FlatPicture(style, source, moving, modifier, rate) else ChipPicture(style, make, source, moving, cover, modifier, pixels, rate, guarded, onFail)
 }
 
 @Composable
-private fun FlatPicture(style: VisualizerStyle, source: () -> VizSource, moving: Boolean, modifier: Modifier) {
+private fun FlatPicture(style: VisualizerStyle, source: () -> VizSource, moving: Boolean, modifier: Modifier, rate: Int) {
     val words = rememberWords()
     val scene: FlatScene = remember(style, words) { when (style) { VisualizerStyle.PICTURE -> SoundPictureScene(words); VisualizerStyle.PIANO -> PianoScene(words); else -> MeterScene(words) } }
     val ear = remember(scene) { Hearing(source(), scene.wants) }; val frame = remember { mutableLongStateOf(0L) }; val go by rememberUpdatedState(moving)
-    LaunchedEffect(scene, moving) { var last = 0L; var n = 0; while (go || n < 40) withFrameNanos { t -> ear.next(if (last == 0L) 1f / 60 else (t - last) / 1e9f); last = t; n++; frame.longValue = t } }
+    LaunchedEffect(scene, moving) { var last = 0L; var n = 0; while (go || n < 40) withFrameNanos { t -> if (last != 0L && t - last < 1_000_000_000L / rate - 4_000_000L) return@withFrameNanos; ear.next(if (last == 0L) 1f / 60 else (t - last) / 1e9f); last = t; n++; frame.longValue = t } }
     Canvas(modifier.fillMaxSize().clipToBounds()) { frame.longValue; drawIntoCanvas { c -> c.nativeCanvas.let { n -> scene.draw(n, size.width, size.height, ear) } } }
 }
 
@@ -198,7 +198,7 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         private var mine: Painter.Canvas3D? = null
                         override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.moving = now; on = it; Painter.add(it) } }
-                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.dirty = true; Painter.wake() } }
+                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.renew = true; it.dirty = true; Painter.wake() } }
                         override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
                         override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
                     }

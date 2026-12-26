@@ -146,7 +146,7 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
     }
     // (Only while something moves.)
     LaunchedEffect(player.playing, still) { view.keepScreenOn = player.playing && !still }
-    val all = remember { VIZ_ORDER.filter { it != VisualizerStyle.OFF && it.name !in VizMarker.broken(ctx) } }
+    val all = VIZ_ORDER.filter { it != VisualizerStyle.OFF && it.name !in VizMarker.broken(ctx) }
     fun step(by: Int) { val i = all.indexOf(style); vm.setVisualizer(all[(i + by).mod(all.size)]) }
     var shown by remember { mutableStateOf(true) }; var poke by remember { mutableIntStateOf(0) }; val reader = remember { ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
     LaunchedEffect(poke, style) { shown = true; delay(4_000); if (!reader) shown = false }
