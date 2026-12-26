@@ -381,12 +381,12 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         private val metrics = Window.OnFrameMetricsAvailableListener { _, m, _ -> val ms = m.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000; frames++; if (ms > 50) slow++; if (ms > longest) longest = ms }
 
         private suspend fun page(p: Page, again: Boolean = false): Found {
-            if (p.inPlayer) { if (!openPlayer()) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(R.string.open_player)), "", true) } else goHome()
+            if (p.inPlayer) { if (!openPlayer()) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(R.string.open_player)), "", true) } else { up(); goHome() }
             frames = 0; slow = 0; longest = 0; val w = a.window; val h = android.os.Handler(android.os.Looper.getMainLooper())
             runCatching { w.addOnFrameMetricsAvailableListener(metrics, h) }
             try {
                 val from = System.currentTimeMillis()
-                for ((i, x) in p.path.withIndex()) { if (!walker.press(word(x), menu = i == 0 && !p.inPlayer)) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
+                for ((i, x) in p.path.withIndex()) { if (walker.press(word(x), menu = i == 0 && !p.inPlayer)) deep = i else return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
                 walker.still(); val calm = walker.settle(if (again) 1_500 else 3_500); val took = System.currentTimeMillis() - from
                 val here = p.expect == null || walker.wait(2_500) { walker.shows(word(p.expect)) }
                 val f = walker.facts(density, private)
@@ -405,6 +405,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 }
             } finally { runCatching { w.removeOnFrameMetricsAvailableListener(metrics) } }
         }
+        /** How many Backs lead from the last page to where it was opened from. (Phone: some places stay open for the next time.) */
+        private var deep = 0
+        private suspend fun up() { if (!c.isTvBox) repeat(deep) { walker.back() }; deep = 0 }
 
         /** The radio's player, with nothing over it. */
         private suspend fun openPlayer(): Boolean {
@@ -412,7 +415,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             for (i in 0 until 4) { for (k in 0 until 3) if (walker.covered) walker.back(); if (walker.find(tab) != null) return true; vm.showPlayer(); if (walker.wait(2_500) { walker.find(tab) != null }) { delay(400); return true } }
             return false
         }
-        private suspend fun leavePlayer() { if (ui().wantsToPlay) vm.togglePlay(); for (i in 0 until 4) { if (walker.find(word(R.string.ptab_song)) == null) break; walker.back() } }
+        private suspend fun leavePlayer() { deep = 0; if (ui().wantsToPlay) vm.togglePlay(); for (i in 0 until 4) { if (walker.find(word(R.string.ptab_song)) == null) break; walker.back() } }
 
         /** Back to Home from anywhere, by the ways everybody has. */
         private suspend fun goHome() {

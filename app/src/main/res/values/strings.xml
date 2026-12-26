@@ -956,9 +956,9 @@
     <string name="ck_intro">The app plays a radio station and the TV channels you pick, then opens its pages one by one. Leave the phone alone while it runs. Nothing it does is saved, and what was playing goes on afterwards.</string>
     <string name="ck_intro_box">The app plays a radio station and the TV channels you pick, then opens its pages one by one. Leave the remote alone while it runs; Back ends it. Nothing it does is saved, and what was playing goes on afterwards.</string>
     <string name="ck_how_long">How thorough</string>
-    <string name="ck_quick">Quick, about 5 minutes</string>
+    <string name="ck_quick">Quick, about 3 minutes</string>
     <string name="ck_quick_desc">One station, each channel for a moment, every page once</string>
-    <string name="ck_full">Full, about 12 minutes</string>
+    <string name="ck_full">Full, about 10 minutes</string>
     <string name="ck_full_desc">Three stations, each channel for a minute, every page twice</string>
     <string name="ck_pick">Channels to play</string>
     <string name="ck_pick_none">None: TV isn\'t played</string>
@@ -1041,4 +1041,5 @@
     </plurals>
     <string name="ck_tv_off">The TV tab is switched off, so TV isn\'t tested.</string>
     <string name="ck_old_android">This needs Android 10 or newer to be tested.</string>
+    <string name="ck_not_done">It didn\'t finish. No problems until then.</string>
 </resources>

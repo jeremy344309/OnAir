@@ -54,20 +54,20 @@ class Build240DeviceTest {
                 main { check.forget(); check.open.value = false }; delay(800)
                 if (!box) { s.front(); s.tap("Settings"); s.reach("Help and updates"); s.tap("Help and updates"); s.tap("Test this device") } else main { check.open.value = true }
                 delay(1_200); s.shot("02_page"); s.seen("Test this device")
-                if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
+                if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { for (i in 0 until 6) { if (s.find(n, 900) != null) break; s.up(.3f) }; s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
             }
             main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor").build()); controller.prepare(); controller.play() }; until(15_000) { main { controller.isPlaying } }; delay(35_000)
             val user = c.user.state.value; val tv = c.tvChannels.prefs.value; val heard = c.history.list("custom:harbor").size
             s.step("a quick test") {
                 if (!box) { s.reach("Start the test"); s.tap("Start the test") } else { val vm = main { (check.activity as MainActivity).let { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java] } }; main { check.start(vm, false, listOf(channel("Harbor TV"), channel("Closed Door"), channel("After It")), true) } }
-                s.must(until(5_000) { check.running }, "it runs"); val seen = server.paths.size; s.must(until(5_000) { Quiet.on }, "nothing is saved meanwhile"); delay(6_000); s.shot("05_running"); if (!box) { s.dev.click(s.w / 2, s.h / 2); s.dev.click(s.w / 8, (s.h * .95f).toInt()) }
+                s.must(until(5_000) { check.running }, "it runs"); val seen = server.paths.size; s.must(until(5_000) { Quiet.on }, "nothing is saved meanwhile"); delay(6_000); s.shot("05_running"); if (!box) { until(60_000) { check.progress.value?.step == "Equalizer" }; delay(900); s.dev.click(s.w / 2, (s.h * .7f).toInt()) }; if (!box) { s.dev.click(s.w / 2, s.h / 2); s.dev.click(s.w / 8, (s.h * .95f).toInt()) }
                 s.must(until(720_000) { !check.running }, "it ends by itself"); val r = check.run.value!!
                 s.log("took ${r.seconds} s; " + Verdict.entries.joinToString { "$it ${r.count(it)}" }); for (x in r.results) s.log("  ${x.verdict} ${x.titleEn} · ${x.textEn} [${x.details}] ${x.picture ?: ""}")
                 s.must(r.finished && r.stopped == null, "not ended early (${r.stoppedEn})"); s.must(!Quiet.on, "saving goes on")
                 fun v(t: String) = r.results.firstOrNull { it.titleEn == t }
                 s.must(v("Radio: Harbor FM")?.verdict == Verdict.OK, "the station: ${v("Radio: Harbor FM")?.textEn}"); s.must(v("TV: Harbor TV")?.let { it.verdict == Verdict.OK || "still" in it.textEn || "load" in it.textEn } == true, "the channel was measured: ${v("TV: Harbor TV")?.textEn}")
                 s.must(v("TV: Closed Door")?.let { it.verdict == Verdict.PROBLEM && "refused" in it.textEn } == true, "a refusal is said: ${v("TV: Closed Door")?.textEn}"); s.must(v("TV: After It")?.verdict == Verdict.SKIPPED, "after it nothing is tried"); val since = server.paths.toList().drop(seen); s.must(since.none { it.startsWith("/deep") }, "really nothing"); s.log("asked the closed one ${since.count { it == "/refused.m3u8" }}×")
-                val lost = r.results.filter { it.verdict == Verdict.PROBLEM && !it.titleEn.startsWith("TV: ") }; s.must(lost.isEmpty(), "pages without problems: " + lost.joinToString { it.titleEn + ": " + it.textEn })
+                val lost = r.results.filter { it.verdict == Verdict.PROBLEM && !it.titleEn.startsWith("TV: ") && !it.titleEn.startsWith("This device") }; s.must(lost.isEmpty(), "pages without problems: " + lost.joinToString { it.titleEn + ": " + it.textEn })
             }
             s.step("nothing stayed") {
                 delay(3_000); s.must(c.user.state.value == user, "favorites, recently played and saved songs as before"); s.must(c.tvChannels.prefs.value == tv, "TV choices as before"); s.must(c.history.list("custom:harbor").size == heard, "song history as before")

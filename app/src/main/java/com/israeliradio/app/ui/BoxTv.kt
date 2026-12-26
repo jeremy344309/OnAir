@@ -171,7 +171,7 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
                 Box(Modifier.size(1.dp).focusRequester(rest).focusProperties { canFocus = !bar && over == null && !st.gaveUp }.focusable())
                 TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = over == null && !bar)
                 androidx.compose.animation.AnimatedVisibility((bar || banner || !st.wantsToPlay && !st.gaveUp) && over == null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-                    WatchBar(st, nowNext[st.channel?.id], now, streamTag(info, st.soundOnly), st.channel?.id in prefs.favorites, buttons = bar) { a ->
+                    WatchBar(st, nowNext[st.channel?.id], now, if (st.gaveUp) "" else streamTag(info, st.soundOnly), st.channel?.id in prefs.favorites, buttons = bar) { a ->
                         when (a) {
                             "channels" -> { bar = false; over = Over.CHANNELS }
                             "guide" -> { bar = false; over = Over.GUIDE }

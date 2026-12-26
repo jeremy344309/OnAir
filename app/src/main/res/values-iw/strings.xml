@@ -976,9 +976,9 @@
     <string name="ck_intro">האפליקציה מנגנת תחנת רדיו ואת ערוצי הטלוויזיה שתבחרו, ואז פותחת את הדפים שלה אחד אחד. לא לגעת בטלפון בזמן הבדיקה. שום דבר ממנה לא נשמר, ומה שהתנגן ממשיך אחריה.</string>
     <string name="ck_intro_box">האפליקציה מנגנת תחנת רדיו ואת ערוצי הטלוויזיה שתבחרו, ואז פותחת את הדפים שלה אחד אחד. לא לגעת בשלט בזמן הבדיקה; הכפתור חזרה מפסיק אותה. שום דבר ממנה לא נשמר, ומה שהתנגן ממשיך אחריה.</string>
     <string name="ck_how_long">כמה יסודי</string>
-    <string name="ck_quick">מהירה, כ־5 דקות</string>
+    <string name="ck_quick">מהירה, כ־3 דקות</string>
     <string name="ck_quick_desc">תחנה אחת, כל ערוץ לרגע, כל דף פעם אחת</string>
-    <string name="ck_full">מלאה, כ־12 דקות</string>
+    <string name="ck_full">מלאה, כ־10 דקות</string>
     <string name="ck_full_desc">שלוש תחנות, כל ערוץ דקה, כל דף פעמיים</string>
     <string name="ck_pick">ערוצים לניגון</string>
     <string name="ck_pick_none">אף אחד: הטלוויזיה לא תנוגן</string>
@@ -1061,4 +1061,5 @@
     </plurals>
     <string name="ck_tv_off">לשונית הטלוויזיה כבויה, ולכן הטלוויזיה לא נבדקת.</string>
     <string name="ck_old_android">כדי לבדוק את זה צריך אנדרואיד 10 ומעלה.</string>
+    <string name="ck_not_done">היא לא הסתיימה. עד אז לא נמצאו בעיות.</string>
 </resources>

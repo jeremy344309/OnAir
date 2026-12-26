@@ -89,7 +89,7 @@ private fun CheckBar(check: DeviceCheck, at: Int, of: Int, step: String, modifie
     val c = MaterialTheme.colorScheme; val says = stringResource(R.string.ck_running_fmt, at, of)
     Surface(modifier.fillMaxWidth().onGloballyPositioned { check.barBottom = it.boundsInWindow().bottom }, color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
         Column(Modifier.statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = if (LocalBox.current) 48.dp else 20.dp, end = 8.dp, top = if (LocalBox.current) 16.dp else 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // (The name of the step isn't in what the test reads: it would find its own words.)
                 Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = says }) {
                     Text(says, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -179,7 +179,7 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
         item(key = "sum") {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 val bad = r.count(Verdict.PROBLEM)
-                Text(if (bad == 0) stringResource(R.string.ck_all_fine) else androidx.compose.ui.res.pluralStringResource(R.plurals.ck_problems, bad, bad), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (bad == 0) stringResource(if (r.stopped != null) R.string.ck_not_done else R.string.ck_all_fine) else androidx.compose.ui.res.pluralStringResource(R.plurals.ck_problems, bad, bad), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.ck_sum_fmt, r.count(Verdict.OK), r.count(Verdict.UNSURE), r.count(Verdict.SKIPPED), (r.seconds + 59) / 60), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 r.stopped?.let { Text(stringResource(R.string.ck_early_fmt, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
             }
