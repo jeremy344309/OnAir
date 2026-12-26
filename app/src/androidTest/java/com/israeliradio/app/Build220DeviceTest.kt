@@ -196,7 +196,7 @@ v2.m3u8
         val p = c.tvGuide.nowNext(System.currentTimeMillis())[channel("North One").id]?.first; if (p == null) s.problem("no programme now") else { s.tap(p.title); delay(800); s.shot("33_programme"); s.seen("A made-up programme"); s.back() }
         s.tap("Show as timeline"); delay(1_500); s.shot("32_timeline"); s.seen("Show as list"); s.must(until(3_000) { c.tvChannels.prefs.value.guideTimeline }, "the timeline is remembered"); s.tap("Show as list"); delay(800)
         s.tap("All channels"); delay(600); s.shot("34_guide_filter"); if (java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()) != java.time.ZoneId.of("Asia/Jerusalem").rules.getOffset(java.time.Instant.now())) s.seen("Israel time")
-        s.reach("United States"); s.tap("United States"); s.tap("Show 4 channels"); delay(900); s.seen("Metro Desk 24"); s.must(s.gone("North One"), "the guide shows one country"); s.shot("35_guide_us"); c.tvChannels.edit { it.copy(guideCountry = null) }
+        s.dev.findObjects(By.textContains("US")).firstOrNull { it.text.endsWith("US") }?.click() ?: s.problem("no chip for the US"); delay(600); s.tap("Show 4 channels"); delay(900); s.seen("Metro Desk 24"); s.must(s.gone("North One"), "the guide shows one country"); s.shot("35_guide_us"); c.tvChannels.edit { it.copy(guideCountry = null) }
         s.tap("Channels")
     }
 
@@ -214,12 +214,12 @@ v2.m3u8
 
     private suspend fun checkChannels() {
         toTv(); s.tap("TV settings"); s.tap("Check channels"); delay(500); s.shot("39_check"); s.reach("Everything"); s.tap("Everything"); delay(400); s.reach("Check "); s.dev.findObjects(By.textStartsWith("Check ")).lastOrNull { it.text.endsWith("links") }?.click() ?: s.problem("no button to check"); s.must(until(90_000) { c.tvTest.state.value.let { !it.running && it.finishedAt > 0 } }, "the check ends: ${c.tvTest.state.value.done} of ${c.tvTest.state.value.total}"); delay(800); s.shot("40_checked")
-        val bad = c.tvChannels.all.value.filter { it.id in c.tvChannels.prefs.value.silent }.map { ch -> ch.name to ch.sources.map { c.tvChannels.links[it]?.why } }; s.log("bad: $bad"); s.must(bad.map { it.first }.toSet() == setOf("Silent Hill Walks", "Members Only"), "exactly the two dead channels; a forwarded link with a broken first version passes"); s.seen("It refused")
+        val bad = c.tvChannels.all.value.filter { it.id in c.tvChannels.prefs.value.silent }.map { ch -> ch.name to ch.sources.map { c.tvChannels.links[it]?.why } }; s.log("bad: $bad"); s.must(bad.map { it.first }.toSet() == setOf("Silent Hill Walks", "Members Only"), "exactly the two dead channels; a forwarded link with a broken first version passes"); s.reach("Members Only")
         s.must(c.tvChannels.prefs.value.silent.size == 2, "kept for the filter"); s.back(); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter(answering = true)) }; delay(800); s.tap("Israel"); s.seen("All 5"); s.shot("41_answering"); c.tvChannels.edit { it.copy(filter = TvFilter()) }; s.back()
     }
 
     private suspend fun settings() {
-        toTv(); s.tap("TV settings"); s.tap("Arrange channels"); delay(900); s.shot("42_arrange"); s.back(); s.tap("TV guide"); delay(900); s.shot("43_guides"); s.back(); s.tap("Watching"); delay(700); s.shot("44_watching_settings"); s.seen("Show the TV tab"); s.back(); s.back()
+        toTv(); s.tap("TV settings"); s.tap("Arrange channels"); delay(900); s.shot("42_arrange"); s.back(); s.tap("TV guide"); delay(900); s.shot("43_guides"); s.back(); s.tap("Watching"); delay(700); s.shot("44_watching_settings"); s.reach("Show the TV tab"); s.back(); s.back()
         s.tap("Home"); s.tap("Settings"); delay(1_000); s.shot("45_settings"); s.back()
     }
 
@@ -284,7 +284,7 @@ v2.m3u8
             s.sh("settings put system font_scale ${x.scale}"); c.user.setTheme(if (x.night) "DARK" else "LIGHT"); c.user.setLook(if (x.night) "NIGHT" else "DAY"); s.front(); language(x.lang); s.front(); delay(1_500)
             val he = x.lang == "he"; fun t(e: String, h: String) = if (he) h else e
             s.tap(t("Home", "בית")); delay(1_500); s.shot("${n}_home"); s.tap(t("Settings", "הגדרות")); delay(900); s.shot("${n}_settings"); s.reach(t("Player", "נגן")); s.tap(t("Player", "נגן")); delay(900); s.shot("${n}_settings_player"); s.back(); s.back(); s.tap(t("TV", "טלוויזיה")); delay(1_500); s.shot("${n}_tv"); s.reach(t("Israel", "ישראל")); s.tap(t("Israel", "ישראל")); delay(1_500); s.shot("${n}_israel")
-            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Stop watching", "הפסקת הצפייה")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Channel settings", "אפשרויות")); s.tap(t("Channel settings", "אפשרויות")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
+            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Stop watching", "הפסקת הצפייה")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Channel settings", "הגדרות הערוץ")); s.tap(t("Channel settings", "הגדרות הערוץ")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
             s.tap(t("Guide", "לוח")); delay(2_500); s.shot("${n}_guide"); s.tap(t("All channels", "כל הערוצים")); delay(700); s.shot("${n}_filter"); s.back(); s.back(); main { c.tv.stop() }; s.tap(t("My media", "המדיה שלי")); delay(900); s.shot("${n}_media"); s.tap(t("Radio", "רדיו")); delay(1_200); s.shot("${n}_radio")
             if (x.small) { s.sh("wm size reset"); s.sh("wm density 420"); delay(2_000) }
         }

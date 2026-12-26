@@ -262,7 +262,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
                         Column(Modifier.padding(8.dp)) {
                             ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false, badge = 36.dp)
                             Text(p?.title ?: ch.displayName(hebrew), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                            Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) ProgressLine(p.progress(now), Modifier.fillMaxWidth().padding(top = 5.dp), color = if (focused) androidx.compose.material3.LocalContentColor.current else MaterialTheme.colorScheme.primary)
                         }
                     }

@@ -269,7 +269,7 @@ fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Uni
         }
         val name = c.displayName(isHebrew())
         Text(p?.title ?: name, style = MaterialTheme.typography.bodyMedium.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
-        Text(if (p != null) own(name) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 2.dp))
+        Text(if (p != null) own(name) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 2.dp))
     }
 }
 

@@ -452,6 +452,8 @@ class PlaybackService : MediaLibraryService() {
         // A station moved to its low-bitrate link after stutters gets its normal links back after 30 minutes
         // (at a natural moment: the next time it is started or reconnected).
         streams[st.id]?.let { if (it.low && System.currentTimeMillis() - it.lowSince > 30 * 60_000L && player.currentMediaItem?.mediaId != st.id) streams.remove(st.id) }
+        // (Its links were changed meanwhile: what was known about the old ones says nothing.)
+        streams[st.id]?.let { if (it.candidates.toSet() != candidatesFor(st, q).toSet() && player.currentMediaItem?.mediaId != st.id) streams.remove(st.id) }
         return streams.getOrPut(st.id) {
             val list = candidatesFor(st, q)
             // Start with the link that worked last time (unless the user chose Data saver).

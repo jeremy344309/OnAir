@@ -248,6 +248,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
         val p = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setLoadControl(load)
+            // (By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to half a minute.)
+            .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(3_000, 25_000, 5_000, .7f)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
