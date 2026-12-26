@@ -84,8 +84,8 @@ jobs:
           # (A test that hangs is cut off, and what it had written down is still saved.)
           timeout ${{ matrix.limit || 2700 }} adb shell am instrument -w -e class ${{ matrix.tests }} $P.test/$R > out/instrument.txt 2>&1
           # (The TV image lets nobody look into an app's shared folder: there the tests write into the app's own.)
-          adb pull /sdcard/Android/data/$P/files/check out || adb exec-out run-as $P tar cf - -C files check | tar xf - -C out
-          adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|FATAL|ANR in|ExoPlayer|israeliradio" | tail -500 > out/logcat.txt
+          timeout 200 adb pull /sdcard/Android/data/$P/files/check out || adb exec-out run-as $P tar cf - -C files check | tar xf - -C out
+          timeout 100 adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|FATAL|ANR in|ExoPlayer|israeliradio" | tail -500 > out/logcat.txt
           true
           S
       - uses: reactivecircus/android-emulator-runner@v2

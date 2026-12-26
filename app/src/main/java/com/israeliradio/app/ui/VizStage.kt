@@ -222,7 +222,7 @@ fun VizAny(style: VisualizerStyle, engine: VisualizerEngine, source: () -> VizSo
             VisualizerStyle.MUSIC_WHEEL -> MusicWheel(engine, playing && !still, c.primary, c.tertiary, size, keyTonic = null) { art(size * .66f) }
             else -> VizPicture(style, source, playing && !still, cover, Modifier.fillMaxSize(), pixels, rate, guarded, onFail)
         }
-        if (style == VisualizerStyle.SCOPE && size > 160.dp) Text(stringResource(R.string.viz_scope_foot), style = MaterialTheme.typography.labelMedium, color = Color(0xFFB9E6DC), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 40.dp, vertical = 8.dp))
+        if (style == VisualizerStyle.SCOPE && maxWidth > 300.dp) Text(stringResource(R.string.viz_scope_foot), style = MaterialTheme.typography.labelMedium, color = Color(0xFFB9E6DC), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 40.dp, vertical = 8.dp))
         if (still && style != VisualizerStyle.OFF && size > 160.dp) Text(stringResource(R.string.viz_still), style = MaterialTheme.typography.labelMedium, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).background(Color.Black.copy(alpha = .55f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
     }
 }

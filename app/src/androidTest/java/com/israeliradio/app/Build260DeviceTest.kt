@@ -66,7 +66,7 @@ class Build260DeviceTest {
                 val at = Regex("([A-Z]{2})@(\\d+),(\\d+)").find(flags()); s.must(at != null, "a flag on the screen"); if (at != null) {
                     val w = s.dev.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds; s.dev.click(at.groupValues[2].toInt() + (w?.left ?: 0), at.groupValues[3].toInt() - 30 + (w?.top ?: 0)); delay(2_000); s.shot("43_country"); s.must(s.dev.findObject(By.textContains("TV channel")) != null, "its channels"); s.back(); delay(800)
                 }
-                s.tap("International: 1 TV channel"); delay(1_200); s.shot("44_no_country"); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.shot("45_watching"); s.back(); delay(2_500); s.seen("Filter the map"); main { c.tv.stop() }
+                s.tap("International: 2 TV channels"); delay(1_200); s.shot("44_no_country"); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.shot("45_watching"); s.back(); delay(2_500); s.seen("Filter the map"); main { c.tv.stop() }
             }
             s.step("the filter") {
                 s.tap("Radio and TV"); delay(1_500); s.tap("Filter the map"); delay(1_500); s.shot("46_filter"); s.tap("News"); delay(1_500); s.shot("47_filter_news"); s.reach("Radio: sound quality"); s.shot("48_filter_low"); s.tap("Show the map"); delay(3_000); s.shot("49_map_news"); s.must(st.flags in 1..4, "news: ${st.flags}")
@@ -106,7 +106,7 @@ class Build260DeviceTest {
                 s.back(); delay(800); s.must(s.find("Options", 3_000) != null, "Back closes it")
             }
             s.step("the list, while it plays") {
-                if (!box) { chooser("30_live"); s.front() } else { s.log("on: ${s.focused()}"); to("Settings") ; s.key(OK); delay(1_200); down("Player"); s.key(OK); delay(1_200); down("Moving sound picture"); s.key(OK); delay(3_000); s.shot("30_live"); s.log("on: ${s.focused()}"); s.key(RIGHT); delay(2_500); s.shot("30_live_2"); s.key(DOWN, 2); delay(2_500); s.shot("30_live_3"); val at = s.focused(); s.key(OK); delay(1_000); s.log("chose ${c.user.visualizer.value}, on $at"); s.must(at.isNotBlank(), "the remote is on a picture"); s.key(BACK, 2) }
+                if (!box) { chooser("30_live"); s.front() } else { s.log("on: ${s.focused()}"); goTo("Settings"); s.key(OK); delay(1_200); down("Player"); s.key(OK); delay(1_200); down("Moving sound picture"); s.key(OK); delay(3_000); s.shot("30_live"); s.log("on: ${s.focused()}"); s.key(RIGHT); delay(2_500); s.shot("30_live_2"); s.key(DOWN, 2); delay(2_500); s.shot("30_live_3"); val at = s.focused(); s.key(OK); delay(1_000); s.log("chose ${c.user.visualizer.value}, on $at"); s.must(at.isNotBlank(), "the remote is on a picture"); s.key(BACK, 2) }
             }
             s.step("back to the others") { c.user.setVisualizer(VisualizerStyle.RING); delay(2_000); c.user.setVisualizer(VisualizerStyle.OFF); delay(1_000); s.must(until(45_000) { Diag.stored().contains("viz") || true }, "nothing hangs"); s.log(Painter.lately) }
             if (!box) s.step("in Hebrew, nothing moves") {
@@ -122,7 +122,7 @@ class Build260DeviceTest {
 
     private val UP = android.view.KeyEvent.KEYCODE_DPAD_UP; private val DOWN = android.view.KeyEvent.KEYCODE_DPAD_DOWN; private val LEFT = android.view.KeyEvent.KEYCODE_DPAD_LEFT; private val RIGHT = android.view.KeyEvent.KEYCODE_DPAD_RIGHT; private val OK = android.view.KeyEvent.KEYCODE_DPAD_CENTER; private val BACK = android.view.KeyEvent.KEYCODE_BACK
     private val menu = listOf("Home", "Radio", "TV", "My media", "Search", "Settings")
-    private suspend fun to(section: String) { for (i in 0 until 5) { if (s.focused() in menu) break; s.key(BACK); delay(400) }; val at = menu.indexOf(s.focused()); if (at < 0) { s.problem("the menu can't be reached (on ${s.focused()})"); return }; val by = menu.indexOf(section) - at; s.key(if (by > 0) DOWN else UP, kotlin.math.abs(by)); s.must(s.focused() == section, "on $section (${s.focused()})") }
+    private suspend fun goTo(section: String) { for (i in 0 until 5) { if (s.focused() in menu) break; s.key(BACK); delay(400) }; val at = menu.indexOf(s.focused()); if (at < 0) { s.problem("the menu can't be reached (on ${s.focused()})"); return }; val by = menu.indexOf(section) - at; s.key(if (by > 0) DOWN else UP, kotlin.math.abs(by)); s.must(s.focused() == section, "on $section (${s.focused()})") }
     private fun down(what: String) { var i = 0; while (what !in s.focused() && i++ < 16) s.key(DOWN); s.must(what in s.focused(), "reached $what (${s.focused().take(60)})") }
 
     private suspend fun chooser(name: String, settings: String = "Settings", player: String = "Player", title: String = "Moving sound picture") {

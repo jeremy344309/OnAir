@@ -67,10 +67,14 @@ internal object Painter {
 
     private fun tick() { if (!ticking && shown.any { it.wanted }) { ticking = true; Choreographer.getInstance().postFrameCallback(frame) } }
     private val frame = Choreographer.FrameCallback { now ->
-        ticking = false
+        ticking = false; if (now < pause) { tick(); return@FrameCallback }
+        val began = System.nanoTime()
         for (c in shown.toList()) if (c.wanted && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
+        // On a weak chip several pictures at once could take all of it: then it rests as long as it drew, so that everything else gets its turn.
+        val took = System.nanoTime() - began; pause = if (took > 14_000_000L) System.nanoTime() + minOf(took, 400_000_000L) else 0
         tick()
     }
+    private var pause = 0L
 
     private fun paint(c: Canvas3D, now: Long) {
         open(); val stage = stage!!; c.dirty = false; if (c.renew) { c.renew = false; c.sizeW = 0 }
