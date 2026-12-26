@@ -58,8 +58,16 @@ class LinkRound<L>(
         val nowhere = HashMap<String, Int>(); val tooMany = HashMap<String, Int>()
         var active = 0; var blockedUntil = Long.MIN_VALUE
         val again = HashSet<L>()
-        // (Silent once is asked once more: a short hole in the connection also makes good links silent.)
-        suspend fun dead(l: List<Answer<L>>) { for (a in l) { if ((a.what as Tried.Silence).nowhere) nowhere.merge(host(a.link), 1, Int::plus) else if (again.add(a.link)) { queue.addLast(a.link); continue }; onDone(a.link, Tried.Bad(LinkResult.Why.NOT_THERE)) } }
+        // (Silent once is asked once more: a short hole in the connection also makes good links silent. And without a connection
+        // no website is found either: those are asked again right away, before the rest of their website is.)
+        suspend fun dead(l: List<Answer<L>>) {
+            for (a in l) {
+                val gone = (a.what as Tried.Silence).nowhere
+                if (again.add(a.link)) { if (gone) queue.addFirst(a.link) else queue.addLast(a.link); continue }
+                if (gone) nowhere.merge(host(a.link), 1, Int::plus)
+                onDone(a.link, Tried.Bad(LinkResult.Why.NOT_THERE))
+            }
+        }
         suspend fun settle() {
             if (control()) { val l = silent.toList(); silent.clear(); dead(l); return }
             silent.asReversed().forEach { queue.addFirst(it.link) }; silent.clear()

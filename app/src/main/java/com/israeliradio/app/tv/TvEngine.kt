@@ -258,11 +258,12 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     private fun build(): ExoPlayer {
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 30_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
         val p = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setLoadControl(load).setBandwidthMeter(meter)
-            // (By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to half a minute.)
-            .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(3_000, 25_000, 5_000, .7f)))
+            // (By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to a minute. So
+            // the store is half a minute, and whatever is below Full HD in it makes room for something sharper.)
+            .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(3_000, 25_000, 5_000, 1919, 1079, .7f)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -834,7 +835,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         override fun onAudioInputFormatChanged(e: AnalyticsListener.EventTime, format: Format, r: DecoderReuseEvaluation?) { audio = format }
         override fun onVideoDecoderInitialized(e: AnalyticsListener.EventTime, name: String, atMs: Long, durationMs: Long) { decoder = name }
         override fun onDroppedVideoFrames(e: AnalyticsListener.EventTime, n: Int, elapsedMs: Long) { dropped += n }
-        override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) { bandwidth = estimate; keepSpeed(estimate) } }
+        override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) { bandwidth = estimate; /* (nothing loaded: only what was assumed at the start) */ if (bytes > 0) keepSpeed(estimate) } }
         override fun onLoadError(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData, x: java.io.IOException, wasCanceled: Boolean) { if (m.trackType == C.TRACK_TYPE_AUDIO && !wasCanceled) m.trackFormat?.let { failedSounds += markOf(it) } }
         override fun onLoadCompleted(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData) {
             l.uri.host?.let(loadedFrom)

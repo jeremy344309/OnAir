@@ -417,8 +417,11 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     fun watched(id: String) = edit { _joined.value.watched(it, id) }
     /** A check gave its first results: what 2.4 had written down doesn't count any more. */
     fun forgetOldCheck() = edit { if (it.checkedAt == 0L && it.silent.isEmpty()) it else it.copy(silent = emptySet(), checkedAt = 0, checkedCount = 0) }
-    /** The links of every list, by [linkKey]: results about others are thrown away. */
-    suspend fun pruneLinks() = withContext(Dispatchers.Default) { if (links.keep(_lists.value.flatMapTo(HashSet()) { l -> l.channels.flatMap { c -> c.sources.map(links::key) } })) links.save() }
+    /** The links of every list, by [linkKey]: results about others are thrown away. (Not those of the lists that "Undo the last change" would bring back.) */
+    suspend fun pruneLinks() = withContext(Dispatchers.Default) {
+        val back = if (_before.value == null) null else withContext(Dispatchers.IO) { read(beforeFile, Before.serializer()) }?.lists
+        if (links.keep((_lists.value + back.orEmpty()).flatMapTo(HashSet()) { l -> l.channels.flatMap { c -> c.sources.map(links::key) } })) links.save()
+    }
     /** The link plays: it isn't dead, whatever the check said. */
     fun linkPlayed(s: TvSource) { if (links.played(s)) scope.launch { links.save() } }
 
