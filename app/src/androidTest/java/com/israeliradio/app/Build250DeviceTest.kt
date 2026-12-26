@@ -73,7 +73,7 @@ class Build250DeviceTest {
         main { controller.seekToPrevious() }; s.must(until(15_000) { main { now() == fav[2].id && controller.isPlaying } }, "Previous goes back over the end: ${main { now() }}")
         // A favorite less, while it plays: the queue follows and the sound goes on.
         c.user.removeFavorite(fav[0].id); s.must(until(5_000) { main { controller.mediaItemCount == 2 } }, "the queue follows the favorites"); delay(1_000); s.must(main { controller.isPlaying && now() == fav[2].id }, "and the sound goes on"); c.user.putFavorite(fav[0], 0)
-        s.openPlayer(); delay(1_200); s.shot("01_player"); s.must(s.dev.findObject(By.descContains(": North FM")) != null && s.dev.findObject(By.descContains(": Harbor FM")) != null, "the buttons say which station comes: ${s.dev.findObjects(By.descContains("station")).map { it.contentDescription }}"); s.tap("Options"); delay(800); s.shot("02_options"); s.tap("Stations for Previous and Next"); delay(900); s.shot("03_queue"); s.back(); if (s.find("Home", 700) == null) s.back()
+        s.openPlayer(); delay(1_200); s.shot("01_player"); s.fresh(); s.must(s.dev.wait(androidx.test.uiautomator.Until.findObject(By.descContains(": North FM")), 4_000) != null && s.dev.findObject(By.descContains(": Harbor FM")) != null, "the buttons say which station comes: ${s.dev.findObjects(By.descContains("station")).map { it.contentDescription }}"); s.tap("Options"); delay(800); s.shot("02_options"); s.tap("Stations for Previous and Next"); delay(900); s.shot("03_queue"); s.back(); if (s.find("Home", 700) == null) s.back()
         main { controller.stop(); controller.clearMediaItems() }
     }
 

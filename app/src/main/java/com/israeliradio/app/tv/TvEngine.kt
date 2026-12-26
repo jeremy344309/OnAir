@@ -244,10 +244,23 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (item.mediaId == c.id && item.mediaMetadata != meta) p.replaceMediaItem(p.currentMediaItemIndex, item.buildUpon().setMediaMetadata(meta).build())
     }
 
+    // The TV measures the connection for itself: the radio's trickle (a station sends no faster than it plays) looked like a slow
+    // connection, and the first channel after it opened with a soft picture. And what was measured the last time, on this kind of
+    // connection, is what the next one starts with.
+    private val speeds = context.getSharedPreferences("tv_speed", Context.MODE_PRIVATE); private var speedAt = 0L
+    private val meter by lazy {
+        androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateSupplier { type -> speeds.getLong("$type", 0).takeIf { it > 0 }?.let(::startSpeed) ?: C.TIME_UNSET }.build()
+    }
+    private fun keepSpeed(measured: Long) {
+        if (com.israeliradio.app.data.Quiet.on || speedAt > 0 && now() - speedAt < 15_000) return
+        speedAt = now(); speeds.edit().putLong("${androidx.media3.common.util.NetworkTypeObserver.getInstance(context).networkType}", measured).apply()
+    }
+
     private fun build(): ExoPlayer {
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
         val p = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-            .setLoadControl(load)
+            .setLoadControl(load).setBandwidthMeter(meter)
             // (By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to half a minute.)
             .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(3_000, 25_000, 5_000, .7f)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -821,7 +834,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         override fun onAudioInputFormatChanged(e: AnalyticsListener.EventTime, format: Format, r: DecoderReuseEvaluation?) { audio = format }
         override fun onVideoDecoderInitialized(e: AnalyticsListener.EventTime, name: String, atMs: Long, durationMs: Long) { decoder = name }
         override fun onDroppedVideoFrames(e: AnalyticsListener.EventTime, n: Int, elapsedMs: Long) { dropped += n }
-        override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) bandwidth = estimate }
+        override fun onBandwidthEstimate(e: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, estimate: Long) { if (estimate > 0) { bandwidth = estimate; keepSpeed(estimate) } }
         override fun onLoadError(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData, x: java.io.IOException, wasCanceled: Boolean) { if (m.trackType == C.TRACK_TYPE_AUDIO && !wasCanceled) m.trackFormat?.let { failedSounds += markOf(it) } }
         override fun onLoadCompleted(e: AnalyticsListener.EventTime, l: LoadEventInfo, m: MediaLoadData) {
             l.uri.host?.let(loadedFrom)
@@ -955,3 +968,6 @@ internal object Politely : DefaultLoadErrorHandlingPolicy(3) {
     fun askedToWait(e: HttpDataSource.InvalidResponseCodeException?): Long? =
         e?.headerFields?.entries?.firstOrNull { it.key.equals("Retry-After", true) }?.value?.firstOrNull()?.let { com.israeliradio.app.songinfo.PoliteGate.parseRetryAfter(it) }
 }
+
+/** What a channel may start with, in bits a second: a little under what was [measured] the last time, and never so much that a slower day means waiting. */
+internal fun startSpeed(measured: Long): Long = (measured * 3 / 4).coerceIn(600_000, 20_000_000)

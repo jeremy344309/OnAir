@@ -207,4 +207,9 @@ class Build250Test {
         assertEquals(R.string.reason_storage, r("write failed: ENOSPC (No space left on device)")); assertEquals(R.string.reason_not_backup, r("not an OnAir backup file")); assertEquals(R.string.reason_newer, r("made by a newer version of OnAir: update the app first"))
         assertEquals(R.string.reason_server, r("HTTP 404")); assertEquals(R.string.reason_not_ours, r("signed with a different key")); assertEquals(R.string.reason_bad_file, r("incomplete download")); assertEquals(R.string.reason_format, r("This station sends something that can't be recorded")); assertEquals(R.string.reason_other, r(null))
     }
+
+    /** A channel starts with what the connection was measured at the last time: a little less, within sensible limits. */
+    @Test fun startsWithTheSpeedOfTheLastTime() {
+        assertEquals(6_000_000L, com.israeliradio.app.tv.startSpeed(8_000_000)); assertEquals(600_000L, com.israeliradio.app.tv.startSpeed(90_000)); assertEquals(20_000_000L, com.israeliradio.app.tv.startSpeed(300_000_000))
+    }
 }
