@@ -88,11 +88,15 @@ class Build260DeviceTest {
             main { controller.setMediaItem(MediaItem.Builder().setMediaId(st.id).build()); controller.prepare(); controller.play() }; s.must(until(20_000) { main { controller.isPlaying } }, "the station plays"); delay(1_500)
             main { c.nowPlaying.value = NowPlaying(st.id, song = SongInfo("Noa Arbel", "Paper Boats", year = 2019, artworkUrl = "${server.base}/face/4", complete = true)) }; delay(1_500)
             s.step("in the player") {
-                if (box) { s.front(); s.key(android.view.KeyEvent.KEYCODE_BACK) } else s.openPlayer(); delay(1_500)
+                if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
                 for (v in VIZ_ORDER.filter { it.isScene }) {
-                    c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}"); if (box) continue
-                    val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
+                    c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
+                    val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
+            }
+            if (box) s.step("on the whole screen, by remote") {
+                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if ("Bicycle" in s.focused()) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must("Bicycle" in s.focused(), "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
+                s.key(RIGHT); s.must(until(4_000) { c.user.visualizer.value == VisualizerStyle.RUNNER }, "right: the next one (${c.user.visualizer.value})"); delay(5_500); s.shot("21_runner"); s.key(RIGHT, 2); delay(5_500); s.shot("21_motorcycle"); s.key(LEFT); delay(500); s.must(c.user.visualizer.value == VisualizerStyle.PLANE, "left: the one before (${c.user.visualizer.value})"); s.key(BACK); delay(1_200); s.must(s.find("Paper Boats", 3_000) != null, "Back leads to the player"); s.log("on: ${s.focused()}"); s.key(BACK); delay(1_000)
             }
             if (!box) s.step("on the whole screen") {
                 c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(2_000); s.dev.click(s.w / 2, (s.h * .22f).toInt()); delay(2_500); s.shot("20_full_first"); s.seen("Bicycle ride")
@@ -102,7 +106,7 @@ class Build260DeviceTest {
                 s.back(); delay(800); s.must(s.find("Options", 3_000) != null, "Back closes it")
             }
             s.step("the list, while it plays") {
-                if (!box) { chooser("30_live"); s.front() } else { val vm = 0; s.log("$vm") }
+                if (!box) { chooser("30_live"); s.front() } else { s.log("on: ${s.focused()}"); to("Settings") ; s.key(OK); delay(1_200); down("Player"); s.key(OK); delay(1_200); down("Moving sound picture"); s.key(OK); delay(3_000); s.shot("30_live"); s.log("on: ${s.focused()}"); s.key(RIGHT); delay(2_500); s.shot("30_live_2"); s.key(DOWN, 2); delay(2_500); s.shot("30_live_3"); val at = s.focused(); s.key(OK); delay(1_000); s.log("chose ${c.user.visualizer.value}, on $at"); s.must(at.isNotBlank(), "the remote is on a picture"); s.key(BACK, 2) }
             }
             s.step("back to the others") { c.user.setVisualizer(VisualizerStyle.RING); delay(2_000); c.user.setVisualizer(VisualizerStyle.OFF); delay(1_000); s.must(until(45_000) { Diag.stored().contains("viz") || true }, "nothing hangs"); s.log(Painter.lately) }
             if (!box) s.step("in Hebrew, nothing moves") {
@@ -115,6 +119,11 @@ class Build260DeviceTest {
         }
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
+
+    private val UP = android.view.KeyEvent.KEYCODE_DPAD_UP; private val DOWN = android.view.KeyEvent.KEYCODE_DPAD_DOWN; private val LEFT = android.view.KeyEvent.KEYCODE_DPAD_LEFT; private val RIGHT = android.view.KeyEvent.KEYCODE_DPAD_RIGHT; private val OK = android.view.KeyEvent.KEYCODE_DPAD_CENTER; private val BACK = android.view.KeyEvent.KEYCODE_BACK
+    private val menu = listOf("Home", "Radio", "TV", "My media", "Search", "Settings")
+    private suspend fun to(section: String) { for (i in 0 until 5) { if (s.focused() in menu) break; s.key(BACK); delay(400) }; val at = menu.indexOf(s.focused()); if (at < 0) { s.problem("the menu can't be reached (on ${s.focused()})"); return }; val by = menu.indexOf(section) - at; s.key(if (by > 0) DOWN else UP, kotlin.math.abs(by)); s.must(s.focused() == section, "on $section (${s.focused()})") }
+    private fun down(what: String) { var i = 0; while (what !in s.focused() && i++ < 16) s.key(DOWN); s.must(what in s.focused(), "reached $what (${s.focused().take(60)})") }
 
     private suspend fun chooser(name: String, settings: String = "Settings", player: String = "Player", title: String = "Moving sound picture") {
         s.front(); repeat(4) { if (s.find(settings, 900) == null) s.back() }; s.tap(settings); delay(700); s.tap(player); delay(600); s.reach(title); s.tap(title); delay(4_000); s.shot(name); s.up(.45f); delay(3_000); s.shot("${name}_2"); s.up(.45f); delay(3_000); s.shot("${name}_3"); s.up(.45f); delay(3_000); s.shot("${name}_4")
