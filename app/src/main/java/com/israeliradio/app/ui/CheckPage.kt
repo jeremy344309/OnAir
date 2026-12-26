@@ -73,13 +73,13 @@ import kotlinx.coroutines.launch
 fun CheckHost(vm: PlayerViewModel, content: @Composable () -> Unit) {
     val check = LocalContext.current.container.deviceCheck
     val open by check.open.collectAsStateWithLifecycle(); val at by check.progress.collectAsStateWithLifecycle(); val shooting by check.shooting.collectAsStateWithLifecycle()
-    val box = LocalBox.current; val itself by check.walker.goingBack.collectAsStateWithLifecycle()
+    val box = LocalBox.current; val pip by vm.inPip.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
-        Box(if (open && !box) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { content() }
+        Box(if (open && !box && !pip) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { content() }
+        // (The mini window shows the picture alone.)
+        if (pip) return@Box
         if (open && box) Dialog({ check.open.value = false }, DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Box(Modifier.padding(horizontal = 48.dp, vertical = 27.dp)) { CheckPage(vm, check) } } }
         else if (open) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Box(Modifier.navigationBarsPadding()) { CheckPage(vm, check) } }
-        // Your own Back ends the test. (Asked last, so it is answered first.)
-        if (at != null) androidx.compose.runtime.key(at) { BackHandler(enabled = !itself) { check.stop() } }
         at?.let { p -> if (!shooting) CheckBar(check, p.at, p.of, p.step, Modifier.align(Alignment.TopCenter)) }
     }
 }

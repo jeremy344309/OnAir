@@ -32,11 +32,13 @@ class ScreenWalker(private val activity: () -> Activity?) {
     /** A key of its own is on its way (not one of the real remote). */
     @Volatile var pressing = false; private set
     /** It goes back by itself right now (your own Back ends the test). */
-    val goingBack = kotlinx.coroutines.flow.MutableStateFlow(false)
+    @Volatile var goingBack = false; private set
+    /** Something may have been opened: whoever answers your Back has to be asked before it. */
+    var opened: () -> Unit = {}
     /** A sheet or a dialog is over the app. */
     val covered: Boolean get() = over().isNotEmpty()
     /** Sheets have windows of their own: fingers go through them, to the bar with "Stop". */
-    fun still() { val wm = activity()?.windowManager ?: return; for (v in over()) runCatching { val lp = v.layoutParams as android.view.WindowManager.LayoutParams; if (lp.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0) { lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; wm.updateViewLayout(v, lp) } } }
+    fun still() { val wm = activity()?.windowManager ?: return; for (v in over()) runCatching { val lp = v.layoutParams as android.view.WindowManager.LayoutParams; if (lp.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0) { lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE; wm.updateViewLayout(v, lp) } } }
 
     private fun windows(): List<View> {
         val main = activity()?.window?.decorView ?: return emptyList()
@@ -63,7 +65,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
 
     /** Presses what has these words; scrolls down for it when it isn't there. False: it can't be found. */
     suspend fun press(word: String, wait: Long = 2_500, /** one of the menu: nothing else is written on it, and on a TV it comes first */ menu: Boolean = false): Boolean {
-        fun hit(): Boolean { val n = (if (menu) inMenu(word) else null) ?: find(word) ?: return false; return click(n) }
+        fun hit(): Boolean { val n = (if (menu) inMenu(word) else null) ?: find(word) ?: return false; return click(n).also { opened() } }
         if (wait(wait) { find(word) != null } && hit()) return true
         repeat(10) { if (!scroll()) return false; delay(220); if (hit()) return true }
         return false
@@ -82,7 +84,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
     /** Back, for whatever is on top. */
     suspend fun back() {
         val up = over().lastOrNull()
-        if (up == null) { goingBack.value = true; delay(80); (activity() as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed(); goingBack.value = false }
+        if (up == null) { goingBack = true; try { (activity() as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed() } finally { goingBack = false } }
         else { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) up.dispatchKeyEvent(KeyEvent(t, t, a, KeyEvent.KEYCODE_BACK, 0)) }
         delay(450)
     }
@@ -100,7 +102,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
         val from = android.os.SystemClock.uptimeMillis(); var last = -1; var since = from
         while (android.os.SystemClock.uptimeMillis() - from < most) {
             val n = nodes().sumOf { words(it).hashCode() * 31 + it.id }; val t = android.os.SystemClock.uptimeMillis()
-            if (n != last) { last = n; since = t } else if (t - since > 350) return since - from
+            if (n != last) { last = n; since = t; opened() } else if (t - since > 350) return since - from
             delay(60)
         }
         return most

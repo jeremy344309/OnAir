@@ -72,7 +72,13 @@ class MainActivity : AppCompatActivity() {
     /** … and a finger reaches only the bar that says so. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         val check = container.deviceCheck
-        return if (check.running && ev.y > check.barBottom) true else super.dispatchTouchEvent(ev)
+        if (!check.running) return super.dispatchTouchEvent(ev)
+        if (ev.y > check.barBottom) return true
+        // (While a picture is taken the bar steps aside for a moment: a finger on its button still means "Stop".)
+        if (!check.shooting.value) return super.dispatchTouchEvent(ev)
+        val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP && (if (rtl) ev.x < window.decorView.width * .3f else ev.x > window.decorView.width * .7f)) check.stop()
+        return true
     }
     /** A text field is in use: number keys are for it, not for changing the channel. */
     private fun typing(): Boolean = runCatching { currentFocus?.onCheckIsTextEditor() == true }.getOrDefault(false)

@@ -550,13 +550,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the player's page, whatever the setting says. */
     fun showPlayer() { openPlayerAsks.trySend(Unit) }
     /** What the radio's player had loaded before a test of the device. */
-    class Before(val ids: List<String>, val at: Int, val shuffle: Boolean, val repeat: Int, val playing: Boolean)
-    fun beforeCheck(): Before? = controller?.takeIf { it.isConnected }?.let { mc -> Before((0 until mc.mediaItemCount).map { mc.getMediaItemAt(it).mediaId }, mc.currentMediaItemIndex, mc.shuffleModeEnabled, mc.repeatMode, mc.playWhenReady) }
-    /** … and after it: the same things in the same order, playing or not. (Positions in your files are remembered by themselves.) */
+    class Before(val ids: List<String>, val at: Int, /** in a file or a recording */ val position: Long, val shuffle: Boolean, val repeat: Int, val playing: Boolean)
+    fun beforeCheck(): Before? = controller?.takeIf { it.isConnected }?.let { mc -> Before((0 until mc.mediaItemCount).map { mc.getMediaItemAt(it).mediaId }, mc.currentMediaItemIndex, mc.currentPosition, mc.shuffleModeEnabled, mc.repeatMode, mc.playWhenReady) }
+    /** … and after it: the same things in the same order, playing or not. */
     fun afterCheck(b: Before) = withController { mc ->
         if (b.ids.isEmpty()) { mc.stop(); mc.clearMediaItems(); return@withController }
+        val id = b.ids[b.at.coerceIn(0, b.ids.lastIndex)]
+        // A station brings its neighbours by itself, as when you press it.
+        if (!com.israeliradio.app.data.Positions.isOwn(id)) { mc.setMediaItem(MediaItem.Builder().setMediaId(id).build()); mc.prepare(); if (b.playing) mc.play() else mc.pause(); return@withController }
         val exact = MediaItem.RequestMetadata.Builder().setExtras(android.os.Bundle().apply { putBoolean(com.israeliradio.app.playback.MediaIds.EXACT, true) }).build()
-        mc.setMediaItems(b.ids.map { MediaItem.Builder().setMediaId(it).setRequestMetadata(exact).build() }, b.at.coerceIn(0, b.ids.lastIndex), androidx.media3.common.C.TIME_UNSET)
+        mc.setMediaItems(b.ids.map { MediaItem.Builder().setMediaId(it).setRequestMetadata(exact).build() }, b.at.coerceIn(0, b.ids.lastIndex), b.position.coerceAtLeast(0))
         mc.shuffleModeEnabled = b.shuffle; mc.repeatMode = b.repeat; mc.prepare(); if (b.playing) mc.play() else mc.pause()
     }
     fun playById(id: String) = viewModelScope.launch {

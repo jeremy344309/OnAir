@@ -18,6 +18,7 @@ import com.israeliradio.app.tv.TvPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertTrue
@@ -57,6 +58,9 @@ class Build240DeviceTest {
                 if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { for (i in 0 until 6) { if (s.find(n, 900) != null) break; s.up(.3f) }; s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
             }
             main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor").build()); controller.prepare(); controller.play() }; until(15_000) { main { controller.isPlaying } }; delay(35_000)
+            // "Start on the last channel" is on: the test opens the TV tab, and still nothing plays that wasn't picked.
+            c.tvChannels.watched(channel("Kite Kids").id); c.tvChannels.edit { it.copy(startOnLast = true) }; delay(1_000)
+            val opened = java.util.Collections.synchronizedSet(LinkedHashSet<String>()); val watch = c.appScope.launch { c.tv.state.collect { x -> x.channel?.let { opened += it.name } } }
             val user = c.user.state.value; val tv = c.tvChannels.prefs.value; val heard = c.history.list("custom:harbor").size
             s.step("a quick test") {
                 if (!box) { s.reach("Start the test"); s.tap("Start the test") } else { val vm = main { (check.activity as MainActivity).let { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java] } }; main { check.start(vm, false, listOf(channel("Harbor TV"), channel("Closed Door"), channel("After It")), true) } }
@@ -66,11 +70,11 @@ class Build240DeviceTest {
                 s.must(r.finished && r.stopped == null, "not ended early (${r.stoppedEn})"); s.must(!Quiet.on, "saving goes on")
                 fun v(t: String) = r.results.firstOrNull { it.titleEn == t }
                 s.must(v("Radio: Harbor FM")?.verdict == Verdict.OK, "the station: ${v("Radio: Harbor FM")?.textEn}"); s.must(v("TV: Harbor TV")?.let { it.verdict == Verdict.OK || "still" in it.textEn || "load" in it.textEn } == true, "the channel was measured: ${v("TV: Harbor TV")?.textEn}")
-                s.must(v("TV: Closed Door")?.let { it.verdict == Verdict.PROBLEM && "refused" in it.textEn } == true, "a refusal is said: ${v("TV: Closed Door")?.textEn}"); s.must(v("TV: After It")?.verdict == Verdict.SKIPPED, "after it nothing is tried"); val since = server.paths.toList().drop(seen); s.must(since.none { it.startsWith("/deep") }, "really nothing"); s.log("asked the closed one ${since.count { it == "/refused.m3u8" }}×")
+                s.must(v("TV: Closed Door")?.let { it.verdict == Verdict.PROBLEM && "refused" in it.textEn } == true, "a refusal is said: ${v("TV: Closed Door")?.textEn}"); s.must(v("TV: After It")?.verdict == Verdict.SKIPPED, "after it nothing is tried"); watch.cancel(); s.must(opened.isNotEmpty() && opened.all { it.startsWith("Harbor TV") || it.startsWith("Closed Door") }, "only what was picked was opened: $opened"); val since = server.paths.toList().drop(seen); s.must(since.none { it.startsWith("/deep") }, "really nothing"); s.log("asked the closed one ${since.count { it == "/refused.m3u8" }}×")
                 val lost = r.results.filter { it.verdict == Verdict.PROBLEM && !it.titleEn.startsWith("TV: ") && !it.titleEn.startsWith("This device") }; s.must(lost.isEmpty(), "pages without problems: " + lost.joinToString { it.titleEn + ": " + it.textEn })
             }
             s.step("nothing stayed") {
-                delay(3_000); s.must(c.user.state.value == user, "favorites, recently played and saved songs as before"); s.must(c.tvChannels.prefs.value == tv, "TV choices as before"); s.must(c.history.list("custom:harbor").size == heard, "song history as before")
+                delay(3_000); s.must(c.tvChannels.prefs.value == tv, "TV choices as before"); c.tvChannels.edit { it.copy(startOnLast = false) }; s.must(c.user.state.value == user, "favorites, recently played and saved songs as before"); s.must(c.history.list("custom:harbor").size == heard, "song history as before")
                 s.must(until(15_000) { main { controller.currentMediaItem?.mediaId == "custom:harbor" && controller.playWhenReady } }, "the station goes on")
             }
             s.step("the result") {
@@ -93,6 +97,11 @@ class Build240DeviceTest {
                 val vm = main { androidx.lifecycle.ViewModelProvider(check.activity as MainActivity)[com.israeliradio.app.ui.PlayerViewModel::class.java] }
                 main { check.start(vm, false, emptyList(), true) }; until(5_000) { check.running }; delay(9_000)
                 if (box) s.key(KeyEvent.KEYCODE_BACK) else s.tap("Stop"); s.must(until(8_000) { !check.running }, "Stop stops it"); s.must(check.run.value?.stoppedEn == "you stopped it", "and says so (${check.run.value?.stoppedEn})"); delay(1_000); s.shot("10_stopped"); s.must(!Quiet.on, "saving goes on")
+                if (!box) {
+                    // Your Back, on a page that answers Back itself; and Stop while a sheet is open.
+                    main { check.start(vm, false, emptyList(), false) }; until(90_000) { check.progress.value?.step == "Sound" }; delay(700); s.dev.pressBack(); s.must(until(8_000) { !check.running } && check.run.value?.stoppedEn == "you stopped it", "Back stops it (${check.run.value?.stoppedEn})")
+                    main { check.start(vm, false, emptyList(), false) }; until(60_000) { check.progress.value?.step == "Equalizer" }; until(4_000) { main { check.walker.covered } }; s.dev.click((s.w * .92f).toInt(), (check.barBottom * .75f).toInt()); s.must(until(8_000) { !check.running }, "Stop works with a sheet open"); s.must(!main { check.walker.covered }, "and the sheet is gone"); delay(800); s.shot("10b_stopped_sheet"); s.seen("It ended early", 3_000)
+                }
                 if (!box) { main { check.start(vm, false, emptyList(), true) }; until(5_000) { check.running }; delay(6_000); s.dev.pressHome(); s.must(until(8_000) { !check.running }, "leaving the app stops it"); s.must(check.run.value?.stoppedEn == "you left the app", "and says so"); s.front() }
             }
             s.step("a full test") {

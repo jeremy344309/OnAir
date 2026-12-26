@@ -103,7 +103,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         return j.shown(id).let { s -> l.firstOrNull { it.id == s } }
     }
     /** "Start on the last channel": which one, when that is wanted. */
-    suspend fun lastToStart(): TvChannel? { ready.await(); return _prefs.value.let { p -> if (p.startOnLast) findWhenReady(p.last) else null } }
+    suspend fun lastToStart(): TvChannel? { ready.await(); if (com.israeliradio.app.data.Quiet.on) return null; return _prefs.value.let { p -> if (p.startOnLast) findWhenReady(p.last) else null } }
     /** Every entry of every list, each with its own id (the guide knows them all by these). */
     fun stored(): List<TvChannel> = _lists.value.flatMap { it.channels }.distinctBy { it.id }
     /** Told after each change of the lists: what an id of before is called now (for what is playing). */

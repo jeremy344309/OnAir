@@ -1549,7 +1549,7 @@ class PlaybackService : MediaLibraryService() {
                 val wanted = mediaItems.getOrNull(startIndex)?.mediaId
                 val items = mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }
                 val at = items.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-                MediaSession.MediaItemsWithStartPosition(hiddenFirst(items), at, C.TIME_UNSET)
+                MediaSession.MediaItemsWithStartPosition(hiddenFirst(items), at, if (items.getOrNull(at)?.mediaId == wanted) startPositionMs else C.TIME_UNSET)
             }
         }
 
