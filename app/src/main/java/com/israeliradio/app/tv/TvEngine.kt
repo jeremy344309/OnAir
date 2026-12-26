@@ -261,11 +261,11 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 30_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
         val p = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setLoadControl(load).setBandwidthMeter(meter)
-            // By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to a minute. So
-            // the store is half a minute, and whatever is below Full HD in it, from the eighth second on, makes room for something sharper.
-            // (No waiting at all, 0: with any other number it throws a soft piece away and then loads the same one again, many times a second.
-            // Eight seconds are enough to load the next piece: a picture is only chosen when it needs less than 7/10 of the connection.)
-            .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(0, 25_000, 8_000, 1919, 1079, .7f)))
+            // By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to a minute.
+            // So it doesn't wait (a picture is only chosen when it needs less than 7/10 of the connection), and the store is half a minute.
+            // Nothing that was loaded is thrown away for something sharper (0 × 0): with this version of the player that could load the
+            // same soft piece again and again, ten times a second.
+            .setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(0, 25_000, 25_000, 0, 0, .7f)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
