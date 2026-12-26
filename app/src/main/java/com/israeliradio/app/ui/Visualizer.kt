@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
@@ -33,7 +32,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Settings → Visualizer. */
-enum class VisualizerStyle { OFF, BARS, MIRROR, WAVE, RING, MUSIC_WHEEL }
+enum class VisualizerStyle { OFF, BARS, RING, MUSIC_WHEEL, NEEDLES, PICTURE, SCOPE, PIANO, KALEIDOSCOPE, LIGHT, MOUNTAINS, TUNNEL, BICYCLE, RUNNER, PLANE, MOTORCYCLE }
 
 /**
  * Finds the beat: the lowest notes are clearly louder than they were over their own last half
@@ -44,21 +43,21 @@ class BeatFinder {
     /** @param low how loud the lowest notes are, 0..1; @return 1 on a beat, falling to 0 after it */
     fun next(low: Float, dt: Float): Float {
         since += dt
-        if (low > usual + 0.09f && low > 0.4f && since >= 0.3f) { beat = 1f; since = 0f } else beat = max(0f, beat - dt * 2.8f)
+        if (low > usual + 0.09f && low > 0.4f && since >= 0.34f) { beat = 1f; since = 0f } else beat = max(0f, beat - dt * 2.8f)
         usual += (low - usual) * min(1f, dt * 3.2f)
         return beat
     }
 }
 
 /**
- * Turns the audio the app is playing into frequency bands and a loudness history for drawing.
+ * Turns the audio the app is playing into frequency bands for drawing.
  * Uses the app's own decoded audio (no microphone permission, unlike Android's Visualizer API).
  */
-class VisualizerEngine(private val tap: AudioTap) {
+class VisualizerEngine(private val tap: AudioTap, /** something else than the app's own sound, for the previews when nothing plays */ private val sample: com.israeliradio.app.viz.VizSource? = null) {
+    private fun recent(out: FloatArray): Boolean = if (sample == null) tap.recent(out, DELAY_SECONDS) else { sample.copy(out, com.israeliradio.app.viz.Side.BOTH); true }
     companion object {
         const val FFT_SIZE = 2048
         const val BANDS = 48
-        const val HISTORY = 72
         /** Audio reaches the app a little before it is heard; draw what is being heard now. */
         const val DELAY_SECONDS = 0.3
     }
@@ -72,12 +71,9 @@ class VisualizerEngine(private val tap: AudioTap) {
     val bands = FloatArray(BANDS)
     /** Slowly falling peak markers for the bars. */
     val peaks = FloatArray(BANDS)
-    /** Loudness history 0..1, oldest first (for the mirrored waveform). */
-    val history = FloatArray(HISTORY)
     /** Bass energy 0..1 (for the glow). */
     var bass = 0f
         private set
-    private var lastHistoryNanos = 0L
     private var lastNanos = 0L
 
     /** The 12 notes (C … B) sounding now, 0..1, for the music wheel (a longer window resolves low notes). */
@@ -116,7 +112,7 @@ class VisualizerEngine(private val tap: AudioTap) {
     }
 
     private fun updateChroma(rate: Int, dt: Float) {
-        if (!tap.recent(cSamples, DELAY_SECONDS)) return
+        if (!recent(cSamples)) return
         for (i in 0 until 8192) { cRe[i] = cSamples[i] * cWindow[i] }
         chromaFft.magnitudes(cRe, cIm, cMag)
         val acc = FloatArray(12)
@@ -137,11 +133,12 @@ class VisualizerEngine(private val tap: AudioTap) {
     fun update(frameNanos: Long, live: Boolean = true): Boolean {
         val dt = if (lastNanos == 0L) 1f / 60 else ((frameNanos - lastNanos) / 1e9f).coerceIn(0.001f, 0.1f)
         lastNanos = frameNanos
-        if (!live || !tap.recent(samples, DELAY_SECONDS)) {
+        sample?.next(dt)
+        if (!live || !recent(samples)) {
             decay(dt)
             return false
         }
-        val rate = tap.sampleRate.takeIf { it > 0 } ?: 44100
+        val rate = sample?.rate ?: tap.sampleRate.takeIf { it > 0 } ?: 44100
         for (i in 0 until FFT_SIZE) { re[i] = samples[i] * window[i]; im[i] = 0f }
         fft(re, im)
 
@@ -174,19 +171,6 @@ class VisualizerEngine(private val tap: AudioTap) {
         bass += (bassAcc - bass) * min(1f, dt * (if (bassAcc > bass) 20f else 5f))
         beat = beats.next(max(max(bands[1], bands[2]), max(bands[3], bands[4])), dt)
         if (wantChroma && ++chromaFrame % 4 == 0) updateChroma(rate, dt)
-
-        // Loudness history: one step every ~70 ms (about 5 seconds across the screen).
-        if (frameNanos - lastHistoryNanos > 70_000_000L) {
-            lastHistoryNanos = frameNanos
-            var sum = 0f
-            val n = min(FFT_SIZE, rate / 14)
-            for (i in FFT_SIZE - n until FFT_SIZE) sum += samples[i] * samples[i]
-            val rms = sqrt(sum / n)
-            val db = 20 * log10(rms.coerceAtLeast(1e-5f))
-            val v = ((db + 45f) / 42f).coerceIn(0.03f, 1f)
-            System.arraycopy(history, 1, history, 0, HISTORY - 1)
-            history[HISTORY - 1] = v
-        }
         return true
     }
 
@@ -248,7 +232,7 @@ private fun rememberFrames(engine: VisualizerEngine, active: Boolean): androidx.
     return frame
 }
 
-/** Bars, mirrored waveform or smooth wave, drawn in a strip (e.g. under the album art). */
+/** The bars, in a strip under the cover or in any other place. */
 @Composable
 fun VisualizerStrip(
     style: VisualizerStyle,
@@ -263,8 +247,6 @@ fun VisualizerStrip(
         frame.value // read here so only the drawing repeats every frame
         when (style) {
             VisualizerStyle.BARS -> drawBars(engine, primary, secondary)
-            VisualizerStyle.MIRROR -> drawMirror(engine, primary, secondary)
-            VisualizerStyle.WAVE -> drawWave(engine, primary, secondary)
             else -> {}
         }
     }
@@ -285,41 +267,6 @@ private fun DrawScope.drawBars(e: VisualizerEngine, c1: Color, c2: Color) {
         val p = e.peaks[b]
         if (p > 0.05f) drawRoundRect(c2.copy(alpha = 0.8f), Offset(x, size.height - p * size.height - 4f), Size(w, 3f), CornerRadius(1.5f, 1.5f))
     }
-}
-
-private fun DrawScope.drawMirror(e: VisualizerEngine, c1: Color, c2: Color) {
-    val n = VisualizerEngine.HISTORY
-    val step = size.width / n
-    val w = step * 0.6f
-    val mid = size.height / 2
-    for (i in 0 until n) {
-        val v = e.history[i]
-        val h = max(2f, v * size.height * 0.48f)
-        // Newer sound brighter, older fading out to the left.
-        val alpha = 0.25f + 0.75f * (i.toFloat() / n)
-        val color = if (i > n - 4) c2 else c1
-        drawLine(color.copy(alpha = alpha), Offset(i * step + step / 2, mid - h), Offset(i * step + step / 2, mid + h), strokeWidth = w, cap = StrokeCap.Round)
-    }
-}
-
-private fun DrawScope.drawWave(e: VisualizerEngine, c1: Color, c2: Color) {
-    fun layer(values: (Int) -> Float, color: Color, scale: Float) {
-        val n = VisualizerEngine.BANDS
-        val path = Path()
-        val pts = (0 until n).map { i -> Offset(size.width * i / (n - 1), size.height - values(i) * size.height * scale) }
-        path.moveTo(0f, size.height)
-        path.lineTo(pts[0].x, pts[0].y)
-        for (i in 1 until n) {
-            val p0 = pts[i - 1]; val p1 = pts[i]
-            val cx = (p0.x + p1.x) / 2
-            path.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-        }
-        path.lineTo(size.width, size.height)
-        path.close()
-        drawPath(path, Brush.verticalGradient(listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0.1f))))
-    }
-    layer({ e.peaks[it] * 0.85f }, c2.copy(alpha = 0.55f), 0.95f)
-    layer({ e.bands[it] }, c1, 0.9f)
 }
 
 /**

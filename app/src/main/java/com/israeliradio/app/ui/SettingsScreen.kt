@@ -75,7 +75,7 @@ fun SettingsScreen(
 ) {
     var page by rememberSaveable { mutableStateOf("") }
     // Pages one level further down lead back to the page they are on.
-    val up = mapOf("terms" to "help", "diag" to "help", "about" to "help", "pictures" to "player")
+    val up = mapOf("terms" to "help", "diag" to "help", "about" to "help", "pictures" to "player", "viz" to "player")
     // (Found by the search: back leads to the search.)
     var fromSearch by rememberSaveable { mutableStateOf("") }
     fun back() { if (page == fromSearch) { fromSearch = ""; page = "search" } else page = up[page].orEmpty(); if (page.isEmpty()) fromSearch = "" }
@@ -84,6 +84,8 @@ fun SettingsScreen(
     @Composable fun Page(title: Int, reading: Boolean = false, content: @Composable () -> Unit) = SubPage(stringResource(title), ::back, reading, content)
     when (page) {
         "player" -> Page(R.string.set_player) { PlayerSettings(vm, songLanguage, songId, visualizer, peoplePhotos, peopleYears) { page = it } }
+        // (A list of its own that scrolls: only what is in sight moves.)
+        "viz" -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.viz_title), ::back); VizChooser(vm, title = false) }
         "pictures" -> Page(R.string.pictures_title) { PicturesInPlayer(vm, title = false) }
         "sound" -> Page(R.string.set_sound) { SoundSettings(vm, quality, levelerOn) }
         "home" -> Page(R.string.set_home) { HomeLayoutPage(vm) }
@@ -143,7 +145,7 @@ private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBac
     }
 }
 
-private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, VIZ, LANG }
+private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, LANG }
 
 /** Pictures, songs, and the player's window. */
 @Composable
@@ -162,7 +164,6 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
         ChoiceOption(SongLanguage.HEBREW, stringResource(R.string.language_he), stringResource(R.string.song_lang_always)),
         ChoiceOption(SongLanguage.ENGLISH, stringResource(R.string.language_en), stringResource(R.string.song_lang_always)),
     )
-    val vizOptions = vizOptions()
     SettingsGroup(stringResource(R.string.set_pictures)) {
         SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (!peoplePhotos || layout == PlayerLayout.LARGE) PlayerLayout.LARGE.label else if (LocalBox.current) R.string.pic_box_people else layout.label)) { open("pictures") }
         SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, peoplePhotos, best = true, tip = R.string.tip_photos) { vm.setPeoplePhotos(it) }
@@ -185,13 +186,12 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
         ) { on -> if (unavailable && music.unavailableReason != "low_memory") { vm.retryMusic(); vm.setMusicInsights(true) } else vm.setMusicInsights(on) }
     }
     SettingsGroup(stringResource(R.string.set_player_window)) {
-        SettingsValue(stringResource(R.string.viz_title), vizOptions.firstOrNull { it.value == visualizer }?.label.orEmpty()) { ask = Ask.VIZ }
+        SettingsValue(stringResource(R.string.viz_title), stringResource(visualizer.label)) { open("viz") }
         SettingsSwitch(stringResource(R.string.open_player_short), stringResource(R.string.open_player_desc), null, openPlayer, best = true, tip = R.string.tip_open_player) { vm.setOpenPlayer(it) }
     }
     when (ask) {
         Ask.SONG_ID -> ChoiceDialog(stringResource(R.string.song_id_title), songIds, songId, { ask = null }) { vm.setSongIdMode(it) }
         Ask.SONG_LANG -> ChoiceDialog(stringResource(R.string.song_lang_short), languages, songLanguage, { ask = null }) { vm.setSongLanguage(it) }
-        Ask.VIZ -> ChoiceDialog(stringResource(R.string.viz_title), vizOptions, visualizer, { ask = null }, stringResource(R.string.matter_of_taste)) { vm.setVisualizer(it) }
         else -> Unit
     }
 }
@@ -254,7 +254,7 @@ private val FINDABLE = listOf(
     Findable(R.string.song_lang_short, "player", R.string.set_player, "hebrew english names עברית אנגלית שמות"),
     Findable(R.string.lyrics_lookup, "player", R.string.set_player, "words text karaoke מילים טקסט"),
     Findable(R.string.music_insights_title, "player", R.string.set_player, "analysis mood key tempo bpm instruments ניתוח קצב סולם כלים אווירה"),
-    Findable(R.string.viz_title, "player", R.string.set_player, "bars wave ring wheel animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
+    Findable(R.string.viz_title, "viz", R.string.set_player, "visualizer bars ring wheel needles meter piano kaleidoscope mountains tunnel bicycle runner plane motorcycle light scope animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
     Findable(R.string.open_player_short, "player", R.string.set_player, "full screen automatically מסך מלא אוטומטי"),
     Findable(R.string.quality_title, "sound", R.string.set_sound, "data saver bitrate mobile internet kbps חיסכון נתונים גלישה איכות"),
     Findable(R.string.eq_title, "sound", R.string.set_sound, "bass treble preset בס טרבל צליל"),

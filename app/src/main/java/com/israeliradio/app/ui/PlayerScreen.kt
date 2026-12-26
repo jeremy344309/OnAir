@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -308,7 +309,7 @@ fun FullPlayer(
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)
                     }
                 } else if (tab == PlayerTab.SONG) {
-                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz != VisualizerStyle.OFF && viz != VisualizerStyle.RING && viz != VisualizerStyle.MUSIC_WHEEL, isFile)
+                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz == VisualizerStyle.BARS, isFile)
                     val top = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
                         Modifier.widthIn(max = 640.dp).fillMaxSize().softTop { if (top.firstVisibleItemIndex == 0) top.firstVisibleItemScrollOffset else 0 }, top, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
@@ -393,6 +394,22 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
     }
     val round = viz == VisualizerStyle.RING || viz == VisualizerStyle.MUSIC_WHEEL
     val showLabel = stringResource(R.string.show_buttons); val pictureLabel = stringResource(R.string.see_cover)
+    var full by remember { mutableStateOf(false) }; if (full) VizFullScreen(vm) { full = false }
+    // A moving picture stands where the cover is, with the buttons under it, never over it.
+    if (viz.isScene) {
+        val still = rememberStill(); val cover = rememberNowCover(vm); val fullLabel = stringResource(R.string.viz_full); val high = if (withButtons) size - 66.dp else size
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(if (withButtons) minOf(high * 1.5f, LocalConfiguration.current.screenWidthDp.dp - 40.dp).coerceAtLeast(size) else size, high).clip(RoundedCornerShape(24.dp))
+                    .combinedClickable(role = Role.Button, onClickLabel = fullLabel, onLongClickLabel = pictureLabel.takeIf { song?.artworkUrl != null }, onLongClick = { if (song?.artworkUrl != null) onPicture() }) { full = true },
+            ) {
+                VizAny(viz, vm.visualizerEngine, { com.israeliradio.app.viz.TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !full, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 400_000, rate = if (box) 30 else 60, guarded = true, onFail = { VizMarker.setBroken(ctx, viz); vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, ctx.getString(R.string.viz_failed), android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = 0.dp) }
+                Icon(painterResource(R.drawable.ic_fullscreen), null, Modifier.align(Alignment.BottomEnd).padding(8.dp).size(28.dp).background(Color.Black.copy(alpha = .4f), CircleShape).padding(5.dp), tint = Color.White.copy(alpha = .9f))
+            }
+            if (withButtons) { Spacer(Modifier.height(4.dp)); Box(Modifier.width(maxOf(size, 230.dp)), contentAlignment = Alignment.Center) { CoverButtons(vm, player, maxOf(size, 230.dp), { vm.togglePlay() }, onCover = false, low = true) } }
+        }
+        return
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(28.dp))
@@ -417,7 +434,7 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
             }
             if (player.buffering && !shown && withButtons) CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
         }
-        if (viz != VisualizerStyle.OFF && !round && withButtons && strip) VisualizerStrip(
+        if (viz == VisualizerStyle.BARS && withButtons && strip) VisualizerStrip(
             viz, vm.visualizerEngine, player.playing, c1, c2,
             Modifier.padding(top = 8.dp).width(size).height(26.dp).clip(RoundedCornerShape(8.dp)),
         )
@@ -429,7 +446,7 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
 private fun StandingButtons(vm: PlayerViewModel, player: PlayerUi, viz: VisualizerStyle) {
     val c = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.widthIn(max = 236.dp).fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
-        if (viz != VisualizerStyle.OFF && viz != VisualizerStyle.RING && viz != VisualizerStyle.MUSIC_WHEEL)
+        if (viz == VisualizerStyle.BARS)
             VisualizerStrip(viz, vm.visualizerEngine, player.playing, c.primary.copy(alpha = .3f), c.tertiary.copy(alpha = .3f), Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)))
         CoverButtons(vm, player, maxWidth, vm::togglePlay, onCover = false)
     }
@@ -437,8 +454,8 @@ private fun StandingButtons(vm: PlayerViewModel, player: PlayerUi, viz: Visualiz
 
 /** Previous, pause and next, with the name of the station (or song) that each of the outer ones goes to. Held: all of them. */
 @Composable
-private fun CoverButtons(vm: PlayerViewModel, player: PlayerUi, size: Dp, onToggle: () -> Unit, onCover: Boolean = true) {
-    val big = (size * .25f).coerceIn(56.dp, 76.dp); val small = (size * .18f).coerceIn(48.dp, 54.dp)
+private fun CoverButtons(vm: PlayerViewModel, player: PlayerUi, size: Dp, onToggle: () -> Unit, onCover: Boolean = true, /** as little height as possible */ low: Boolean = false) {
+    val big = if (low) 48.dp else (size * .25f).coerceIn(56.dp, 76.dp); val small = if (low) 48.dp else (size * .18f).coerceIn(48.dp, 54.dp)
     val he = isHebrew(); val isFile = player.station?.kind == LocalFiles.KIND; var all by remember { mutableStateOf(false) }
     val before = player.previousStation?.displayName(he); val after = player.nextStation?.displayName(he)
     val more: (() -> Unit)? = if (isFile || LocalBox.current) null else ({ all = true })
@@ -834,7 +851,7 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
         "queue" -> { QueueSheet(vm, player, onClose); return }
         "info" -> { StationInfoSheet(station, streamInfo, now, player.playing, onClose); return }
         "quality" -> { ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, onClose, stringResource(R.string.quality_note)) { vm.setQuality(it) }; return }
-        "viz" -> { ChoiceDialog(stringResource(R.string.viz_title), vizOptions(), viz, onClose, stringResource(R.string.matter_of_taste)) { vm.setVisualizer(it) }; return }
+        "viz" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { VizChooser(vm) }; return }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -857,11 +874,4 @@ fun qualityOptions(): List<ChoiceOption<Quality>> = listOf(
     ChoiceOption(Quality.AUTO, stringResource(R.string.quality_auto), stringResource(R.string.quality_auto_desc), stringResource(R.string.quality_auto_best)),
     ChoiceOption(Quality.HIGH, stringResource(R.string.quality_high), stringResource(R.string.quality_high_desc)),
     ChoiceOption(Quality.DATA_SAVER, stringResource(R.string.quality_saver), stringResource(R.string.quality_saver_desc)),
-)
-
-@Composable
-fun vizOptions(): List<ChoiceOption<VisualizerStyle>> = listOf(
-    ChoiceOption(VisualizerStyle.BARS, stringResource(R.string.viz_bars)), ChoiceOption(VisualizerStyle.MIRROR, stringResource(R.string.viz_mirror)),
-    ChoiceOption(VisualizerStyle.WAVE, stringResource(R.string.viz_wave)), ChoiceOption(VisualizerStyle.RING, stringResource(R.string.viz_ring)),
-    ChoiceOption(VisualizerStyle.MUSIC_WHEEL, stringResource(R.string.viz_music_wheel)), ChoiceOption(VisualizerStyle.OFF, stringResource(R.string.viz_off)),
 )

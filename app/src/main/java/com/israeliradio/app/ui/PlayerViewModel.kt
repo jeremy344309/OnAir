@@ -67,8 +67,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setPlayerLayout(l: PlayerLayout) = viewModelScope.launch { c.user.setPlayerLayout(l) }
     val peopleYears: StateFlow<Boolean> = c.user.peopleYears
     val visualizerEngine by lazy { VisualizerEngine(c.audioTap) }
+    val audioTap get() = c.audioTap
     fun setVisualizer(s: VisualizerStyle) = viewModelScope.launch { c.user.setVisualizer(s) }
-    fun nextVisualizer() = setVisualizer(VisualizerStyle.entries[(visualizer.value.ordinal % (VisualizerStyle.entries.size - 1)) + 1])
     fun setPeoplePhotos(on: Boolean) = viewModelScope.launch { c.user.setPeoplePhotos(on) }
     fun setPeopleYears(on: Boolean) = viewModelScope.launch { c.user.setPeopleYears(on) }
     suspend fun people(song: com.israeliradio.app.songinfo.SongInfo, he: Boolean, lookUp: Boolean = true) = c.people.forSong(song, he, lookUp)
