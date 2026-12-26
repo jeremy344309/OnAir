@@ -46,6 +46,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.BuildConfig
 import com.israeliradio.app.R
+import com.israeliradio.app.container
 import com.israeliradio.app.data.HomeSection
 import com.israeliradio.app.data.Quality
 import com.israeliradio.app.data.SongLanguage
@@ -234,6 +235,8 @@ private fun LanguageRow(vm: PlayerViewModel) {
 private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
     SettingsGroup(null) {
         UpdatesRow(vm)
+        val check = androidx.compose.ui.platform.LocalContext.current.container.deviceCheck
+        SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true }
         SettingsRow(stringResource(R.string.diag_send), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
         SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
         SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
@@ -243,6 +246,7 @@ private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
 /** Every setting by name, with other words people use for it, and the page it is on. */
 private class Findable(val title: Int, val page: String, val place: Int, val words: String = "", val box: Boolean = true)
 private val FINDABLE = listOf(
+    Findable(R.string.ck_title, "help", R.string.set_help, "test check device problem report screenshots בדיקה מכשיר תקלה דוח צילומי מסך"),
     Findable(R.string.pictures_title, "pictures", R.string.set_player, "layout cover people faces row tiles arrangement תמונות עטיפה פריסה סידור אנשים שורה אריחים"),
     Findable(R.string.photos_short, "player", R.string.set_player, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
     Findable(R.string.years_short, "player", R.string.set_player, "age born birth died גיל לידה פטירה"),

@@ -547,6 +547,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plays a station known only by its id (from a launcher shortcut). */
+    /** After a test of the device: what was on before is there again, playing or not, and no page opens for it. */
+    fun resumeAfterCheck(station: Station, play: Boolean) = withController { mc ->
+        c.registry.remember(station); mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).build()); mc.prepare(); if (play) mc.play() else mc.pause()
+    }
     fun playById(id: String) = viewModelScope.launch {
         val u = c.user.current()
         ((u.favorites + u.recents + u.myStreams).firstOrNull { it.id == id } ?: c.registry[id])?.let { play(it) }

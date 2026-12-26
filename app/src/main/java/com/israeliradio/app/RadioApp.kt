@@ -224,7 +224,9 @@ class AppContainer(context: Context) {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
     } }
     /** Small pictures of what is on. */
-    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running } }
+    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running || com.israeliradio.app.data.Quiet.on } }
+    /** "Test this device". */
+    val deviceCheck by lazy { com.israeliradio.app.check.DeviceCheck(context.applicationContext, this) }
     val tv: com.israeliradio.app.tv.TvEngine by tvEngine
     /** Set by the radio's player while it runs. */
     @Volatile var pausePlayer: (() -> Unit)? = null

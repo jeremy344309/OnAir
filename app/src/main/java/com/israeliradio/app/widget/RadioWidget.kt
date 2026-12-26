@@ -64,7 +64,8 @@ object WidgetBridge {
 
     fun publish(context: Context, stationId: String?, name: String?, title: String?, playing: Boolean) {
         val key = "$stationId|$name|$title|$playing"
-        if (key == lastKey) return
+        // (A test of the device isn't what you listen to.)
+        if (key == lastKey || com.israeliradio.app.data.Quiet.on) return
         lastKey = key
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("id", stationId).putString("name", name).putString("title", title).putBoolean("playing", playing)

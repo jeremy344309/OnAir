@@ -154,7 +154,7 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     // Said once, over the first channel: what the arrows and OK do here.
     val ctx = LocalContext.current; val ui = remember(ctx) { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
     var teach by remember { mutableStateOf(!ui.getBoolean("box_watch_hint_done", false)) }
-    LaunchedEffect(teach, st.picture) { if (teach && st.picture) { delay(9_000); teach = false; ui.edit().putBoolean("box_watch_hint_done", true).apply() } }
+    LaunchedEffect(teach, st.picture) { if (teach && st.picture && !com.israeliradio.app.data.Quiet.on) { delay(9_000); teach = false; ui.edit().putBoolean("box_watch_hint_done", true).apply() } }
     LaunchedEffect(note) { if (note != null) { delay(2_000); note = null } }
     LaunchedEffect(st.channel?.id) { banner = true; delay(4_500); banner = false }
     LaunchedEffect(bar, touched, st.wantsToPlay) { if (bar && st.wantsToPlay) { delay(7_000); bar = false } }

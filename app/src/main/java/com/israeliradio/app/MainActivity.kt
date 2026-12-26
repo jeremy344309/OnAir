@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (container.isTvBox) setContent { com.israeliradio.app.ui.BoxTheme { com.israeliradio.app.ui.BoxMain(vm) } }
+        if (container.isTvBox) setContent { com.israeliradio.app.ui.BoxTheme { com.israeliradio.app.ui.CheckHost(vm) { com.israeliradio.app.ui.BoxMain(vm) } } }
         else setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()
             val look by vm.look.collectAsStateWithLifecycle()
@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity() {
                     navigationBarStyle = androidx.activity.SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
                 )
             }
-            RadioTheme(theme, look) { MainScreen(vm) }
+            RadioTheme(theme, look) { com.israeliradio.app.ui.CheckHost(vm) { MainScreen(vm) } }
         }
         if (savedInstanceState == null) playFrom(intent)
         vm.pip = { enterPip() }
@@ -61,8 +61,19 @@ class MainActivity : AppCompatActivity() {
     private fun enterPip() { if (vm.canPip) runCatching { enterPictureInPictureMode(pipParams().build()) }.onFailure { Diag.log("tv", "mini window: ${it.javaClass.simpleName}") } }
 
     /** A TV box: the remote's own keys (channel up, numbers, guide …) go to the screen before the buttons on it. */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = checking(event) ?: 
         (container.isTvBox && !(typing() && com.israeliradio.app.ui.isDigitKey(event.keyCode)) && vm.boxKeys.dispatch(event)) || super.dispatchKeyEvent(event)
+    /** While the device is tested only the test presses keys; Back on the remote ends it. */
+    private fun checking(e: android.view.KeyEvent): Boolean? {
+        val check = container.deviceCheck; if (!check.running || check.walker.pressing || !container.isTvBox) return null
+        if (e.keyCode == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP) check.stop()
+        return true
+    }
+    /** … and a finger reaches only the bar that says so. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val check = container.deviceCheck
+        return if (check.running && ev.y > check.barBottom) true else super.dispatchTouchEvent(ev)
+    }
     /** A text field is in use: number keys are for it, not for changing the channel. */
     private fun typing(): Boolean = runCatching { currentFocus?.onCheckIsTextEditor() == true }.getOrDefault(false)
 
@@ -93,8 +104,11 @@ class MainActivity : AppCompatActivity() {
         playFrom(intent)
     }
 
+    override fun onDestroy() { if (container.deviceCheck.activity === this) container.deviceCheck.activity = null; super.onDestroy() }
+
     override fun onStart() {
         super.onStart()
+        container.deviceCheck.activity = this
         container.updates.foreground = true
         vm.onForeground()
         container.tv.onForeground()
@@ -102,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) container.deviceCheck.left()
         container.updates.foreground = false
         // The screen lets go of a paused player when the app is in the background, so the player
         // can close after a long pause (Settings) instead of being held open by the screen.

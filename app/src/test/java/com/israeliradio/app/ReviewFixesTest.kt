@@ -84,7 +84,7 @@ class ReviewFixesTest {
         assertEquals(50, Updates.versionCodeOf("1.0.50"))
         assertEquals(110, Updates.versionCodeOf("2.1.0")); assertEquals(113, Updates.versionCodeOf("2.1.3"))
         assertEquals(111, Updates.versionCodeOf("2.2.0")); assertEquals(114, Updates.versionCodeOf("2.2.3"))
-        assertEquals(113, Updates.versionCodeOf("2.3.0")); assertEquals(115, Updates.versionCodeOf("2.3.2")); assertNull(Updates.versionCodeOf("2.4.0"))
+        assertEquals(113, Updates.versionCodeOf("2.3.0")); assertEquals(115, Updates.versionCodeOf("2.3.2")); assertEquals(114, Updates.versionCodeOf("2.4.0")); assertEquals(116, Updates.versionCodeOf("2.4.2")); assertNull(Updates.versionCodeOf("2.5.0"))
         assertNull(Updates.versionCodeOf("2.0.7.extra"))
         assertNull(Updates.versionCodeOf("2.0-dev"))
         assertEquals(215, Updates.codeFromNotes("Install: …\n\nChanges: x\n\nversionCode: 215\n"))

@@ -59,6 +59,7 @@ class SongHistory(private val max: Int = 30, private val file: java.io.File? = n
     }
 
     fun add(stationId: String, song: SongInfo, at: Instant = Instant.now()) {
+        if (com.israeliradio.app.data.Quiet.on) return
         synchronized(lock) {
             val list = byStation.getOrPut(stationId) { mutableListOf() }
             // Skip if this song was already recorded within the last 20 minutes (same airing),
@@ -75,6 +76,7 @@ class SongHistory(private val max: Int = 30, private val file: java.io.File? = n
 
     /** Takes out the newest entry of a song that turned out to be read wrong. */
     fun remove(stationId: String, key: String) {
+        if (com.israeliradio.app.data.Quiet.on) return
         val gone = synchronized(lock) {
             val list = byStation[stationId] ?: return
             val i = list.indexOfFirst { it.song.key == key }
@@ -86,6 +88,7 @@ class SongHistory(private val max: Int = 30, private val file: java.io.File? = n
 
     /** Replaces a song with a more detailed version of itself. */
     fun update(stationId: String, song: SongInfo) {
+        if (com.israeliradio.app.data.Quiet.on) return
         var changed = false
         synchronized(lock) {
             val list = byStation[stationId] ?: return

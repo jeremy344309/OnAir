@@ -361,6 +361,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     // ---------------------------------------------------------------- your choices
 
     fun edit(block: (TvPrefs) -> TvPrefs) {
+        if (com.israeliradio.app.data.Quiet.on) return
         scope.launch {
             ready.await()
             lock.withLock {

@@ -25,7 +25,7 @@ class StreamMemory(context: Context) {
     fun lastGood(stationId: String): String? = prefs.getString(stationId, null)
 
     fun remember(stationId: String, link: String) {
-        if (prefs.getString(stationId, null) != link) prefs.edit().putString(stationId, link).apply()
+        if (!com.israeliradio.app.data.Quiet.on && prefs.getString(stationId, null) != link) prefs.edit().putString(stationId, link).apply()
     }
 
     /** [candidates] reordered so the link that worked last time comes first. */
