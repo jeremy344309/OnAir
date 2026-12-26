@@ -379,14 +379,13 @@ fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
 @Composable
 private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.edit_favorites), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
                 }
             }
-            item(key = "undo") { UndoBar() }
             items(favorites, key = { it.id }) { st ->
                 val i = favorites.indexOf(st); val name = st.displayName(isHebrew())
                 Row(Modifier.fillMaxWidth().animateItem().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -398,5 +397,7 @@ private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Uni
                 }
             }
         }
+        // (Outside the list: always in sight, however far down the station was.)
+        UndoBar(Modifier.padding(bottom = 12.dp))
     }
 }

@@ -90,10 +90,10 @@ class Build250Test {
 
     @Test fun deadLinksAreFound() = runBlocking {
         val dead = setOf("s1/1", "s2/2", "s3/3", "s4/4", "s5/5", "s6/6", "s7/7"); val got = HashMap<String, Tried>(); val log = ArrayList<String>()
-        round({ true }, dead + (0 until 9).map { "nowhere/$it" } + "s9/x", log).run((0 until 60).map { "s${it % 12}/$it" } + (0 until 9).map { "nowhere/$it" } + "s9/x") { l, t -> got[l] = t }
-        assertEquals(dead + (0 until 9).map { "nowhere/$it" } + "s9/x", got.filterValues { it is Tried.Bad }.keys)
-        // A website that isn't there isn't asked nine times.
-        assertTrue("asked ${log.count { it.startsWith("nowhere") }} times", log.count { it.startsWith("nowhere") } < 9)
+        round({ true }, dead + (0 until 40).map { "nowhere/$it" } + "s9/x", log).run((0 until 60).map { "s${it % 12}/$it" } + (0 until 40).map { "nowhere/$it" } + "s9/x") { l, t -> got[l] = t }
+        assertEquals(dead + (0 until 40).map { "nowhere/$it" } + "s9/x", got.filterValues { it is Tried.Bad }.keys)
+        // A website that isn't there isn't asked forty times.
+        assertTrue("asked ${log.count { it.startsWith("nowhere") }} times", log.count { it.startsWith("nowhere") } < 20)
     }
 
     @Test fun aShortHoleInTheConnectionKillsNothing() = runBlocking {
@@ -101,6 +101,10 @@ class Build250Test {
         val got = HashMap<String, Tried>(); val asked = java.util.concurrent.ConcurrentHashMap<String, Int>(); val links = (0 until 40).map { "s$it/$it" }
         LinkRound<String>({ it.substringBefore('/') }, { it.substringBefore('/') }, waitMs = 5, patienceMs = 400, control = { true }) { l -> if (asked.merge(l, 1, Int::plus) == 1 && l in links.take(8)) Tried.Silence() else Tried.Fine(720) }.run(links) { l, t -> got[l] = t }
         assertEquals(40, got.size); assertTrue(got.values.all { it is Tried.Fine }); assertEquals(48, asked.values.sum())
+        // Without a connection no website is found either: that is no answer about the channel.
+        val gone = HashMap<String, Tried>(); asked.clear(); val one = (0 until 40).map { "one/$it" }
+        LinkRound<String>({ it }, { it.substringBefore('/') }, waitMs = 5, control = { true }) { l -> if (asked.merge(l, 1, Int::plus) == 1 && l in one.take(8)) Tried.Silence(true) else Tried.Fine(720) }.run(one) { l, t -> gone[l] = t }
+        assertEquals(40, gone.size); assertTrue(gone.values.all { it is Tried.Fine })
         // Addresses nobody can read have nothing to do with each other.
         val odd = HashMap<String, Tried>(); LinkRound<String>({ it }, { "?" }, waitMs = 5, control = { true }) { l -> if (l.startsWith("gone")) Tried.Silence(true) else Tried.Fine(null) }.run((0 until 6).map { "gone$it" } + (0 until 6).map { "fine$it" }) { l, t -> odd[l] = t }
         assertEquals(6, odd.values.count { it is Tried.Fine })

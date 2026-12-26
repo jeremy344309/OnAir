@@ -285,7 +285,7 @@
     <string name="mi_not_enough">אין כאן עדיין מספיק מוזיקה כדי לתאר אותה.</string>
     <string name="mi_tempo_db_fmt">%1$s (מאגר מוזיקה)</string>
     <string name="album_unavailable">רשימת השירים באלבום לא זמינה.</string>
-    <string name="delete_recording_confirm">למחוק את ההקלטה מהמכשיר? אי אפשר לבטל.</string>
+    <string name="delete_recording_confirm">למחוק את ההקלטה מהמכשיר? לא יהיה אפשר לשחזר אותה.</string>
     <string name="error_gave_up">התחנה לא זמינה. לחצו על ניגון כדי לנסות שוב.</string>
     <string name="error_episode">לא הצלחנו לנגן. בדקו את החיבור ונסו שוב.</string>
     <string name="my_files">הקבצים שלי</string>
@@ -1306,8 +1306,8 @@
     <string name="ck_forget_ask">למחוק את התוצאה והתמונות? אם מישהו מחכה לה, כדאי לשתף קודם.</string>
     <string name="update_what_happens">אחר כך אנדרואיד שואל אם להתקין. האפליקציה נסגרת לרגע, וכל הבחירות נשמרות. בפעם הראשונה ייתכן שאנדרואיד יבקש לאשר התקנות מ־OnAir.</string>
     <string name="my_station_ask_fmt">למחוק את %s? גם הקישור יימחק. כדי להחזיר יהיה צריך להקליד אותו שוב.</string>
-    <string name="reset_confirm_fmt">%d המועדפים שלך והסדר שלהם יוחלפו באלה שהאפליקציה הגיעה איתם. אי אפשר לבטל, אלא אם שומרים קודם קובץ גיבוי (למעלה בדף הזה).</string>
-    <string name="backup_no_undo">אי אפשר לבטל. כדי שתהיה דרך חזרה, כדאי קודם לשמור גיבוי של המצב עכשיו.</string>
+    <string name="reset_confirm_fmt">%d המועדפים שלך והסדר שלהם יוחלפו באלה שהאפליקציה הגיעה איתם. לא יהיה אפשר להחזיר אותם, אלא אם שומרים קודם קובץ גיבוי (למעלה בדף הזה).</string>
+    <string name="backup_no_undo">לא יהיה אפשר להחזיר את המצב הקודם, ולכן כדאי קודם לשמור גיבוי של המצב עכשיו.</string>
     <string name="lost_note">רק הרשימה באפליקציה משתנה. שום קובץ לא נמחק. כדי להחזיר, בוחרים שוב את התיקייה.</string>
     <string name="ck_take_out_note">התמונה נמחקת מהתוצאה. בדיקה חדשה מצלמת חדשות.</string>
     <string name="group_name_back">כדי לחזור לשם הראשון, משאירים ריק.</string>
@@ -1330,9 +1330,9 @@
     <string name="ck_page_cut_fmt">%1$d מהמילים של האפליקציה לא נכנסות במסך, למשל ”%2$s”</string>
     <string name="reason_unreadable">אי אפשר היה לפתוח את הקובץ. כדאי לבדוק שהוא עדיין קיים, או לבחור אחר.</string>
     <string name="reason_not_ours">הקובץ אינו עדכון מקורי של OnAir ולכן לא הותקן. כדאי להוריד את האפליקציה מהדף הרשמי שלה.</string>
-    <string name="eq_replace_ask">המחוונים שכיוונת לרמקול הזה יוחלפו. אי אפשר לבטל.</string>
+    <string name="eq_replace_ask">המחוונים שכיוונת לרמקול הזה יוחלפו. לא יהיה אפשר להחזיר את המצב הקודם.</string>
     <string name="eq_replace_btn">להחליף</string>
-    <string name="sort_restart_ask">הסדר שלך יוחלף בסדר לפי מספרי הערוצים. אי אפשר לבטל.</string>
+    <string name="sort_restart_ask">הסדר שלך יוחלף בסדר לפי מספרי הערוצים. לא יהיה אפשר להחזיר את המצב הקודם.</string>
     <string name="moved_fmt">%s הועבר. עכשיו פועל הסדר שלך.</string>
     <string name="check_other">בדיקת ערוצים ארוכה פועלת, ולכן הערוץ הזה לא נבדק עכשיו. למטה מופיע מה שכבר ידוע.</string>
     <string name="about_fmt">בערך %s</string>

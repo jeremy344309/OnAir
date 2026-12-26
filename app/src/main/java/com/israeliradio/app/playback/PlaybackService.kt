@@ -1423,7 +1423,9 @@ class PlaybackService : MediaLibraryService() {
 
     private val queueJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true }
     /** The list that Previous and Next last went through, kept whole: after a restart nobody knows a directory's stations by their ids. */
-    private fun savedQueue(): List<Station>? = getSharedPreferences("stations", Context.MODE_PRIVATE).getString("queue", null)?.let { t -> runCatching { queueJson.decodeFromString(QUEUE, t) }.getOrNull() }?.onEach { c.registry.remember(it) }
+    private fun savedQueue(): List<Station>? = getSharedPreferences("stations", Context.MODE_PRIVATE).getString("queue", null)?.let { t -> runCatching { queueJson.decodeFromString(QUEUE, t) }.getOrNull() }
+        // (A station that is known already may have got new links since then: those count.)
+        ?.map { c.registry[it.id] ?: it }
 
     /** The stations of a list by their ids, as far as they are known without asking anyone. */
     private suspend fun known(ids: List<String>): List<Station> { val u = userState(); val own = (u.favorites + u.recents + u.myStreams).associateBy { it.id }; return ids.mapNotNull { c.registry[it] ?: own[it] } }
