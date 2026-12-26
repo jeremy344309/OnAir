@@ -111,9 +111,9 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
     val hebrew = isHebrew()
-    var route by remember { mutableStateOf(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
+    var route by remember { mutableStateOf<BrowseRoute>(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
     val stack = remember { mutableListOf<BrowseRoute>() }
-    LaunchedEffect(Unit) { onMap?.value = false }
+    androidx.compose.runtime.LaunchedEffect(Unit) { onMap?.value = false }
     var query by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var allGenres by remember { mutableStateOf(false) }
