@@ -38,7 +38,7 @@ import com.israeliradio.app.ui.theme.Spacing
 // where the remote is: yellow, with dark words and a white edge.
 
 @Composable
-fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, colors: ButtonColors = ButtonDefaults.buttonColors(), contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) {
+fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, colors: ButtonColors = mainButton(), contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) {
     if (LocalBox.current) BoxButton(onClick, modifier, enabled, colors, null, contentPadding, content) else androidx.compose.material3.Button(onClick, modifier, enabled, colors = colors, contentPadding = contentPadding, content = content)
 }
 

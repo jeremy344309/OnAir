@@ -338,7 +338,7 @@ private fun BoxInfoPanel(modifier: Modifier) {
                 for (l in lines) {
                     val here = at == l.term; val c = MaterialTheme.colorScheme
                     Row(
-                        Modifier.fillMaxWidth().boxFirst(n++ == 0).clip(RoundedCornerShape(10.dp)).background(if (here) c.primary else Color.Transparent).onFocusChanged { if (it.isFocused) at = l.term }.focusable().padding(horizontal = 10.dp, vertical = 5.dp),
+                        Modifier.fillMaxWidth().boxFirst(n++ == 0).clip(RoundedCornerShape(10.dp)).background(if (here) c.primary else Color.Transparent).then(if (here) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier).onFocusChanged { if (it.isFocused) at = l.term }.focusable().padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(stringResource(l.term.label), style = MaterialTheme.typography.bodyMedium, color = if (here) c.onPrimary else c.onSurfaceVariant, modifier = Modifier.weight(.5f))
                         Text(l.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (here) c.onPrimary else c.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(.5f))

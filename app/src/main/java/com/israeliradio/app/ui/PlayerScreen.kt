@@ -272,7 +272,8 @@ fun FullPlayer(
     // Over the colours of the cover the quieter words need to be stronger than on a plain page.
     val plain = MaterialTheme.colorScheme
     val strong = if (livingOn && ambience != null) plain.copy(onSurfaceVariant = androidx.compose.ui.graphics.lerp(plain.onSurfaceVariant, plain.onSurface, .65f)) else plain
-    MaterialTheme(colorScheme = strong) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val press = androidx.compose.foundation.LocalIndication.current // (MaterialTheme brings its own; on a TV it is the ring around the remote's place.)
+    MaterialTheme(colorScheme = strong) { CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides press) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         if (livingOn && ambience != null) LivingBackground(ambience, player.playing, strength = if (dark) 0.5f else 0.34f, beat = { vm.visualizerEngine.beat }, modifier = Modifier.matchParentSize())
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -293,11 +294,13 @@ fun FullPlayer(
                     Column(Modifier.weight(1f)) {
                         tabRow(); Spacer(Modifier.height(8.dp))
                         if (tab == PlayerTab.SONG) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                            if (found.faces.isNotEmpty()) item(key = "people") {
-                                if (LocalBox.current) FaceList(found.faces, PlayerRoom(600.dp, 500.dp, 1f, false, false), speaks, openFace, photo = 88.dp)
-                                else Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, 84.dp, minOf(this@BoxWithConstraints.maxWidth * .56f, 560.dp), speaks, openFace) }
+                            // (One item: people who come later would otherwise stand above what is in sight.)
+                            item(key = "song") {
+                                if (found.faces.isNotEmpty()) { if (LocalBox.current) FaceList(found.faces, PlayerRoom(600.dp, 500.dp, 1f, false, false), speaks, openFace, photo = 88.dp)
+                                else Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, 84.dp, minOf(this@BoxWithConstraints.maxWidth * .56f, 560.dp), speaks, openFace) } }
+                                songTab()
                             }
-                            item(key = "song") { songTab() }; under(vm, player, station, history, savedKeys, isFile) }
+                            under(vm, player, station, history, savedKeys, isFile) }
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)
                     }
                 } else if (tab == PlayerTab.SONG) {
@@ -328,7 +331,7 @@ fun FullPlayer(
             }
             PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite)
         }
-    } }
+    } } }
     if (more) MoreSheet(vm, player, station, song, now, onMoreDone, onArtist = { artists = true }) { viewerAt = song?.artworkUrl }
 }
 

@@ -132,9 +132,7 @@ private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBac
         }
         val at = rememberScrollState()
         Column(Modifier.fillMaxSize().verticalScroll(at).padding(top = Spacing.xs, bottom = Spacing.xxl)) {
-            for (p in places) Row(
-                Modifier.fillMaxWidth().clickable { open(p.key) }.heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
+            for (p in places) PressRow(RowAct.Open { open(p.key) }, least = 72.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 10.dp)) {
                 Box(Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(p.icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) { Text(stringResource(p.title), style = MaterialTheme.typography.titleMedium); Text(p.about(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
@@ -165,7 +163,7 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
     )
     val vizOptions = vizOptions()
     SettingsGroup(stringResource(R.string.set_pictures)) {
-        SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (peoplePhotos) layout.label else PlayerLayout.LARGE.label)) { open("pictures") }
+        SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (!peoplePhotos || layout == PlayerLayout.LARGE) PlayerLayout.LARGE.label else if (LocalBox.current) R.string.pic_box_people else layout.label)) { open("pictures") }
         SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, peoplePhotos) { vm.setPeoplePhotos(it) }
         SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, peopleYears) { vm.setPeopleYears(it) }
     }

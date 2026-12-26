@@ -142,13 +142,13 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
     LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.width(if (compact) 142.dp else 176.dp)) {
+        Column(Modifier.width(if (compact) 146.dp else 168.dp)) {
             ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), firstState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, all = if (byCategory) R.string.all_categories else R.string.all_countries, modifier = Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
             }
         }
-        if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 128.dp else 150.dp)) {
+        if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 152.dp else 176.dp)) {
             ColumnTitle(if (byCategory) R.string.country_word else R.string.category_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(insideFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 item(key = ALL) { BoxPlaceRow(Place(ALL, list.size.takeIf { second == null } ?: inside.filter { PART !in it.key }.sumOf { it.count }), !byCategory, own, second == null, if (second == null) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }

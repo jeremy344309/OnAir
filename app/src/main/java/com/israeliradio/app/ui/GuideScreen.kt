@@ -401,9 +401,9 @@ internal fun GuideGrid(
                             }
                             val list = items[id]
                             when {
-                                id in failed -> RowNote(R.string.schedule_error)
-                                list == null -> RowNote(R.string.loading)
-                                list.isEmpty() -> RowNote(R.string.no_schedule_channel)
+                                id in failed -> Box(Modifier.padding(start = 20.dp)) { RowNote(R.string.schedule_error) }
+                                list == null -> Box(Modifier.padding(start = 20.dp)) { RowNote(R.string.loading) }
+                                list.isEmpty() -> Box(Modifier.padding(start = 20.dp)) { RowNote(R.string.no_schedule_channel) }
                                 else -> GuideRow(list, side, from, zone, perMin, width, now, remote?.item?.takeIf { on }?.start, onItem.takeIf { remote == null })
                             }
                         }
