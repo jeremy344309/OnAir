@@ -19,6 +19,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -183,7 +184,7 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
     val ctx = LocalContext.current; val fail by rememberUpdatedState(onFail); val art by rememberUpdatedState(cover)
     var on by remember(style) { mutableStateOf<Painter.Canvas3D?>(null) }
     // Nothing is drawn while the app isn't on the screen, whatever still plays.
-    val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     LaunchedEffect(here, on) { if (here) on?.let { it.renew = true; it.dirty = true; Painter.wake() } }
     if (guarded) DisposableEffect(style) { VizMarker.trying(ctx.applicationContext, style); onDispose { VizMarker.fine(ctx.applicationContext, style) } }
     if (guarded) LaunchedEffect(style) { delay(10_000); VizMarker.fine(ctx.applicationContext, style) }
