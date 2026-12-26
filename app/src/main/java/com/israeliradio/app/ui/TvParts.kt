@@ -3,6 +3,7 @@ package com.israeliradio.app.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,14 +108,37 @@ fun subName(sub: String): String = when (TvPlaces.key(sub)) { "soccer", "footbal
 
 /** The channels as the TV pages show them: filtered, sorted into countries and categories once, for every page alike. */
 @Composable
-fun rememberBrowse(filtered: Boolean = true): TvBrowse {
-    val c = LocalContext.current.container
-    val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
-    val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
-    val covered by c.tvGuide.covered.collectAsStateWithLifecycle()
-    val f = if (filtered) prefs.filter else com.israeliradio.app.tv.TvFilter()
-    val scheduled = if (f.scheduled) covered else emptySet(); val silent = if (f.answering) prefs.silent else emptySet()
-    return remember(channels, f, scheduled, silent) { TvBrowse(channels, f, scheduled, silent) }
+fun rememberBrowse(filtered: Boolean = true): TvBrowse = LocalContext.current.container.tvGuide.let { if (filtered) it.browse else it.browseAll }.collectAsStateWithLifecycle().value
+
+// (Asked once for each: drawing decides nothing here.)
+private val flags = ConcurrentHashMap<String, String>()
+/** The country's flag as this device can draw it; "" when it can't (some TV boxes have no flags in their font). */
+fun flagOf(country: String): String = if (country.length != 2) "" else flags.getOrPut(country) { com.israeliradio.app.playback.flagEmoji(country).takeIf { f -> runCatching { android.graphics.Paint().hasGlyph(f) }.getOrDefault(false) }.orEmpty() }
+
+/** A country's flag; its letters where the device has no flags, a globe for the whole world. Says nothing aloud: the name stands beside it. */
+@Composable
+fun Flag(country: String, modifier: Modifier = Modifier, height: Dp = 30.dp) {
+    val flag = remember(country) { flagOf(country) }; val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    Box(modifier.size(height * 4 / 3, height).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        if (flag.isNotEmpty()) Text(flag, fontSize = (height.value * .92f / scale).sp, lineHeight = (height.value / scale).sp, maxLines = 1, softWrap = false)
+        else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(height * .27f)).background(placeColor(country)), contentAlignment = Alignment.Center) {
+            if (country == TvPlaces.INTERNATIONAL) Icon(painterResource(R.drawable.ic_public), null, Modifier.size(height * .7f), tint = Color.White)
+            else Text(placeCode(country), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (height.value * .45f / scale).sp, lineHeight = (height.value * .6f / scale).sp, maxLines = 1)
+        }
+    }
+}
+
+/** A chip's words with the country's flag before them. */
+@Composable
+fun placeChip(country: String): String = flagOf(country).let { if (it.isEmpty()) "" else "$it " } + placeShort(country)
+
+/** "4K", "FHD" or "HD" beside a channel's name; nothing when nobody knows, or for an ordinary picture. */
+@Composable
+fun QualityTag(id: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val all by LocalContext.current.container.tvChannels.picture.collectAsStateWithLifecycle()
+    val t = com.israeliradio.app.tv.TvQuality.badge(all[id]) ?: return
+    val said = stringResource(R.string.picture_said_fmt, t)
+    CappedText(1.2f) { Text(t, color = color, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = modifier.semantics { contentDescription = said }.border(1.dp, color.copy(alpha = .55f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) }
 }
 
 // ---------------------------------------------------------------- pictures
@@ -220,6 +244,7 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 c.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = soft, maxLines = 1, modifier = Modifier.padding(end = 8.dp)) }
                 Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                QualityTag(c.id, Modifier.padding(start = 7.dp), soft)
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(15.dp), tint = soft)
             }
             Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = if (p != null) FontWeight.Medium else null, color = if (p != null) fg else soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -254,7 +279,7 @@ fun PlaceRow(p: Place, country: Boolean, own: Map<String, String>, onClick: () -
     val names = p.inside.take(4).map { if (country) categoryName(it.key, own) else placeName(it.key) }
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(horizontal = 20.dp).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (country) Box(Modifier.size(40.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(placeColor(p.key)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { CappedText(1f) { Text(placeCode(p.key), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1) } }
+            if (country) Flag(p.key)
             else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) { Icon(painterResource(categoryIcon(p.key)), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

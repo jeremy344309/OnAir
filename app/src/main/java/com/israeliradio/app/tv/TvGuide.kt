@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -167,10 +171,10 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                     r.body?.byteStream() ?: throw java.io.IOException("empty"), now - 6 * 3600_000L, now + 9 * 24 * 3600_000L, shift * 3600_000L,
                     stop = { job?.isActive == false },
                     wanted = { guide ->
-                        val byName = M3uReader.guideNames(guide)
+                        val byName = M3uReader.guideNames(guide); val byId = M3uReader.guideIds(guide)
                         for (c in channels) {
                             val picked = picks[c.id]?.takeIf { it.isEmpty() || it in guide }
-                            val gid = M3uReader.matchGuide(c, picked, guide, byName) ?: continue
+                            val gid = M3uReader.matchGuide(c, picked, guide, byName, byId) ?: continue
                             matches[c.id] = gid to when { picked != null -> 0; gid.equals(c.guideId, true) -> 1; else -> 2 }
                         }
                         matches.values.map { it.first }.toSet()
@@ -235,7 +239,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
      * Which guide speaks for a channel is decided in one place ([chooseGuide]): the one that has
      * something on now (or at the beginning of the time asked about) comes before a surer one that hasn't.
      */
-    suspend fun programs(from: Long, to: Long, ids: Collection<String>? = null): Map<String, List<TvProgram>> = withContext(Dispatchers.IO) {
+    suspend fun programs(from: Long, to: Long, ids: Collection<String>? = null, /** false: without the descriptions, which nobody reads in a list */ texts: Boolean = true): Map<String, List<TvProgram>> = withContext(Dispatchers.IO) {
         val at = System.currentTimeMillis().coerceIn(from, maxOf(from, to - 1))
         if (ids != null && ids.isEmpty()) return@withContext emptyMap()
         val joined = repo.joined.value
@@ -246,7 +250,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         val filter = few?.let { l -> " AND l.c IN (" + l.joinToString(",") { "?" } + ")" }.orEmpty()
         val rows = HashMap<String, ArrayList<GuideRows>>()
         db.readableDatabase.rawQuery(
-            "SELECT l.c, l.g, l.rank, p.s, p.e, p.t, p.d FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?$filter ORDER BY l.c, l.rank, l.g, p.s",
+            "SELECT l.c, l.g, l.rank, p.s, p.e, p.t, ${if (texts) "p.d" else "NULL"} FROM link l JOIN program p ON p.g = l.g AND p.ch = l.gid JOIN guide u ON u.g = p.g AND u.gen = p.gen WHERE p.e > ? AND p.s < ?$filter ORDER BY l.c, l.rank, l.g, p.s",
             arrayOf(minOf(from, at).toString(), to.toString()) + few.orEmpty(),
         ).use { c ->
             var id = ""; var g = ""; var list = ArrayList<TvProgram>()
@@ -263,7 +267,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     }
 
     /** What is on now and what comes next on every channel. */
-    suspend fun nowNext(now: Long): Map<String, Pair<TvProgram?, TvProgram?>> = programs(now, now + 8 * 3600_000L).mapValues { (_, l) ->
+    suspend fun nowNext(now: Long): Map<String, Pair<TvProgram?, TvProgram?>> = programs(now, now + 8 * 3600_000L, texts = false).mapValues { (_, l) ->
         val on = l.firstOrNull { it.on(now) }
         on to l.firstOrNull { it.start > now }
     }
@@ -280,6 +284,16 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                 .use { c -> buildSet { while (c.moveToNext()) add(joined.shown(c.getString(0))) } }
         }.getOrDefault(emptySet())
     } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** The channels as the TV pages show them, put in order away from the screen's own work (a list can hold thousands). */
+    val browse: StateFlow<TvBrowse> by lazy { browsed(repo.prefs.map { it.filter }.distinctUntilChanged()) }
+    /** The same without the filter. */
+    val browseAll: StateFlow<TvBrowse> by lazy { browsed(kotlinx.coroutines.flow.flowOf(TvFilter())) }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun browsed(filter: kotlinx.coroutines.flow.Flow<TvFilter>): StateFlow<TvBrowse> = filter.flatMapLatest { f ->
+        val none = kotlinx.coroutines.flow.flowOf(emptySet<String>())
+        combine(repo.channels, repo.order, if (f.scheduled) covered else none, if (f.answering) repo.prefs.map { it.silent }.distinctUntilChanged() else none, if (f.picture > 0) repo.picture else kotlinx.coroutines.flow.flowOf(emptyMap())) { ch, o, guide, silent, picture -> TvBrowse(ch, f, guide, silent, picture, o) }
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, TvBrowse(emptyList()))
 
     /** Which guide a channel's schedule comes from and how it was found (0 picked by hand, 1 by its id, 2 by its name); null: none. */
     suspend fun sourceOf(id: String): Pair<String, Int>? = withContext(Dispatchers.IO) {

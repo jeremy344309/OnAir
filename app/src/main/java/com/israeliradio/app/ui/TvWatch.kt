@@ -438,9 +438,9 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
     when (page) {
         "sound" -> { TracksSheet(st, subtitles = false, onClose = back); return }
         "subtitles" -> { TracksSheet(st, subtitles = true, onClose = back); return }
-        "size" -> { ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, back) { tv.setSize(it) }; return }
-        "quality" -> { ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, back) { tv.setHeight(it) }; return }
-        "source" -> { ChoiceDialog(stringResource(R.string.t_source), sourceOptions(st), st.source, back) { tv.useSource(it) }; return }
+        "size" -> { ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, back, stringResource(R.string.size_note)) { tv.setSize(it) }; return }
+        "quality" -> { ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, back, stringResource(R.string.height_note)) { tv.setHeight(it) }; return }
+        "source" -> { ChoiceDialog(stringResource(R.string.link_choice), sourceOptions(st), st.source, back, stringResource(R.string.source_note)) { tv.useSource(it) }; return }
         "schedule" -> { GuidePicker(ch, back); return }
         "place" -> { PlaceSheet(ch, back); return }
         "details" -> { TvSheet(back) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { page = "" }; TvInfoPanel(info, st.soundOnly) } }; return }
@@ -453,16 +453,19 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.info_sound), (st.audio.firstOrNull { it.selected } ?: st.audio.firstOrNull())?.let { t -> listOfNotNull(trackName(t, st.audio.indexOf(t)), info?.audioChannels?.let { channelsName(it) }).distinct().joinToString(", ") } ?: stringResource(R.string.one_sound_short)) { page = "sound" }
             OptionRow(stringResource(R.string.subtitles_word), st.subtitles.withIndex().firstOrNull { it.value.selected }?.let { trackName(it.value, it.index) } ?: stringResource(if (st.subtitles.isEmpty()) R.string.none_word else R.string.off_word)) { page = "subtitles" }
             val spare = ch.sources.size - 1
-            OptionRow(stringResource(R.string.t_source), if (spare > 0) (if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source)) + ", " + androidx.compose.ui.res.pluralStringResource(R.plurals.backups_n, spare, spare) else stringResource(R.string.one_link)) { page = "source" }
+            OptionRow(stringResource(R.string.link_choice), if (spare > 0) (if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source)) + ", " + androidx.compose.ui.res.pluralStringResource(R.plurals.backups_n, spare, spare) else stringResource(R.string.one_link)) { page = "source" }
             OptionRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label) { page = "size" }
             OptionRow(stringResource(R.string.schedule_word), stringResource(if (prefs.channels[ch.id]?.guideId == "") R.string.schedule_no else if (prefs.channels[ch.id]?.guideId != null) R.string.picked_by_you else if (scheduled) R.string.schedule_found else R.string.none_word)) { page = "schedule" }
             OptionRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames)) { page = "place" }
             OptionRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) } ?: "") { page = "details" }
-            OptionRow(stringResource(R.string.last_channel), "") { tv.lastChannel(); onClose() }
-            OptionRow(stringResource(R.string.move_up_list), placeInList(ch)) { c.tvChannels.move(ch.id, -1, false) }
-            OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
-            OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); onClose() }
-            OptionRow(stringResource(R.string.close_channel), "") { tv.stop(); onClose() }
+            OptionRow(stringResource(R.string.last_channel), stringResource(R.string.last_channel_desc)) { tv.lastChannel(); onClose() }
+            if (prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
+                OptionRow(stringResource(R.string.move_up_list), placeInList(ch)) { c.tvChannels.move(ch.id, -1, false) }
+                OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
+            }
+            val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
+            OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); UndoNotes.say(hidden) { c.tvChannels.setHidden(ch.id, false) }; onClose() }
+            OptionRow(stringResource(R.string.close_channel), stringResource(R.string.close_channel_desc)) { tv.stop(); onClose() }
             FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
         }
     }
@@ -488,7 +491,8 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
     val repo = LocalContext.current.container.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf("") }
-    when (page) { "guide" -> { GuidePicker(c, onClose); return }; "place" -> { PlaceSheet(repo.find(c.id) ?: c, onClose); return } }
+    when (page) { "guide" -> { GuidePicker(c, onClose); return }; "place" -> { PlaceSheet(repo.find(c.id) ?: c, onClose); return }; "check" -> { LinksSheet(repo.find(c.id) ?: c, onClose); return }
+        "to" -> { TextDialog(stringResource(R.string.move_to_place), "", stringResource(R.string.move_to_place_note), KeyboardType.Number, stringResource(R.string.ok_word), onClose, stringResource(R.string.move_to_place_note)) { t -> t.toIntOrNull()?.let { repo.moveTo(c.id, it - 1) } }; return } }
     val fav = c.id in prefs.favorites
     TvSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -496,11 +500,37 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
             SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(c.id); onClose() }
             SettingsRow(stringResource(R.string.country_and_category), placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
             SettingsRow(stringResource(R.string.choose_schedule), stringResource(R.string.choose_schedule_desc), R.drawable.ic_guide) { page = "guide" }
-            SettingsRow(stringResource(R.string.move_up_list), placeInList(c, inFavorites), R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
-            SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(c.id, 1, inFavorites) }
-            SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(c.id, true); onClose() }
+            val dead = c.sources.isNotEmpty() && c.sources.all { repo.links[it]?.ok == false }
+            SettingsRow(stringResource(R.string.check_this), if (dead) stringResource(R.string.source_dead) else stringResource(R.string.check_this_desc), R.drawable.sym_check) { page = "check" }
+            val own = prefs.sorting == com.israeliradio.app.tv.TvSort.OWN; val among = if (inFavorites) stringResource(R.string.tab_favorites) else placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames)
+            // (The order of the channels is moved by hand only when it is your own; favorites always are.)
+            if (inFavorites || own) {
+                SettingsRow(stringResource(R.string.move_up_list), stringResource(R.string.move_one_fmt, among) + " (" + placeInList(c, inFavorites) + ")", R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
+                SettingsRow(stringResource(R.string.move_down_list), stringResource(R.string.move_one_fmt, among), R.drawable.ic_arrow_down) { repo.move(c.id, 1, inFavorites) }
+            }
+            if (!inFavorites) SettingsRow(stringResource(R.string.move_to_place), stringResource(if (own) R.string.move_to_place_note else R.string.move_own_note), R.drawable.ic_swap_vert) { page = "to" }
+            val hidden = stringResource(R.string.channel_hidden_fmt, own(c.displayName(isHebrew())))
+            SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(c.id, true); UndoNotes.say(hidden) { repo.setHidden(c.id, false) }; onClose() }
         }
     }
+}
+
+/** Tries a channel's links now, and shows for each of them what came of it and when. */
+@Composable
+private fun LinksSheet(c: TvChannel, onClose: () -> Unit) {
+    val con = LocalContext.current.container; val repo = con.tvChannels; val book by repo.links.data.collectAsStateWithLifecycle(); val run by con.tvTest.state.collectAsStateWithLifecycle()
+    LaunchedEffect(c.id) { if (!run.running) { con.tv.stop(); con.tvTest.start(listOf(c)) } }
+    TvSheet(onClose) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Text(c.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (run.running) { Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+        c.sources.forEachIndexed { i, s -> val l = book.links[repo.links.key(s)]
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text((if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(when { l == null -> stringResource(R.string.link_unknown); l.ok -> l.height?.let { stringResource(R.string.link_ok_fmt, ltr("${it}p")) } ?: stringResource(R.string.link_ok); else -> whyText(l.why) } + (l?.let { ". " + stringResource(R.string.checked_when_fmt, whenText(it.at)) } ?: ""), style = MaterialTheme.typography.bodyMedium, color = if (l?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).boxFirst()) { Text(stringResource(R.string.done_word)) }
+    } }
 }
 
 /** Corrects where a channel belongs: its country, category and language. */
@@ -520,25 +550,25 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
             Box(Modifier.boxFirst()) { OptionRow(stringResource(R.string.country_word), placeName(now.country.orEmpty())) { ask = "country" } }
             OptionRow(stringResource(R.string.category_word), categoryName(now.category.orEmpty(), prefs.groupNames)) { ask = "category" }
             OptionRow(stringResource(R.string.language_word), now.languages.firstOrNull()?.let { languageName(it) } ?: stringResource(R.string.none_word)) { ask = "language" }
-            if (own?.country != null || own?.category != null || own?.language != null) TextButton(onClick = { set(null, null, null) }) { Text(auto) }
+            if (own?.country != null || own?.category != null || own?.language != null) { val done = stringResource(R.string.place_reset_done); TextButton(onClick = { val was = own; set(null, null, null); UndoNotes.say(done) { set(was?.country, was?.category, was?.language) } }) { Text(stringResource(R.string.place_back_btn)) } }
             FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.done_word)) }
         }
     }
     val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
     when (ask) {
         "country" -> {
-            val here = remember(all) { TvBrowse(all).countries.map { it.key }.filter { it.isNotEmpty() } }
+            val by by repo.order.collectAsStateWithLifecycle(); val here = remember(all, by) { TvBrowse(all, order = by).countries.map { it.key }.filter { it.isNotEmpty() } }
             val rest = remember(here, locale) { java.util.Locale.getISOCountries().filter { it !in here }.sortedBy { placeName(it, locale, intl, other) } }
-            ChoiceDialog(stringResource(R.string.country_word), listOf(ChoiceOption<String?>(null, auto)) + (here + listOf(TvPlaces.INTERNATIONAL).filter { it !in here } + "" + rest).map { ChoiceOption<String?>(it, placeName(it, locale, intl, other)) }, own?.country, { ask = "" }) { set(country = it) }
+            ChoiceDialog(stringResource(R.string.country_word), listOf(ChoiceOption<String?>(null, auto, best = stringResource(R.string.place_best))) + (here + listOf(TvPlaces.INTERNATIONAL).filter { it !in here } + "" + rest).map { ChoiceOption<String?>(it, flagOf(it).let { f -> if (f.isEmpty()) "" else "$f " } + placeName(it, locale, intl, other)) }, own?.country, { ask = "" }) { set(country = it) }
         }
         "category" -> {
             val here = remember(all) { TvBrowse(all).categories.map { it.key } }
-            ChoiceDialog(stringResource(R.string.category_word), listOf(ChoiceOption<String?>(null, auto)) + (TvPlaces.CATEGORIES + here.filter { it !in TvPlaces.CATEGORIES && it.isNotEmpty() } + "").map { ChoiceOption<String?>(it, categoryName(it, prefs.groupNames)) }, own?.category, { ask = "" }) { set(category = it) }
+            ChoiceDialog(stringResource(R.string.category_word), listOf(ChoiceOption<String?>(null, auto, best = stringResource(R.string.place_best))) + (TvPlaces.CATEGORIES + here.filter { it !in TvPlaces.CATEGORIES && it.isNotEmpty() } + "").map { ChoiceOption<String?>(it, categoryName(it, prefs.groupNames)) }, own?.category, { ask = "" }) { set(category = it) }
         }
         "language" -> {
             val here = remember(all) { TvBrowse.languages(all) }
             val more = listOf("he", "en", "ar", "ru", "fr", "es", "de", "it", "pt", "tr", "uk", "ro", "pl", "fa", "hi", "zh", "ja", "ko", "am", "el", "nl")
-            ChoiceDialog(stringResource(R.string.language_word), listOf(ChoiceOption<String?>(null, auto)) + (here + more.filter { it !in here }).map { ChoiceOption<String?>(it, languageName(it)) }, own?.language, { ask = "" }) { set(language = it) }
+            ChoiceDialog(stringResource(R.string.language_word), listOf(ChoiceOption<String?>(null, auto, best = stringResource(R.string.place_best))) + (here + more.filter { it !in here }).map { ChoiceOption<String?>(it, languageName(it)) }, own?.language, { ask = "" }) { set(language = it) }
         }
     }
 }
@@ -572,10 +602,10 @@ internal fun trackName(t: TvTrack, i: Int): String =
     ).filter { it.isNotEmpty() }.joinToString(", ")
 
 @Composable
-internal fun PickRow(title: String, on: Boolean, desc: String? = null, onClick: () -> Unit) {
+internal fun PickRow(title: String, on: Boolean, desc: String? = null, /** why it is recommended */ best: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().semantics { selected(on) }.clickable(role = Role.RadioButton, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.RadioButton(selected = on, onClick = null); Spacer(Modifier.width(12.dp))
-        Column { Text(title, style = MaterialTheme.typography.bodyLarge); desc?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        ChoiceWords(title, desc, best)
     }
 }
 
@@ -583,17 +613,30 @@ private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.selected(on:
 
 @Composable
 internal fun sizeOptions() = listOf(
-    ChoiceOption(PictureSize.FIT, stringResource(R.string.size_fit), stringResource(R.string.size_fit_desc)),
+    ChoiceOption(PictureSize.FIT, stringResource(R.string.size_fit), stringResource(R.string.size_fit_desc), stringResource(R.string.size_best)),
     ChoiceOption(PictureSize.FILL, stringResource(R.string.size_fill), stringResource(R.string.size_fill_desc)),
     ChoiceOption(PictureSize.STRETCH, stringResource(R.string.size_stretch), stringResource(R.string.size_stretch_desc)),
 )
 
 @Composable
-internal fun heightOptions(st: TvState): List<ChoiceOption<Int?>> = listOf(ChoiceOption<Int?>(null, stringResource(R.string.quality_auto), stringResource(R.string.tv_quality_auto_desc))) + st.heights.map { ChoiceOption<Int?>(it, ltr("${it}p")) }
+internal fun heightOptions(st: TvState): List<ChoiceOption<Int?>> = listOf(ChoiceOption<Int?>(null, stringResource(R.string.quality_auto), stringResource(R.string.tv_quality_auto_desc), stringResource(R.string.height_best))) + st.heights.map { ChoiceOption<Int?>(it, ltr("${it}p"), if (it == st.heights.max() && st.heights.size > 1) stringResource(R.string.height_top) else if (it == st.heights.min() && st.heights.size > 1) stringResource(R.string.height_low) else null) }
 
+/** A channel's links, each with what is known about it; the sharpest one that isn't known to be dead is recommended. */
 @Composable
-internal fun sourceOptions(st: TvState): List<ChoiceOption<Int>> = st.channel?.sources.orEmpty().mapIndexed { i, s ->
-    ChoiceOption(i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name }, st.channel?.let { c -> seen(c.id)[com.israeliradio.app.tv.linkKey(s)] }?.let { stringResource(R.string.last_seen_fmt, ltr("${it}p")) })
+internal fun sourceOptions(st: TvState): List<ChoiceOption<Int>> {
+    val repo = LocalContext.current.container.tvChannels; val ch = st.channel ?: return emptyList(); val seen = seen(ch.id)
+    fun height(s: com.israeliradio.app.tv.TvSource) = com.israeliradio.app.tv.TvQuality.of(s, "", repo.links[s]?.height, seen[repo.links.key(s)])
+    val fine = ch.sources.indices.filter { !ch.sources[it].special && !repo.isDead(ch.sources[it]) }
+    val top = fine.maxOfOrNull { height(ch.sources[it]) ?: 0 } ?: 0
+    val best = fine.firstOrNull { (height(ch.sources[it]) ?: 0) == top } ?: 0
+    return ch.sources.mapIndexed { i, s ->
+        val h = height(s)?.takeIf { it > 0 }?.let { ltr("${it}p") }
+        ChoiceOption(
+            i, (if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)) + when (s.name) { null -> ""; com.israeliradio.app.tv.M3uReader.SUBTITLED -> " · " + stringResource(R.string.with_subtitles); else -> " · " + s.name },
+            if (repo.isDead(s)) stringResource(R.string.source_dead) else if (repo.links[s]?.height != null && h != null) stringResource(R.string.source_offers_fmt, h) else h?.let { stringResource(R.string.last_seen_fmt, it) },
+            if (i != best || ch.sources.size < 2) null else if (best == 0) stringResource(R.string.source_best_main) else stringResource(R.string.source_best_seen),
+        )
+    }
 }
 /** The height of the picture each of a channel's links showed last time. */
 @Composable private fun seen(id: String): Map<String, Int> = LocalContext.current.container.tvChannels.prefs.collectAsStateWithLifecycle().value.channels[id]?.seenBy.orEmpty()
@@ -614,8 +657,9 @@ internal fun GuidePicker(c: TvChannel, onClose: () -> Unit) {
                 Text(stringResource(R.string.schedule_for_fmt, c.displayName(isHebrew())), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
                 SearchField(q, { q = it }, stringResource(R.string.search_guide_channel), Modifier.padding(horizontal = 16.dp))
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.boxFirst()) { PickRow(stringResource(R.string.schedule_auto), chosen == null, stringResource(R.string.schedule_auto_desc)) { pick(null) } }
-                PickRow(stringResource(R.string.schedule_no), chosen == "") { pick("") }
+                Box(Modifier.boxFirst()) { PickRow(stringResource(R.string.schedule_auto), chosen == null, stringResource(R.string.schedule_auto_desc), stringResource(R.string.schedule_best)) { pick(null) } }
+                PickRow(stringResource(R.string.schedule_no), chosen == "", stringResource(R.string.schedule_no_desc)) { pick("") }
+                SettingsNote(stringResource(R.string.schedule_pick_note))
             }
             itemsIndexed(found, key = { i, x -> "$i" + x.first }) { _, (id, name) -> PickRow(name, chosen == id, id.takeIf { it != name }) { pick(id) } }
         }

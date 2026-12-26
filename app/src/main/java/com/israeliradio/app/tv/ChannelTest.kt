@@ -1,103 +1,207 @@
 package com.israeliradio.app.tv
 
 import com.israeliradio.app.Diag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** One link that was tried. [ok] means a piece of the broadcast really arrived. */
-data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, val why: Why? = null) {
+data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, val why: Why? = null, /** the best picture it offers, in lines */ val height: Int? = null) {
     /** Why not, for the list of failed links. */
     enum class Why { REFUSED, WEB_PAGE, NOT_THERE, NO_BROADCAST }
 }
 
+/** What trying one link came to. */
+sealed interface Tried {
+    data class Fine(val height: Int?) : Tried
+    data class Bad(val why: LinkResult.Why) : Tried
+    /** No answer at all: the link may be dead, or this device had no internet just then. */
+    data class Silence(/** there is no such website */ val nowhere: Boolean = false) : Tried
+    /** "Too many requests": the website is left alone, and its links stay unchecked. */
+    data object NotNow : Tried
+}
+
+/**
+ * Goes through links, [atOnce] at a time but one after the other on the same website: some services
+ * allow a single connection, and a second one would make good channels look dead.
+ *
+ * Silence is never taken for an answer by itself. Android cuts the internet of an app that isn't on
+ * the screen, and then every link looks dead: only when another website answers afterwards, or an
+ * address that is always there ([control]), does it count. Otherwise the round waits and tries those links again.
+ */
+class LinkRound<L>(
+    private val site: (L) -> String, private val host: (L) -> String, private val atOnce: Int = 8,
+    private val waitMs: Long = 10_000, private val patienceMs: Long = 10 * 60_000L, private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val control: suspend () -> Boolean, private val check: suspend (L) -> Tried,
+) {
+    /** The internet didn't come back. */
+    class Offline : Exception()
+    private class Answer<L>(val link: L, val what: Tried, val began: Long, val ended: Long)
+
+    /** @param onWait true while the round waits for the internet */
+    suspend fun run(links: List<L>, onWait: (Boolean) -> Unit = {}, onDone: suspend (L, Tried) -> Unit) = coroutineScope {
+        val queue = ArrayDeque(links); val busy = HashSet<String>(); val answers = Channel<Answer<L>>(Channel.UNLIMITED); val silent = ArrayList<Answer<L>>()
+        val nowhere = HashMap<String, Int>(); val tooMany = HashMap<String, Int>()
+        var active = 0; var blockedUntil = Long.MIN_VALUE
+        suspend fun dead(l: List<Answer<L>>) { for (a in l) { if ((a.what as Tried.Silence).nowhere) nowhere.merge(host(a.link), 1, Int::plus); onDone(a.link, Tried.Bad(LinkResult.Why.NOT_THERE)) } }
+        suspend fun settle() {
+            if (control()) { val l = silent.toList(); silent.clear(); dead(l); return }
+            silent.asReversed().forEach { queue.addFirst(it.link) }; silent.clear()
+            onWait(true); val since = now()
+            while (true) { delay(waitMs); if (control()) break; if (now() - since > patienceMs) throw Offline() }
+            blockedUntil = now(); onWait(false)
+        }
+        while (queue.isNotEmpty() || active > 0 || silent.isNotEmpty()) {
+            while (active < atOnce) {
+                val i = queue.indexOfFirst { site(it) !in busy }; if (i < 0) break
+                val l = queue.removeAt(i); val s = site(l)
+                // A website that isn't there, or asked to be left alone, isn't asked again and again.
+                if ((nowhere[host(l)] ?: 0) >= 2) { onDone(l, Tried.Bad(LinkResult.Why.NOT_THERE)); continue }
+                if ((tooMany[s] ?: 0) >= 2) { onDone(l, Tried.NotNow); continue }
+                busy += s; active++
+                launch { val t = now(); answers.send(Answer(l, check(l), t, now())) }
+            }
+            if (active == 0) { if (silent.isNotEmpty()) settle(); continue }
+            val a = answers.receive(); active--; busy -= site(a.link)
+            when (a.what) {
+                is Tried.Silence -> if (a.began <= blockedUntil) queue.addFirst(a.link) else { silent += a; if (silent.size >= SILENCES) settle() }
+                Tried.NotNow -> { tooMany.merge(site(a.link), 1, Int::plus); onDone(a.link, a.what) }
+                else -> {
+                    onDone(a.link, a.what)
+                    // The internet worked when this one was asked: those that were silent before it are dead.
+                    val l = silent.filter { it.ended <= a.began && site(it.link) != site(a.link) }
+                    if (l.isNotEmpty()) { silent.removeAll(l.toSet()); dead(l) }
+                }
+            }
+        }
+    }
+
+    private companion object { const val SILENCES = 6 }
+}
+
 /** "Check channels": opens every link just far enough to see that the broadcast comes, on your own connection. */
-class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null, /** null: no network; else whether Android has found the internet behind it */ private val network: () -> Boolean? = { true }) {
+class ChannelTest(
+    http: OkHttpClient, private val repo: TvRepository? = null, private val scope: CoroutineScope? = null,
+    /** null: no network; else whether Android has found the internet behind it */ private val network: () -> Boolean? = { true },
+    /** something that a check would disturb: a recording */ private val recording: () -> Boolean = { false },
+    /** a check began: keeps the app going while it runs */ private val onStart: () -> Unit = {},
+) {
     private val http = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
+    /** Why a check ended before its end. What it had found is kept, and it can go on from there. */
+    enum class Stopped { BY_YOU, CHANNEL_OPENED, RECORDING, TOO_LONG, OFFLINE }
+
     /** A check that runs or has run: what was asked for stays the same while it lasts. */
-    data class Run(val total: Int = 0, val done: Int = 0, val running: Boolean = false, val bad: List<LinkResult> = emptyList(), val finishedAt: Long = 0, val cancelled: Boolean = false, /** the internet went away: nothing was concluded */ val offline: Boolean = false)
+    data class Run(val total: Int = 0, val done: Int = 0, val fine: Int = 0, val running: Boolean = false, /** waits for the internet */ val waiting: Boolean = false, val finishedAt: Long = 0, val stopped: Stopped? = null, /** milliseconds it will still take, by how it went so far */ val leftMs: Long? = null)
     private val _run = MutableStateFlow(Run())
     val state: StateFlow<Run> = _run.asStateFlow()
     private var job: Job? = null
     /** Which run the state belongs to: a stopped one has nothing more to say. */
     @Volatile private var number = 0
+    private inline fun say(me: Int, crossinline f: (Run) -> Run) = _run.update { if (me == number) f(it) else it }
+    /** Since when the app isn't on the screen (0: it is). */
+    @Volatile var awaySince = 0L
 
-    /** Checks every link of [channels]; the channels where none answers are remembered for the filter. */
-    fun start(channels: List<TvChannel>) = begin(channels.flatMap { c -> c.sources.indices.map { c to it } }, emptyList(), channels.map { it.id }.toSet(), channels.size)
+    private class Link(val channel: TvChannel, val source: Int, val key: String) { val s get() = channel.sources[source] }
 
-    /** Only the links that failed last time. */
-    fun retryFailed() { val bad = _run.value.bad; if (bad.isNotEmpty()) begin(bad.map { it.channel to it.source }, bad, bad.map { it.channel.id }.toSet(), null) }
+    private fun links(channels: List<TvChannel>, fits: (LinkState?) -> Boolean): List<Link> {
+        val r = repo ?: return emptyList(); val seen = HashSet<String>()
+        return channels.flatMap { c -> c.sources.indices.mapNotNull { i -> val k = r.links.key(c.sources[i]); if (fits(r.links[c.sources[i]]) && seen.add(k)) Link(c, i, k) else null } }
+    }
 
-    /** The lists changed: what was found out about their old links says nothing any more. */
-    fun forget() { cancel(); _run.value = Run() }
+    /** Which links of a channel to try. */
+    enum class Only { ALL, /** no result yet */ UNCHECKED, /** those that didn't answer */ FAILED }
 
-    fun cancel() { if (job?.isActive != true) return; number++; job?.cancel(); job = null; _run.update { it.copy(running = false, cancelled = it.running) } }
+    /** How many links that would be, and about how long it takes (milliseconds). */
+    fun size(channels: List<TvChannel>, only: Only): Pair<Int, Long> = links(channels) { fits(it, only) }.let { l -> l.size to timeFor(l) }
+    private fun fits(s: LinkState?, only: Only) = when (only) { Only.ALL -> true; Only.UNCHECKED -> s == null; Only.FAILED -> s?.ok == false }
+    private fun timeFor(l: List<Link>): Long = if (l.isEmpty()) 0 else maxOf(l.size / 8, l.groupingBy { TvGuide.siteOf(it.s.url) }.eachCount().values.max()) * 1_800L
 
-    private fun begin(links: List<Pair<TvChannel, Int>>, before: List<LinkResult>, about: Set<String>, checked: Int?) {
-        val sc = scope ?: return
-        job?.cancel(); val me = ++number
-        // (Some networks never let Android confirm that they work: only one that was fine and isn't any more counts as lost.)
-        val fine = network(); val lost = { val n = network(); n == null || fine == true && n == false }
-        _run.value = Run(links.size, 0, true)
+    fun start(channels: List<TvChannel>, only: Only = Only.ALL) = begin(links(channels) { fits(it, only) }, null)
+    /** Goes on with the links a stopped check didn't get to. */
+    fun goOn() {
+        val r = repo ?: return; val d = r.links.data.value; if (d.waiting.isEmpty()) return
+        val by = HashMap<String, Link>(); for (c in r.all.value) for (i in c.sources.indices) r.links.key(c.sources[i]).let { k -> by.putIfAbsent(k, Link(c, i, k)) }
+        begin(d.waiting.mapNotNull { by[it] }, maxOf(d.asked, d.waiting.size))
+    }
+
+    fun stop(why: Stopped = Stopped.BY_YOU) { val j = job ?: return; if (!j.isActive) return; _run.update { if (it.running) it.copy(running = false, waiting = false, stopped = why) else it }; j.cancel() }
+
+    private fun begin(links: List<Link>, asked: Int?) {
+        val sc = scope ?: return; val r = repo ?: return
+        if (links.isEmpty() || job?.isActive == true) return
+        val last = job; val me = ++number
+        val total = asked ?: links.size; val before = total - links.size
+        if (recording()) { _run.value = Run(total, before, stopped = Stopped.RECORDING); return }
+        if (network() == null) { _run.value = Run(total, before, stopped = Stopped.OFFLINE); return }
+        _run.value = Run(total, before, running = true)
+        onStart()
         job = sc.launch {
-            val all = ConcurrentHashMap<String, Boolean>()
-            val results = ArrayList<LinkResult>()
-            run(links) { r ->
-                if (me != number) return@run
-                // (Without internet every link looks dead: the check ends there and says so.)
-                if (!r.ok && lost()) { number++; _run.update { it.copy(running = false, offline = true) }; Diag.log("tv", "channel check stopped: no internet"); throw kotlinx.coroutines.CancellationException("offline") }
-                synchronized(results) { results += r }; _run.update { s -> s.copy(done = s.done + 1, bad = if (r.ok) s.bad else s.bad + r) }; if (r.ok) all[r.channel.id] = true
+            last?.join()
+            val left = LinkedHashSet<String>(links.size * 2); links.forEach { left += it.key }
+            val fresh = HashMap<String, LinkState>(); val whys = HashMap<String, Int>(); var done = 0; var fine = 0; var told = 0L; var saved = System.currentTimeMillis(); val began = System.currentTimeMillis()
+            fun tell() { r.links.put(HashMap(fresh), left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
+            tell(); var end: Stopped? = null
+            try {
+                LinkRound<Link>({ TvGuide.siteOf(it.s.url) }, { TvGuide.hostOf(it.s.url) }, control = { alwaysThere() }) { check(it.s) }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
+                    val now = System.currentTimeMillis(); left -= l.key; done++
+                    when (t) {
+                        is Tried.Fine -> { fine++; fresh[l.key] = LinkState(true, null, t.height, now) }
+                        is Tried.Bad -> { whys.merge(t.why.name.lowercase().replace('_', ' '), 1, Int::plus); fresh[l.key] = LinkState(false, t.why, null, now) }
+                        else -> whys.merge("left for later", 1, Int::plus)
+                    }
+                    if (now - told > 3_000) { tell(); if (now - saved > 15_000) { saved = now; r.links.save() } }
+                    if (awaySince.let { it > 0 && now - it > LONGEST_AWAY_MS }) { end = Stopped.TOO_LONG; throw CancellationException("long enough") }
+                }
+                r.forgetOldCheck()
+            } catch (e: LinkRound.Offline) { end = Stopped.OFFLINE } catch (e: CancellationException) { if (end == null && _run.value.running) end = Stopped.BY_YOU } finally {
+                withContext(NonCancellable) { tell(); r.links.save() }
             }
-            if (me != number) return@launch
-            val now = System.currentTimeMillis()
-            _run.update { it.copy(running = false, finishedAt = now) }
-            // Silent: no link of it answered (on a second try, a link that was fine the first time counts too).
-            val badLinks = before.groupBy { it.channel.id }
-            val silent = about.filter { id -> all[id] != true && (checked != null || badLinks[id].orEmpty().let { b -> b.isNotEmpty() && b.size >= b[0].channel.sources.size }) }.toSet()
-            repo?.checked(about, silent, now, checked)
-            Diag.log("tv", "channel check: ${results.count { it.ok }} of ${links.size} links answered; refused ${results.count { it.why == LinkResult.Why.REFUSED }}, web page ${results.count { it.why == LinkResult.Why.WEB_PAGE }}, not there ${results.count { it.why == LinkResult.Why.NOT_THERE }}, no broadcast ${results.count { it.why == LinkResult.Why.NO_BROADCAST }}")
+            say(me) { it.copy(running = false, waiting = false, finishedAt = System.currentTimeMillis(), stopped = it.stopped ?: end, leftMs = null) }
+            Diag.log("tv", "channel check: $fine of $done links answered" + whys.entries.sortedByDescending { it.value }.joinToString("") { ", ${it.value} ${it.key}" } + (if (left.isNotEmpty()) "; ${left.size} left (${_run.value.stopped?.name?.lowercase()})" else ""))
         }
     }
 
-    /** Eight links at a time, but one after the other on the same website: some services allow a single connection, and a second one would make good channels look dead. */
-    suspend fun run(links: List<Pair<TvChannel, Int>>, onDone: (LinkResult) -> Unit) = coroutineScope {
-        val gate = Semaphore(8); val sites = ConcurrentHashMap<String, Semaphore>()
-        links.map { (c, i) -> async(Dispatchers.IO) {
-            sites.getOrPut(TvGuide.siteOf(c.sources[i].url)) { Semaphore(1) }.withPermit { gate.withPermit { onDone(check(c.sources[i]).let { w -> LinkResult(c, i, w == null, w) }) } }
-        } }.awaitAll()
-        Unit
+    /** For the tests: every link tried once. */
+    suspend fun run(links: List<Pair<TvChannel, Int>>, onDone: (LinkResult) -> Unit) =
+        LinkRound<Pair<TvChannel, Int>>({ (c, i) -> TvGuide.siteOf(c.sources[i].url) }, { (c, i) -> TvGuide.hostOf(c.sources[i].url) }, control = { true }) { (c, i) -> check(c.sources[i]) }
+            .run(links) { (c, i), t -> onDone(LinkResult(c, i, t is Tried.Fine, (t as? Tried.Bad)?.why, (t as? Tried.Fine)?.height)) }
+
+    /** Whether this device reaches the internet at all right now: Android's own test address answers with nothing. */
+    private suspend fun alwaysThere(): Boolean = CONTROL.any { u -> try { withCalls { calls -> calls.add(http.newCall(Request.Builder().url(u).build())).execute().use { it.code in 200..399 } } } catch (e: CancellationException) { throw e } catch (_: Exception) { false } }
+
+    private suspend fun check(s: TvSource): Tried = withContext(Dispatchers.IO) {
+        try {
+            when (val a = fetch(s.url, s)) {
+                is Answer.Bad -> Tried.Bad(a.why)
+                is Answer.Data -> Tried.Fine(null)
+                is Answer.Playlist -> if (HlsText.isMaster(a.text)) {
+                    // One broken version doesn't make a channel silent: the next ones are tried as well.
+                    val v = HlsText.versions(a.text, a.url).distinctBy { it.url }.sortedBy { it.bandwidth }
+                    var why: LinkResult.Why? = LinkResult.Why.NO_BROADCAST
+                    for (x in v.take(3)) { why = piece(fetch(x.url, s), s); // (A refusal is the service's answer: its other versions aren't asked for.)
+                        if (why == null || why == LinkResult.Why.REFUSED) break }
+                    if (why == null) Tried.Fine(v.mapNotNull { it.height }.maxOrNull()) else Tried.Bad(why)
+                } else piece(a, s)?.let { Tried.Bad(it) } ?: Tried.Fine(null)
+            }
+        } catch (e: CancellationException) { throw e } catch (_: TooMany) { Tried.NotNow } catch (e: Exception) { Tried.Silence(e is java.net.UnknownHostException) }
     }
 
-    /** Null when the broadcast came. */
-    private suspend fun check(s: TvSource): LinkResult.Why? = try {
-        when (val a = fetch(s.url, s)) {
-            is Answer.Bad -> a.why
-            is Answer.Data -> null
-            is Answer.Playlist -> if (HlsText.isMaster(a.text)) {
-                // One broken version doesn't make a channel silent: the next ones are tried as well.
-                val v = HlsText.versions(a.text, a.url).distinctBy { it.url }.sortedBy { it.bandwidth }
-                var why: LinkResult.Why? = LinkResult.Why.NO_BROADCAST
-                for (x in v.take(3)) { why = piece(fetch(x.url, s), s); // (A refusal is the service's answer: its other versions aren't asked for.)
-                    if (why == null || why == LinkResult.Why.REFUSED) break }
-                why
-            } else piece(a, s)
-        }
-    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { LinkResult.Why.NOT_THERE }
+    private class TooMany : Exception()
 
     private suspend fun piece(a: Answer, s: TvSource): LinkResult.Why? = when (a) {
         is Answer.Bad -> a.why
@@ -118,6 +222,7 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
     private suspend fun fetch(url: String, s: TvSource): Answer = withCalls { calls ->
         val req = Request.Builder().url(url).apply { s.userAgent?.let { header("User-Agent", it) }; s.referrer?.let { header("Referer", it) } }.build()
         calls.add(http.newCall(req)).execute().use { r ->
+            if (r.code == 429 || r.code == 509) throw TooMany()
             if (!r.isSuccessful) return@use Answer.Bad(if (r.code in REFUSALS) LinkResult.Why.REFUSED else LinkResult.Why.NOT_THERE)
             val src = r.body?.source() ?: return@use Answer.Bad(LinkResult.Why.NO_BROADCAST)
             src.request(4 * 1024)
@@ -129,5 +234,11 @@ class ChannelTest(http: OkHttpClient, private val repo: TvRepository? = null, pr
                 else -> Answer.Data
             }
         }
+    }
+
+    private companion object {
+        /** Android gives an app six hours a day in the background, for all such work together. */
+        const val LONGEST_AWAY_MS = 2 * 3600_000L
+        val CONTROL = listOf("https://connectivitycheck.gstatic.com/generate_204", "https://www.google.com/generate_204")
     }
 }

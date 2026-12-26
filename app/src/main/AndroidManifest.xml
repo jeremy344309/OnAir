@@ -72,6 +72,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- The channel check goes on while the app isn't on the screen. -->
+        <service
+            android:name=".tv.ChannelCheckService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Quick Settings tile: play or pause the last station. -->
         <service
             android:name=".playback.PlayTile"

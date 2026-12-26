@@ -121,7 +121,7 @@ class Build220DeviceTest {
     }
 
     private suspend fun filter() {
-        toTv(); s.tap("Any language"); delay(800); s.shot("12_filter"); s.tap("English"); delay(500); s.shot("13_filter_english"); val n = com.israeliradio.app.tv.TvBrowse(c.tvChannels.channels.value, TvFilter(setOf("en"))).shown.size
+        toTv(); s.tap("Filter channels"); delay(800); s.shot("12_filter"); s.tap("English"); delay(500); s.shot("13_filter_english"); val n = com.israeliradio.app.tv.TvBrowse(c.tvChannels.channels.value, TvFilter(setOf("en"))).shown.size
         s.tap("Show $n channels"); delay(600); s.seen("English"); s.shot("14_filtered"); s.must(s.gone("Israel"), "no Hebrew channels left")
         c.tvChannels.edit { it.copy(filter = TvFilter(setOf("ko"))) }; s.seen("Clear filter"); s.shot("15_nothing_left"); s.tap("Clear filter"); s.seen("Israel")
     }
@@ -138,14 +138,14 @@ class Build220DeviceTest {
         s.fresh(); s.must(s.find("Pause", 400) == null && s.find("Full screen", 400) == null, "the buttons on the picture fade, and the tag with them")
         s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(500); s.shot("19_controls"); s.seen("Full screen", 1_500); s.seen("In favorites"); s.seen("Next on"); s.reach("More from Israel")
         val i = c.tv.info.value; s.log("info: $i"); s.must(i?.width != null && i.videoFormat != null && i.audioFormat != null && i.bitrate != null, "stream details are known")
-        s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(400); if (s.find("Channels", 600) == null) s.dev.click(s.w / 2, (s.h * .16f).toInt()); s.tap("Channels"); delay(1_200); s.shot("20_back_in_list"); s.seen("All 6"); s.must(c.tv.state.value.playing, "and the picture goes on in the small bar"); s.seen("Close the channel")
+        s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(400); if (s.find("Channels", 600) == null) s.dev.click(s.w / 2, (s.h * .16f).toInt()); s.tap("Channels"); delay(1_200); s.shot("20_back_in_list"); s.seen("All 6"); s.must(c.tv.state.value.playing, "and the picture goes on in the small bar"); s.seen("Stop watching")
         // CH+ goes through the list it was opened from.
         val order = c.tvChannels.channels.value.filter { it.country == "IL" }.map { it.id }; s.must(c.tv.zapList == order, "CH+ stays in this country")
-        s.dev.findObject(By.desc("Close the channel"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500); s.must(s.find("Options", 2_000) != null, "the small bar leads back to the picture")
+        s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500); s.must(s.find("Channel settings", 2_000) != null, "the small bar leads back to the picture")
     }
 
     private suspend fun options() {
-        s.tap("Options"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Country and category")) s.seen(t, 1_500)
+        s.tap("Channel settings"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Country and category")) s.seen(t, 1_500)
         s.tap("Subtitles"); delay(700); s.shot("22_subtitles"); s.tap("English"); s.must(until(5_000) { c.tv.state.value.subtitles.any { it.selected } }, "subtitles on"); delay(800)
         s.tap("Picture quality"); delay(500); s.shot("23_quality"); val low = c.tv.state.value.heights.last(); s.tap("${low}p"); s.must(until(40_000) { shownHeight() == low }, "smallest picture chosen: ${shownHeight()}")
         s.reach("Stream details"); s.tap("Stream details"); delay(800); s.shot("24_details"); s.seen("Press any line"); s.back(); delay(400); s.back()
@@ -169,11 +169,11 @@ v2.m3u8
     }
 
     private suspend fun fullScreen() {
-        main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); s.front(); if (s.find("Options", 1_500) == null) { toTv(); s.dev.findObject(By.desc("Close the channel"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000) }
+        main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); s.front(); if (s.find("Channel settings", 1_500) == null) { toTv(); s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000) }
         s.dev.setOrientationLeft(); delay(3_500); s.must(s.w > s.h, "on its side"); s.dev.click(s.w / 2, s.h / 3); delay(700); s.shot("25_full")
         val before = c.tv.state.value.channel?.id; s.dev.swipe(s.w / 2, (s.h * .7f).toInt(), s.w / 2, (s.h * .25f).toInt(), 12); delay(1_500); s.must(c.tv.state.value.channel?.id != before, "swiping up changes the channel")
         s.dev.click(s.w / 2, s.h / 3); delay(500); if (s.find("Lock touch", 800) == null) s.dev.click(s.w / 2, s.h / 3); s.tap("Channels"); delay(1_200); s.shot("26_full_channels"); s.tap("Close")
-        s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation(); s.must(s.find("Options", 3_000) != null, "upright again: the watching page"); s.shot("27_upright")
+        s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation(); s.must(s.find("Channel settings", 3_000) != null, "upright again: the watching page"); s.shot("27_upright")
     }
 
     private suspend fun trouble() {
@@ -228,7 +228,7 @@ v2.m3u8
         s.must(until(8_000) { c.tv.state.value.channel == null }, "the radio starts: TV stops"); s.must(until(25_000) { main { controller.isPlaying } }, "radio plays"); delay(17_000)
         main { c.tv.play(channel("Harbor")) }; s.must(until(6_000) { !main { controller.playWhenReady } }, "TV starts: the radio pauses"); opens("Harbor TV")
         // Sound only, with the phone's own home screen open.
-        s.front(); if (s.find("Sound only", 1_500) == null) { s.dev.findObject(By.desc("Close the channel"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500) }; s.tap("Sound only"); delay(1_200); s.shot("46_sound_only"); s.dev.pressHome(); delay(7_000); s.must(c.tv.state.value.soundOnly && c.tv.state.value.playing, "sound goes on in the background")
+        s.front(); if (s.find("Sound only", 1_500) == null) { s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500) }; s.tap("Sound only"); delay(1_200); s.shot("46_sound_only"); s.dev.pressHome(); delay(7_000); s.must(c.tv.state.value.soundOnly && c.tv.state.value.playing, "sound goes on in the background")
         s.front(); s.tap("Show picture"); s.must(until(20_000) { c.tv.state.value.picture }, "the picture comes back")
     }
 
@@ -284,7 +284,7 @@ v2.m3u8
             s.sh("settings put system font_scale ${x.scale}"); c.user.setTheme(if (x.night) "DARK" else "LIGHT"); c.user.setLook(if (x.night) "NIGHT" else "DAY"); s.front(); language(x.lang); s.front(); delay(1_500)
             val he = x.lang == "he"; fun t(e: String, h: String) = if (he) h else e
             s.tap(t("Home", "בית")); delay(1_500); s.shot("${n}_home"); s.tap(t("Settings", "הגדרות")); delay(900); s.shot("${n}_settings"); s.reach(t("Player", "נגן")); s.tap(t("Player", "נגן")); delay(900); s.shot("${n}_settings_player"); s.back(); s.back(); s.tap(t("TV", "טלוויזיה")); delay(1_500); s.shot("${n}_tv"); s.reach(t("Israel", "ישראל")); s.tap(t("Israel", "ישראל")); delay(1_500); s.shot("${n}_israel")
-            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Close the channel", "סגירת הערוץ")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Options", "אפשרויות")); s.tap(t("Options", "אפשרויות")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
+            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Stop watching", "הפסקת הצפייה")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Channel settings", "אפשרויות")); s.tap(t("Channel settings", "אפשרויות")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
             s.tap(t("Guide", "לוח")); delay(2_500); s.shot("${n}_guide"); s.tap(t("All channels", "כל הערוצים")); delay(700); s.shot("${n}_filter"); s.back(); s.back(); main { c.tv.stop() }; s.tap(t("My media", "המדיה שלי")); delay(900); s.shot("${n}_media"); s.tap(t("Radio", "רדיו")); delay(1_200); s.shot("${n}_radio")
             if (x.small) { s.sh("wm size reset"); s.sh("wm density 420"); delay(2_000) }
         }

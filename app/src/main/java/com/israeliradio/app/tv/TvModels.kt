@@ -13,6 +13,8 @@ data class TvSource(
     val referrer: String? = null,
     /** A different version of the channel (burnt-in subtitles): used by itself only when nothing else works. */
     val special: Boolean = false,
+    /** What the list says about its picture, in lines (1080); null: nothing. */
+    val quality: Int? = null,
 ) {
     override fun toString() = "TvSource(…)"
 }
@@ -23,6 +25,8 @@ data class RawChannel(
     val userAgent: String? = null, val referrer: String? = null,
     /** What the list says about the channel's country and language, as written there. */
     val country: String? = null, val language: String? = null,
+    /** Lines of the picture, when the list says. */
+    val quality: Int? = null,
 ) {
     override fun toString() = "RawChannel($number)"
 }
@@ -116,8 +120,8 @@ data class ChannelMemory(
 
 /** The languages and kinds of channels to show. Empty: everything. */
 @Serializable
-data class TvFilter(val languages: Set<String> = emptySet(), val scheduled: Boolean = false, val answering: Boolean = false) {
-    val active: Boolean get() = languages.isNotEmpty() || scheduled || answering
+data class TvFilter(val languages: Set<String> = emptySet(), val scheduled: Boolean = false, val answering: Boolean = false, /** the least picture height wanted ([TvQuality.HD] …), 0: any */ val picture: Int = 0) {
+    val active: Boolean get() = languages.isNotEmpty() || scheduled || answering || picture > 0
 }
 
 /** Everything about TV that you chose. Holds no links, so it can go into a backup file. */
@@ -127,6 +131,8 @@ data class TvPrefs(
     val recent: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val order: List<String> = emptyList(),
+    /** How the channels are put in order. Null: never chosen ([sorting]). */
+    val sort: TvSort? = null,
     val groupNames: Map<String, String> = emptyMap(),
     val channels: Map<String, ChannelMemory> = emptyMap(),
     val last: String? = null,
@@ -136,6 +142,8 @@ data class TvPrefs(
     val guideOnMobile: Boolean = false,
     /** Mini window by itself when you leave the app while watching. */
     val autoPip: Boolean = true,
+    /** The screen goes off while you watch: the sound goes on, and the picture is back when you are. */
+    val screenOffSound: Boolean = true,
     /** Pictures of what is on in the channel lists. */
     val thumbnails: Boolean = true,
     val filter: TvFilter = TvFilter(),
@@ -148,13 +156,22 @@ data class TvPrefs(
     val guideTimeline: Boolean = false,
     /** Guides show Israel's time instead of the phone's. */
     val israelTime: Boolean = false,
-    /** When the channels were last checked, and those that didn't answer on any link. */
+    /**
+     * When the channels were last checked, and those that didn't answer on any link. Pages read them
+     * from [LinkBook]; what is stored here is from before 2.5.
+     */
     val checkedAt: Long = 0,
     val silent: Set<String> = emptySet(),
     val checkedCount: Int = 0,
     /** Hours to shift each guide's times by (guide link's hash → hours). */
     val guideShift: Map<String, Int> = emptyMap(),
-)
+) {
+    /** The order in use: an order made by hand before there was a choice stays. */
+    val sorting: TvSort get() = sort ?: if (order.isNotEmpty()) TvSort.OWN else TvSort.NUMBER
+    /** 2.4 took a check that Android had cut off for an answer: when more than half "didn't answer", nothing is known. */
+    fun withoutBadCheck(silentShown: Int = silent.size): TvPrefs =
+        if (silent.isNotEmpty() && silentShown * 2 > checkedCount) copy(silent = emptySet(), checkedAt = 0, checkedCount = 0, filter = filter.copy(answering = false)) else this
+}
 
 /** One programme of the guide. Times in milliseconds since 1970. */
 data class TvProgram(val channel: String, val start: Long, val end: Long, val title: String, val text: String? = null) {

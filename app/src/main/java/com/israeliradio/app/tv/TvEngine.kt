@@ -177,7 +177,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly) {
         if (channel.sources.isEmpty()) return
         val mem = repo.memory(channel.id)
-        order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: 0)
+        order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel)) { i -> repo.isDead(channel.sources[i]) }
         opening(channel, order.first())
         pauseRadio()
         val before = _state.value.channel
@@ -202,7 +202,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         repo.watched(channel.id)
         report.open(channel, order.first())
         startTicking()
-        if (soundOnly) startService()
+        if (soundOnly || staysOn()) startService()
     }
 
     /** The channel's name and number go into the log: never its link. */
@@ -336,14 +336,15 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
     private var picked: Int? = null
     private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return
-        picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == 0) null else linkKey(l)) } } }
+        picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == 0 && !repo.isDead(l)) null else linkKey(l)) } } }
 
-    fun setSoundOnly(on: Boolean) {
+    fun setSoundOnly(on: Boolean) { asleep = false; soundOnly(on) }
+    private fun soundOnly(on: Boolean) {
         val p = exo ?: return
         _state.update { it.copy(soundOnly = on, picture = if (on) false else it.picture) }
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
         freeze.reset()
-        if (on) startService() else stopService()
+        if (on || staysOn()) startService() else stopService()
     }
 
     /** At most this height (null = automatic), until another channel is opened. */
@@ -384,26 +385,58 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     // ---------------------------------------------------------------- leaving and coming back
 
+    /** The picture went away because the screen did: it comes back by itself. */
+    private var asleep = false
+    private var leaving: Job? = null
+    private val isBox by lazy { isTelevision(context) }
+    private fun screenOn() = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+    /**
+     * The sound may have to go on with the screen off. Android lets it only when the app's service
+     * runs already, so on a phone the service starts together with the picture.
+     */
+    private fun staysOn() = !isBox && repo.prefs.value.screenOffSound && !com.israeliradio.app.data.Quiet.on
+
     /** The app isn't visible any more (a mini window counts as visible). */
     fun onBackground(isBox: Boolean) {
         val s = _state.value
         if (s.channel == null || (s.soundOnly && !isBox)) return
         if (isBox) { stop(); return }
+        if (staysOn() && s.wantsToPlay && !s.gaveUp) {
+            // Only the screen went off. (Now and then Android says so a moment later.)
+            if (!screenOn()) { sleep(); return }
+            leaving?.cancel(); leaving = scope.launch { delay(350); if (!screenOn()) sleep() else left() }
+            return
+        }
+        left()
+    }
+
+    private fun sleep() {
+        val s = _state.value; if (s.channel == null || s.soundOnly || !s.wantsToPlay || s.gaveUp) { if (s.channel != null && !s.soundOnly) left(); return }
+        Diag.log("tv", "${label(s.channel)}: the screen went off, the sound goes on")
+        asleep = true; soundOnly(true)
+    }
+
+    private fun left() {
+        val s = _state.value; if (s.channel == null) return
+        leaving = null
         autoPaused = s.wantsToPlay && !s.gaveUp
         Diag.log("tv", "${label(s.channel)}: the app was left")
         pausedAt = now(); awayAt = pausedAt
         // Nobody sees it: nothing loads, nothing ticks, nothing is tried again, and a headset's button goes to the radio.
         ticker?.cancel(); stepJob?.cancel(); waitForInternet(false); wake.release()
         exo?.let { it.playWhenReady = false; it.stop() }
+        stopService()
         session?.release(); session = null
     }
 
     /** The mini window was closed by its X: that means "enough". */
-    fun dismissed() { autoPaused = false }
+    fun dismissed() { if (leaving?.isActive == true) { leaving?.cancel(); left() }; autoPaused = false }
 
     fun onForeground() {
+        val back = leaving?.isActive == true; leaving?.cancel(); leaving = null
+        if (asleep) { asleep = false; if (_state.value.channel != null) { Diag.log("tv", "${label(_state.value.channel)}: the picture is back"); soundOnly(false) }; return }
         val s = _state.value
-        if (s.channel == null || s.soundOnly) return
+        if (s.channel == null || s.soundOnly || back) return
         exo?.let { openSession(it) }
         if (!autoPaused) return
         autoPaused = false
@@ -418,6 +451,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val c = _state.value.channel ?: return
         previousId = c.id
         report.close(c)
+        leaving?.cancel(); asleep = false
         ticker?.cancel(); stepJob?.cancel(); autoPaused = false; wake.release()
         stopService()
         session?.release(); session = null
@@ -737,6 +771,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             // (The same size all the time: a picture that has just changed starts counting again.)
             if (h != steadyHeight) { steadyHeight = h; steadyPicture = 0 }
             val key = s.channel.sources.getOrNull(s.source)?.let(::linkKey)
+            if (steadyPicture == 7) s.channel.sources.getOrNull(s.source)?.let(repo::linkPlayed)
             if (++steadyPicture == 8 && key != null && repo.memory(s.channel.id).seenBy[key] != h) repo.remember(s.channel.id) { m -> m.copy(seenHeight = h, seenBy = (m.seenBy.filterKeys { k -> k.length > 3 } + (key to h))) }
         } else steadyPicture = 0
     }

@@ -125,7 +125,7 @@ https://a.example/4.m3u8
     @Test fun filteredAndSortedOnce() {
         val l = listOf(ch("a", country = "FR", category = "news", lang = "fr"), ch("b"), ch("c", category = "sports", sub = "Soccer"), ch("d", category = "sports"), ch("e", country = "US", category = "news", lang = "en"), ch("f", country = null, category = null), ch("g", country = "INT", category = "Boats"), ch("h", country = "US", category = "movies", lang = "en"))
         val b = TvBrowse(l)
-        assertEquals(listOf("IL", "US", "FR", "INT", ""), b.countries.map { it.key }); assertEquals(3, b.countries[0].count)
+        assertEquals(listOf("IL", "FR", "US", "INT", ""), b.countries.map { it.key }); assertEquals(3, b.countries[0].count)
         assertEquals(listOf("general", "news", "movies", "sports", "Boats", ""), b.categories.map { it.key }); assertEquals(listOf("general", "sports"), b.countries[0].inside.map { it.key })
         assertEquals(listOf("c", "d"), b.list("IL", "sports").map { it.id }); assertEquals(listOf("c"), b.list(null, "sports", "soccer").map { it.id }); assertEquals(1, b.subs("IL", "sports").size); assertTrue(b.subs("IL", null).isEmpty())
         val f = TvBrowse(l, TvFilter(setOf("en", "fr")))

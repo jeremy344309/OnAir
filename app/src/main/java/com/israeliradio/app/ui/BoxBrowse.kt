@@ -105,7 +105,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
         when (mode) {
             BoxMode.GUIDE -> { val b = rememberBrowse(); BoxGuide(tv = true, compact = false, channels = b.shown, onTv = { place.channel = it.id; onWatch(it, b.shown) }, onRadio = {}, onHold = { hold = it }) }
             BoxMode.FAVORITES -> BoxFavorites(place, favorites, { hold = it }) { onWatch(it, favorites) }
-            else -> BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
+            else -> if (rememberBrowse().channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
         }
     }
     hold?.let { BoxChannelMenu(it, mode == BoxMode.FAVORITES) { hold = null } }
@@ -170,6 +170,7 @@ private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, s
     val part = p.key.substringAfter(PART, "")
     BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
         Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!category && p.key != ALL && part.isEmpty()) Flag(p.key, Modifier.padding(end = 9.dp), 18.dp)
             Text(if (p.key == ALL) stringResource(all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(p.count.toString(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
@@ -202,6 +203,7 @@ private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Bo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ch.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg.copy(alpha = .75f), maxLines = 1, modifier = Modifier.padding(end = 8.dp)) }
                 Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                QualityTag(ch.id, Modifier.padding(start = 7.dp), fg.copy(alpha = .85f))
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(14.dp))
             }
             Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))

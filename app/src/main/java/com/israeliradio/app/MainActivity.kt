@@ -115,7 +115,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         container.deviceCheck.activity = this
-        container.updates.foreground = true
+        container.updates.foreground = true; container.tvTest.awaySince = 0
+        container.tvChannels.shownIn(resources.configuration.locales[0].language.let { it == "he" || it == "iw" })
         vm.onForeground()
         container.tv.onForeground()
     }
@@ -126,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         container.updates.foreground = false
         // The screen lets go of a paused player when the app is in the background, so the player
         // can close after a long pause (Settings) instead of being held open by the screen.
-        if (!isChangingConfigurations) { vm.onBackground(); container.tv.onBackground(container.isTvBox) }
+        if (!isChangingConfigurations) { container.tvTest.awaySince = System.currentTimeMillis(); vm.onBackground(); container.tv.onBackground(container.isTvBox) }
     }
 
     override fun onResume() {

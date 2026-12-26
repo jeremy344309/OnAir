@@ -32,6 +32,8 @@ class TvService : MediaSessionService() {
                 setShowBadge(false); setSound(null, null); enableVibration(false)
             })
         }
+        // (Android may refuse to let a service come to the front from the background: the log says so instead of a crash.)
+        setListener(object : Listener { override fun onForegroundServiceStartNotAllowedException() { com.israeliradio.app.Diag.log("tv", "Android didn't let the sound go on in the background") } })
         setMediaNotificationProvider(
             PlaybackNotifications.PublicProvider(
                 DefaultMediaNotificationProvider.Builder(this).setNotificationId(4102).setChannelId(CHANNEL).setChannelName(R.string.tv_notification_channel)

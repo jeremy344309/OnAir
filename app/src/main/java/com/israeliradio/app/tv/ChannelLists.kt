@@ -51,6 +51,9 @@ object ChannelLists {
             // Another name for the same guide channel, or half of the name ("News 5 | חדשות 5" → "News 5").
             { c -> c.guideId?.let { spare(c) + "|g|" + it.lowercase() } },
             { c -> spare(c) + "|h|" + normalizeName(c.names.first()) },
+            // The same name but for a quality word ("News 5 HD"), then the same name with another country beside it.
+            { c -> Joined.withoutQuality(c.name).ifEmpty { null }?.let { spare(c) + "|q|" + it } },
+            { c -> spare(c) + "|" + name(c) },
         )
         val from = arrayOfNulls<TvChannel>(new.size); val fromList = IntArray(new.size) { -1 }; val gone = LinkedHashSet(old.indices.toList())
         for ((level, k) in keys.withIndex()) {
@@ -61,7 +64,9 @@ object ChannelLists {
                 val key = k(new[i]) ?: continue; val l = open[key] ?: continue
                 // (These two say less: only when there is no doubt on either side.)
                 if (level >= 4 && (l.size != 1 || asks[key] != 1)) continue
-                val at = l.removeFirstOrNull() ?: continue
+                // Two channels of one name in two countries are two channels; one whose country nobody says may be either.
+                fun fits(o: TvChannel) = level == keys.lastIndex || o.country == null || new[i].country == null || o.country == new[i].country
+                val at = (l.firstOrNull { old[it].country != null && old[it].country == new[i].country } ?: l.firstOrNull { fits(old[it]) } ?: continue).also { l.remove(it) }
                 from[i] = old[at]; fromList[i] = inList[at]; gone -= at
             }
         }

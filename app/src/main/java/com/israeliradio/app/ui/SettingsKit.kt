@@ -121,37 +121,65 @@ fun SettingsNote(text: String) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m))
 }
 
-data class ChoiceOption<T>(val value: T, val label: String, val desc: String? = null)
+/** @param best why this one is recommended; null: it isn't */
+data class ChoiceOption<T>(val value: T, val label: String, val desc: String? = null, val best: String? = null)
 
-/** One choice from a list, in a dialog. */
+/** The mark on the choice that is better for most people. The reason stands under it. */
 @Composable
-fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T, onDismiss: () -> Unit, onPick: (T) -> Unit) {
+fun BestMark(modifier: Modifier = Modifier) {
+    Text(stringResource(R.string.recommended), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1,
+        modifier = modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 3.dp))
+}
+
+/** A choice's words: its name, what it does, and (on the recommended one) the mark with the reason. */
+@Composable
+fun ChoiceWords(label: String, desc: String?, best: String?) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        if (best != null) BestMark(Modifier.padding(top = 4.dp, bottom = 2.dp))
+        val soft = MaterialTheme.colorScheme.onSurfaceVariant
+        best?.ifEmpty { null }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface) }
+        desc?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = soft) }
+    }
+}
+
+/**
+ * One choice from a list, in a dialog.
+ * @param note what a change does, or that it is a matter of taste
+ */
+@Composable
+fun <T> ChoiceDialog(title: String, options: List<ChoiceOption<T>>, selected: T, onDismiss: () -> Unit, note: String? = null, onPick: (T) -> Unit) {
+    val long = options.size > 25
+    var q by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    @Composable fun row(i: Int, o: ChoiceOption<T>) = PressRow(
+        RowAct.Choose(o.value == selected) { onPick(o.value); onDismiss() }, Modifier.clip(MaterialTheme.shapes.medium).boxFirst(o.value == selected || i == 0 && options.none { it.value == selected }),
+        least = 48.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (LocalBox.current) 14.dp else 0.dp, vertical = Spacing.s),
+    ) {
+        RadioButton(selected = o.value == selected, onClick = null)
+        Spacer(Modifier.width(Spacing.m))
+        ChoiceWords(o.label, o.desc, o.best)
+    }
+    @Composable fun said() { note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Spacing.s)) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
-                options.forEachIndexed { i, o ->
-                    PressRow(
-                        RowAct.Choose(o.value == selected) { onPick(o.value); onDismiss() }, Modifier.clip(MaterialTheme.shapes.medium).boxFirst(o.value == selected || i == 0 && options.none { it.value == selected }),
-                        least = 48.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (LocalBox.current) 14.dp else 0.dp, vertical = Spacing.s),
-                    ) {
-                        RadioButton(selected = o.value == selected, onClick = null)
-                        Spacer(Modifier.width(Spacing.m))
-                        Column {
-                            Text(o.label, style = MaterialTheme.typography.bodyLarge)
-                            o.desc?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
-                }
-            }
+            // A long list (every country) is searched, and only the rows in sight are drawn.
+            if (long) Column {
+                said()
+                val list = androidx.compose.runtime.remember(options, q) { if (q.isBlank()) options else options.filter { it.label.contains(q.trim(), true) } }
+                if (!LocalBox.current) SearchField(q, { q = it }, stringResource(R.string.find_in_list), Modifier.padding(bottom = Spacing.s))
+                val at = androidx.compose.foundation.lazy.rememberLazyListState((options.indexOfFirst { it.value == selected } - 2).coerceAtLeast(0))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.selectableGroup().heightIn(max = 420.dp), at) { items(list.size) { i -> row(i, list[i]) } }
+            } else Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) { said(); options.forEachIndexed { i, o -> row(i, o) } }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
 /** Buttons row inside a group. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsButtons(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { content() }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { content() }
 }

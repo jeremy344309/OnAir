@@ -68,7 +68,7 @@ class Build221DeviceTest {
             }
             s.step("a refusal ends it") {
                 main { c.tv.stop() }; server.paths.clear(); main { c.tv.play(channel("Members Only")) }; s.must(until(25_000) { c.tv.state.value.refused }, "refused is said at once (${c.tv.state.value.step})"); delay(6_000)
-                s.must(server.paths.count { it == "/refused.m3u8" } == 1, "asked once: ${server.paths.toList()}"); s.front(); s.tap("TV"); delay(500); if (s.find("Options", 800) == null) s.dev.findObject(androidx.test.uiautomator.By.desc("Close the channel"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000); s.seen("This channel refused to play"); s.seen("Try again"); s.shot("06_refused")
+                s.must(server.paths.count { it == "/refused.m3u8" } == 1, "asked once: ${server.paths.toList()}"); s.front(); s.tap("TV"); delay(500); if (s.find("Channel settings", 800) == null) s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000); s.seen("This channel refused to play"); s.seen("Try again"); s.shot("06_refused")
                 s.must(c.tv.info.value?.reason == com.israeliradio.app.tv.TvStreamInfo.Reason.REFUSED, "and the details say why")
                 // In the middle of watching, with a second link waiting: it still ends there. The other link only by a press.
                 val n = channel("North One"); main { c.tv.play(n) }; plays("North One"); val spare = n.sources.indexOfFirst { "spare" in it.url }; server.mainRefused = true; s.must(until(60_000) { c.tv.state.value.refused }, "a refusal while watching (${c.tv.state.value.step})"); server.paths.clear(); delay(8_000)

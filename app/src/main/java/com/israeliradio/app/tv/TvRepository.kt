@@ -57,7 +57,7 @@ class ListPreview(
  * The playlists hold private links, so they are kept where Android's own backup doesn't reach.
  */
 class TvRepository(private val context: Context, private val http: OkHttpClient, private val scope: CoroutineScope) {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = false }
     private val dir = File(context.noBackupFilesDir, "tv").apply { mkdirs() }
     private val listFile = File(dir, "lists.json")
     /** The lists as they were before the last change, for one step back. */
@@ -65,6 +65,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** The same while a change is being saved: it counts only once the lists themselves are saved. */
     private val nextBefore = File(dir, "before.next")
     private val prefsFile = File(context.filesDir, "tv_prefs.json")
+    /** What the last check found out about each link. */
+    val links = LinkBook(File(dir, "checked.json"))
     private val lock = Mutex()
     private val ready = CompletableDeferred<Unit>()
     private val _loaded = MutableStateFlow(false)
@@ -80,18 +82,44 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     private val _joined = MutableStateFlow(Joined.NONE)
     val joined: StateFlow<Joined> = _joined.asStateFlow()
 
-    /** What you chose, each channel under the id it is shown with. */
-    val prefs: StateFlow<TvPrefs> = combine(_joined, _prefs) { j, p -> j.view(p) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, TvPrefs())
+    private val hebrew = MutableStateFlow(false)
+    /** The order of countries and names, in the app's language. */
+    val order: StateFlow<TvOrder> = hebrew.map(::orderIn).stateIn(scope, SharingStarted.Eagerly, orderIn(false))
+    private fun orderIn(he: Boolean) = TvOrder(runCatching { android.content.res.Resources.getSystem().configuration.locales[0].country }.getOrNull()?.uppercase(), he)
+    /** The language the app is shown in: names are put in order by it. */
+    fun shownIn(hebrew: Boolean) { this.hebrew.value = hebrew }
 
     private val settled = combine(_joined, _prefs) { j, p -> j to j.view(p).channels.filterValues { it.placed } }.distinctUntilChanged()
         .map { (j, own) -> j to corrected(j.channels, own) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Joined.NONE to emptyList())
     /** Every channel once, backups included, in the lists' order. */
     val all: StateFlow<List<TvChannel>> = settled.map { it.second }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** What the check says about the channels: when, how many were tried on every link, and which of them never answered. */
+    private data class Checked(val at: Long = 0, val count: Int = 0, val silent: Set<String> = emptySet())
+    private val checked = combine(all, links.data.map { it.links }.distinctUntilChanged()) { a, l ->
+        if (l.isEmpty()) Checked() else Checked(l.values.maxOf { it.at }, a.count { c -> c.backupOf == null && c.sources.isNotEmpty() && c.sources.all { links.key(it) in l } }, LinkBook.silent(a, l, links::key))
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Checked())
+
+    /** What you chose, each channel under the id it is shown with. */
+    val prefs: StateFlow<TvPrefs> = combine(_joined, _prefs, checked) { j, p, x -> j.view(p).let { v -> if (x.at > 0) v.copy(silent = x.silent, checkedAt = x.at, checkedCount = x.count) else v } }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, TvPrefs())
+
+    /** Channel id → the height of its picture, as far as anyone knows: of the link that opens by itself. */
+    val picture: StateFlow<Map<String, Int>> = combine(all, links.data.map { it.links }.distinctUntilChanged(), prefs.map { it.channels }.distinctUntilChanged()) { a, l, m ->
+        val now = System.currentTimeMillis(); val out = HashMap<String, Int>()
+        for (c in a) { val s = c.sources.getOrNull(opens(c, m[c.id], now)) ?: continue; val k = links.key(s); val mem = m[c.id]
+            TvQuality.of(s, c.name, l[k]?.height, mem?.seenBy?.get(k) ?: mem?.seenHeight?.takeIf { mem.seenBy.isEmpty() })?.let { out[c.id] = it } }
+        out as Map<String, Int>
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private fun opens(c: TvChannel, m: ChannelMemory?, now: Long): Int = m?.link?.let { k -> c.sources.indexOfFirst { links.key(it) == k }.takeIf { it >= 0 } } ?: LinkBook.first(c, now) { links[it] }
+    /** The link a channel opens with: the one you picked for it, else the first that isn't known to be dead. */
+    fun opens(c: TvChannel): Int = opens(c, memory(c.id), System.currentTimeMillis())
+    fun isDead(s: TvSource): Boolean = LinkBook.dead(links[s], System.currentTimeMillis())
+
     /** The channels to show, in your order. */
-    val channels: StateFlow<List<TvChannel>> = combine(all, prefs.map { Shown(it.hidden, it.order, it.showBackups) }.distinctUntilChanged()) { a, p -> visible(a, p.hidden, p.order, p.backups) }
+    val channels: StateFlow<List<TvChannel>> = combine(all, prefs.map { Shown(it.hidden, it.order, it.showBackups, it.sorting) }.distinctUntilChanged(), order) { a, p, by -> visible(a, p.hidden, p.order, p.backups, p.sort, by) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
-    private data class Shown(val hidden: Set<String>, val order: List<String>, val backups: Boolean)
+    private data class Shown(val hidden: Set<String>, val order: List<String>, val backups: Boolean, val sort: TvSort)
 
     /** Any channel by its id, hidden ones too. */
     val byId: StateFlow<Map<String, TvChannel>> = all.map { l -> l.associateBy { it.id } }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyMap())
@@ -119,6 +147,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
     init {
         scope.launch(Dispatchers.IO) {
+            links.load()
             read(prefsFile, TvPrefs.serializer())?.let { _prefs.value = it }
             read(listFile, TvLists.serializer())?.let { was ->
                 val now = if (was.version >= TvLists.NOW) was else runCatching { modern(was) }.onSuccess { runCatching { write(listFile, TvLists.serializer(), it) } }.getOrElse { Diag.log("tv", "couldn't bring the channel lists up to date: ${it.javaClass.simpleName}"); was }
@@ -129,6 +158,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             if (beforeFile.exists()) _before.value = beforeFile.lastModified()
             _loaded.value = true
             ready.complete(Unit)
+            _prefs.value.let { p -> if (p.withoutBadCheck(_joined.value.view(p).silent.size) != p) { Diag.log("tv", "the last channel check said nothing (most links failed): forgotten"); edit { x -> x.withoutBadCheck(_joined.value.view(x).silent.size) } } }
         }
     }
 
@@ -348,7 +378,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun replace(p: TvPrefs?, l: TvLists?) {
         ready.await()
         lock.withLock {
-            val choices = p ?: _prefs.value
+            val choices = p?.withoutBadCheck() ?: _prefs.value
             if (l != null) {
                 val now = if (l.version >= TvLists.NOW) l else withContext(Dispatchers.Default) { modern(l) }
                 val j = withContext(Dispatchers.Default) { Joined.of(now.lists, choices.channels) }
@@ -376,6 +406,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     // Every one of these goes through [joined]: a choice may be stored under any copy of the channel.
     fun toggleFavorite(id: String) = edit { _joined.value.toggleFavorite(it, id) }
     fun setHidden(id: String, on: Boolean) = edit { _joined.value.hide(it, id, on) }
+    /** Hides (or shows) several channels in one go. */
+    fun setHidden(ids: Collection<String>, on: Boolean) = edit { p -> val j = _joined.value; ids.fold(p) { q, id -> j.hide(q, id, on) } }
     fun showAllHidden() = edit { it.copy(hidden = emptySet()) }
     /** Your own word on where a channel belongs (null: the list's). */
     fun place(id: String, country: String?, category: String?, language: String?) = remember(id) { it.copy(country = country, category = category, language = language) }
@@ -383,13 +415,27 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     fun memory(id: String): ChannelMemory = _joined.value.memory(_prefs.value, id)
     fun remember(id: String, block: (ChannelMemory) -> ChannelMemory) = edit { _joined.value.remember(it, id, block) }
     fun watched(id: String) = edit { _joined.value.watched(it, id) }
-    /** What a check of the channels found. */
-    fun checked(about: Set<String>, silent: Set<String>, at: Long, count: Int?) = edit { p -> p.copy(checkedAt = at, checkedCount = count ?: p.checkedCount, silent = _joined.value.checked(p, about, silent)) }
+    /** A check gave its first results: what 2.4 had written down doesn't count any more. */
+    fun forgetOldCheck() = edit { if (it.checkedAt == 0L && it.silent.isEmpty()) it else it.copy(silent = emptySet(), checkedAt = 0, checkedCount = 0) }
+    /** The links of every list, by [linkKey]: results about others are thrown away. */
+    suspend fun pruneLinks() = withContext(Dispatchers.Default) { if (links.keep(_lists.value.flatMapTo(HashSet()) { l -> l.channels.flatMap { c -> c.sources.map(links::key) } })) links.save() }
+    /** The link plays: it isn't dead, whatever the check said. */
+    fun linkPlayed(s: TvSource) { if (links.played(s)) scope.launch { links.save() } }
+
+    /** Another order of the channels. "Your own" begins with the order there was when it is chosen for the first time. */
+    fun sortBy(s: TvSort) = edit { p -> if (s == TvSort.OWN && p.order.isEmpty()) p.copy(sort = s, order = every(p).map { it.id }) else p.copy(sort = s) }
+    /** Your own order starts again from the channel numbers. */
+    fun orderByNumbers() = edit { p -> p.copy(sort = TvSort.OWN, order = every(p, TvSort.NUMBER).map { it.id }) }
+    fun putOrder(sort: TvSort?, ids: List<String>) = edit { it.copy(sort = sort, order = ids) }
+    /** Every channel in the order in use, hidden ones too. */
+    private fun every(stored: TvPrefs = _prefs.value, by: TvSort? = null): List<TvChannel> = _joined.value.view(stored).let { p -> visible(all.value, emptySet(), p.order, p.showBackups, by ?: p.sorting, order.value) }
+    /** Puts a channel at a place of the whole list (0: first). */
+    fun moveTo(id: String, place: Int) = edit { stored -> val ids = every(stored).map { it.id }; if (id !in ids) stored else stored.copy(sort = TvSort.OWN, order = (ids - id).toMutableList().apply { add(place.coerceIn(0, size), id) }) }
 
     /** Moves a channel up (-1) or down (+1) among the channels of its country and category, of your favorites, or of the whole list. */
     /** The first channel after (or before) one that isn't shown any more. */
     fun beside(id: String?, delta: Int): TvChannel? {
-        val shown = channels.value.mapTo(HashSet()) { it.id }; val every = visible(all.value, prefs.value.copy(hidden = emptySet())); val i = every.indexOfFirst { it.id == id }
+        val shown = channels.value.mapTo(HashSet()) { it.id }; val every = every(); val i = every.indexOfFirst { it.id == id }
         return if (i < 0) null else (1..every.size).firstNotNullOfOrNull { n -> every[(i + delta * n).mod(every.size)].takeIf { it.id in shown } }
     }
 
@@ -397,10 +443,10 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         val p = _joined.value.view(stored)
         if (favorites) stored.copy(favorites = moved(p.favorites, p.favorites, id, delta))
         else {
-            val every = visible(all.value, p.copy(hidden = emptySet()))
+            val every = every(stored)
             val me = every.firstOrNull { it.id == id } ?: return@edit stored
             val among = if (wholeList) every else every.filter { it.country == me.country && it.category == me.category && (it.id == id || it.id !in p.hidden) }
-            stored.copy(order = moved(every.map { it.id }, among.map { it.id }, id, delta))
+            stored.copy(sort = TvSort.OWN, order = moved(every.map { it.id }, among.map { it.id }, id, delta))
         }
     }
 
@@ -418,10 +464,11 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             c.copy(country = if (m.country != null) m.country.ifEmpty { null } else c.country, category = if (m.category != null) m.category.ifEmpty { null } else c.category, sub = if (m.category != null) null else c.sub, languages = m.language?.let { listOf(it) } ?: c.languages)
         }
 
-        fun visible(all: List<TvChannel>, p: TvPrefs): List<TvChannel> = visible(all, p.hidden, p.order, p.showBackups)
+        fun visible(all: List<TvChannel>, p: TvPrefs, by: TvOrder = TvOrder()): List<TvChannel> = visible(all, p.hidden, p.order, p.showBackups, p.sorting, by)
 
-        fun visible(all: List<TvChannel>, hidden: Set<String>, order: List<String>, backups: Boolean): List<TvChannel> {
+        fun visible(all: List<TvChannel>, hidden: Set<String>, order: List<String>, backups: Boolean, sort: TvSort = TvSort.OWN, by: TvOrder = TvOrder()): List<TvChannel> {
             val shown = all.filter { it.id !in hidden && (it.backupOf == null || backups) }
+            if (sort != TvSort.OWN) return by.sorted(shown, sort)
             if (order.isEmpty()) return shown
             // Channels you never moved stay where the list has them, after the one before them.
             val place = order.withIndex().associate { it.value to it.index }

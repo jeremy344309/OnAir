@@ -206,9 +206,9 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
         "schedule" -> st.channel?.let { GuidePicker(it, close) }
         "subs" -> TrackDialog(st, subtitles = true, close)
         "audio" -> TrackDialog(st, subtitles = false, close)
-        "size" -> ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, close) { tv.setSize(it) }
-        "source" -> ChoiceDialog(stringResource(R.string.t_source), sourceOptions(st), st.source, close) { tv.useSource(it) }
-        "quality" -> ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, close) { tv.setHeight(it) }
+        "size" -> ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, close, stringResource(R.string.size_note)) { tv.setSize(it) }
+        "source" -> ChoiceDialog(stringResource(R.string.link_choice), sourceOptions(st), st.source, close, stringResource(R.string.source_note)) { tv.useSource(it) }
+        "quality" -> ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, close, stringResource(R.string.height_note)) { tv.setHeight(it) }
     }
     hold?.let { BoxChannelMenu(it, holdFav) { hold = null } }
 }
@@ -266,7 +266,8 @@ private fun WatchBar(st: TvState, on: Pair<TvProgram?, TvProgram?>?, now: Long, 
 /** Everything about the channel being watched that has no button of its own in the bar. */
 @Composable
 private fun BoxMore(st: TvState, onPage: (String) -> Unit, onClose: () -> Unit) {
-    val ch = st.channel ?: return onClose(); val repo = LocalContext.current.container.tvChannels
+    val ch = st.channel ?: return onClose(); val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle()
+    val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
     AlertDialog(
         onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
         text = {
@@ -274,14 +275,16 @@ private fun BoxMore(st: TvState, onPage: (String) -> Unit, onClose: () -> Unit) 
                 Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(R.string.info_sound), st.audio.firstOrNull { it.selected }?.let { trackName(it, st.audio.indexOf(it)) }, R.drawable.sym_volume_up) { onPage("audio") } }
                 SettingsRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label, R.drawable.ic_fullscreen) { onPage("size") }
                 SettingsRow(stringResource(R.string.t_quality), st.chosenHeight?.let { ltr("${it}p") } ?: stringResource(R.string.quality_auto), R.drawable.ic_tune) { onPage("quality") }
-                if (ch.sources.size > 1) SettingsRow(stringResource(R.string.t_source), if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source), R.drawable.ic_link) { onPage("source") }
+                if (ch.sources.size > 1) SettingsRow(stringResource(R.string.link_choice), if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source), R.drawable.ic_link) { onPage("source") }
                 if (st.subtitles.isEmpty()) SettingsRow(stringResource(R.string.subtitles_word), stringResource(R.string.none_word), R.drawable.sym_lyrics) { onPage("subs") }
                 SettingsRow(stringResource(R.string.stream_details), null, R.drawable.ic_info) { onPage("info") }
                 SettingsRow(stringResource(R.string.country_and_category), null, R.drawable.ic_public) { onPage("place") }
                 SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { onPage("schedule") }
-                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
-                SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, false) }
-                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
+                if (prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
+                    SettingsRow(stringResource(R.string.move_up_list), placeInList(ch), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
+                    SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, false) }
+                }
+                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); UndoNotes.say(hidden); onClose() }
             }
         },
     )
@@ -304,17 +307,19 @@ internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose
     val prefs by repo.prefs.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf("") }
     when (page) { "guide" -> { GuidePicker(ch, onClose); return }; "place" -> { PlaceSheet(repo.find(ch.id) ?: ch, onClose); return } }
-    val fav = ch.id in prefs.favorites
+    val fav = ch.id in prefs.favorites; val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
     AlertDialog(
         onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(ch.id); onClose() } }
-                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
+                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); UndoNotes.say(hidden); onClose() }
                 SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
                 SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { page = "guide" }
-                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch, inFavorites), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
-                SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
+                if (inFavorites || prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
+                    SettingsRow(stringResource(R.string.move_up_list), placeInList(ch, inFavorites), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
+                    SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
+                }
             }
         },
     )

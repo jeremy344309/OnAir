@@ -56,6 +56,7 @@ object M3uReader {
                         logo = a["tvg-logo"]?.trim()?.takeIf(::isWeb), group = (a["group-title"]?.trim()?.ifEmpty { null } ?: group)?.substringBefore(';'),
                         userAgent = agent ?: a["user-agent"] ?: a["http-user-agent"], referrer = referrer ?: a["referrer"] ?: a["http-referrer"],
                         country = a["tvg-country"]?.trim()?.ifEmpty { null }, language = a["tvg-language"]?.trim()?.ifEmpty { null },
+                        quality = QUALITY.firstNotNullOfOrNull { TvQuality.read(a[it]) },
                     )
                     clear()
                 }
@@ -64,6 +65,8 @@ object M3uReader {
         if (name != null) skipped++ // the last entry had no link
         return RawList(out, guides.toList(), skipped)
     }
+
+    private val QUALITY = listOf("x-quality", "tvg-quality", "quality", "resolution", "tvg-resolution")
 
     /** The playlist of one broadcast (its pieces or its qualities), not a list of channels. */
     fun isOneStream(text: String) = text.contains("#EXT-X-TARGETDURATION", true) || text.contains("#EXT-X-STREAM-INF", true) || text.contains("#EXT-X-MEDIA-SEQUENCE", true)
@@ -104,7 +107,7 @@ object M3uReader {
             onId(id, e)
             return id
         }
-        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special)
+        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special, e.quality ?: if (TvPlaces.isBackupGroup(e.group)) TvQuality.inName(e.name) else null)
         val (spare, main) = entries.partition { TvPlaces.isBackupGroup(it.group) }
         val channels = main.map { e -> TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false))) }.toMutableList()
         val byGuide = HashMap<String, Int>(); val byName = HashMap<String, Int>()
@@ -139,16 +142,19 @@ object M3uReader {
      * The guide channel that belongs to [ch]: the one picked by hand, else the same id, else a
      * guide channel with exactly the same name (ignoring "HD", "TV", "ערוץ"). A bare number
      * ("13") is never enough by itself. Null: no schedule.
+     * @param byId the guide's ids by their small letters ([guideIds])
      */
-    fun matchGuide(ch: TvChannel, picked: String?, guide: Map<String, List<String>>, byName: Map<String, String>): String? {
+    fun matchGuide(ch: TvChannel, picked: String?, guide: Map<String, List<String>>, byName: Map<String, String>, byId: Map<String, String> = guideIds(guide)): String? {
         if (picked != null) return picked.ifEmpty { null }
         val id = ch.guideId
         if (id != null) {
             if (id in guide) return id
-            guide.keys.firstOrNull { it.equals(id, true) }?.let { return it }
+            byId[id.lowercase()]?.let { return it }
         }
         return ch.names.map(::guideKey).filter(::telling).firstNotNullOfOrNull { byName[it] }
     }
+
+    fun guideIds(guide: Map<String, List<String>>): Map<String, String> = HashMap<String, String>(guide.size * 2).apply { for (k in guide.keys) putIfAbsent(k.lowercase(), k) }
 
     /** Guide names → guide id, leaving out names that several guide channels share. */
     fun guideNames(guide: Map<String, List<String>>): Map<String, String> {

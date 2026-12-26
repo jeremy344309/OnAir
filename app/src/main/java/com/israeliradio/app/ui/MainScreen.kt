@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -177,6 +178,7 @@ fun MainScreen(vm: PlayerViewModel) {
             more = more, onMoreDone = { more = false },
         )
     }
+    UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerOpen || onWatchPage) 12.dp else 84.dp))
     }
 }
 
