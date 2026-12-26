@@ -66,11 +66,11 @@ class Build260DeviceTest {
                 val at = Regex("([A-Z]{2})@(\\d+),(\\d+)").find(flags()); s.must(at != null, "a flag on the screen"); if (at != null) {
                     val w = s.dev.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds; s.dev.click(at.groupValues[2].toInt() + (w?.left ?: 0), at.groupValues[3].toInt() - 30 + (w?.top ?: 0)); delay(2_000); s.shot("43_country"); s.must(s.dev.findObject(By.textContains("TV channel")) != null, "its channels"); s.back(); delay(800)
                 }
-                s.tap("No single country: 1 channels"); delay(1_200); s.shot("44_no_country"); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.shot("45_watching"); s.back(); delay(2_500); s.seen("Filter the map"); main { c.tv.stop() }
+                s.tap("International: 1 TV channel"); delay(1_200); s.shot("44_no_country"); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.shot("45_watching"); s.back(); delay(2_500); s.seen("Filter the map"); main { c.tv.stop() }
             }
             s.step("the filter") {
                 s.tap("Radio and TV"); delay(1_500); s.tap("Filter the map"); delay(1_500); s.shot("46_filter"); s.tap("News"); delay(1_500); s.shot("47_filter_news"); s.reach("Radio: sound quality"); s.shot("48_filter_low"); s.tap("Show the map"); delay(3_000); s.shot("49_map_news"); s.must(st.flags in 1..4, "news: ${st.flags}")
-                s.tap("News"); delay(1_000); s.reach("Only TV has these", 3); s.tap("Kids"); delay(800); s.tap("Show everything"); delay(800); s.tap("Show the map"); delay(1_500); s.back(); delay(1_000); s.seen("World map")
+                s.seen("News"); s.tap("News"); delay(1_500); s.must(st.flags >= 3, "News taken off: ${st.flags}"); s.tap("List"); delay(1_200); s.shot("49b_list"); s.seen("TV channels by country"); s.tap("France"); delay(1_200); s.seen("Lumiere 7"); s.shot("49c_france"); s.back(); delay(700); s.back(); delay(700); if (s.find("Filter the map", 800) != null) s.back(); delay(1_000); s.seen("World map")
             }
             s.step("in Hebrew, from the radio tab") { language("iw"); s.tap("רדיו"); delay(1_500); s.reach("מפת העולם"); s.shot("50_he_radio"); s.tap("מפת העולם"); until(40_000) { st.ready && st.shown > 50 }; delay(6_000); s.shot("51_he_map"); s.tap("סינון המפה"); delay(1_500); s.shot("52_he_filter"); s.back(); language("en") }
             s.log("  " + st.events.filter { "error" in it }.take(5).joinToString("\n  "))
