@@ -41,7 +41,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
     private fun over(): List<View> { val main = activity()?.window?.decorView; return windows().filter { it !== main && compose(it).isNotEmpty() } }
     private fun compose(v: View): List<RootForTest> = if (v is RootForTest) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { compose(v.getChildAt(it)) } else emptyList()
     private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::all)
-    private fun top(): List<RootForTest> = compose(over().lastOrNull() ?: activity()?.window?.decorView ?: return emptyList())
+    private fun top(): List<RootForTest> = (over().lastOrNull() ?: activity()?.window?.decorView)?.let(::compose).orEmpty()
     private fun nodes(merged: Boolean = true): List<SemanticsNode> = top().flatMap { r -> runCatching { all(if (merged) r.semanticsOwner.rootSemanticsNode else r.semanticsOwner.unmergedRootSemanticsNode) }.getOrDefault(emptyList()) }
 
     private fun words(n: SemanticsNode): List<String> = n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
