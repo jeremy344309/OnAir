@@ -22,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 /**
@@ -47,7 +46,7 @@ class ChannelCheckService : Service() {
         if (!fine || !test.state.value.running) { stopSelf(); return START_NOT_STICKY }
         if (!watching) {
             watching = true
-            scope.launch { test.state.conflate().collect { r ->
+            scope.launch { test.state.collect { r ->
                 if (!r.running) { stopSelf(); return@collect }
                 wake.hold(60_000)
                 runCatching { getSystemService(NotificationManager::class.java).notify(ID, note(r)) }

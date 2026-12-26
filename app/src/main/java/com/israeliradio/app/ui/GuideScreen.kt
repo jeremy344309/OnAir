@@ -507,7 +507,7 @@ internal fun DayPicker(zone: ZoneId, now: Long, day: LocalDate, onDismiss: () ->
     ChoiceDialog(stringResource(R.string.pick_day), (0L..7L).map { n ->
         val d = today.plusDays(n)
         ChoiceOption(d, dayName(d), if (n == 0L) stringResource(R.string.today) else if (n == 1L) stringResource(R.string.tomorrow) else null)
-    }, day, onDismiss, onPick)
+    }, day, onDismiss, onPick = onPick)
 }
 
 /** A programme's details and "Play". */
