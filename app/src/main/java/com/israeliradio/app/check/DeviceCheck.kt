@@ -125,7 +125,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 runCatching { c.tv.stop() }; if (vm.ui.value.wantsToPlay) vm.togglePlay(); delay(1_000)
                 runCatching { c.localFiles.load() } // (Their names are to be covered.)
                 Quiet.on = true; delay(2_500) // (The song you were listening to is written down in this time.)
-                Work(vm, channels.take(3), shoot).all()
+                // A sheet lets fingers through from the moment it opens.
+                val guard = c.appScope.launch(Dispatchers.Main) { while (true) { runCatching { walker.still() }; delay(16) } }
+                try { Work(vm, channels.take(3), shoot).all() } finally { guard.cancel() }
             } catch (e: CancellationException) {
                 if (stopping == null) stopping = Say(R.string.ck_stop_you)
             } catch (e: Throwable) {
