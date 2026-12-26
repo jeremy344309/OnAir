@@ -23,7 +23,7 @@ internal object Painter {
         /** The app was away: its surface may have another size by now. */ @Volatile var renew = false
         internal var surface: EGLSurface? = null; internal var scene: Scene? = null; internal var hearing: Hearing? = null; internal var last = 0L; internal var due = 0L; internal var drawn = 0
         /** 1: as large as allowed; smaller when the chip can't keep up. */
-        internal var scale = 1.0; internal var slow = 0; internal var good = 0; internal var sizeW = 0; internal var sizeH = 0; internal var spent = 0L
+        internal var scale = usual; internal var slow = 0; internal var good = 0; internal var sizeW = 0; internal var sizeH = 0; internal var spent = 0L
         internal val wanted get() = moving || dirty || drawn == 0
         internal val average get() = if (drawn == 0) 0.0 else spent / drawn / 1e6
     }
@@ -32,6 +32,8 @@ internal object Painter {
     private val shown = ArrayList<Canvas3D>()
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var context: EGLContext = EGL14.EGL_NO_CONTEXT; private var config: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE; private var stage: Stage? = null
     private var ticking = false
+    /** How large this device could draw the last one: the next one starts there and doesn't have to find out again. */
+    @Volatile private var usual = 1.0
     /** How long one picture took lately, for the report. */
     @Volatile var lately = ""; private set
 
@@ -92,6 +94,6 @@ internal object Painter {
         c.drawn++; val took = System.nanoTime() - began; c.spent += took
         // Can't it keep up for a second: smaller. Ten good seconds: a little larger again.
         val late = dt > 1.6f / c.rate || took > 900_000_000L / c.rate; if (late) { c.slow += if (took > 3_000_000_000L / c.rate) 12 else 1; c.good = 0 } else { c.good++; if (c.good > c.rate / 2) c.slow = 0 }
-        if (c.slow > c.rate && c.scale > .45) { c.scale *= .8; c.slow = 0 } else if (c.good > c.rate * 10 && c.scale < 1) { c.scale = minOf(1.0, c.scale * 1.12); c.good = 0 }
+        if (c.slow > c.rate && c.scale > .45) { c.scale = maxOf(.45, c.scale * .8); c.slow = 0; if (shown.size == 1) usual = c.scale } else if (c.good > c.rate * 10 && c.scale < 1) { c.scale = minOf(1.0, c.scale * 1.12); c.good = 0; if (shown.size == 1) usual = c.scale }
     }
 }
