@@ -1,0 +1,97 @@
+ok: ROW_0: the tabs are in sight (185.49033 dp to spare)
+ok: ROW_1: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_2: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_3: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_4: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_9: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_he4: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_he2: the tabs are in sight (139.97119 dp to spare)
+ok: ROW_searching: the tabs are in sight (139.97119 dp to spare)
+ROW_4_text13: 25.794128
+ROW_4_text20: -60.69214
+ROW_he2_text13: 117.21167
+ROW_4_small: -6.6666565
+ok: ROW_4_360: the tabs are in sight (61.666687 dp to spare)
+ok: ROW_4_412: the tabs are in sight (198.2157 dp to spare)
+ok: AROUND_0: the tabs are in sight (249.21704 dp to spare)
+ok: AROUND_1: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_2: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_3: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_4: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_9: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_he4: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_he2: the tabs are in sight (281.45975 dp to spare)
+ok: AROUND_searching: the tabs are in sight (281.45975 dp to spare)
+AROUND_4_text13: 25.794128
+AROUND_4_text20: -60.69214
+AROUND_he2_text13: 117.21167
+AROUND_4_small: -6.6666565
+ok: AROUND_4_360: the tabs are in sight (61.666687 dp to spare)
+ok: AROUND_4_412: the tabs are in sight (342.9708 dp to spare)
+ok: TILES_0: the tabs are in sight (253.76895 dp to spare)
+ok: TILES_1: the tabs are in sight (230.25076 dp to spare)
+ok: TILES_2: the tabs are in sight (230.25076 dp to spare)
+ok: TILES_3: the tabs are in sight (193.45615 dp to spare)
+ok: TILES_4: the tabs are in sight (193.45615 dp to spare)
+ok: TILES_9: the tabs are in sight (193.45615 dp to spare)
+ok: TILES_he4: the tabs are in sight (193.45615 dp to spare)
+ok: TILES_he2: the tabs are in sight (230.25076 dp to spare)
+ok: TILES_searching: the tabs are in sight (230.25076 dp to spare)
+TILES_4_text13: 185.111
+TILES_4_text20: -60.69214
+TILES_he2_text13: 221.90561
+TILES_4_small: -6.6666565
+ok: TILES_4_360: the tabs are in sight (61.666687 dp to spare)
+ok: TILES_4_412: the tabs are in sight (243.04044 dp to spare)
+ok: LIST_0: the tabs are in sight (185.49033 dp to spare)
+ok: LIST_1: the tabs are in sight (130.86737 dp to spare)
+ok: LIST_2: the tabs are in sight (130.86737 dp to spare)
+ok: LIST_3: the tabs are in sight (130.10876 dp to spare)
+ok: LIST_4: the tabs are in sight (130.10876 dp to spare)
+ok: LIST_9: the tabs are in sight (130.10876 dp to spare)
+ok: LIST_he4: the tabs are in sight (130.10876 dp to spare)
+ok: LIST_he2: the tabs are in sight (130.86737 dp to spare)
+ok: LIST_searching: the tabs are in sight (130.86737 dp to spare)
+LIST_4_text13: 25.794128
+LIST_4_text20: -60.69214
+LIST_he2_text13: 27.690796
+LIST_4_small: -23.0
+ok: LIST_4_360: the tabs are in sight (45.333313 dp to spare)
+ok: LIST_4_412: the tabs are in sight (189.57977 dp to spare)
+ok: DUO_0: the tabs are in sight (265.52808 dp to spare)
+ok: DUO_1: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_2: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_3: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_4: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_9: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_he4: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_he2: the tabs are in sight (289.4256 dp to spare)
+ok: DUO_searching: the tabs are in sight (289.4256 dp to spare)
+DUO_4_text13: 281.0804
+DUO_4_text20: -60.69214
+DUO_he2_text13: 281.0804
+DUO_4_small: 101.0
+ok: DUO_4_360: the tabs are in sight (201.0 dp to spare)
+ok: DUO_4_412: the tabs are in sight (350.37302 dp to spare)
+ok: LARGE_0: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_1: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_2: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_3: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_4: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_9: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_he4: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_he2: the tabs are in sight (189.28357 dp to spare)
+ok: LARGE_searching: the tabs are in sight (189.28357 dp to spare)
+LARGE_4_text13: 180.93842
+LARGE_4_text20: 156.66156
+LARGE_he2_text13: 180.93842
+LARGE_4_small: 116.0
+ok: LARGE_4_360: the tabs are in sight (116.0 dp to spare)
+ok: LARGE_4_412: the tabs are in sight (247.1528 dp to spare)
+ok: look_DAY: the tabs are in sight (139.97119 dp to spare)
+ok: look_STUDIO: the tabs are in sight (139.97119 dp to spare)
+ok: look_RETRO: the tabs are in sight (136.93658 dp to spare)
+ok: look_NEON: the tabs are in sight (139.97119 dp to spare)
+ok: look_SEA: the tabs are in sight (139.97119 dp to spare)
+ok: look_BLOCKS: the tabs are in sight (139.97119 dp to spare)
+== done, 0 problems
