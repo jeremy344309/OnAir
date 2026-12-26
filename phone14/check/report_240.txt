@@ -1,0 +1,137 @@
+== the page
+ok: shows "Test this device"
+ok: shows "3 of 3 chosen"
+ok: shows "Harbor TV, Closed Door, After It"
+   (13 s)
+== a quick test
+ok: it runs
+ok: nothing is saved meanwhile
+ok: it ends by itself
+took 105 s; OK 30, PROBLEM 6, UNSURE 0, SKIPPED 1
+  OK This device ·  [language en, theme NIGHT, player ROW, moving picture BARS, song search OFF, quality AUTO; 1 favorites, 0 own stations, 0 saved songs, 0 files; TV tab on, 2 lists, 15 channels, 0 TV favorites, order NUMBER, sound with the screen off on; 4112 MB memory, 2421 free, app may use 201; storage free 4771 MB; screen 1080×2400 at 60.0 Hz, density 2.625, text 1.0; H.264 chip, H.265 chip, AV1 no chip, MPEG-2 no chip; sound to speaker; notifications off] 
+  OK Internet ·  [Wi-Fi, about 30 Mbps by Android's estimate, VPN no; station directory: 94 in 930 ms] 
+  OK Radio: Harbor FM ·  [started in 105 ms; MP3 · 96 kbps; stopped to load 0×; dropouts 0; reconnects 0; pause ok, on again ok] 01_radio_harbor_fm_99810.jpg
+  OK Player ·  [opened in 358 ms, calm after 1 ms; 5 pictures drawn, 5 slow (over 50 ms), longest 150 ms; 21 texts, 13 buttons, without a name 0, small 0; cut off 0: -] 02_player_99810.jpg
+  OK Lyrics ·  [opened in 495 ms, calm after 1 ms; 2 pictures drawn, 2 slow (over 50 ms), longest 119 ms; 17 texts, 11 buttons, without a name 0, small 0; cut off 0: -] 03_lyrics_99810.jpg
+  PROBLEM More, in the player · "More" couldn't be found. ["More" not found] 04_more_in_the_player_99810.jpg
+  PROBLEM Pictures in the player · "More" couldn't be found. ["More" not found] 05_pictures_in_the_player_99810.jpg
+  PROBLEM Equalizer · "More" couldn't be found. ["More" not found] 06_equalizer_99810.jpg
+  PROBLEM Station info · "More" couldn't be found. ["More" not found] 07_station_info_99810.jpg
+  PROBLEM TV: Harbor TV · The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute. [picture after 1811 ms; 416×234 of 1080/720/540/360/234; connection measured 55.5 Mbps; 29.9 pictures a second (the channel sends 30); H.264 on the chip; skipped 0; stopped to load 0×; longest still 0 s; radio silent] 08_tv_harbor_tv_99810.jpg
+  PROBLEM TV: Closed Door · The channel refused. Nothing more was tried. [refused by the channel; nothing more was tried] 09_tv_closed_door_99810.jpg
+  SKIPPED TV: After It · A channel refused, so no others were tried. [] 
+  OK Home ·  [opened in 488 ms, calm after 1 ms; 0 pictures drawn, 0 slow (over 50 ms), longest 0 ms; 27 texts, 17 buttons, without a name 0, small 0; cut off 0: -] 10_home_99810.jpg
+  OK Search ·  [opened in 610 ms, calm after 0 ms; 2 pictures drawn, 1 slow (over 50 ms), longest 68 ms; 12 texts, 9 buttons, without a name 0, small 0; cut off 0: -] 11_search_99810.jpg
+  OK Radio ·  [opened in 741 ms, calm after 0 ms; 3 pictures drawn, 3 slow (over 50 ms), longest 157 ms; 42 texts, 22 buttons, without a name 0, small 0; cut off 0: -] 12_radio_99810.jpg
+  OK Radio guide ·  [opened in 878 ms, calm after 1 ms; 6 pictures drawn, 6 slow (over 50 ms), longest 133 ms; 40 texts, 29 buttons, without a name 0, small 1; cut off 0: -] 13_radio_guide_99810.jpg
+  OK TV ·  [opened in 742 ms, calm after 1 ms; 3 pictures drawn, 3 slow (over 50 ms), longest 116 ms; 41 texts, 20 buttons, without a name 0, small 1; cut off 1: News, Entertainment, Movies and series, ] 14_tv_99810.jpg
+  OK TV guide ·  [opened in 867 ms, calm after 1 ms; 6 pictures drawn, 6 slow (over 50 ms), longest 116 ms; 41 texts, 30 buttons, without a name 0, small 1; cut off 0: -] 15_tv_guide_99810.jpg
+  OK TV settings ·  [opened in 861 ms, calm after 1 ms; 6 pictures drawn, 5 slow (over 50 ms), longest 112 ms; 21 texts, 13 buttons, without a name 0, small 0; cut off 0: -] 16_tv_settings_99810.jpg
+  OK Watching ·  [opened in 984 ms, calm after 1 ms; 8 pictures drawn, 7 slow (over 50 ms), longest 116 ms; 24 texts, 12 buttons, without a name 0, small 1; cut off 0: -] 17_watching_99810.jpg
+  OK Arrange channels ·  [opened in 1099 ms, calm after 8 ms; 9 pictures drawn, 8 slow (over 50 ms), longest 152 ms; 26 texts, 15 buttons, without a name 0, small 1; cut off 0: -] 18_arrange_channels_99810.jpg
+  OK Channel lists ·  [opened in 982 ms, calm after 1 ms; 7 pictures drawn, 6 slow (over 50 ms), longest 105 ms; 27 texts, 14 buttons, without a name 0, small 1; cut off 0: -] 
+  OK My media ·  [opened in 737 ms, calm after 0 ms; 3 pictures drawn, 2 slow (over 50 ms), longest 103 ms; 20 texts, 12 buttons, without a name 0, small 0; cut off 0: -] 19_my_media_99810.jpg
+  OK My files ·  [opened in 859 ms, calm after 0 ms; 5 pictures drawn, 4 slow (over 50 ms), longest 112 ms; 13 texts, 9 buttons, without a name 0, small 0; cut off 0: -] 
+  OK Recordings ·  [opened in 858 ms, calm after 0 ms; 5 pictures drawn, 4 slow (over 50 ms), longest 117 ms; 13 texts, 8 buttons, without a name 0, small 0; cut off 0: -] 
+  OK Saved songs ·  [opened in 862 ms, calm after 1 ms; 5 pictures drawn, 3 slow (over 50 ms), longest 117 ms; 12 texts, 8 buttons, without a name 0, small 0; cut off 0: -] 20_saved_songs_99810.jpg
+  OK My listening ·  [opened in 864 ms, calm after 0 ms; 6 pictures drawn, 5 slow (over 50 ms), longest 116 ms; 38 texts, 13 buttons, without a name 0, small 0; cut off 0: -] 21_my_listening_99810.jpg
+  OK Artists you follow ·  [opened in 859 ms, calm after 0 ms; 5 pictures drawn, 3 slow (over 50 ms), longest 118 ms; 12 texts, 8 buttons, without a name 0, small 0; cut off 0: -] 22_artists_you_follow_99810.jpg
+  OK Settings ·  [opened in 607 ms, calm after 0 ms; 2 pictures drawn, 2 slow (over 50 ms), longest 66 ms; 28 texts, 17 buttons, without a name 0, small 0; cut off 0: -] 23_settings_99810.jpg
+  OK Player ·  [opened in 731 ms, calm after 1 ms; 4 pictures drawn, 3 slow (over 50 ms), longest 100 ms; 28 texts, 14 buttons, without a name 0, small 0; cut off 0: -] 24_player_99810.jpg
+  OK Pictures in the player ·  [opened in 934 ms, calm after 0 ms; 6 pictures drawn, 5 slow (over 50 ms), longest 217 ms; 31 texts, 9 buttons, without a name 0, small 0; cut off 0: -] 25_pictures_in_the_player_99810.jpg
+  OK Sound ·  [opened in 731 ms, calm after 1 ms; 4 pictures drawn, 3 slow (over 50 ms), longest 72 ms; 20 texts, 12 buttons, without a name 0, small 0; cut off 0: -] 26_sound_99810.jpg
+  OK Look and language ·  [opened in 731 ms, calm after 1 ms; 4 pictures drawn, 3 slow (over 50 ms), longest 94 ms; 26 texts, 15 buttons, without a name 0, small 0; cut off 0: -] 27_look_and_language_99810.jpg
+  OK Home and tabs ·  [opened in 737 ms, calm after 1 ms; 4 pictures drawn, 4 slow (over 50 ms), longest 104 ms; 35 texts, 25 buttons, without a name 0, small 3; cut off 0: -] 28_home_and_tabs_99810.jpg
+  OK Car ·  [opened in 728 ms, calm after 1 ms; 3 pictures drawn, 2 slow (over 50 ms), longest 100 ms; 24 texts, 12 buttons, without a name 0, small 0; cut off 0: -] 29_car_99810.jpg
+  OK Backup ·  [opened in 734 ms, calm after 0 ms; 4 pictures drawn, 4 slow (over 50 ms), longest 87 ms; 18 texts, 12 buttons, without a name 0, small 0; cut off 0: -] 30_backup_99810.jpg
+  OK Help and updates ·  [opened in 728 ms, calm after 1 ms; 4 pictures drawn, 3 slow (over 50 ms), longest 71 ms; 21 texts, 13 buttons, without a name 0, small 0; cut off 0: -] 31_help_and_updates_99810.jpg
+ok: not ended early (null)
+ok: saving goes on
+ok: the station: 
+PROBLEM: the channel was measured: The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute.
+ok: a refusal is said: The channel refused. Nothing more was tried.
+ok: after it nothing is tried
+ok: only what was picked was opened: [Harbor TV | טלוויזיית הנמל, Closed Door]
+ok: really nothing
+asked the closed one 1×
+PROBLEM: pages without problems: More, in the player: "More" couldn't be found., Pictures in the player: "More" couldn't be found., Equalizer: "More" couldn't be found., Station info: "More" couldn't be found.
+   (110 s)
+== nothing stayed
+ok: TV choices as before
+ok: favorites, recently played and saved songs as before
+ok: song history as before
+ok: the station goes on
+   (3 s)
+== the result
+ok: shows "Share the result"
+ok: picture 01_radio_harbor_fm_99810.jpg
+ok: picture 02_player_99810.jpg
+ok: picture 03_lyrics_99810.jpg
+ok: picture 04_more_in_the_player_99810.jpg
+ok: picture 05_pictures_in_the_player_99810.jpg
+ok: picture 06_equalizer_99810.jpg
+ok: picture 07_station_info_99810.jpg
+ok: picture 08_tv_harbor_tv_99810.jpg
+ok: picture 09_tv_closed_door_99810.jpg
+ok: picture 10_home_99810.jpg
+ok: picture 11_search_99810.jpg
+ok: picture 12_radio_99810.jpg
+ok: picture 13_radio_guide_99810.jpg
+ok: picture 14_tv_99810.jpg
+ok: picture 15_tv_guide_99810.jpg
+ok: picture 16_tv_settings_99810.jpg
+ok: picture 17_watching_99810.jpg
+ok: picture 18_arrange_channels_99810.jpg
+ok: picture 19_my_media_99810.jpg
+ok: picture 20_saved_songs_99810.jpg
+ok: picture 21_my_listening_99810.jpg
+ok: picture 22_artists_you_follow_99810.jpg
+ok: picture 23_settings_99810.jpg
+ok: picture 24_player_99810.jpg
+ok: picture 25_pictures_in_the_player_99810.jpg
+ok: picture 26_sound_99810.jpg
+ok: picture 27_look_and_language_99810.jpg
+ok: picture 28_home_and_tabs_99810.jpg
+ok: picture 29_car_99810.jpg
+ok: picture 30_backup_99810.jpg
+ok: picture 31_help_and_updates_99810.jpg
+OnAir-test-2.5-dev-20261226-1545.zip: 1716 KB, 33 files
+ok: everything is in the file
+ok: nothing private in the text
+ok: channel names are there
+ok: taken out
+   (8 s)
+== private words are covered
+   (2 s)
+== stopping
+ok: Stop stops it
+ok: and says so (you stopped it)
+ok: saving goes on
+ok: Back stops it (you stopped it)
+ok: Stop works with a sheet open
+ok: and the sheet is gone
+ok: shows "It ended early"
+ok: leaving the app stops it
+ok: and says so
+   (118 s)
+== a full test
+ok: it runs
+ok: it ends by itself
+took 314 s; OK 57, PROBLEM 6, UNSURE 0, SKIPPED 0
+  OK Radio: Harbor FM ·  [started in 62 ms; MP3 · 96 kbps; stopped to load 1×; dropouts 4; reconnects 0; pause ok, on again ok]
+  PROBLEM Radio: Harbor FM · The station didn't play. [after 20 s; No connection – will reconnect automatically]
+  PROBLEM More, in the player · "More" couldn't be found. ["More" not found]
+  PROBLEM Pictures in the player · "More" couldn't be found. ["More" not found]
+  PROBLEM Equalizer · "More" couldn't be found. ["More" not found]
+  PROBLEM Station info · "More" couldn't be found. ["More" not found]
+  PROBLEM TV: Harbor TV · The picture stayed soft: 234p, and the channel also has 1080p. Usually the connection is too slow, or it needs a minute. [picture after 1882 ms; 416×234 of 1080/720/540/360/234; connection measured 57.7 Mbps; 29.8 pictures a second (the channel sends 30); H.264 on the chip; skipped 0; stopped to load 0×; longest still 0 s; radio silent]
+  OK Memory ·  [before 193 MB, after two rounds 182 MB]
+ok: not ended early (null)
+ok: every page twice, and the memory
+PROBLEM: pages without problems: More, in the player: "More" couldn't be found., Pictures in the player: "More" couldn't be found., Equalizer: "More" couldn't be found., Station info: "More" couldn't be found.
+   (324 s)
+== in Hebrew
+   (7 s)
+== putting things back
+   (47 s)
+== done, 3 problems

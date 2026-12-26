@@ -1,0 +1,138 @@
+== home and search
+ok: shows "Favorites"
+ok: shows "On TV now"
+ok: favorites come first (675, 1273)
+ok: shows "TV channels"
+ok: shows "Harbor TV"
+ok: shows "Settings"
+   (15 s)
+== the player's pictures
+ok: the made-up station plays
+PROBLEM: four people under the title: []
+PROBLEM: in their order, the host last: []
+PROBLEM: shows "Other writers"
+ok: shows "Tom Galil"
+PROBLEM: shows "Wrong song? Check again"
+PROBLEM: shows "Pictures in the player"
+ok: AROUND chosen in the player
+PROBLEM: AROUND shows 4: []
+ok: TILES chosen in the player
+ok: TILES shows 3: [Noa Arbel, Lior Katz, Yael Stern]
+ok: LIST chosen in the player
+ok: LIST shows 4: [Noa Arbel, Lior Katz, Dan Peretz, Yael Stern]
+ok: DUO chosen in the player
+ok: DUO shows 1: [Noa Arbel]
+ok: LARGE chosen in the player
+ok: LARGE shows 0: []
+ok: ROW chosen in the player
+ok: ROW shows 4: [Noa Arbel, Lior Katz, Dan Peretz, Yael Stern]
+   (249 s)
+== no flicker
+seen: [[Yael Stern]]
+ok: whoever sang before left with the song
+PROBLEM: the new ones are there: [Yael Stern]
+ok: nobody left and came back
+ok: nobody with a picture: []
+   (27 s)
+== people
+PROBLEM: shows "Follow artist"
+PROBLEM: "Follow artist" not on screen
+PROBLEM: followed from the picture
+PROBLEM: "Following" not on screen
+ok: and not any more
+ok: no photos when they are off
+PROBLEM: "Options" not on screen
+PROBLEM: "Pictures in the player" not on screen
+PROBLEM: shows "Photos of people"
+   (105 s)
+== a talk show
+PROBLEM: the host is the picture: []
+PROBLEM: two hosts: []
+   (22 s)
+== on its side
+PROBLEM: people beside the cover: []
+PROBLEM: the small bar is on Home too
+   (19 s)
+== settings
+ok: shows "Player"
+ok: shows "Sound"
+ok: shows "TV"
+ok: shows "Look and language"
+ok: shows "Home and tabs"
+ok: shows "Car"
+ok: shows "Backup"
+ok: shows "Help and updates"
+ok: shows "Backup"
+ok: shows "Backup"
+ok: shows "Backup"
+ok: shows "Backup"
+ok: shows "Backup"
+PROBLEM: "Reset favorites" not reached by scrolling
+ok: shows "Backup"
+ok: shows "Backup"
+ok: shows "Language / שפה"
+ok: back leads to the search
+   (79 s)
+== every other window
+PROBLEM: "More" not on screen
+PROBLEM: "Equalizer" not on screen
+PROBLEM: "More" not on screen
+PROBLEM: "Stream quality" not on screen
+PROBLEM: "More" not on screen
+PROBLEM: "Station info" not on screen
+PROBLEM: "More" not on screen
+PROBLEM: "Moving sound picture" not on screen
+PROBLEM: "Settings" not on screen
+PROBLEM: "Help and updates" not reached by scrolling
+PROBLEM: "Help and updates" not on screen
+PROBLEM: "Share a problem report" not on screen
+PROBLEM: "What do these mean?" not on screen
+PROBLEM: "About OnAir" not on screen
+PROBLEM: "TV" not on screen
+PROBLEM: "TV settings" not on screen
+PROBLEM: "Channel lists" not on screen
+PROBLEM: "Arrange channels" not on screen
+PROBLEM: "TV guide" not on screen
+PROBLEM: "Watching" not on screen
+PROBLEM: "Check channels" not on screen
+PROBLEM: "בית" not on screen
+PROBLEM: "רדיו" not on screen
+PROBLEM: "מדינות" not reached by scrolling
+PROBLEM: "המדיה שלי" not on screen
+PROBLEM: "הקבצים שלי" not on screen
+PROBLEM: "הקלטות" not on screen
+PROBLEM: "שירים שמורים" not on screen
+PROBLEM: "ההאזנה שלי" not on screen
+PROBLEM: "אמנים במעקב" not on screen
+PROBLEM: "מילים" not on screen
+PROBLEM: "תובנות" not on screen
+PROBLEM: "שיר" not on screen
+PROBLEM: "עוד" not on screen
+PROBLEM: "אקולייזר" not on screen
+PROBLEM: "עוד" not on screen
+PROBLEM: "איכות שידור" not on screen
+PROBLEM: "עוד" not on screen
+PROBLEM: "פרטי התחנה" not on screen
+PROBLEM: "עוד" not on screen
+PROBLEM: "אנימציית צליל" not on screen
+PROBLEM: "בית" not on screen
+PROBLEM: "הגדרות" not on screen
+PROBLEM: "עזרה ועדכונים" not reached by scrolling
+PROBLEM: "עזרה ועדכונים" not on screen
+PROBLEM: "שיתוף דוח תקלות" not on screen
+PROBLEM: "מה המילים האלה אומרות?" not on screen
+PROBLEM: "אודות OnAir" not on screen
+PROBLEM: "טלוויזיה" not on screen
+PROBLEM: "הגדרות טלוויזיה" not on screen
+PROBLEM: "רשימות ערוצים" not on screen
+PROBLEM: "סידור הערוצים" not on screen
+PROBLEM: "לוח שידורים" not on screen
+PROBLEM: "צפייה" not on screen
+PROBLEM: "בדיקת ערוצים" not on screen
+   (963 s)
+== Hebrew and large text
+   (217 s)
+== putting things back
+favorites taken out for the pictures: 8
+   (48 s)
+== done, 74 problems
