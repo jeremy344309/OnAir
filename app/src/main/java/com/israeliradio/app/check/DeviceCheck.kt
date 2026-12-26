@@ -99,46 +99,53 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
 
     // ---------------------------------------------------------------- the test
 
+    /** From the page only (main thread). */
     fun start(vm: PlayerViewModel, full: Boolean, channels: List<TvChannel>, shoot: Boolean) {
         if (running || cannot() != null) return
-        this.full = full; stopping = null
-        job = c.appScope.launch(Dispatchers.Main) {
-            val began = System.currentTimeMillis()
-            withContext(Dispatchers.IO) { runCatching { dir.deleteRecursively(); pictures.mkdirs() } }
-            _run.value = CheckRun(began, com.israeliradio.app.BuildConfig.VERSION_NAME, full); _progress.value = CheckProgress("", 0, 1); open.value = false
-            // What played before, to put it back.
-            val station = vm.ui.value.station; val radioOn = vm.ui.value.wantsToPlay; val tv = c.tv.state.value; val sound = tv.soundOnly
-            Diag.log("check", "test of this device started (${if (full) "full" else "quick"}, ${channels.size} channels)")
-            // (Where you are in a file of yours is saved when it pauses: that still counts.)
-            runCatching { c.tv.stop() }; if (vm.ui.value.wantsToPlay) vm.togglePlay(); delay(1_000)
-            Quiet.on = true
+        // Said before anything else happens: from here on it runs, whatever goes wrong.
+        this.full = full; stopping = null; refused = false; leftApp = false; _progress.value = CheckProgress("", 0, 1); open.value = false
+        job = c.appScope.launch(Dispatchers.Main, kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            val began = System.currentTimeMillis(); var before: PlayerViewModel.Before? = null; val tv = c.tv.state.value
             try {
+                withContext(Dispatchers.IO) { runCatching { dir.deleteRecursively(); pictures.mkdirs() } }
+                _run.value = CheckRun(began, com.israeliradio.app.BuildConfig.VERSION_NAME, full)
+                Diag.log("check", "test of this device started (${if (full) "full" else "quick"}, ${channels.size} channels)")
+                before = vm.beforeCheck()
+                // (Where you are in a file of yours is saved when it pauses: that still counts.)
+                runCatching { c.tv.stop() }; if (vm.ui.value.wantsToPlay) vm.togglePlay(); delay(1_000)
+                Quiet.on = true; delay(2_500) // (The song you were listening to is written down in this time.)
                 Work(vm, channels.take(3), shoot).all()
             } catch (e: CancellationException) {
                 if (stopping == null) stopping = Say(R.string.ck_stop_you)
             } catch (e: Throwable) {
                 Diag.log("error", "device test: $e"); stopping = Say(R.string.ck_stop_error, e.javaClass.simpleName)
             } finally {
-                withContext(kotlinx.coroutines.NonCancellable) {
-                    runCatching { c.tv.stop() }; runCatching { if (vm.ui.value.wantsToPlay) vm.togglePlay() }
-                    // Until the last of what it set off has asked whether to save.
-                    delay(1_500); Quiet.on = false
-                    runCatching {
-                        if (station != null && vm.ui.value.station?.id != station.id && radioOn) vm.resumeAfterCheck(station, true) else if (station != null && vm.ui.value.station?.id != station.id) vm.resumeAfterCheck(station, false) else if (radioOn) vm.togglePlay()
-                        if (tv.channel != null && tv.wantsToPlay) c.tv.play(tv.channel, tv.source, sound)
-                    }
-                    val s = stopping
-                    keep { it.copy(now = null, nowEn = null, finished = true, stopped = s?.here(), stoppedEn = s?.english(), seconds = ((System.currentTimeMillis() - began) / 1000).toInt()) }
-                    Diag.log("check", "test ended: ${_run.value?.count(Verdict.PROBLEM)} problems" + (s?.english()?.let { ", early: $it" } ?: ""))
-                    _progress.value = null; open.value = true
-                }
+                withContext(kotlinx.coroutines.NonCancellable) { try { ended(vm, began, before, tv, channels.isNotEmpty()) } finally { Quiet.on = false; _progress.value = null; open.value = true } }
             }
         }
     }
 
+    /** Everything as it was. */
+    private suspend fun ended(vm: PlayerViewModel, began: Long, before: PlayerViewModel.Before?, tv: com.israeliradio.app.tv.TvState, tvPlayed: Boolean) {
+        runCatching { c.tv.stop() }; runCatching { if (vm.ui.value.wantsToPlay) vm.togglePlay() }
+        // Until the last of what it set off has asked whether to save.
+        delay(1_500); Quiet.on = false
+        if (before != null) runCatching { vm.afterCheck(before) }
+        // The channel goes on too, after a pause like the ones between channels; not when a channel refused, and never out of sight.
+        if (tv.channel != null && tv.wantsToPlay && !refused && (!leftApp || tv.soundOnly && !c.isTvBox)) c.appScope.launch(Dispatchers.Main) {
+            if (tvPlayed) delay(10_000)
+            if (c.tv.state.value.channel == null && !c.isRadioPlaying() && !running && (tv.soundOnly || inSight())) c.tv.play(tv.channel, tv.source, tv.soundOnly)
+        }
+        val s = stopping
+        keep { it.copy(now = null, nowEn = null, finished = true, stopped = s?.here(), stoppedEn = s?.english(), seconds = ((System.currentTimeMillis() - began) / 1000).toInt()) }
+        Diag.log("check", "test ended: ${_run.value?.count(Verdict.PROBLEM)} problems" + (s?.english()?.let { ", early: $it" } ?: ""))
+    }
+    private fun inSight() = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
+    private var refused = false; private var leftApp = false
+
     fun stop() { stopping = Say(R.string.ck_stop_you); job?.cancel() }
     /** The app is left while it runs. */
-    fun left() { if (running) { stopping = Say(R.string.ck_stop_left); job?.cancel() } }
+    fun left() { if (running) { leftApp = true; stopping = Say(R.string.ck_stop_left); job?.cancel() } }
 
     private suspend fun keep(change: (CheckRun) -> CheckRun) {
         val r = change(_run.value ?: return); _run.value = r
@@ -181,7 +188,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         suspend fun all() {
             private = withContext(Dispatchers.Default) {
                 val u = c.user.state.value; val lists = c.tvChannels.lists.value
-                val own = c.localFiles.files.value.map { it.title } + (u.favorites + u.recents).filter { it.kind == LocalFiles.KIND || it.id.startsWith(LocalFiles.PREFIX) }.map { it.name }
+                val files = c.localFiles.files.value; val mine = { x: Station -> x.kind == LocalFiles.KIND || x.kind == "recording" || x.id.startsWith(LocalFiles.PREFIX) }
+                val known = (c.catalog.stations + (u.favorites + u.recents + u.myStreams).filterNot(mine)).flatMapTo(HashSet()) { listOfNotNull(it.name, it.nameHe) }
+                val own = files.flatMap { listOf(it.title, it.name) + it.folder.split('/') } + (u.favorites + u.recents).filter(mine).map { it.name } + u.savedSongs.mapNotNull { it.stationName }.filter { it !in known } + runCatching { c.recorder.list().map { it.name } }.getOrDefault(emptyList())
                 PrivateWords((lists.mapNotNull { it.url } + lists.flatMap { l -> l.guides + l.channels.flatMap { x -> x.sources.map { it.url } } }).mapNotNull { runCatching { android.net.Uri.parse(it).host }.getOrNull() }.distinct(), own + lists.map { it.name })
             }
             a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -189,7 +198,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 step(Say(R.string.ck_device)) { deviceItself() }
                 step(Say(R.string.ck_internet)) { internet() }
                 for ((i, s) in stations.withIndex()) step(Say(R.string.ck_station_fmt, s.displayName(hebrew()))) { radio(s, last = i == stations.lastIndex) }
-                for (p in playerPages()) step(p.title) { page(p) }
+                for (p in playerPages()) if (p.sheet && Build.VERSION.SDK_INT < 29) skip(p.title, Say(R.string.ck_old_android)) else step(p.title) { page(p) }
                 leavePlayer()
                 tv()
                 goHome()
@@ -213,10 +222,11 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             // Never on when the device suffers.
             if (lowBattery()) { stopping = Say(R.string.ck_no_battery); throw CancellationException() }
             if (hot()) { stopping = Say(R.string.ck_no_hot); throw CancellationException() }
+            a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // (Again: Android can make the screen anew in between.)
             val name = title.here(); val en = title.english(); at++
             _progress.value = CheckProgress(name, minOf(at, total), total); keep { it.copy(now = name, nowEn = en) }
             val f = try { work() } catch (e: CancellationException) { throw e } catch (e: Throwable) { Diag.log("check", "$en: $e"); Found(Verdict.UNSURE, Say(R.string.ck_broke), e.javaClass.simpleName) }
-            val pic = if (f.shot && shoot) shot(en) else null
+            val pic = if (f.shot && shoot) try { shot(en) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Diag.log("check", "no picture: ${e.javaClass.simpleName}"); null } else null
             keep { it.copy(now = null, nowEn = null, results = it.results + CheckResult(name, en, f.verdict, f.say?.here().orEmpty(), f.say?.english().orEmpty(), f.details, pic)) }
         }
         private suspend fun skip(title: Say, why: Say) { at++; keep { it.copy(results = it.results + CheckResult(title.here(), title.english(), Verdict.SKIPPED, why.here(), why.english())) } }
@@ -224,7 +234,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         private suspend fun shot(name: String): String? {
             shooting.value = true; delay(120)
             val b: Bitmap = try { walker.picture(private) } finally { shooting.value = false } ?: return null
-            val n = "%02d_%s.jpg".format(Locale.ROOT, ++shots, name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(40).ifEmpty { "screen" })
+            val n = "%02d_%s_%s.jpg".format(Locale.ROOT, ++shots, name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(40).ifEmpty { "screen" }, (_run.value?.startedAt ?: 0) / 1_000 % 100_000)
             return withContext(Dispatchers.IO) { runCatching { pictures.mkdirs(); picture(n).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }; n }.getOrNull() }
         }
 
@@ -235,7 +245,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             val free = android.os.StatFs(context.filesDir.path).availableBytes / 1_000_000
             fun hw(mime: String) = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { i -> !i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } && (Build.VERSION.SDK_INT < 29 || i.isHardwareAccelerated) } }.getOrDefault(false)
             val d = @Suppress("DEPRECATION") a.windowManager.defaultDisplay; val mode = d.mode
-            val video = listOf("H.264" to "video/avc", "H.265" to "video/hevc", "AV1" to "video/av01", "MPEG-2" to "video/mpeg2").joinToString { (n, t) -> "$n ${if (hw(t)) "chip" else "no chip"}" }
+            val video = listOf("H.264" to "video/avc", "H.265" to "video/hevc", "AV1" to "video/av01", "MPEG-2" to "video/mpeg2").joinToString { (n, t) -> "$n ${if (Build.VERSION.SDK_INT < 29) "?" else if (hw(t)) "chip" else "no chip"}" }
             val details = "${m.totalMem / 1_000_000} MB memory, ${m.availMem / 1_000_000} free, app may use ${Runtime.getRuntime().maxMemory() / 1_000_000}; storage free $free MB; screen ${mode.physicalWidth}×${mode.physicalHeight} at ${"%.1f".format(Locale.ROOT, mode.refreshRate)} Hz, density $density, text ${a.resources.configuration.fontScale}; $video; sound to ${c.outputs.output.value.key.substringBefore(':')}; notifications ${if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "on" else "off"}"
             return when { free < 200 -> Found(Verdict.PROBLEM, Say(R.string.ck_storage_fmt, free), details); m.lowMemory -> Found(Verdict.PROBLEM, Say(R.string.ck_low_memory), details); !hw("video/avc") -> Found(Verdict.PROBLEM, Say(R.string.ck_no_chip), details); else -> fine(details) }
         }
@@ -284,6 +294,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         // ---- TV
 
         private suspend fun tv() {
+            if (!c.isTvBox && !c.user.tvTab.value) { skip(Say(R.string.ck_tv), Say(R.string.ck_tv_off)); return }
             if (channels.isEmpty()) { skip(Say(R.string.ck_tv), Say(if (c.tvChannels.channels.value.isEmpty()) R.string.ck_tv_none else R.string.ck_tv_not_picked)); return }
             var no = false
             for ((i, ch) in channels.withIndex()) {
@@ -292,7 +303,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 step(title) {
                     // (Services count connections: the one before is really gone by then.)
                     if (i > 0) delay(10_000)
-                    channel(ch).also { no = c.tv.state.value.refused }
+                    channel(ch).also { no = c.tv.state.value.refused; if (no) refused = true }
                 }
                 c.tv.stop()
             }
@@ -334,11 +345,13 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         // ---- the pages
 
         /** How to get to a page from Home (or, in the player, from the player), and words that must be on it. */
-        private inner class Page(val title: Say, val path: List<Int>, val expect: Int? = null, val shot: Boolean = true, val search: Int? = null, val inPlayer: Boolean = false)
+        private inner class Page(val title: Say, val path: List<Int>, val expect: Int? = null, val shot: Boolean = true, val inPlayer: Boolean = false, /** opens over the app, in a window of its own */ val sheet: Boolean = false)
         private fun p(vararg path: Int, title: Say = Say(path.last()), expect: Int? = null, shot: Boolean = true) = Page(title, path.toList(), expect, shot)
 
         private fun phonePages(): List<Page> {
             val home = R.string.tab_home; val set = R.string.tab_settings; val media = R.string.tab_media; val tvOn = c.user.tvTab.value
+            // (Songs of your own files are on these two, by their names.)
+            val ownFiles = c.localFiles.files.value.isNotEmpty()
             return listOfNotNull(
                 p(home, expect = R.string.tab_settings), p(home, R.string.search_word), p(R.string.tab_radio, expect = R.string.countries), p(R.string.tab_radio, R.string.tab_guide, title = Say(R.string.ck_radio_guide)),
                 if (tvOn) p(R.string.tab_tv, expect = R.string.tab_tv) else null,
@@ -346,7 +359,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 if (tvOn) p(R.string.tab_tv, R.string.tv_settings, expect = R.string.channel_lists) else null, if (tvOn) p(R.string.tab_tv, R.string.tv_settings, R.string.watching) else null, if (tvOn && c.tvChannels.channels.value.isNotEmpty()) p(R.string.tab_tv, R.string.tv_settings, R.string.arrange_channels) else null,
                 // (Names of your files, lists and guides are on these: they are opened, and no picture is taken.)
                 if (tvOn) p(R.string.tab_tv, R.string.tv_settings, R.string.channel_lists, shot = false) else null,
-                p(media), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.saved_songs), p(media, R.string.my_listening), p(media, R.string.followed_artists),
+                p(media), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.saved_songs, shot = !ownFiles), p(media, R.string.my_listening, shot = !ownFiles), p(media, R.string.followed_artists),
                 p(home, set, expect = R.string.set_player), p(home, set, R.string.set_player), p(home, set, R.string.set_player, R.string.pictures_layout, title = Say(R.string.pictures_title)), p(home, set, R.string.set_sound), p(home, set, R.string.set_look), p(home, set, R.string.set_home), p(home, set, R.string.set_car), p(home, set, R.string.set_backup), p(home, set, R.string.set_help),
             )
         }
@@ -359,8 +372,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         }
         private fun playerPages(): List<Page> = if (stations.isEmpty()) emptyList() else if (c.isTvBox) listOf(Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true)) else listOf(
             Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true), Page(Say(R.string.lyrics), listOf(R.string.lyrics), inPlayer = true),
-            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.more), R.string.eq_title, inPlayer = true), Page(Say(R.string.pictures_title), listOf(R.string.more, R.string.pictures_title), R.string.pic_row, inPlayer = true),
-            Page(Say(R.string.eq_title), listOf(R.string.more, R.string.eq_title), inPlayer = true), Page(Say(R.string.info_title), listOf(R.string.more, R.string.info_title), inPlayer = true),
+            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.more), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.pictures_title), listOf(R.string.more, R.string.pictures_title), R.string.pic_row, inPlayer = true, sheet = true),
+            Page(Say(R.string.eq_title), listOf(R.string.more, R.string.eq_title), inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.more, R.string.info_title), inPlayer = true, sheet = true),
         )
 
         private var frames = 0; private var slow = 0; private var longest = 0L
@@ -372,14 +385,14 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             runCatching { w.addOnFrameMetricsAvailableListener(metrics, h) }
             try {
                 val from = System.currentTimeMillis()
-                for (x in p.path) { if (!walker.press(word(x))) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
-                val calm = walker.settle(if (again) 1_500 else 3_500); val took = System.currentTimeMillis() - from
+                for ((i, x) in p.path.withIndex()) { if (!walker.press(word(x), menu = i == 0 && !p.inPlayer)) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
+                walker.still(); val calm = walker.settle(if (again) 1_500 else 3_500); val took = System.currentTimeMillis() - from
                 val here = p.expect == null || walker.wait(2_500) { walker.shows(word(p.expect)) }
                 val f = walker.facts(density, private)
                 // On a TV the remote must be somewhere, also after a few presses.
                 var lost = false; val stood = ArrayList<String>()
-                if (c.isTvBox && !again) for (k in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) { walker.key(k); val on = walker.focused(); if (on == null) lost = true else if (!private.has(on)) stood += on.take(24) }
-                val details = "opened in $took ms, calm after $calm ms; $frames pictures drawn, $slow slow (over 50 ms), longest $longest ms; ${f.texts} texts, ${f.pressable} buttons, without a name ${f.nameless}, small ${f.small}; cut off: ${f.cut.take(6).joinToString(" | ") { it.take(40) }.ifEmpty { "none" }}" + if (c.isTvBox && !again) "; remote on: ${stood.joinToString(" > ")}" else ""
+                if (c.isTvBox && !again) for (k in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) { walker.key(k); if (!walker.wait(1_200) { walker.focused() != null }) lost = true else walker.focused()?.let { if (p.shot && !private.has(it)) stood += it.take(24) } }
+                val details = "opened in $took ms, calm after $calm ms; $frames pictures drawn, $slow slow (over 50 ms), longest $longest ms; ${f.texts} texts, ${f.pressable} buttons, without a name ${f.nameless}, small ${f.small}; cut off ${f.cut.size}: ${(if (p.shot) f.cut else emptyList()).take(6).joinToString(" | ") { it.take(40) }.ifEmpty { "-" }}" + if (c.isTvBox && !again) "; remote on: ${stood.joinToString(" > ")}" else ""
                 val ok = p.shot && !again
                 return when {
                     !here -> Found(Verdict.PROBLEM, Say(R.string.ck_page_other_fmt, Say(p.expect!!)), details, p.shot)
@@ -394,7 +407,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
 
         /** The radio's player, with nothing over it. */
         private suspend fun openPlayer(): Boolean {
-            repeat(3) { if (walker.find(word(R.string.ptab_song)) != null) return true; walker.back(); if (walker.find(word(R.string.ptab_song)) != null) return true; ui().station?.let(vm::play); if (walker.wait(2_500) { walker.find(word(R.string.ptab_song)) != null }) return true }
+            val tab = word(R.string.ptab_song)
+            for (i in 0 until 4) { for (k in 0 until 3) if (walker.covered) walker.back(); if (walker.find(tab) != null) return true; vm.showPlayer(); if (walker.wait(2_500) { walker.find(tab) != null }) { delay(400); return true } }
             return false
         }
         private suspend fun leavePlayer() { if (ui().wantsToPlay) vm.togglePlay(); for (i in 0 until 4) { if (walker.find(word(R.string.ptab_song)) == null) break; walker.back() } }
@@ -402,7 +416,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         /** Back to Home from anywhere, by the ways everybody has. */
         private suspend fun goHome() {
             val home = word(R.string.tab_home)
-            for (i in 0 until 8) { if (walker.find(home) != null && walker.press(home, 500)) { delay(200); return }; walker.back() }
+            for (i in 0 until 8) { if (walker.find(home) != null && walker.press(home, 500, menu = true)) { delay(200); return }; walker.back() }
         }
 
         private fun memory(): Long { Runtime.getRuntime().gc(); return android.os.Debug.getPss() / 1024 }

@@ -31,6 +31,12 @@ import kotlin.coroutines.resume
 class ScreenWalker(private val activity: () -> Activity?) {
     /** A key of its own is on its way (not one of the real remote). */
     @Volatile var pressing = false; private set
+    /** It goes back by itself right now (your own Back ends the test). */
+    val goingBack = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** A sheet or a dialog is over the app. */
+    val covered: Boolean get() = over().isNotEmpty()
+    /** Sheets have windows of their own: fingers go through them, to the bar with "Stop". */
+    fun still() { val wm = activity()?.windowManager ?: return; for (v in over()) runCatching { val lp = v.layoutParams as android.view.WindowManager.LayoutParams; if (lp.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0) { lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; wm.updateViewLayout(v, lp) } } }
 
     private fun windows(): List<View> {
         val main = activity()?.window?.decorView ?: return emptyList()
@@ -49,13 +55,15 @@ class ScreenWalker(private val activity: () -> Activity?) {
     private fun off(n: SemanticsNode) = SemanticsProperties.Disabled in n.config
 
     fun find(word: String): SemanticsNode? = nodes().filter { seen(it) && word in words(it) }.let { l -> l.lastOrNull { SemanticsActions.OnClick in it.config && !off(it) } ?: l.lastOrNull() }
+    private fun inMenu(word: String): SemanticsNode? = nodes().filter { seen(it) && SemanticsActions.OnClick in it.config && !off(it) && words(it).filter { w -> w.isNotBlank() }.distinct() == listOf(word) }.let { l -> if (tv()) l.firstOrNull() else l.lastOrNull() }
+    private fun tv() = activity()?.packageManager?.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) == true
     fun shows(word: String): Boolean = nodes().any { n -> seen(n) && words(n).any { word in it } }
 
     suspend fun wait(ms: Long, ok: () -> Boolean): Boolean { val end = android.os.SystemClock.uptimeMillis() + ms; while (true) { if (runCatching(ok).getOrDefault(false)) return true; if (android.os.SystemClock.uptimeMillis() >= end) return false; delay(60) } }
 
     /** Presses what has these words; scrolls down for it when it isn't there. False: it can't be found. */
-    suspend fun press(word: String, wait: Long = 2_500): Boolean {
-        fun hit(): Boolean { val n = find(word) ?: return false; return click(n) }
+    suspend fun press(word: String, wait: Long = 2_500, /** one of the menu: nothing else is written on it, and on a TV it comes first */ menu: Boolean = false): Boolean {
+        fun hit(): Boolean { val n = (if (menu) inMenu(word) else null) ?: find(word) ?: return false; return click(n) }
         if (wait(wait) { find(word) != null } && hit()) return true
         repeat(10) { if (!scroll()) return false; delay(220); if (hit()) return true }
         return false
@@ -74,7 +82,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
     /** Back, for whatever is on top. */
     suspend fun back() {
         val up = over().lastOrNull()
-        if (up == null) (activity() as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+        if (up == null) { goingBack.value = true; delay(80); (activity() as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed(); goingBack.value = false }
         else { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) up.dispatchKeyEvent(KeyEvent(t, t, a, KeyEvent.KEYCODE_BACK, 0)) }
         delay(450)
     }

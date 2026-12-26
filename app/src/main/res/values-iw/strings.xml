@@ -1059,4 +1059,6 @@
         <item quantity="one">בעיה אחת</item>
         <item quantity="other">%d בעיות</item>
     </plurals>
+    <string name="ck_tv_off">לשונית הטלוויזיה כבויה, ולכן הטלוויזיה לא נבדקת.</string>
+    <string name="ck_old_android">כדי לבדוק את זה צריך אנדרואיד 10 ומעלה.</string>
 </resources>

@@ -1122,7 +1122,7 @@ class PlaybackService : MediaLibraryService() {
             runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
             if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
-            if (isPlaying && lastRecordedId != st.id) {
+            if (isPlaying && lastRecordedId != st.id && !com.israeliradio.app.data.Quiet.on) {
                 lastRecordedId = st.id
                 scope.launch { c.user.addRecent(st) }
                 c.appScope.launch { c.radioBrowser.reportClick(st.id) }

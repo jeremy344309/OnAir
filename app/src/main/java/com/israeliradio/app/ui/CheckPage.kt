@@ -73,11 +73,13 @@ import kotlinx.coroutines.launch
 fun CheckHost(vm: PlayerViewModel, content: @Composable () -> Unit) {
     val check = LocalContext.current.container.deviceCheck
     val open by check.open.collectAsStateWithLifecycle(); val at by check.progress.collectAsStateWithLifecycle(); val shooting by check.shooting.collectAsStateWithLifecycle()
-    val box = LocalBox.current
+    val box = LocalBox.current; val itself by check.walker.goingBack.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
         Box(if (open && !box) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { content() }
         if (open && box) Dialog({ check.open.value = false }, DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Box(Modifier.padding(horizontal = 48.dp, vertical = 27.dp)) { CheckPage(vm, check) } } }
         else if (open) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Box(Modifier.navigationBarsPadding()) { CheckPage(vm, check) } }
+        // Your own Back ends the test. (Asked last, so it is answered first.)
+        if (at != null) androidx.compose.runtime.key(at) { BackHandler(enabled = !itself) { check.stop() } }
         at?.let { p -> if (!shooting) CheckBar(check, p.at, p.of, p.step, Modifier.align(Alignment.TopCenter)) }
     }
 }
@@ -122,6 +124,7 @@ private fun CheckPage(vm: PlayerViewModel, check: DeviceCheck) {
 private fun Ready(vm: PlayerViewModel, check: DeviceCheck, picked: List<String>, onPick: () -> Unit, onStarted: () -> Unit) {
     val c = LocalContext.current.container; val hebrew = isHebrew(); val box = LocalBox.current
     val channels by c.tvChannels.channels.collectAsStateWithLifecycle(); val chosen = remember(picked, channels) { picked.mapNotNull { id -> channels.firstOrNull { it.id == id } } }
+    val tvTab by vm.tvTab.collectAsStateWithLifecycle()
     var full by rememberSaveable { mutableStateOf(false) }; var pictures by rememberSaveable { mutableStateOf(true) }
     var why by remember { mutableStateOf(check.cannot()) }; LaunchedEffect(Unit) { while (true) { why = check.cannot(); delay(1_500) } }
     val scroll = androidx.compose.foundation.rememberScrollState()
@@ -132,7 +135,7 @@ private fun Ready(vm: PlayerViewModel, check: DeviceCheck, picked: List<String>,
             PressRow(RowAct.Choose(full) { full = true }) { RadioButton(full, null); Spacer(Modifier.width(14.dp)); TwoLines(stringResource(R.string.ck_full), stringResource(R.string.ck_full_desc)) }
         }
         SettingsGroup(stringResource(R.string.tab_tv)) {
-            if (channels.isEmpty()) SettingsNote(stringResource(R.string.ck_tv_none))
+            if (channels.isEmpty()) SettingsNote(stringResource(R.string.ck_tv_none)) else if (!box && !tvTab) SettingsNote(stringResource(R.string.ck_tv_off))
             else {
                 SettingsRow(stringResource(R.string.ck_pick), if (chosen.isEmpty()) stringResource(R.string.ck_pick_none) else chosen.joinToString(", ") { it.displayName(hebrew) }, R.drawable.ic_tv, chevron = true, onClick = onPick)
                 SettingsNote(stringResource(R.string.ck_tv_how))
@@ -186,12 +189,13 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
                 Text(stringResource(R.string.ck_share_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     val save = @Composable { m: Modifier -> FilledTonalButton(onClick = { pack { f -> val ok = vm.saveReportToDownloads(f) != null; android.widget.Toast.makeText(ctx, if (ok) ctx.getString(R.string.diag_saved_fmt, f.name) else ctx.getString(R.string.load_error), android.widget.Toast.LENGTH_LONG).show() } }, modifier = m, enabled = !busy) { Text(stringResource(R.string.diag_save)) } }
-                    if (box) save(Modifier.boxFirst())
+                    val can = android.os.Build.VERSION.SDK_INT >= 29 // (Older ones let nobody write there.)
+                    if (box && can) save(Modifier.boxFirst())
                     Button(onClick = { pack { f ->
                         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".reports", f)
                         ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, uri).putExtra(android.content.Intent.EXTRA_SUBJECT, f.name).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), ctx.getString(R.string.ck_share)))
                     } }, enabled = !busy) { Text(stringResource(R.string.ck_share)) }
-                    if (!box) save(Modifier)
+                    if (!box && can) save(Modifier)
                     OutlinedButton(onClick = onAgain, enabled = !busy) { Text(stringResource(R.string.ck_again)) }
                     if (busy) CircularProgressIndicator(Modifier.size(28.dp))
                 }

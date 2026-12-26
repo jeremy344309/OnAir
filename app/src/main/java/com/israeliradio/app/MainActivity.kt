@@ -43,13 +43,13 @@ class MainActivity : AppCompatActivity() {
         vm.pip = { enterPip() }
         // Android 12 and newer opens the mini window by itself when you go to the home screen.
         if (android.os.Build.VERSION.SDK_INT >= 31 && vm.canPip) lifecycleScope.launch {
-            combine(container.tv.state, container.tvChannels.prefs) { s, p -> Triple(pipWanted(s, p.autoPip), s.videoWidth, s.videoHeight) }.distinctUntilChanged().collect { (on, _, _) ->
+            combine(container.tv.state, container.tvChannels.prefs, container.deviceCheck.progress) { s, p, _ -> Triple(pipWanted(s, p.autoPip), s.videoWidth, s.videoHeight) }.distinctUntilChanged().collect { (on, _, _) ->
                 runCatching { setPictureInPictureParams(pipParams().setAutoEnterEnabled(on).build()) }
             }
         }
     }
 
-    private fun pipWanted(s: com.israeliradio.app.tv.TvState, auto: Boolean) = auto && s.channel != null && s.wantsToPlay && s.picture && !s.soundOnly && !container.isTvBox
+    private fun pipWanted(s: com.israeliradio.app.tv.TvState, auto: Boolean) = auto && !container.deviceCheck.running && s.channel != null && s.wantsToPlay && s.picture && !s.soundOnly && !container.isTvBox
 
     private fun pipParams() = android.app.PictureInPictureParams.Builder().apply {
         val s = container.tv.state.value

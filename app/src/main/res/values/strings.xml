@@ -1039,4 +1039,6 @@
         <item quantity="one">%d problem</item>
         <item quantity="other">%d problems</item>
     </plurals>
+    <string name="ck_tv_off">The TV tab is switched off, so TV isn\'t tested.</string>
+    <string name="ck_old_android">This needs Android 10 or newer to be tested.</string>
 </resources>

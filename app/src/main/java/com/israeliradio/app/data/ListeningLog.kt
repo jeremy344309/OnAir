@@ -78,7 +78,6 @@ class ListeningLog(private val file: File) {
     }.also { list = it }
 
     suspend fun add(h: Heard) = lock.withLock {
-        if (Quiet.on) return@withLock
         val l = loaded()
         l += h
         withContext(Dispatchers.IO) { runCatching { file.appendText(json.encodeToString(Heard.serializer(), h) + "\n") } }

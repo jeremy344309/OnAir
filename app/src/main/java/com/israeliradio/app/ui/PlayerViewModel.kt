@@ -547,9 +547,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plays a station known only by its id (from a launcher shortcut). */
-    /** After a test of the device: what was on before is there again, playing or not, and no page opens for it. */
-    fun resumeAfterCheck(station: Station, play: Boolean) = withController { mc ->
-        c.registry.remember(station); mc.setMediaItem(MediaItem.Builder().setMediaId(station.id).build()); mc.prepare(); if (play) mc.play() else mc.pause()
+    /** Opens the player's page, whatever the setting says. */
+    fun showPlayer() { openPlayerAsks.trySend(Unit) }
+    /** What the radio's player had loaded before a test of the device. */
+    class Before(val ids: List<String>, val at: Int, val shuffle: Boolean, val repeat: Int, val playing: Boolean)
+    fun beforeCheck(): Before? = controller?.takeIf { it.isConnected }?.let { mc -> Before((0 until mc.mediaItemCount).map { mc.getMediaItemAt(it).mediaId }, mc.currentMediaItemIndex, mc.shuffleModeEnabled, mc.repeatMode, mc.playWhenReady) }
+    /** … and after it: the same things in the same order, playing or not. (Positions in your files are remembered by themselves.) */
+    fun afterCheck(b: Before) = withController { mc ->
+        if (b.ids.isEmpty()) { mc.stop(); mc.clearMediaItems(); return@withController }
+        val exact = MediaItem.RequestMetadata.Builder().setExtras(android.os.Bundle().apply { putBoolean(com.israeliradio.app.playback.MediaIds.EXACT, true) }).build()
+        mc.setMediaItems(b.ids.map { MediaItem.Builder().setMediaId(it).setRequestMetadata(exact).build() }, b.at.coerceIn(0, b.ids.lastIndex), androidx.media3.common.C.TIME_UNSET)
+        mc.shuffleModeEnabled = b.shuffle; mc.repeatMode = b.repeat; mc.prepare(); if (b.playing) mc.play() else mc.pause()
     }
     fun playById(id: String) = viewModelScope.launch {
         val u = c.user.current()

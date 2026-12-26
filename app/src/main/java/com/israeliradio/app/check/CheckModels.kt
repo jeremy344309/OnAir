@@ -34,9 +34,16 @@ class PrivateWords(hosts: Collection<String>, names: Collection<String>) {
     private val hosts = hosts.map { it.lowercase() }.filter { it.length > 3 }.toSet()
     private val names = names.map { it.trim().lowercase() }.filter { it.length > 1 }.toSet()
     private val link = Regex("(?i)\\b[a-z][a-z0-9+.-]{1,9}://\\S")
+    /** [n] as a word or words of its own, not inside another one. */
+    private fun within(t: String, n: String): Boolean {
+        var i = t.indexOf(n)
+        while (i >= 0) { if ((i == 0 || !t[i - 1].isLetterOrDigit()) && (i + n.length == t.length || !t[i + n.length].isLetterOrDigit())) return true; i = t.indexOf(n, i + 1) }
+        return false
+    }
     fun has(text: String): Boolean {
-        val t = text.trim().lowercase(); if (t.isEmpty()) return false
-        return link.containsMatchIn(t) || hosts.any { it in t } || t in names || names.any { it.length > 5 && it in t }
+        // (Signs that only turn the direction of the text aren't letters.)
+        val t = text.filterNot { it in '\u200e'..'\u200f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }.trim().lowercase(); if (t.isEmpty()) return false
+        return link.containsMatchIn(t) || hosts.any { it in t } || names.any { n -> within(t, n) }
     }
 }
 

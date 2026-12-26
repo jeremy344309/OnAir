@@ -13,11 +13,15 @@ class ListeningMeter(private val save: (Heard) -> Unit) {
     private var song: SongInfo? = null
     private var station: String? = null
     private var seconds = 0f
+    private var quiet = false
     private var since = 0L
     private var style: String? = null
     private var mood: String? = null
 
     fun tick(np: NowPlaying?, playing: Boolean, music: MusicState?, elapsedSec: Float, now: Long = System.currentTimeMillis()) {
+        // A test of the device: what came before it is written down now, and what it plays never.
+        if (com.israeliradio.app.data.Quiet.on) { if (!quiet) { quiet = true; finish() } else { song = null; seconds = 0f }; return }
+        quiet = false
         val s = np?.song
         if (s?.key != song?.key || np?.stationId != station) {
             finish()
