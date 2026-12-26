@@ -135,7 +135,8 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
     // (One picture under two names: only the first of them has it.)
     val own = remember(people) { PeopleLookup.onePictureEach(people) }; val speaking = remember(own, hosts) { PeopleLookup.onePictureEach(hosts, own.filter { o -> hosts.none { same(it, o) } }) }
     // (Worked out from what was found itself: when all is known already it is there before the screen has been drawn anew.)
-    fun ownNow() = PeopleLookup.onePictureEach(people); fun speakingNow() = ownNow().let { o -> PeopleLookup.onePictureEach(hosts, o.filter { p -> hosts.none { same(it, p) } }) }
+    fun ownNow() = PeopleLookup.onePictureEach(people)
+    fun speakingNow() = ownNow().let { o -> PeopleLookup.onePictureEach(hosts, o.filter { p -> hosts.none { same(it, p) } }) }
     /** Photo links as they are drawn; only what has been loaded gets here. */
     val loaded = remember { HashMap<String, String>() }
     var shown by remember(now, places) { mutableStateOf(emptyList<SongPerson>()) }
