@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.viewinterop.AndroidView
+import coil3.request.allowHardware
 import coil3.toBitmap
 import com.israeliradio.app.Diag
 import com.israeliradio.app.R

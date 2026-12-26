@@ -163,7 +163,7 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .55f), .22f to Color.Transparent, .72f to Color.Transparent, 1f to Color.Black.copy(alpha = .65f))).safeDrawingPadding().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(stringResource(style.label), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text(stringResource(if (box) R.string.viz_full_hint_box else R.string.viz_full_hint), color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall) }
-                    if (!box) VizButton(R.drawable.ic_close, stringResource(R.string.close), onClose)
+                    if (!box) VizButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(song?.displayTitle(he) ?: player.station?.displayName(he).orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -863,7 +863,7 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
                 SettingsRow(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label, R.drawable.ic_wifi) { page = "quality" }
                 SettingsRow(stringResource(R.string.info_title), stringResource(R.string.info_more_desc), R.drawable.ic_info) { page = "info" }
             }
-            SettingsRow(stringResource(R.string.viz_title), vizOptions().firstOrNull { it.value == viz }?.label, R.drawable.ic_graphic_eq) { page = "viz" }
+            SettingsRow(stringResource(R.string.viz_title), stringResource(viz.label), R.drawable.ic_graphic_eq) { page = "viz" }
             if (song?.artworkUrl != null) SettingsRow(stringResource(R.string.see_cover), null, R.drawable.sym_photo_library) { onClose(); onPicture() }
         }
     }
