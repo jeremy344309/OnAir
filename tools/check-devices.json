@@ -2,7 +2,8 @@
   {"on": "phone14", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest,com.israeliradio.app.Build230DeviceTest,com.israeliradio.app.Build240DeviceTest", "size": "1080x2424", "density": 420},
   {"on": "phone16", "api": 36, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build220DeviceTest,com.israeliradio.app.Build221DeviceTest,com.israeliradio.app.Build230DeviceTest,com.israeliradio.app.Build240DeviceTest", "size": "1080x2424", "density": 420},
   {"on": "box11", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.Build220BoxTest,com.israeliradio.app.Build240DeviceTest", "size": "1920x1080", "density": 320},
-  {"on": "update", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
+  {"on": "update", "from": "v2.2.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
+  {"on": "update23", "from": "v2.3.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
   {"on": "layouts", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.LayoutsTest", "size": "1080x2424", "density": 420},
   {"on": "new", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build240DeviceTest", "size": "1080x2424", "density": 420},
   {"on": "newbox", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.Build240DeviceTest", "size": "1920x1080", "density": 320}

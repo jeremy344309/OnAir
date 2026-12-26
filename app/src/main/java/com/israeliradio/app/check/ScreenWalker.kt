@@ -59,7 +59,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
     private fun tv() = activity()?.packageManager?.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) == true
     fun shows(word: String): Boolean = nodes().any { n -> seen(n) && words(n).any { word in it } }
 
-    suspend fun wait(ms: Long, ok: () -> Boolean): Boolean { val end = android.os.SystemClock.uptimeMillis() + ms; while (true) { if (runCatching(ok).getOrDefault(false)) return true; if (android.os.SystemClock.uptimeMillis() >= end) return false; delay(60) } }
+    suspend fun wait(ms: Long, ok: () -> Boolean): Boolean { val end = android.os.SystemClock.uptimeMillis() + ms; while (true) { still(); if (runCatching(ok).getOrDefault(false)) return true; if (android.os.SystemClock.uptimeMillis() >= end) return false; delay(60) } }
 
     /** Presses what has these words; scrolls down for it when it isn't there. False: it can't be found. */
     suspend fun press(word: String, wait: Long = 2_500, /** one of the menu: nothing else is written on it, and on a TV it comes first */ menu: Boolean = false): Boolean {

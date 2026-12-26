@@ -95,6 +95,13 @@ class Build240DeviceTest {
                 if (box) s.key(KeyEvent.KEYCODE_BACK) else s.tap("Stop"); s.must(until(8_000) { !check.running }, "Stop stops it"); s.must(check.run.value?.stoppedEn == "you stopped it", "and says so (${check.run.value?.stoppedEn})"); delay(1_000); s.shot("10_stopped"); s.must(!Quiet.on, "saving goes on")
                 if (!box) { main { check.start(vm, false, emptyList(), true) }; until(5_000) { check.running }; delay(6_000); s.dev.pressHome(); s.must(until(8_000) { !check.running }, "leaving the app stops it"); s.must(check.run.value?.stoppedEn == "you left the app", "and says so"); s.front() }
             }
+            s.step("a full test") {
+                val vm = main { androidx.lifecycle.ViewModelProvider(check.activity as MainActivity)[com.israeliradio.app.ui.PlayerViewModel::class.java] }; delay(1_500); main { check.start(vm, true, listOf(channel("Harbor TV")), true) }
+                s.must(until(5_000) { check.running }, "it runs"); s.must(until(1_500_000) { !check.running }, "it ends by itself"); val r = check.run.value!!; s.log("took ${r.seconds} s; " + Verdict.entries.joinToString { "$it ${r.count(it)}" })
+                for (x in r.results) if (x.verdict != Verdict.OK || x.titleEn == "Memory" || x.titleEn.startsWith("TV: ") || x.titleEn.startsWith("Radio: Harbor")) s.log("  ${x.verdict} ${x.titleEn} · ${x.textEn} [${x.details}]")
+                s.must(r.finished && r.stopped == null, "not ended early (${r.stoppedEn})"); s.must(r.results.any { it.titleEn.endsWith("second time") } && r.results.any { it.titleEn == "Memory" }, "every page twice, and the memory")
+                val lost = r.results.filter { it.verdict == Verdict.PROBLEM && listOf("TV: ", "Radio: ", "This device").none { t -> it.titleEn.startsWith(t) } }; s.must(lost.isEmpty(), "pages without problems: " + lost.joinToString { it.titleEn + ": " + it.textEn })
+            }
             if (!box) s.step("in Hebrew") { s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("he")) }; delay(3_500); main { check.open.value = true }; delay(1_200); s.shot("11_he_result"); s.tap("לבדוק שוב"); delay(900); s.shot("12_he_page") }
         } finally {
             s.step("putting things back") {

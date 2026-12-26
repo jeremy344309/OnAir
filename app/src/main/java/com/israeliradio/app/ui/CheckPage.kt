@@ -97,7 +97,7 @@ private fun CheckBar(check: DeviceCheck, at: Int, of: Int, step: String, modifie
                 }
                 if (!LocalBox.current) TextButton(onClick = { check.stop() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = c.onPrimaryContainer)) { Text(stringResource(R.string.ck_stop), fontWeight = FontWeight.Bold) }
             }
-            LinearProgressIndicator({ at.toFloat() / of.coerceAtLeast(1) }, Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics {}, color = c.primary, trackColor = c.primaryContainer)
+            LinearProgressIndicator({ at.toFloat() / of.coerceAtLeast(1) }, Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics {}, color = c.primary, trackColor = c.primaryContainer, drawStopIndicator = {})
         }
     }
 }

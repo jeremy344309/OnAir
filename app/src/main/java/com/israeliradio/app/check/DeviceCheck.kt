@@ -374,7 +374,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         private fun playerPages(): List<Page> = if (stations.isEmpty()) emptyList() else if (c.isTvBox) listOf(Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true)) else listOf(
             Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true), Page(Say(R.string.lyrics), listOf(R.string.lyrics), inPlayer = true),
             Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.more), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.pictures_title), listOf(R.string.more, R.string.pictures_title), R.string.pic_row, inPlayer = true, sheet = true),
-            Page(Say(R.string.eq_title), listOf(R.string.more, R.string.eq_title), inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.more, R.string.info_title), inPlayer = true, sheet = true),
+            Page(Say(R.string.eq_title), listOf(R.string.more, R.string.eq_title), R.string.eq_desc, inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.more, R.string.info_title), R.string.tap_line, inPlayer = true, sheet = true),
         )
 
         private var frames = 0; private var slow = 0; private var longest = 0L
