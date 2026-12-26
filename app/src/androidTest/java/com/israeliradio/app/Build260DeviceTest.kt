@@ -58,7 +58,7 @@ class Build260DeviceTest {
         val st = com.israeliradio.app.ui.MapStatus; fun flags() = st.events.toList().lastOrNull { "diag: flags" in it }.orEmpty()
         try {
             s.step("the map from the TV tab") {
-                s.front(); s.tap("TV"); delay(1_500); s.reach("World map"); s.shot("40_tv_tab"); s.tap("World map"); s.must(until(60_000) { st.ready }, "the map is there"); s.must(until(40_000) { st.shown > 50 }, "stations: ${st.shown}"); s.must(st.flags >= 3, "flags: ${st.flags}"); until(20_000) { flags().isNotEmpty() }; delay(4_000); s.shot("41_map_both"); s.log(flags())
+                s.front(); s.tap("TV"); delay(1_500); s.shot("40_tv_tab"); s.tap("Map"); s.must(until(60_000) { st.ready }, "the map is there"); s.must(until(40_000) { st.shown > 50 }, "stations: ${st.shown}"); s.must(st.flags >= 3, "flags: ${st.flags}"); until(20_000) { flags().isNotEmpty() }; delay(4_000); s.shot("41_map_both"); s.log(flags())
                 s.seen("Radio and TV"); s.seen("Filter the map"); s.tap("TV", 1_500).let { }; delay(500)
             }
             s.step("a country's channels") {
@@ -70,7 +70,7 @@ class Build260DeviceTest {
             }
             s.step("the filter") {
                 s.tap("Radio and TV"); delay(1_500); s.tap("Filter the map"); delay(1_500); s.shot("46_filter"); s.tap("News"); delay(1_500); s.shot("47_filter_news"); s.reach("Radio: sound quality"); s.shot("48_filter_low"); s.tap("Show the map"); delay(3_000); s.shot("49_map_news"); s.must(st.flags in 1..4, "news: ${st.flags}")
-                s.seen("News"); s.tap("News"); delay(1_500); s.must(st.flags >= 3, "News taken off: ${st.flags}"); s.tap("List"); delay(1_200); s.shot("49b_list"); s.seen("TV channels by country"); s.tap("France"); delay(1_200); s.seen("Lumiere 7"); s.shot("49c_france"); s.back(); delay(700); s.back(); delay(700); if (s.find("Filter the map", 800) != null) s.back(); delay(1_000); s.seen("World map")
+                s.seen("News"); s.tap("News"); delay(1_500); s.must(st.flags >= 3, "News taken off: ${st.flags}"); s.tap("List"); delay(1_200); s.shot("49b_list"); s.seen("TV channels by country"); s.tap("France"); delay(1_200); s.seen("Lumiere 7"); s.shot("49c_france"); s.back(); delay(700); s.back(); delay(700); if (s.find("Filter the map", 800) != null) s.back(); delay(1_000); s.seen("All channels")
             }
             s.step("from the radio tab and back") {
                 s.tap("Radio"); delay(1_200); s.reach("World map"); s.tap("World map"); until(40_000) { st.ready && st.shown > 50 }; delay(4_000); s.tap("International: 2 TV channels"); delay(1_200); s.tap("Globe Desk"); s.must(until(20_000) { c.tv.state.value.playing }, "it plays"); delay(1_500); s.back(); delay(3_000); s.seen("Filter the map"); s.shot("49d_back_on_radio_map"); main { c.tv.stop() }

@@ -323,7 +323,7 @@ map.once('idle', () => {
       log('step: colours on screen ' + seen.size);
       if (seen.size > 1) return;
       // (Looking closely at open sea or desert, one colour is all there is.)
-      if (map.getZoom() > 2.5) return;
+      if (map.getZoom() > 2.5 && q.get('again') === '1') return;
       if (q.get('again') !== '1') { log('nothing was drawn: loading the map again'); q.set('again', '1'); }
       else if (!dark) { log('light map stayed blank: using the dark map'); q.set('dark', '1'); }
       else return;

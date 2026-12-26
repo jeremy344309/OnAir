@@ -23,7 +23,7 @@ internal object Painter {
         /** The app was away: its surface may have another size by now. */ @Volatile var renew = false
         internal var surface: EGLSurface? = null; internal var scene: Scene? = null; internal var hearing: Hearing? = null; internal var last = 0L; internal var due = 0L; internal var drawn = 0
         /** 1: as large as allowed; smaller when the chip can't keep up. */
-        internal var scale = usual; internal var slow = 0; internal var good = 0; internal var sizeW = 0; internal var sizeH = 0; internal var spent = 0L
+        internal var scale = maxOf(usual, .7); internal var slow = 0; internal var good = 0; internal var sizeW = 0; internal var sizeH = 0; internal var spent = 0L
         internal val wanted get() = moving || dirty || drawn == 0
         internal val average get() = if (drawn == 0) 0.0 else spent / drawn / 1e6
     }

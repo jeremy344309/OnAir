@@ -122,7 +122,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         }
         if (options) WatchOptions(st) { options = false }
     } else {
-        LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) watching = false } }
+        LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.back = null } } }
         val key = if (searching) "search:$place" else if (place.isNotEmpty()) place else if (guide) "guide" else ""
         BackHandler(enabled = searching || place.isNotEmpty() || guide) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
         // Every list keeps its place for when you come back from watching.
@@ -199,7 +199,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
             // (With large text the button goes to a line of its own.)
             FlowRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.all_channels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 12.dp))
-                FilterButton(onClick = onFilter)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (many) Pill(stringResource(R.string.map_word), false, icon = R.drawable.ic_public) { onPlace(MAP_PLACE) }; FilterButton(onClick = onFilter) }
             }
         }
         if (b.shown.isEmpty()) { item(key = "none") { if (b.channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else NothingLeft(b.unknownPicture) }; return@LazyColumn }
@@ -210,8 +210,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         when {
             byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, b.shown) }
             byCategory -> items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
-            else -> { if (many) item(key = "map") { GradientTile(stringResource(R.string.world_map), "🗺️", 0xFF26A69A, 0xFF1565C0, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), subtitle = stringResource(R.string.world_map_sub), height = 76.dp) { onPlace(MAP_PLACE) } }
-                if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
+            else -> { if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                 if (countries.isEmpty()) item(key = "nocountry") { MessageBox(stringResource(R.string.nothing_found)) }
                 items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }
         }

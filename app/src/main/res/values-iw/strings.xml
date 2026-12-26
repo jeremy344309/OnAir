@@ -1442,4 +1442,5 @@
         <item quantity="two">עוד שניים לא מוצגים, כי השפה שלהם לא מצוינת.</item>
         <item quantity="other">עוד %1$,d לא מוצגים, כי השפה שלהם לא מצוינת.</item>
     </plurals>
+    <string name="map_word">מפה</string>
 </resources>
