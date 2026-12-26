@@ -40,29 +40,33 @@ class MapKind(val id: String, /** [Genre] ids */ val genres: List<String> = empt
     }
 }
 
-/** What fits the filter, and how many were left out only because nobody says how good they are. */
-class MapPicks<T>(val fit: T, val unknown: Int)
+/** What fits the filter, and how many were left out only because nobody says how good they are, or which language they speak. */
+class MapPicks<T>(val fit: T, val unknown: Int, val silent: Int = 0)
 
 /** Sorts stations and channels for the map. Pure; for thousands of them, so never on the screen's thread. */
 object MapSort {
     private val spoken = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     /** A station's languages as short codes. (The built-in ones are Israeli.) */
-    fun languages(s: Station): List<String> = s.language?.takeIf { it.isNotBlank() }?.let { l -> spoken.getOrPut(l) { TvPlaces.languages(l) } } ?: if (s.builtIn) listOf("he") else emptyList()
+    fun languages(s: Station): List<String> = s.language?.takeIf { it.isNotBlank() }?.let { l -> spoken.getOrPut(l) { read(l) } } ?: if (s.builtIn && "multilingual" !in s.tags) listOf("he") else emptyList()
+    /** "american english, spanish": the last word of each is enough. */
+    private fun read(l: String) = l.split(',', ';', '/', '|').mapNotNull { p -> p.trim().ifEmpty { null }?.let { TvPlaces.language(it) ?: it.split(' ').reversed().firstNotNullOfOrNull(TvPlaces::language) } }.distinct()
 
     fun radio(all: List<Station>, f: MapFilter): MapPicks<List<Station>> {
         val kind = MapKind.byId(f.kind)
         if (!f.radio || kind != null && !kind.radio) return MapPicks(emptyList(), 0)
-        val l = all.filter { s -> (kind == null || s.tags.any { it.trim().lowercase() in kind.tags }) && (f.languages.isEmpty() || languages(s).any { it in f.languages }) }
-        return if (f.sound == 0) MapPicks(l, 0) else MapPicks(l.filter { it.bitrate >= f.sound }, l.count { it.bitrate <= 0 })
+        val k = if (kind == null) all else all.filter { s -> s.tags.any { it.trim().lowercase() in kind.tags } }
+        val l = if (f.languages.isEmpty()) k else k.filter { s -> languages(s).any { it in f.languages } }; val silent = if (f.languages.isEmpty()) 0 else k.count { languages(it).isEmpty() }
+        return if (f.sound == 0) MapPicks(l, 0, silent) else MapPicks(l.filter { it.bitrate >= f.sound }, l.count { it.bitrate <= 0 }, silent)
     }
 
     /** The channels by country, in the order they came in. [picture]: channel id → lines, as far as anyone knows. */
     fun tv(all: List<TvChannel>, picture: Map<String, Int>, f: MapFilter): MapPicks<Map<String, List<TvChannel>>> {
         val kind = MapKind.byId(f.kind)
         if (!f.tv || kind != null && kind.tv == null) return MapPicks(emptyMap(), 0)
-        val l = all.filter { c -> (kind == null || TvBrowse.categoryOf(c) == kind.tv) && (f.languages.isEmpty() || c.languages.any { it in f.languages }) }
+        val k = if (kind == null) all else all.filter { TvBrowse.categoryOf(it) == kind.tv }
+        val l = if (f.languages.isEmpty()) k else k.filter { c -> c.languages.any { it in f.languages } }; val silent = if (f.languages.isEmpty()) 0 else k.count { it.languages.isEmpty() }
         val sharp = if (f.picture == 0) l else l.filter { c -> picture[c.id]?.let { TvQuality.step(it) >= f.picture } == true }
-        return MapPicks(sharp.groupBy { TvBrowse.countryOf(it) }, if (f.picture == 0) 0 else l.count { it.id !in picture })
+        return MapPicks(sharp.groupBy { TvBrowse.countryOf(it) }, if (f.picture == 0) 0 else l.count { it.id !in picture }, silent)
     }
 
     /** The languages to choose from, the most common first; [first] before all. */

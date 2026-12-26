@@ -30,6 +30,7 @@ internal class AndroidGl : Gl {
     private fun name(make: (IntArray) -> Unit) = IntArray(1).also(make)[0]
     override fun buffer(data: FloatArray): Int { val b = name { GLES20.glGenBuffers(1, it, 0) }; update(b, data); return b }
     override fun update(buffer: Int, data: FloatArray) { GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer); GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, direct(data), GLES20.GL_DYNAMIC_DRAW) }
+    override fun delete(buffers: List<Int>) = GLES20.glDeleteBuffers(buffers.size, buffers.toIntArray(), 0)
     override fun indices(data: ShortArray): Int { val b = name { GLES20.glGenBuffers(1, it, 0) }; val d = ByteBuffer.allocateDirect(data.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer(); d.put(data); d.flip(); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, b); GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, data.size * 2, d, GLES20.GL_STATIC_DRAW); return b }
     override fun attribute(i: Int, buffer: Int, n: Int, stride: Int, offset: Int) { GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer); GLES20.glEnableVertexAttribArray(i); GLES20.glVertexAttribPointer(i, n, GLES20.GL_FLOAT, false, stride, offset) }
     override fun attributeOff(i: Int) = GLES20.glDisableVertexAttribArray(i)

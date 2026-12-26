@@ -65,7 +65,11 @@ window.setTv = (list) => {
     return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { country: c, name, icon, order: -n } }; }) };
   if (!ready) { tvPending = fc; return; }
   map.getSource('tv').setData(fc);
+  // The pictures of numbers that no flag has any more are thrown away.
+  const used = new Set(fc.features.map((f) => f.properties.icon));
+  map.once('idle', () => { for (const id of [...flagIcons]) if (!used.has(id)) { flagIcons.delete(id); delete tvCount[id]; if (map.hasImage(id)) map.removeImage(id); } });
 };
+const flagIcons = new Set();
 function flagPill(icon) {
   const [flag, words] = tvCount[icon] || ['?', '?'], h = 52, c = document.createElement('canvas'), m = c.getContext('2d');
   const ff = '30px sans-serif', wf = 'bold 25px sans-serif';
@@ -175,7 +179,7 @@ try {
   map = new maplibregl.Map({
     container: 'map',
     style: 'https://tiles.openfreemap.org/styles/' + 'dark',
-    center: [20, 32], zoom: 1.3, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
+    center: [+(q.get('x') || 20), +(q.get('y') || 32)], zoom: +(q.get('z') || 1.3), maxPitch: 0, dragRotate: false, pitchWithRotate: false,
     // Sharp enough on a phone, and far less work than full resolution (2.6× on a high-density phone).
     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     attributionControl: { compact: true },
@@ -191,6 +195,8 @@ map.once('styledata', () => log('step: style loaded'));
 map.once('render', () => log('step: first frame'));
 map.once('idle', () => log('step: idle (all drawn)'));
 map.touchZoomRotate.disableRotation();
+// Where you are is kept, for when you come back from watching or listening.
+map.on('moveend', () => { const c = map.getCenter(); try { A.moved(c.lng, c.lat, map.getZoom()); } catch (e) {} });
 map.keyboard.disable();
 map.on('error', (e) => log('map error: ' + (e && e.error && e.error.message || e)));
 window.addEventListener('unhandledrejection', (e) => log('page error: ' + (e.reason && e.reason.message || e.reason)));
@@ -249,7 +255,7 @@ if (q.get('diag') === '1') {
 }
 
 map.on('styleimagemissing', (e) => {
-  if (e.id && e.id.startsWith('tv-')) { try { map.addImage(e.id, flagPill(e.id), { pixelRatio: 2 }); } catch (err) { log('flag: ' + err); } return; }
+  if (e.id && e.id.startsWith('tv-')) { try { map.addImage(e.id, flagPill(e.id), { pixelRatio: 2 }); flagIcons.add(e.id); } catch (err) { log('flag: ' + err); } return; }
   if (!e.id || !e.id.startsWith('st-')) return;
   const id = e.id.slice(3);
   try { map.addImage(e.id, initialsBadge(id, names[id] || '')); } catch (err) { return; }
@@ -331,7 +337,14 @@ map.on('click', async (e) => {
   if (!ready) return;
   // A country's flag lies on top of everything.
   const flag = map.queryRenderedFeatures(around(e.point, 5), { layers: ['tv'] })[0];
-  if (flag) { A.tv(String(flag.properties.country)); return; }
+  if (flag) {
+    // Radio stations under it aren't lost: they go along.
+    const under = unique(map.queryRenderedFeatures(around(e.point, 14), { layers: ['labels', 'points'] }));
+    for (const cl of map.queryRenderedFeatures(around(e.point, 6), { layers: ['clusters'] })) {
+      try { under.push(...unique(await map.getSource('stations').getClusterLeaves(cl.properties.cluster_id, 200, 0))); } catch (err) {}
+    }
+    A.tv(String(flag.properties.country), JSON.stringify([...new Set(under)].slice(0, 200))); return;
+  }
   // Single stations (logo or dot) under the finger: one plays/opens, several open a list.
   const singles = unique(map.queryRenderedFeatures(around(e.point, 14), { layers: ['labels', 'points'] }));
   if (singles.length === 1) { A.pick(singles[0]); return; }

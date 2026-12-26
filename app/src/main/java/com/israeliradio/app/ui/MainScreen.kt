@@ -142,7 +142,7 @@ fun MainScreen(vm: PlayerViewModel) {
                     if (t == Tab.BROWSE && tab == t) radioGuide.value = false
                     // Tapping My media while in it goes back to its list.
                     if (t == Tab.LIBRARY && tab == t) libraryPage.value = null
-                    tab = t
+                    nav.back = null; tab = t
                 }
             }
         },
@@ -155,9 +155,9 @@ fun MainScreen(vm: PlayerViewModel) {
                     else if (searching) SearchEverywhere(vm, player, favoriteIds, tvOn, onPlayTv = playTv) { searching = false }
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
-                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide)
+                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide, onMapWatch = { nav.back = { tab = Tab.BROWSE } })
                 Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { showTvSettings = false } }
-                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds) })
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
             } }
         }
     }

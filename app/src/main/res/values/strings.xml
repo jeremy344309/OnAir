@@ -1357,14 +1357,12 @@
     <string name="viz_w_cymbals">Cymbals</string>
     <string name="viz_w_voices">Voices</string>
     <string name="viz_w_bass">Bass</string>
-    <string name="viz_w_mono">Mono</string>
-    <string name="viz_w_wide">Wide</string>
     <string name="world_map">World map</string>
     <string name="world_map_sub">Radio stations and TV channels, by place</string>
     <string name="map_both">Radio and TV</string>
     <string name="map_radio">Radio</string>
     <string name="map_tv">TV</string>
-    <string name="map_signs_both">Circles and logos: radio stations. Flags: a country\'s TV channels.</string>
+    <string name="map_signs_both">Circles and logos: radio stations. Flags: a country\'s TV channels. Zoom in to see more.</string>
     <string name="map_signs_radio">A circle with a number: several stations close together. Tap to zoom in.</string>
     <string name="map_signs_tv">Tap a flag to see that country\'s channels. Zoom in for small countries.</string>
     <string name="map_filter">Filter the map</string>
@@ -1378,8 +1376,6 @@
     <string name="map_sound_desc">128 kbps already sounds good. More kbps sounds a little better and uses more data.</string>
     <string name="map_picture">TV: picture quality</string>
     <string name="kbps_from_fmt">%1$d kbps or more</string>
-    <string name="map_no_place">No single country</string>
-    <string name="map_no_place_fmt">No single country: %1$d channels</string>
     <plurals name="map_radio_n">
         <item quantity="one">%1$,d radio station</item>
         <item quantity="other">%1$,d radio stations</item>
@@ -1393,4 +1389,20 @@
         <item quantity="other">%1$,d more stations aren\'t shown, because they don\'t say their quality.</item>
     </plurals>
     <string name="map_show_all">Show everything</string>
+    <string name="viz_scope_foot">Thin line: mono. Wide shape: stereo.</string>
+    <string name="map_list">List</string>
+    <string name="map_list_title">TV channels by country</string>
+    <string name="map_no_country">Country not given</string>
+    <string name="map_place_n_fmt">%1$s: %2$s</string>
+    <string name="map_nothing">Nothing on the map fits this filter.</string>
+    <string name="map_find_channel">Find a channel</string>
+    <string name="map_no_net">The map needs the internet, and couldn\'t load. Check your connection and try again. Radio and TV keep working without it.</string>
+    <plurals name="map_radio_here_n">
+        <item quantity="one">%1$,d radio station under this flag</item>
+        <item quantity="other">%1$,d radio stations under this flag</item>
+    </plurals>
+    <plurals name="map_silent_n">
+        <item quantity="one">%1$,d more isn\'t shown, because its language isn\'t given.</item>
+        <item quantity="other">%1$,d more aren\'t shown, because their language isn\'t given.</item>
+    </plurals>
 </resources>

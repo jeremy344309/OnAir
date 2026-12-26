@@ -1389,14 +1389,12 @@
     <string name="viz_w_cymbals">מצילות</string>
     <string name="viz_w_voices">קולות</string>
     <string name="viz_w_bass">בס</string>
-    <string name="viz_w_mono">מונו</string>
-    <string name="viz_w_wide">רחב</string>
     <string name="world_map">מפת העולם</string>
     <string name="world_map_sub">תחנות רדיו וערוצי טלוויזיה, לפי מקום</string>
     <string name="map_both">רדיו וטלוויזיה</string>
     <string name="map_radio">רדיו</string>
     <string name="map_tv">טלוויזיה</string>
-    <string name="map_signs_both">עיגולים ולוגואים: תחנות רדיו. דגלים: ערוצי הטלוויזיה של המדינה.</string>
+    <string name="map_signs_both">עיגולים ולוגואים: תחנות רדיו. דגלים: ערוצי הטלוויזיה של המדינה. כדאי להתקרב כדי לראות עוד.</string>
     <string name="map_signs_radio">עיגול עם מספר: כמה תחנות קרובות זו לזו. נוגעים כדי להתקרב.</string>
     <string name="map_signs_tv">נוגעים בדגל כדי לראות את הערוצים של המדינה. למדינות קטנות כדאי להתקרב.</string>
     <string name="map_filter">סינון המפה</string>
@@ -1410,8 +1408,6 @@
     <string name="map_sound_desc">128 kbps כבר נשמע טוב. יותר kbps נשמע קצת יותר טוב וצורך יותר נתונים.</string>
     <string name="map_picture">טלוויזיה: איכות התמונה</string>
     <string name="kbps_from_fmt">%1$d kbps ומעלה</string>
-    <string name="map_no_place">לא שייכים למדינה אחת</string>
-    <string name="map_no_place_fmt">לא שייכים למדינה אחת: %1$d ערוצים</string>
     <plurals name="map_radio_n">
         <item quantity="one">תחנת רדיו אחת</item>
         <item quantity="two">שתי תחנות רדיו</item>
@@ -1428,4 +1424,22 @@
         <item quantity="other">%1$,d תחנות נוספות לא מוצגות, כי הן לא מציינות את האיכות שלהן.</item>
     </plurals>
     <string name="map_show_all">להציג הכול</string>
+    <string name="viz_scope_foot">קו דק: מונו. צורה רחבה: סטריאו.</string>
+    <string name="map_list">רשימה</string>
+    <string name="map_list_title">ערוצי טלוויזיה לפי מדינה</string>
+    <string name="map_no_country">בלי ציון מדינה</string>
+    <string name="map_place_n_fmt">%1$s: %2$s</string>
+    <string name="map_nothing">שום דבר במפה לא מתאים לסינון הזה.</string>
+    <string name="map_find_channel">חיפוש ערוץ</string>
+    <string name="map_no_net">המפה צריכה אינטרנט ולא הצליחה להיטען. כדאי לבדוק את החיבור ולנסות שוב. הרדיו והטלוויזיה ממשיכים לעבוד בלעדיה.</string>
+    <plurals name="map_radio_here_n">
+        <item quantity="one">תחנת רדיו אחת מתחת לדגל</item>
+        <item quantity="two">שתי תחנות רדיו מתחת לדגל</item>
+        <item quantity="other">%1$,d תחנות רדיו מתחת לדגל</item>
+    </plurals>
+    <plurals name="map_silent_n">
+        <item quantity="one">עוד אחד לא מוצג, כי השפה שלו לא מצוינת.</item>
+        <item quantity="two">עוד שניים לא מוצגים, כי השפה שלהם לא מצוינת.</item>
+        <item quantity="other">עוד %1$,d לא מוצגים, כי השפה שלהם לא מצוינת.</item>
+    </plurals>
 </resources>

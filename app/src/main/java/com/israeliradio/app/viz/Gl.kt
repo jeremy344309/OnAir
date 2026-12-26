@@ -17,6 +17,7 @@ interface Gl {
     fun setMatrix(place: Int, m: FloatArray)
     fun buffer(data: FloatArray): Int
     fun update(buffer: Int, data: FloatArray)
+    fun delete(buffers: List<Int>)
     fun indices(data: ShortArray): Int
     /** Attribute [i] reads [n] numbers at a time from [buffer]. */
     fun attribute(i: Int, buffer: Int, n: Int, stride: Int = 0, offset: Int = 0)

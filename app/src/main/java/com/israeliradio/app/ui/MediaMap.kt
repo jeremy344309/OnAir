@@ -1,5 +1,7 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +77,7 @@ private class MapShown(val radio: MapPicks<List<Station>>, val tv: MapPicks<Map<
  * A channel list only says the country, so each country has one flag with the number of its channels; a tap lists them.
  */
 @Composable
-fun MediaMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>) {
+fun MediaMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, /** what it starts with */ start: MapFilter = MapFilter(), /** a channel is about to open on the TV tab */ onWatch: () -> Unit = {}) {
     val hebrew = isHebrew(); val ctx = LocalContext.current; val c = ctx.container
     // If the app died while the map was open last time, ask before loading it again.
     var askFirst by remember { mutableStateOf(MapMarker.crashedLastTime(ctx)) }
@@ -83,7 +85,7 @@ fun MediaMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
 
     val tvOn by c.user.tvTab.collectAsStateWithLifecycle(); val channels by c.tvChannels.channels.collectAsStateWithLifecycle(); val picture by c.tvChannels.picture.collectAsStateWithLifecycle()
     val withTv = tvOn && channels.isNotEmpty()
-    var chosen by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(MapFilter()) }
+    var chosen by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(start) }; val view = rememberSaveable { mutableStateOf("") }
     val f = if (withTv) chosen else chosen.showing(Show.RADIO)
     val (state, retry) = rememberLoad("geo") { vm.discover.geoStations() }
     val stations = (state as? Load.Ready)?.value.orEmpty()
@@ -93,59 +95,68 @@ fun MediaMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
     val points by produceState<Map<String, Pair<Double, Double>>?>(null) { value = withContext(Dispatchers.IO) { runCatching { MapSort.points(ctx.assets.open("geo/labels.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyMap()) } }
     val locale = LocalConfiguration.current.locales[0]; val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
     val flags = remember(shown, points, locale) { val p = points.orEmpty(); shown?.tv?.fit.orEmpty().mapNotNull { (k, l) -> p[k]?.let { (lon, lat) -> MapFlag(k, placeName(k, locale, intl, other), lon, lat, l.size) } } }
-    // Made for the whole world, or a list that names no country: they stand nowhere, so they have a button.
-    val nowhere = remember(shown, points) { if (points == null) emptyList() else shown?.tv?.fit.orEmpty().filterKeys { it !in points!! }.values.flatten() }
+    // Made for the whole world, or a list that names no country: they stand nowhere, so they have buttons.
+    val nowhere = remember(shown, points) { if (points == null) emptyList() else shown?.tv?.fit.orEmpty().filterKeys { it !in points!! }.map { (k, l) -> k to l.size } }
 
     val radio = shown?.radio?.fit.orEmpty(); val byId = remember(radio) { radio.associateBy { it.id } }
-    var selected by remember { mutableStateOf<Station?>(null) }
+    var tapped by remember { mutableStateOf<Station?>(null) }; val selected = tapped?.takeIf { it.id in byId }
     var stack by remember { mutableStateOf<List<Station>>(emptyList()) }
-    var country by rememberSaveable { mutableStateOf<String?>(null) }
+    var country by rememberSaveable { mutableStateOf<String?>(null) }; var under by remember { mutableStateOf<List<Station>>(emptyList()) }; var listing by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        if (withTv) PillSwitch(listOf(stringResource(R.string.map_both), stringResource(R.string.map_radio), stringResource(R.string.map_tv)), f.show.ordinal, Modifier.padding(horizontal = 16.dp)) { i -> chosen = chosen.showing(Show.entries[i]); selected = null }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill(mapFilterText(f), f.choices > 0, icon = R.drawable.ic_filter) { filtering = true }
-            // What the signs mean, in a line.
-            if (withTv) Text(stringResource(when (f.show) { Show.BOTH -> R.string.map_signs_both; Show.RADIO -> R.string.map_signs_radio; Show.TV -> R.string.map_signs_tv }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (withTv) PillSwitch(listOf(stringResource(R.string.map_both), stringResource(R.string.map_radio), stringResource(R.string.map_tv)), f.show.ordinal, Modifier.padding(horizontal = 16.dp)) { i -> chosen = chosen.showing(Show.entries[i]); tapped = null }
+        // Each thing that narrows the map has its own sign, and a tap on it takes it away.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill(stringResource(R.string.map_filter), f.choices > 0, icon = R.drawable.ic_filter) { filtering = true }
+            if (f.tv) Pill(stringResource(R.string.map_list), false, icon = R.drawable.ic_list) { listing = true }
+            MapKind.byId(f.kind)?.let { k -> Gone(kindName(k)) { chosen = f.copy(kind = null) } }
+            for (l in f.languages) Gone(languageName(l)) { chosen = f.copy(languages = f.languages - l) }
+            if (f.radio && f.sound > 0) Gone(stringResource(R.string.kbps_from_fmt, f.sound)) { chosen = f.copy(sound = 0) }
+            if (f.tv && f.picture > 0) Gone(stringResource(pictureName(f.picture))) { chosen = f.copy(picture = 0) }
         }
+        // What the signs mean, in a line.
+        if (withTv) Text(stringResource(when (f.show) { Show.BOTH -> R.string.map_signs_both; Show.RADIO -> R.string.map_signs_radio; Show.TV -> R.string.map_signs_tv }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            StationMap(radio, flags, hebrew, onPick = { id -> selected = byId[id] }, onFlag = { country = it; selected = null }, onEmpty = { selected = null }, onList = { ids -> stack = ids.mapNotNull { byId[it] }; selected = null })
+            StationMap(radio, flags, hebrew, view, onPick = { id -> tapped = byId[id] }, onFlag = { k, l -> country = k; under = l.mapNotNull { byId[it] }; tapped = null }, onEmpty = { tapped = null }, onList = { ids -> stack = ids.mapNotNull { byId[it] }; tapped = null })
             if (f.radio) when (state) {
                 Load.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 is Load.Error -> Box(Modifier.align(if (f.tv) Alignment.TopCenter else Alignment.Center)) { MessageBox(stringResource(R.string.load_error), onRetry = retry) }
                 is Load.Ready -> Unit
             }
             if (selected == null) Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (nowhere.isNotEmpty()) Pill(stringResource(R.string.map_no_place_fmt, nowhere.size), false, icon = R.drawable.ic_public, min = 44.dp) { country = NOWHERE }
-                shown?.let { s -> if (!f.radio || state is Load.Ready) Surface(shape = RoundedCornerShape(50), tonalElevation = 2.dp) { Text(countText(f, s), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) } }
+                for ((k, n) in nowhere.take(3)) Pill(stringResource(R.string.map_place_n_fmt, nowhereName(k), pluralStringResource(R.plurals.map_tv_n, n, n)), false, icon = R.drawable.ic_public, min = 44.dp) { country = k; under = emptyList() }
+                shown?.let { s -> val t = countText(f, s, state is Load.Ready); if (t.isNotEmpty()) Surface(shape = RoundedCornerShape(50), tonalElevation = 2.dp) { Text(t, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) } }
+            }
+            // Nothing fits: said so, with the way out.
+            if (f.choices > 0 && shown?.let { it.channels == 0 && it.radio.fit.isEmpty() } == true && (!f.radio || state is Load.Ready)) Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, shadowElevation = 6.dp, modifier = Modifier.align(Alignment.Center).padding(24.dp)) {
+                Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Text(stringResource(R.string.map_nothing), textAlign = TextAlign.Center); Button(onClick = { chosen = MapFilter(show = f.show) }) { Text(stringResource(R.string.map_show_all)) } }
             }
             selected?.let { st -> StationCard(st, vm, player, favoriteIds, Modifier.align(Alignment.BottomCenter)) }
         }
     }
     if (stack.isNotEmpty()) StationStackSheet(stack, favoriteIds, player.station?.id, onDismiss = { stack = emptyList() }, onPlay = { vm.play(it, stack) }, onToggleFavorite = { vm.toggleFavorite(it) })
     country?.let { k ->
-        val l = if (k == NOWHERE) nowhere else shown?.tv?.fit?.get(k)
-        if (l != null) CountryChannels(k, l, onClose = { country = null }) { ch -> country = null; c.tv.zapList = l.map { it.id }; if (c.tv.state.value.channel?.id != ch.id || c.tv.state.value.gaveUp) c.tv.play(ch) else c.tv.resume(); vm.openTv() }
+        val l = shown?.tv?.fit?.get(k)
+        if (l != null) CountryChannels(k, l, under, onClose = { country = null }, onRadio = { country = null; stack = under }) { ch -> country = null; listing = false; onWatch(); c.tv.zapList = l.map { it.id }; if (c.tv.state.value.channel?.id != ch.id || c.tv.state.value.gaveUp) c.tv.play(ch) else c.tv.resume(); vm.openTv() }
+        else if (shown != null) androidx.compose.runtime.LaunchedEffect(k) { country = null }
     }
+    if (listing && country == null) CountryList(shown?.tv?.fit.orEmpty(), onClose = { listing = false }) { country = it; under = emptyList() }
     if (filtering) MapFilterSheet(f, stations, tv, shown, onChange = { chosen = it }) { filtering = false }
 }
 
-private const val NOWHERE = "?"
+/** A choice that is on, with a way to take it off. */
+@Composable
+private fun Gone(text: String, onClick: () -> Unit) = Pill(text, true, icon = R.drawable.ic_close, onClick = onClick)
 
 @Composable
-private fun countText(f: MapFilter, s: MapShown): String = listOfNotNull(
-    if (f.radio) pluralStringResource(R.plurals.map_radio_n, s.radio.fit.size, s.radio.fit.size) else null,
+private fun nowhereName(k: String) = if (k.isEmpty()) stringResource(R.string.map_no_country) else placeName(k)
+
+@Composable
+private fun countText(f: MapFilter, s: MapShown, radioThere: Boolean = true): String = listOfNotNull(
+    if (f.radio && radioThere) pluralStringResource(R.plurals.map_radio_n, s.radio.fit.size, s.radio.fit.size) else null,
     if (f.tv) pluralStringResource(R.plurals.map_tv_n, s.channels, s.channels) else null,
 ).joinToString(" • ")
-
-/** The filter button's words: always what is being filtered. */
-@Composable
-private fun mapFilterText(f: MapFilter): String {
-    val parts = listOfNotNull(MapKind.byId(f.kind)?.let { kindName(it) }) + f.languages.map { languageName(it) } +
-        listOfNotNull(if (f.radio && f.sound > 0) stringResource(R.string.kbps_from_fmt, f.sound) else null, if (f.tv && f.picture > 0) stringResource(pictureName(f.picture)) else null)
-    return if (parts.isEmpty()) stringResource(R.string.map_filter) else if (parts.size == 1) parts[0] else parts[0] + " +" + (parts.size - 1)
-}
 
 private fun pictureName(h: Int) = when (h) { TvQuality.UHD -> R.string.picture_4k; TvQuality.FULL_HD -> R.string.picture_fhd; TvQuality.HD -> R.string.picture_hd; else -> R.string.picture_any }
 
@@ -169,22 +180,41 @@ private fun StationCard(st: Station, vm: PlayerViewModel, player: PlayerUi, favo
     }
 }
 
+/** The same countries as a list: quicker than the map for a small one, and the way for whoever can't see the map. */
+@Composable
+private fun CountryList(all: Map<String, List<TvChannel>>, onClose: () -> Unit, onPick: (String) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]; val intl = stringResource(R.string.place_international); val none = stringResource(R.string.map_no_country); var find by rememberSaveable { mutableStateOf("") }
+    val order = remember(locale) { com.israeliradio.app.tv.TvOrder(null, locale.language in setOf("he", "iw")).countries }
+    val names = remember(all, locale) { all.keys.sortedWith(order).map { it to placeName(it, locale, intl, none) } }; val fit = remember(names, find) { if (find.isBlank()) names else names.filter { (_, n) -> n.contains(find.trim(), true) } }
+    TvSheet(onClose) {
+        Text(stringResource(R.string.map_list_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp))
+        if (names.size > 12) SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp))
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (fit.isEmpty()) item { MessageBox(stringResource(R.string.nothing_found)) }
+            items(fit, key = { it.first }) { (k, n) -> Row(Modifier.fillMaxWidth().clickable { onPick(k) }.heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Flag(k.ifEmpty { TvPlaces.INTERNATIONAL }, Modifier.padding(end = 14.dp), 24.dp); Text(n, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Text(all[k].orEmpty().size.let { pluralStringResource(R.plurals.map_tv_n, it, it) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        }
+    }
+}
+
 /** The channels of the country whose flag was tapped, as the filter leaves them. */
 @Composable
-private fun CountryChannels(country: String, list: List<TvChannel>, onClose: () -> Unit, onPlay: (TvChannel) -> Unit) {
+private fun CountryChannels(country: String, list: List<TvChannel>, /** the stations beneath the flag */ radio: List<Station>, onClose: () -> Unit, onRadio: () -> Unit, onPlay: (TvChannel) -> Unit) {
     val c = LocalContext.current.container; val nowNext = rememberNowNext(); val now = rememberNow()
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
-    var menu by remember { mutableStateOf<TvChannel?>(null) }
+    var menu by remember { mutableStateOf<TvChannel?>(null) }; var find by rememberSaveable(country) { mutableStateOf("") }; val fit = remember(list, find) { if (find.isBlank()) list else TvBrowse.search(list, find) }
     TvSheet(onClose) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Flag(if (country == NOWHERE) TvPlaces.INTERNATIONAL else country, Modifier.padding(end = 12.dp))
+            Flag(country.ifEmpty { TvPlaces.INTERNATIONAL }, Modifier.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (country == NOWHERE) stringResource(R.string.map_no_place) else placeName(country), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(nowhereName(country), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(pluralStringResource(R.plurals.map_tv_n, list.size, list.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (radio.isNotEmpty()) Pill(pluralStringResource(R.plurals.map_radio_here_n, radio.size, radio.size), false, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), icon = R.drawable.ic_radio, min = 44.dp, onClick = onRadio)
+        if (list.size > 20) SearchField(find, { find = it }, stringResource(R.string.map_find_channel), Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp))
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(list, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == st.channel?.id, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, Modifier.padding(horizontal = 8.dp), onMore = { menu = ch }) { onPlay(ch) } }
+            if (fit.isEmpty()) item { MessageBox(stringResource(R.string.nothing_found)) }
+            items(fit, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == st.channel?.id, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, Modifier.padding(horizontal = 8.dp), onMore = { menu = ch }) { onPlay(ch) } }
         }
     }
     menu?.let { ch -> ChannelOptions(ch, false) { menu = null } }
@@ -198,8 +228,8 @@ private fun MapFilterSheet(f: MapFilter, stations: List<Station>, channels: List
     val languages by produceState(emptyList<String>(), stations, channels, f.show, first) { value = withContext(Dispatchers.Default) { MapSort.languages(if (f.radio) stations else emptyList(), if (f.tv) channels else emptyList(), first) } }
     var all by rememberSaveable { mutableStateOf(false) }
     // (Only categories that something on this map belongs to.)
-    val kinds by produceState(emptySet<String>(), stations, channels) { value = withContext(Dispatchers.Default) {
-        val tags = stations.flatMapTo(HashSet()) { s -> s.tags.map { it.trim().lowercase() } }; val tv = channels.mapTo(HashSet()) { TvBrowse.categoryOf(it) }
+    val kinds by produceState(emptySet<String>(), stations, channels, f.show) { value = withContext(Dispatchers.Default) {
+        val tags = if (!f.radio) emptySet() else stations.flatMapTo(HashSet()) { s -> s.tags.map { it.trim().lowercase() } }; val tv = if (!f.tv) emptySet() else channels.mapTo(HashSet()) { TvBrowse.categoryOf(it) }
         MapKind.of(Show.BOTH).filter { k -> k.tags.any { it in tags } || k.tv != null && k.tv in tv }.mapTo(HashSet()) { it.id }
     } }
     val both = f.radio && f.tv
@@ -223,9 +253,12 @@ private fun MapFilterSheet(f: MapFilter, stations: List<Station>, channels: List
                     Pills {
                         Pill(stringResource(R.string.any_word), f.languages.isEmpty(), min = 44.dp) { onChange(f.copy(languages = emptySet())) }
                         val few = if (all || languages.size <= 14) languages else languages.take(10) + languages.drop(10).filter { it in f.languages }
+                        // (One that nothing here speaks is still there to be taken off.)
+                        for (l in f.languages - languages.toSet()) Pill(languageName(l), true, min = 44.dp) { onChange(f.copy(languages = f.languages - l)) }
                         for (l in few) Pill(languageName(l), l in f.languages, min = 44.dp) { onChange(f.copy(languages = if (l in f.languages) f.languages - l else f.languages + l)) }
                         if (few.size < languages.size) Pill(stringResource(R.string.more_languages_fmt, languages.size - few.size), false, min = 44.dp) { all = true }
                     }
+                    val n = (shown?.radio?.silent ?: 0) + (shown?.tv?.silent ?: 0); if (n > 0) MapNote(pluralStringResource(R.plurals.map_silent_n, n, n))
                 }
                 if (f.radio) {
                     MapHeading(R.string.map_sound)

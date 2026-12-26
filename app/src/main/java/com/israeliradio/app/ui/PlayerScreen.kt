@@ -270,7 +270,7 @@ fun FullPlayer(
         if (isFile && (player.nextStation != null || player.previousStation != null)) CoverPages(vm, player, station, size, narrow = !withButtons) { one() } else one()
     }
     val openFace: (Face) -> Unit = { f -> viewerAt = f.person?.info?.imageUrl }
-    val viz by vm.visualizer.collectAsStateWithLifecycle()
+    val chosenViz by vm.visualizer.collectAsStateWithLifecycle(); val viz = VizMarker.working(LocalContext.current, chosenViz)
     val tabRow: @Composable () -> Unit = { PlayerTabs(tabs, tab, tag) { chosen = it } }
     val songTab: @Composable () -> Unit = { SongTab(vm, player, station, np, song, he, rows, refresh, found, layout) { viewerAt = it } }
 
@@ -377,7 +377,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.under(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, size: Dp, /** the play buttons on the cover; else they stand under it */ withButtons: Boolean, /** they stay in sight */ stay: Boolean = false, strip: Boolean = true, onPicture: () -> Unit) {
-    val viz by vm.visualizer.collectAsStateWithLifecycle()
+    val chosen by vm.visualizer.collectAsStateWithLifecycle(); val viz = VizMarker.working(LocalContext.current, chosen); val still = rememberStill(); val goes = player.playing && !still
     val c1 = MaterialTheme.colorScheme.primary; val c2 = MaterialTheme.colorScheme.tertiary
     val music by vm.music.collectAsStateWithLifecycle()
     val insightsOn by vm.musicInsights.collectAsStateWithLifecycle()
@@ -397,13 +397,13 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
     var full by remember { mutableStateOf(false) }; if (full) VizFullScreen(vm) { full = false }
     // A moving picture stands where the cover is, with the buttons under it, never over it.
     if (viz.isScene) {
-        val still = rememberStill(); val cover = rememberNowCover(vm); val fullLabel = stringResource(R.string.viz_full); val high = if (withButtons) size - 66.dp else size
+        val cover = rememberNowCover(vm); val name = stringResource(viz.label); val fullLabel = stringResource(R.string.viz_full); val high = if (withButtons) size - 66.dp else size
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(if (withButtons) minOf(high * 1.5f, LocalConfiguration.current.screenWidthDp.dp - 40.dp).coerceAtLeast(size) else size, high).clip(RoundedCornerShape(24.dp))
+                Modifier.size(if (withButtons) minOf(high * 1.5f, LocalConfiguration.current.screenWidthDp.dp - 40.dp).coerceAtLeast(size) else size, high).clip(RoundedCornerShape(24.dp)).semantics { contentDescription = name }
                     .combinedClickable(role = Role.Button, onClickLabel = fullLabel, onLongClickLabel = pictureLabel.takeIf { song?.artworkUrl != null }, onLongClick = { if (song?.artworkUrl != null) onPicture() }) { full = true },
             ) {
-                VizAny(viz, vm.visualizerEngine, { com.israeliradio.app.viz.TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !full, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 400_000, rate = if (box) 30 else 60, guarded = true, onFail = { VizMarker.setBroken(ctx, viz); vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, ctx.getString(R.string.viz_failed), android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = 0.dp) }
+                VizAny(viz, vm.visualizerEngine, { com.israeliradio.app.viz.TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !full && vizListOpen == 0, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 400_000, rate = if (box) 30 else 60, guarded = !full && vizListOpen == 0, onFail = { VizMarker.setBroken(ctx, viz); vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, ctx.getString(R.string.viz_failed), android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = 0.dp) }
                 Icon(painterResource(R.drawable.ic_fullscreen), null, Modifier.align(Alignment.BottomEnd).padding(8.dp).size(28.dp).background(Color.Black.copy(alpha = .4f), CircleShape).padding(5.dp), tint = Color.White.copy(alpha = .9f))
             }
             if (withButtons) { Spacer(Modifier.height(4.dp)); Box(Modifier.width(maxOf(size, 230.dp)), contentAlignment = Alignment.Center) { CoverButtons(vm, player, maxOf(size, 230.dp), { vm.togglePlay() }, onCover = false, low = true) } }
@@ -421,10 +421,10 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
         ) {
             when (viz) {
                 VisualizerStyle.MUSIC_WHEEL -> MusicWheel(
-                    vm.visualizerEngine, player.playing, c1, c2, size,
+                    vm.visualizerEngine, goes, c1, c2, size,
                     keyTonic = music.summary?.takeIf { insightsOn && music.songKey == (song?.key ?: "@${station.id}") }?.key?.takeIf { it.confidence >= 0.35f }?.tonic,
                 ) { SongArt(song, station, size * .66f, corner = size * .33f) }
-                VisualizerStyle.RING -> VisualizerRing(vm.visualizerEngine, player.playing, c1, c2, size) { SongArt(song, station, size * .67f, corner = size * .335f) }
+                VisualizerStyle.RING -> VisualizerRing(vm.visualizerEngine, goes, c1, c2, size) { SongArt(song, station, size * .67f, corner = size * .335f) }
                 else -> SongArt(song, station, size, corner = 0.dp)
             }
             androidx.compose.animation.AnimatedVisibility(shown && withButtons, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
@@ -435,7 +435,7 @@ private fun PlayerCover(vm: PlayerViewModel, player: PlayerUi, station: Station,
             if (player.buffering && !shown && withButtons) CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
         }
         if (viz == VisualizerStyle.BARS && withButtons && strip) VisualizerStrip(
-            viz, vm.visualizerEngine, player.playing, c1, c2,
+            viz, vm.visualizerEngine, goes, c1, c2,
             Modifier.padding(top = 8.dp).width(size).height(26.dp).clip(RoundedCornerShape(8.dp)),
         )
     }
@@ -447,7 +447,7 @@ private fun StandingButtons(vm: PlayerViewModel, player: PlayerUi, viz: Visualiz
     val c = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.widthIn(max = 236.dp).fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
         if (viz == VisualizerStyle.BARS)
-            VisualizerStrip(viz, vm.visualizerEngine, player.playing, c.primary.copy(alpha = .3f), c.tertiary.copy(alpha = .3f), Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)))
+            VisualizerStrip(viz, vm.visualizerEngine, player.playing && !rememberStill(), c.primary.copy(alpha = .3f), c.tertiary.copy(alpha = .3f), Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)))
         CoverButtons(vm, player, maxWidth, vm::togglePlay, onCover = false)
     }
 }

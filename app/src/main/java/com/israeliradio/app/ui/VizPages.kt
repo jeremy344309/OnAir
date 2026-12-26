@@ -99,8 +99,9 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
     val ctx = LocalContext.current; val box = LocalBox.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val player by vm.ui.collectAsStateWithLifecycle(); val playing = player.playing
     val sample = if (playing) null else rememberSample(); val still = rememberStill(); val cover = rememberNowCover(vm); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val song = np?.takeIf { it.stationId == player.station?.id }?.song
     val engine = remember(sample, playing) { if (playing) vm.visualizerEngine else sample?.let { VisualizerEngine(vm.audioTap, com.israeliradio.app.viz.SampleSound.both.let { (l, r) -> com.israeliradio.app.viz.LoopSource(l, r, com.israeliradio.app.viz.SampleSound.RATE) }) } }
-    var broken by remember { mutableStateOf(VizMarker.broken(ctx)) }; var here by remember { mutableStateOf<VisualizerStyle?>(null) }; var ask by remember { mutableStateOf<VisualizerStyle?>(null) }
-    ask?.let { s -> AskFirst(stringResource(R.string.viz_try_ask), stringResource(R.string.viz_try), { ask = null }) { VizMarker.setBroken(ctx, s, false); broken = VizMarker.broken(ctx); vm.setVisualizer(s) } }
+    DisposableEffect(Unit) { vizListOpen++; onDispose { vizListOpen-- } }
+    val broken = VizMarker.broken(ctx); var here by remember { mutableStateOf<VisualizerStyle?>(null) }; var ask by remember { mutableStateOf<VisualizerStyle?>(null) }
+    ask?.let { s -> AskFirst(stringResource(R.string.viz_try_ask), stringResource(R.string.viz_try), { ask = null }) { VizMarker.setBroken(ctx, s, false); vm.setVisualizer(s) } }
     LazyVerticalGrid(GridCells.Adaptive(if (box) 210.dp else 156.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
@@ -120,7 +121,7 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
                     val lives = if (box) here == s else true
                     if (bad) Icon(painterResource(R.drawable.ic_info), null, Modifier.size(36.dp), tint = Color.White.copy(alpha = .7f))
                     else if (engine == null) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White.copy(alpha = .6f), strokeWidth = 2.dp)
-                    else VizAny(s, engine, { if (playing) TapSource(vm.audioTap) { vm.ui.value.playing } else com.israeliradio.app.viz.SampleSound.both.let { (l, r) -> com.israeliradio.app.viz.LoopSource(l, r, com.israeliradio.app.viz.SampleSound.RATE) } }, lives, still, cover, Modifier.fillMaxSize(), pixels = 80_000, rate = 24, onFail = { VizMarker.setBroken(ctx, s); broken = VizMarker.broken(ctx) }) { z -> SongArt(song, player.station, z, corner = if (s == VisualizerStyle.OFF) 0.dp else z / 2) }
+                    else androidx.compose.runtime.key(playing) { VizAny(s, engine, { if (playing) TapSource(vm.audioTap) { vm.ui.value.playing } else com.israeliradio.app.viz.SampleSound.both.let { (l, r) -> com.israeliradio.app.viz.LoopSource(l, r, com.israeliradio.app.viz.SampleSound.RATE) } }, lives, still, cover, Modifier.fillMaxSize(), pixels = 80_000, rate = 24, onFail = { VizMarker.setBroken(ctx, s) }) { z -> SongArt(song, player.station, z, corner = if (s == VisualizerStyle.OFF) 0.dp else z / 2) } }
                 }
                 Text(stringResource(s.label), style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) c.onSecondaryContainer else c.onSurface, modifier = Modifier.padding(top = 8.dp))
                 if (s == VisualizerStyle.BARS) BestMark(Modifier.padding(top = 3.dp))
@@ -136,13 +137,15 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
  */
 @Composable
 fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    val ctx = LocalContext.current; val box = LocalBox.current; val view = LocalView.current; val style by vm.visualizer.collectAsStateWithLifecycle(); val player by vm.ui.collectAsStateWithLifecycle(); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val still = rememberStill(); val cover = rememberNowCover(vm); val he = isHebrew()
+    val ctx = LocalContext.current; val box = LocalBox.current; val view = LocalView.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val style = VizMarker.working(ctx, chosen); val player by vm.ui.collectAsStateWithLifecycle(); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val still = rememberStill(); val cover = rememberNowCover(vm); val he = isHebrew()
     val song = np?.takeIf { it.stationId == player.station?.id }?.song
     DisposableEffect(Unit) {
-        view.keepScreenOn = true; val w = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        val w = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         w?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).apply { hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } }
         onDispose { view.keepScreenOn = false }
     }
+    // (Only while something moves.)
+    LaunchedEffect(player.playing, still) { view.keepScreenOn = player.playing && !still }
     val all = remember { VIZ_ORDER.filter { it != VisualizerStyle.OFF && it.name !in VizMarker.broken(ctx) } }
     fun step(by: Int) { val i = all.indexOf(style); vm.setVisualizer(all[(i + by).mod(all.size)]) }
     var shown by remember { mutableStateOf(true) }; var poke by remember { mutableIntStateOf(0) }; val reader = remember { ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }

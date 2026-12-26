@@ -65,7 +65,7 @@ object MapStatus {
  * fails, only the map stops (and can be reloaded) – the app and the music keep going.
  */
 @Composable
-internal fun StationMap(stations: List<Station>, flags: List<MapFlag>, hebrew: Boolean, onPick: (String) -> Unit, onFlag: (String) -> Unit, onEmpty: () -> Unit, onList: (List<String>) -> Unit) {
+internal fun StationMap(stations: List<Station>, flags: List<MapFlag>, hebrew: Boolean, /** where it looks: longitude, latitude, zoom */ view: androidx.compose.runtime.MutableState<String>, onPick: (String) -> Unit, onFlag: (String, List<String>) -> Unit, onEmpty: () -> Unit, onList: (List<String>) -> Unit) {
     // The app's own theme decides (Night is dark also when the phone is light).
     val dark = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.dark
     val primary = MaterialTheme.colorScheme.primary.toArgb()
@@ -81,13 +81,13 @@ internal fun StationMap(stations: List<Station>, flags: List<MapFlag>, hebrew: B
     Box(Modifier.fillMaxSize()) {
         if (stopped == null) key(generation, dark) {
             MapWebView(
-                stations, flags, hebrew, dark, primary, dot, onPrimary,
-                onPick = { pick(it) }, onFlag = { flagged(it) }, onEmpty = { empty() }, onList = { listed(it) },
+                stations, flags, hebrew, dark, primary, dot, onPrimary, view,
+                onPick = { pick(it) }, onFlag = { k, l -> flagged(k, l) }, onEmpty = { empty() }, onList = { listed(it) },
                 onStopped = { why -> stopped = why },
             )
         } else {
             Box(Modifier.align(Alignment.Center).padding(24.dp)) {
-                MessageBox(failedText, onRetry = { stopped = null; generation++ })
+                MessageBox(if (stopped == "timeout") stringResource(R.string.map_no_net) else failedText, onRetry = { stopped = null; generation++ })
             }
         }
     }
@@ -105,8 +105,9 @@ private fun MapWebView(
     primary: Int,
     dot: Int,
     onPrimary: Int,
+    view: androidx.compose.runtime.MutableState<String>,
     onPick: (String) -> Unit,
-    onFlag: (String) -> Unit,
+    onFlag: (String, List<String>) -> Unit,
     onEmpty: () -> Unit,
     onList: (List<String>) -> Unit,
     onStopped: (String) -> Unit,
@@ -152,7 +153,9 @@ private fun MapWebView(
                 com.israeliradio.app.Diag.log("map", "page ready (dark=$dark)")
             }.let { }
             @android.webkit.JavascriptInterface fun pick(id: String) = main.post { latestPick(id) }.let { }
-            @android.webkit.JavascriptInterface fun tv(country: String) = main.post { latestFlag(country) }.let { }
+            /** @param under the radio stations beneath the flag */
+            @android.webkit.JavascriptInterface fun tv(country: String, under: String) { val l = runCatching { org.json.JSONArray(under).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList()); main.post { latestFlag(country, l) } }
+            @android.webkit.JavascriptInterface fun moved(x: Double, y: Double, z: Double) = main.post { view.value = "$x,$y,$z" }.let { }
             @android.webkit.JavascriptInterface fun empty() = main.post { latestEmpty() }.let { }
             @android.webkit.JavascriptInterface fun list(json: String) {
                 val ids = runCatching { org.json.JSONArray(json).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
@@ -192,7 +195,7 @@ private fun MapWebView(
         }
         val url = "https://$MAP_HOST/map/index.html?dark=${if (dark) 1 else 0}" +
             "&primary=${android.net.Uri.encode(cssColor(primary))}&dot=${android.net.Uri.encode(cssColor(dot))}" +
-            "&onPrimary=${android.net.Uri.encode(cssColor(onPrimary))}" + if (MapStatus.diag) "&diag=1" else ""
+            "&onPrimary=${android.net.Uri.encode(cssColor(onPrimary))}" + (view.value.split(',').takeIf { it.size == 3 }?.let { (x, y, z) -> "&x=$x&y=$y&z=$z" } ?: "") + if (MapStatus.diag) "&diag=1" else ""
         web.loadUrl(url)
         com.israeliradio.app.Diag.log("map", "opened (dark=$dark)")
         val observer = LifecycleEventObserver { _, e ->
@@ -215,7 +218,7 @@ private fun MapWebView(
             }
         }
     }
-    AndroidView(modifier = Modifier.fillMaxSize(), factory = { web })
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AndroidView(modifier = Modifier.fillMaxSize(), factory = { web }); if (pageReady == 0) CircularProgressIndicator() }
     LaunchedEffect(pageReady, stations) {
         if (pageReady == 0) return@LaunchedEffect
         // Built off the main thread (thousands of stations): the screen stays smooth meanwhile.

@@ -69,6 +69,8 @@ import kotlinx.coroutines.ensureActive
 
 /** Where the TV tab is. Kept by the main screen, so a tap on the tab can lead back to the first page. */
 class TvNav(val watching: MutableState<Boolean>, val guide: MutableState<Boolean>, /** "" the first page, "c:IL" a country, "k:news" a category */ val place: MutableState<String>, val searching: MutableState<Boolean>) {
+    /** Where Back from watching leads when a channel was opened somewhere else (the map of the radio tab). */
+    var back: (() -> Unit)? = null
     /** Back to the first page. */
     fun home() { watching.value = false; searching.value = false; place.value = "" }
 }
@@ -81,7 +83,7 @@ fun rememberTvNav() = TvNav(rememberSaveable { mutableStateOf(false) }, remember
  * With the phone on its side the picture fills the screen.
  */
 @Composable
-fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?, /** the map of the world, without its bar */ map: @Composable () -> Unit = {}) {
+fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?, /** the map of the world, without its bar */ map: @Composable (com.israeliradio.app.data.MapFilter) -> Unit = {}) {
     val c = LocalContext.current.container; val tv = c.tv; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
     val all by repo.all.collectAsStateWithLifecycle()
@@ -114,8 +116,9 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
             val list = remember(channels, tv.zapList) { val m = channels.associateBy { it.id }; tv.zapList.mapNotNull { m[it] }.ifEmpty { channels } }
             FullScreenTv(st, nowNext[channel.id], list, nowNext, picture, onExit = { onFull(false) }, onPlay = { play(it, list) }, onGuide = { onFull(false); toGuide() }, onMini = onMini, onMore = { options = true })
         } else {
-            BackHandler { watching = false }
-            WatchPage(st, picture, onBack = { watching = false }, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
+            val leave = { watching = false; nav.back?.invoke(); nav.back = null }
+            BackHandler { leave() }
+            WatchPage(st, picture, onBack = leave, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
         }
         if (options) WatchOptions(st) { options = false }
     } else {
@@ -126,7 +129,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         holder.SaveableStateProvider("tv:$key") {
             when {
                 searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onPlace = { place = it; searching = false }, onMore = more, onPlay = play)
-                place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); map() }
+                place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); val p by repo.prefs.collectAsStateWithLifecycle(); map(com.israeliradio.app.data.MapFilter(languages = p.filter.languages, picture = p.filter.picture)) }
                 place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
                     OnAirTopBar(stringResource(R.string.tab_tv)) {
@@ -182,6 +185,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     var find by rememberSaveable { mutableStateOf("") }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]; val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
     val countries = remember(b, find, locale) { if (find.isBlank()) b.countries else b.countries.filter { p -> placeName(p.key, locale, intl, other).contains(find.trim(), true) || p.key.length == 2 && countryName(p.key, java.util.Locale.ENGLISH).contains(find.trim(), true) } }
+    val many = rememberBrowse(false).countries.size > 2
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
             Column {
@@ -206,7 +210,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         when {
             byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, b.shown) }
             byCategory -> items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
-            else -> { if (b.countries.size > 2) item(key = "map") { GradientTile(stringResource(R.string.world_map), "🗺️", 0xFF26A69A, 0xFF1565C0, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), subtitle = stringResource(R.string.world_map_sub), height = 76.dp) { onPlace(MAP_PLACE) } }
+            else -> { if (many) item(key = "map") { GradientTile(stringResource(R.string.world_map), "🗺️", 0xFF26A69A, 0xFF1565C0, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), subtitle = stringResource(R.string.world_map_sub), height = 76.dp) { onPlace(MAP_PLACE) } }
                 if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                 if (countries.isEmpty()) item(key = "nocountry") { MessageBox(stringResource(R.string.nothing_found)) }
                 items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }

@@ -10,8 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Choreographer
 import com.israeliradio.app.Diag
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Draws every moving picture that needs the graphics chip, on one thread with one context. A picture
@@ -21,9 +19,12 @@ internal object Painter {
     /** A picture on the screen. Made and changed on any thread, drawn on the painter's. */
     class Canvas3D(val texture: SurfaceTexture, @Volatile var w: Int, @Volatile var h: Int, val make: (Stage) -> Scene, val source: VizSource, /** the most pixels, and pictures a second */ val pixels: Int, val rate: Int, val onFail: (String) -> Unit) {
         @Volatile var cover = Cover(null); @Volatile var moving = true
+        /** Draw once more although nothing moves: another cover or size. */ @Volatile var dirty = false
+        /** The app was away: its surface may have another size by now. */ @Volatile var renew = false
         internal var surface: EGLSurface? = null; internal var scene: Scene? = null; internal var hearing: Hearing? = null; internal var last = 0L; internal var due = 0L; internal var drawn = 0
         /** 1: as large as allowed; smaller when the chip can't keep up. */
         internal var scale = 1.0; internal var slow = 0; internal var good = 0; internal var sizeW = 0; internal var sizeH = 0; internal var spent = 0L
+        internal val wanted get() = moving || dirty || drawn == 0
         internal val average get() = if (drawn == 0) 0.0 else spent / drawn / 1e6
     }
 
@@ -38,10 +39,10 @@ internal object Painter {
 
     fun add(c: Canvas3D) { hands().post { hands().removeCallbacks(rest); shown += c; tick() } }
     fun wake() { hands().post { tick() } }
-    /** Returns when nothing draws on it any more. */
-    fun remove(c: Canvas3D) { val done = CountDownLatch(1); if (hands().post { try { drop(c) } finally { done.countDown() } }) done.await(1, TimeUnit.SECONDS) }
+    /** Nothing draws on it from now on; its surface is given back here, so nobody has to wait. */
+    fun remove(c: Canvas3D) { c.moving = false; hands().post { try { drop(c) } finally { runCatching { c.texture.release() } } } }
 
-    private fun drop(c: Canvas3D) { shown -= c; if (c.drawn > 0) { lately = "${c.scene?.javaClass?.simpleName} ${c.sizeW}×${c.sizeH}, ${"%.1f".format(java.util.Locale.ROOT, c.average)} ms a picture"; Diag.log("viz", lately) }; c.surface?.let { if (display != EGL14.EGL_NO_DISPLAY) { EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, it) } }; c.surface = null; c.scene = null; if (shown.isEmpty()) hands().postDelayed(rest, 30_000) }
+    private fun drop(c: Canvas3D) { shown -= c; if (c.drawn > 0) { lately = "${c.scene?.javaClass?.simpleName} ${c.sizeW}×${c.sizeH}, ${"%.1f".format(java.util.Locale.ROOT, c.average)} ms a picture"; Diag.log("viz", lately) }; if (display != EGL14.EGL_NO_DISPLAY) { EGL14.eglMakeCurrent(display, idle, idle, context); c.scene?.close(); c.surface?.let { EGL14.eglDestroySurface(display, it) } }; c.surface = null; c.scene = null; if (shown.isEmpty()) hands().postDelayed(rest, 30_000) }
     private val rest = Runnable { if (shown.isEmpty()) free() }
 
     private fun choose(samples: Int): EGLConfig? {
@@ -64,22 +65,22 @@ internal object Painter {
         context = EGL14.EGL_NO_CONTEXT; idle = EGL14.EGL_NO_SURFACE; display = EGL14.EGL_NO_DISPLAY
     }
 
-    private fun tick() { if (!ticking && shown.any { it.moving || it.drawn == 0 }) { ticking = true; Choreographer.getInstance().postFrameCallback(frame) } }
+    private fun tick() { if (!ticking && shown.any { it.wanted }) { ticking = true; Choreographer.getInstance().postFrameCallback(frame) } }
     private val frame = Choreographer.FrameCallback { now ->
         ticking = false
-        for (c in shown.toList()) if ((c.moving || c.drawn == 0) && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
+        for (c in shown.toList()) if (c.wanted && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
         tick()
     }
 
     private fun paint(c: Canvas3D, now: Long) {
-        open(); val stage = stage!!
+        open(); val stage = stage!!; c.dirty = false; if (c.renew) { c.renew = false; c.sizeW = 0 }
         val s = c.surface ?: EGL14.eglCreateWindowSurface(display, config, c.texture, intArrayOf(EGL14.EGL_NONE), 0).also { check(it != null && it != EGL14.EGL_NO_SURFACE) { "no surface" }; c.surface = it }
         // The picture inside is only as large as needed; the screen stretches it.
         val k = minOf(1.0, kotlin.math.sqrt(c.pixels.toDouble() / (c.w.toDouble() * c.h).coerceAtLeast(1.0))) * c.scale; val w = (c.w * k).toInt().coerceAtLeast(16); val h = (c.h * k).toInt().coerceAtLeast(16)
         if (w != c.sizeW || h != c.sizeH) { c.sizeW = w; c.sizeH = h; c.texture.setDefaultBufferSize(w, h); EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, s); c.surface = null; return paint(c, now) }
         if (!EGL14.eglMakeCurrent(display, s, s, context)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) { free(); return }; error("surface unusable") }
         val scene = c.scene ?: c.make(stage).also { c.scene = it }; val ear = c.hearing ?: Hearing(c.source, scene.wants).also { c.hearing = it }
-        val began = System.nanoTime(); val dt = if (c.last == 0L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.rate - 3_000_000L
+        val began = System.nanoTime(); val dt = if (c.last == 0L || now - c.last > 500_000_000L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.rate - 3_000_000L
         ear.next(dt); scene.draw(w, h, ear, c.cover)
         if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }
         c.drawn++; val took = System.nanoTime() - began; c.spent += took

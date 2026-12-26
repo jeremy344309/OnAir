@@ -106,7 +106,7 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
@@ -158,7 +158,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             return@Column
         }
         if (route == BrowseRoute.Map) {
-            MediaMapScreen(vm, player, favoriteIds)
+            MediaMapScreen(vm, player, favoriteIds, onWatch = onMapWatch)
             return@Column
         }
         SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }

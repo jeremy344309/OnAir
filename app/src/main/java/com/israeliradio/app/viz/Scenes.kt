@@ -20,8 +20,13 @@ class Stage(val g: Gl) {
     internal fun place(program: Int, name: String) = places.getOrPut("$program $name") { g.place(program, name) }
     internal val solids by lazy { Solids(g) }
     internal val whole by lazy { g.buffer(floatArrayOf(-1f, -1f, 0f, 0f, 3f, -1f, 0f, 0f, -1f, 3f, 0f, 0f)) }
-    private var cover: Cover? = null; private var texture = 0
-    internal fun use(c: Cover) { if (texture != 0 && cover === c) { g.bind(texture); return }; cover = c; texture = g.texture(c.argb ?: plain(c), Cover.SIZE, texture) }
+    /** The last few covers with their textures: the player and the list of pictures may show different ones side by side. */
+    private val covers = ArrayDeque<Pair<Cover, Int>>()
+    internal fun use(c: Cover) {
+        val i = covers.indexOfFirst { (x, _) -> if (c.argb != null) x.argb === c.argb else x.argb == null && x.a == c.a && x.b == c.b && x.c == c.c }
+        if (i >= 0) { val x = covers.removeAt(i); covers.addFirst(x); g.bind(x.second); return }
+        val old = if (covers.size >= 3) covers.removeLast().second else 0; covers.addFirst(c to g.texture(c.argb ?: plain(c), Cover.SIZE, old))
+    }
     /** Without a cover: its colors, softly mixed, so there is still something to look at. */
     private fun plain(c: Cover) = IntArray(Cover.SIZE * Cover.SIZE) { i -> val x = i % Cover.SIZE / 255.0; val y = i / Cover.SIZE / 255.0
         val m = mix(mix(hex(c.a), hex(c.c), .5 + .5 * sin(x * 6 + y * 3)), hex(c.b), (.5 + .5 * sin(y * 7 - x * 4)).pow(2.0)) * (.75 + .25 * sin(x * 25) * sin(y * 25)); 255 shl 24 or ((m[0] * 255).toInt() shl 16) or ((m[1] * 255).toInt() shl 8) or (m[2] * 255).toInt() }
@@ -30,6 +35,11 @@ class Stage(val g: Gl) {
 /** One moving picture. It keeps its own way and time; [draw] is one picture of it. */
 internal abstract class Scene(protected val stage: Stage) {
     protected val g get() = stage.g
+    private val own = ArrayList<Int>()
+    /** Room on the chip that belongs to this picture alone: given back with it. */
+    protected fun room(data: FloatArray): Int = g.buffer(data).also { own += it }
+    protected fun room(data: ShortArray): Int = g.indices(data).also { own += it }
+    fun close() { if (own.isNotEmpty()) g.delete(own); own.clear() }
     open val wants: Set<Hearing.Want> get() = emptySet()
     abstract fun draw(w: Int, h: Int, s: Hearing, cover: Cover)
     protected fun set(p: Int, name: String, vararg v: Double) { val at = stage.place(p, name); when (v.size) { 1 -> g.set(at, v[0].toFloat()); 2 -> g.set(at, v[0].toFloat(), v[1].toFloat()); 3 -> g.set(at, v[0].toFloat(), v[1].toFloat(), v[2].toFloat()); else -> g.set(at, v[0].toFloat(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat()) } }
@@ -59,7 +69,7 @@ internal class ScopeScene(stage: Stage) : Scene(stage) {
     override val wants get() = setOf(Hearing.Want.WAVE)
     private val past = ArrayDeque<FloatArray>(); private var acc = 0f
     private companion object { const val POINTS = 700; const val TRAILS = 9 }
-    private val buffer by lazy { g.buffer(FloatArray(POINTS * 6 * 4)) }; private val data = FloatArray(POINTS * 6 * 4)
+    private val buffer by lazy { room(FloatArray(POINTS * 6 * 4)) }; private val data = FloatArray(POINTS * 6 * 4)
     override fun draw(w: Int, h: Int, s: Hearing, cover: Cover) {
         val dp = min(w, h) / 238.0; val foot = 34 * dp; val cx = w / 2.0; val cy = (h - foot) / 2 + 2 * dp; val r = min(w / 2 - 22 * dp, (h - foot) / 2 - 6 * dp)
         g.view(w, h); g.depth(false); g.mix(Gl.Mix.REPLACE); g.attributeOff(1); g.attribute(0, stage.whole, 4)
@@ -96,8 +106,8 @@ internal open class ValleyScene(stage: Stage) : Scene(stage) {
     private val land = FloatArray(NX * NZ * 4); private val normal = FloatArray(NX * NZ * 3); private var last: DoubleArray? = null; private var changed = true
     private var n = 0L; private var part = 0.0; protected var time = 0.0; private var lift = 1.0; private var beats = 0; private var shoot = 2.0
     private var vb = 0; private var nb = 0
-    private val water by lazy { g.buffer(floatArrayOf(-9f, 0f, -1f, 0f, 9f, 0f, -1f, 0f, -9f, 0f, 26f, 0f, 9f, 0f, -1f, 0f, 9f, 0f, 26f, 0f, -9f, 0f, 26f, 0f)) }
-    private val index by lazy { g.indices(INDEX) }
+    private val water by lazy { room(floatArrayOf(-9f, 0f, -1f, 0f, 9f, 0f, -1f, 0f, -9f, 0f, 26f, 0f, 9f, 0f, -1f, 0f, 9f, 0f, 26f, 0f, -9f, 0f, 26f, 0f)) }
+    private val index by lazy { room(INDEX) }
     protected open val height = .80; protected open val pitch = .10; protected open val banking = 1.0
     protected class Seen(val day: Double, val night: Double, val turn: Double)
 
@@ -139,7 +149,7 @@ internal open class ValleyScene(stage: Stage) : Scene(stage) {
         fun go(name: String, v: String, fr: String): Int { val p = stage.program(name, Shaders.COMMON + v, Shaders.COMMON + fr); g.use(p); g.setMatrix(stage.place(p, "M"), matrix); set(p, "T", time % 3600); set(p, "HIT", s.hit.toDouble()); set(p, "DAY", day); set(p, "ZO", z0 % 256); set(p, "S", sun.x, sun.y, sun.radius, sun.shooting); set(p, "LIFT", lift); set(p, "SCR", part * STEP); return p }
         fun ground(up: Double) { val p = go("land", Shaders.LAND_V, Shaders.LAND_F); g.attribute(0, vb, 4); g.attribute(1, nb, 3); set(p, "F", up); g.triangles(index, INDEX.size) }
         g.view(w, h); g.depthWrite(true); g.clear(); sky(w, h, horizon, time, s.hit, sun)
-        if (vb == 0) { vb = g.buffer(land); nb = g.buffer(normal) } else if (changed) { g.update(vb, land); g.update(nb, normal) }; changed = false
+        if (vb == 0) { vb = room(land); nb = room(normal) } else if (changed) { g.update(vb, land); g.update(nb, normal) }; changed = false
         // First upside down, as it is seen in the water; then the water; then the land itself.
         g.depth(true); ground(-1.0); g.attributeOff(1); g.clear(color = false); g.mix(Gl.Mix.OVER); g.depthWrite(false); go("water", Shaders.WATER_V, Shaders.WATER_F); g.attribute(0, water, 4); g.triangles(6); g.depthWrite(true); g.mix(Gl.Mix.REPLACE); ground(1.0)
         return Seen(day, night, cos(z0 * .21))

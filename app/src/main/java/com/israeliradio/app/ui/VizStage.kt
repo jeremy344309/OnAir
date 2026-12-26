@@ -94,18 +94,28 @@ private fun sceneOf(style: VisualizerStyle): ((Stage) -> Scene)? = when (style) 
  */
 object VizMarker {
     private fun prefs(c: Context) = c.getSharedPreferences("viz", Context.MODE_PRIVATE)
+    /** (Read by the screens too, so they change along.) */
+    private var version by androidx.compose.runtime.mutableIntStateOf(0)
     fun trying(c: Context, s: VisualizerStyle) { prefs(c).edit().putString("trying", s.name).putLong("since", System.currentTimeMillis()).commit() }
-    fun fine(c: Context) { if (prefs(c).contains("trying")) prefs(c).edit().remove("trying").apply() }
-    /** Doesn't work on this device: shown as such in the list. */
-    fun broken(c: Context): Set<String> = prefs(c).getStringSet("broken", emptySet()).orEmpty()
-    fun setBroken(c: Context, s: VisualizerStyle, on: Boolean = true) { prefs(c).edit().putStringSet("broken", if (on) broken(c) + s.name else broken(c) - s.name).apply() }
+    /** [s] has run a while, or was closed: only its own mark goes. */
+    fun fine(c: Context, s: VisualizerStyle) { val p = prefs(c); if (p.getString("trying", null) == s.name) p.edit().remove("trying").apply(); if (p.getString("cut", null) == s.name) p.edit().remove("cut").apply() }
+    /** Doesn't work on this device: shown as such in the list, and never started by itself. */
+    fun broken(c: Context): Set<String> { version; return prefs(c).getStringSet("broken", emptySet()).orEmpty() }
+    fun setBroken(c: Context, s: VisualizerStyle, on: Boolean = true) { prefs(c).edit().putStringSet("broken", if (on) broken(c) + s.name else broken(c) - s.name).apply(); version++ }
+    /** What to show: the bars in place of one that doesn't work here. */
+    fun working(c: Context, s: VisualizerStyle): VisualizerStyle = if (s.name in broken(c)) VisualizerStyle.BARS else s
     /** Once, when the app starts. */
     fun checkAtStart(c: Context) {
-        val p = prefs(c); val style = p.getString("trying", null) ?: return; val since = p.getLong("since", 0); p.edit().remove("trying").apply(); if (android.os.Build.VERSION.SDK_INT < 30) return
+        val p = prefs(c); val name = p.getString("trying", null) ?: return; val since = p.getLong("since", 0); p.edit().remove("trying").apply(); val style = runCatching { VisualizerStyle.valueOf(name) }.getOrNull() ?: return
+        // (Android before 11 doesn't say why an app ended: being cut off twice in the first seconds of the same picture is taken for a crash.)
+        if (android.os.Build.VERSION.SDK_INT < 30) { if (p.getString("cut", null) == name) { p.edit().remove("cut").apply(); setBroken(c, style) } else p.edit().putString("cut", name).apply(); return }
         val last = runCatching { c.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(c.packageName, 0, 1).firstOrNull() }.getOrNull() ?: return
-        if (last.timestamp >= since && last.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) { Diag.log("viz", "the app crashed while $style was starting"); runCatching { setBroken(c, VisualizerStyle.valueOf(style)) } }
+        if (last.timestamp >= since && last.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) { Diag.log("viz", "the app crashed while $name was starting"); setBroken(c, style) }
     }
 }
+
+/** The list of moving pictures is open: the player behind it rests. */
+internal var vizListOpen by androidx.compose.runtime.mutableIntStateOf(0)
 
 /** Nothing moves: Android's "Remove animations" is on, or the battery saver. */
 @Composable
@@ -115,18 +125,21 @@ fun rememberStill(): Boolean {
     return still
 }
 
+/** The cover shown last: the player, the list and the whole screen use the very same one. */
+private object LastCover { private var last: Pair<String, IntArray>? = null; fun of(k: String?) = last?.takeIf { it.first == k }?.second; fun keep(k: String?, p: IntArray) { if (k != null) last = k to p } }
+
 /** The cover (else the logo) for the pictures that use it, with its colors. */
 @Composable
 fun rememberVizCover(key: String?, colors: ArtColors?, model: () -> Any?): Cover {
     val ctx = LocalContext.current
     fun of(pixels: IntArray?) = colors?.let { Cover(pixels, vivid(it.main), vivid(it.second), vivid(it.third)) } ?: Cover(pixels)
-    val pixels by produceState<IntArray?>(null, key) {
-        value = withContext(Dispatchers.IO) { runCatching {
+    val pixels by produceState(LastCover.of(key), key) {
+        value = LastCover.of(key) ?: withContext(Dispatchers.IO) { runCatching {
             val data = model() ?: return@runCatching null; val n = Cover.SIZE
             val b = (coil3.SingletonImageLoader.get(ctx).execute(coil3.request.ImageRequest.Builder(ctx).data(data).size(n).allowHardware(false).build()) as? coil3.request.SuccessResult)?.image?.toBitmap() ?: return@runCatching null
             val s = minOf(b.width, b.height); val sq = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(sq); c.drawColor(android.graphics.Color.WHITE)
             c.drawBitmap(b, android.graphics.Rect((b.width - s) / 2, (b.height - s) / 2, (b.width + s) / 2, (b.height + s) / 2), android.graphics.Rect(0, 0, n, n), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); IntArray(n * n).also { sq.getPixels(it, 0, n, 0, 0, n, n) }
-        }.getOrNull() }
+        }.getOrNull() }?.also { LastCover.keep(key, it) }
     }
     return remember(pixels, colors) { of(pixels) }
 }
@@ -167,11 +180,15 @@ private fun FlatPicture(style: VisualizerStyle, source: () -> VizSource, moving:
 
 @Composable
 private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: () -> VizSource, moving: Boolean, cover: Cover, modifier: Modifier, pixels: Int, rate: Int, guarded: Boolean, onFail: () -> Unit) {
-    val ctx = LocalContext.current; val fail by rememberUpdatedState(onFail); val now by rememberUpdatedState(moving); val art by rememberUpdatedState(cover)
+    val ctx = LocalContext.current; val fail by rememberUpdatedState(onFail); val art by rememberUpdatedState(cover)
     var on by remember(style) { mutableStateOf<Painter.Canvas3D?>(null) }
-    if (guarded) DisposableEffect(style) { VizMarker.trying(ctx.applicationContext, style); onDispose { VizMarker.fine(ctx.applicationContext) } }
-    if (guarded) LaunchedEffect(style) { delay(10_000); VizMarker.fine(ctx.applicationContext) }
-    SideEffect { on?.let { it.cover = cover; if (it.moving != moving) { it.moving = moving; Painter.wake() } } }
+    // Nothing is drawn while the app isn't on the screen, whatever still plays.
+    val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    LaunchedEffect(here, on) { if (here) on?.let { it.renew = true; it.dirty = true; Painter.wake() } }
+    if (guarded) DisposableEffect(style) { VizMarker.trying(ctx.applicationContext, style); onDispose { VizMarker.fine(ctx.applicationContext, style) } }
+    if (guarded) LaunchedEffect(style) { delay(10_000); VizMarker.fine(ctx.applicationContext, style) }
+    val go = moving && here; val now by rememberUpdatedState(go)
+    SideEffect { on?.let { if (it.cover !== cover) { it.cover = cover; it.dirty = true; Painter.wake() }; if (it.moving != go) { it.moving = go; Painter.wake() } } }
     androidx.compose.runtime.key(style) {
         AndroidView(
             factory = { c ->
@@ -180,8 +197,8 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         private var mine: Painter.Canvas3D? = null
                         override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.moving = now; on = it; Painter.add(it) } }
-                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; Painter.wake() } }
-                        override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { mine?.let(Painter::remove); mine = null; on = null; return true }
+                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.dirty = true; Painter.wake() } }
+                        override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
                         override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
                     }
                 }
@@ -204,6 +221,7 @@ fun VizAny(style: VisualizerStyle, engine: VisualizerEngine, source: () -> VizSo
             VisualizerStyle.MUSIC_WHEEL -> MusicWheel(engine, playing && !still, c.primary, c.tertiary, size, keyTonic = null) { art(size * .66f) }
             else -> VizPicture(style, source, playing && !still, cover, Modifier.fillMaxSize(), pixels, rate, guarded, onFail)
         }
+        if (style == VisualizerStyle.SCOPE && size > 160.dp) Text(stringResource(R.string.viz_scope_foot), style = MaterialTheme.typography.labelMedium, color = Color(0xFFB9E6DC), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 40.dp, vertical = 8.dp))
         if (still && style != VisualizerStyle.OFF && size > 160.dp) Text(stringResource(R.string.viz_still), style = MaterialTheme.typography.labelMedium, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).background(Color.Black.copy(alpha = .55f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
     }
 }
