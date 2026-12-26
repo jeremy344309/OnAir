@@ -23,7 +23,7 @@ class UpdatedAppTest {
         val all = c.tvChannels.all.value; val p = c.tvChannels.prefs.value; fun name(id: String?) = c.tvChannels.find(id)?.name
         s.must(c.tvChannels.lists.value.size == 3, "the three lists are untouched"); s.must(all.map { it.name } == listOf("North One", "Harbor TV", "Kite Kids", "Metro Desk", "Old Hall", "Moss Radio Vision", "Morning Tide"), "each channel once: ${all.map { it.name }}")
         // (2.3 already shows each channel once: there the second press on "the same" channel took it out again, and hiding one hides it.)
-        val from23 = ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "").orEmpty().startsWith("2.3"); s.log("from ${ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "")}")
+        val from23 = ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "").orEmpty().let { it.startsWith("2.3") || it.startsWith("2.4") }; s.log("from ${ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "")}")
         if (from23) {
             s.must(p.favorites.map(::name) == listOf("Kite Kids", "Metro Desk"), "favorites as they were: ${p.favorites.map(::name)}"); s.must(p.hidden.mapTo(HashSet(), ::name) == setOf("North One", "Old Hall"), "hidden as they were: ${p.hidden.map(::name)}"); s.must(c.positions.of("local:content://made.up/1")?.positionMs == 61_000L, "position in a file kept")
             s.must(c.user.quality.value == Quality.DATA_SAVER, "sound quality choice kept"); s.must(c.user.state.value.myStreams.any { it.name == "My Own Stream" }, "own station kept"); s.tap("TV"); delay(2_500); s.shot("02_tv"); s.seen("Israel"); sc.close()

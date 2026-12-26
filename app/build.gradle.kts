@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "2.4-dev"
+        versionName = System.getenv("VERSION_NAME") ?: "2.5-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The GitHub repository this build comes from ("owner/name"), set by GitHub Actions:
         // used for update checks and as the contact link that Wikipedia and MusicBrainz ask apps to send.

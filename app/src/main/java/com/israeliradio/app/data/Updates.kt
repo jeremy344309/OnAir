@@ -39,7 +39,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val fraction: Float) : State
         data class Ready(val release: Release, val file: File) : State
-        data class Failed(val message: String) : State
+        data class Failed(val message: String, /** looking for a new version, not fetching it */ val checking: Boolean = false) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -82,7 +82,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         _state.value = State.Checking
         val result = runCatching { latest() }.fold(
             onSuccess = { r -> if (r != null && r.versionCode > BuildConfig.VERSION_CODE) State.Available(r) else State.UpToDate },
-            onFailure = { State.Failed(it.message ?: "error") },
+            onFailure = { State.Failed(it.message ?: "error", checking = true) },
         )
         if (result !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
         if (result is State.Available) prefs.edit()
@@ -292,10 +292,10 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     companion object {
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
-        /** "2.4.0" → 114, "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
+        /** "2.5.0" → 115, "2.4.0" → 114, "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
         fun versionCodeOf(name: String): Int? {
-            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2|2\\.3|2\\.4)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
-            return m.groupValues[2].toInt() + when (m.groupValues[1]) { "2.4" -> 114; "2.3" -> 113; "2.2" -> 111; "2.1" -> 110; "2.0" -> 100; else -> 0 }
+            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2|2\\.3|2\\.4|2\\.5)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
+            return m.groupValues[2].toInt() + when (m.groupValues[1]) { "2.5" -> 115; "2.4" -> 114; "2.3" -> 113; "2.2" -> 111; "2.1" -> 110; "2.0" -> 100; else -> 0 }
         }
 
         /** The "versionCode: 123" line the build writes into each release's notes. */

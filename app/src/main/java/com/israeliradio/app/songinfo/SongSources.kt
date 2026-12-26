@@ -219,20 +219,28 @@ object MusicBrainzParser {
         }.distinct().take(20)
     }
 
-    fun parseRecording(text: String): Credits {
+    /**
+     * Who wrote the song. A recording can hold more than one work: a piece of an old song at its end, a
+     * medley. Then only the work that has the song's own name counts, and without one nobody is named.
+     * @param titles the song's name as the station and the recognition write it, in either language
+     */
+    fun parseRecording(text: String, titles: List<String> = emptyList()): Credits {
         val r = json.parseToJsonElement(text).jsonObject
         val lyricists = mutableListOf<Person>()
         val composers = mutableListOf<Person>()
         val writers = mutableListOf<Person>()
-        r.arr("relations")?.forEach { rel ->
-            val work = (rel as? JsonObject)?.obj("work") ?: return@forEach
+        val works = r.arr("relations").orEmpty().mapNotNull { rel -> (rel as? JsonObject)?.let { x -> x.obj("work")?.let { w -> w to x.arr("attributes").orEmpty().mapNotNull { a -> (a as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull } } } }.distinctBy { it.first.str("id") ?: it.first }
+        val whole = works.filter { (_, how) -> "partial" !in how && "medley" !in how }.map { it.first }.ifEmpty { works.map { it.first }.takeIf { it.size == 1 }.orEmpty() }
+        val names = titles + listOfNotNull(r.str("title"))
+        for (work in if (whole.size < 2) whole else whole.filter { w -> w.str("title")?.let { t -> names.any { titlesMatch(t, it) } } == true }) {
             work.arr("relations")?.forEach { wr ->
                 val o = wr as? JsonObject ?: return@forEach
-                val name = o.obj("artist")?.str("name") ?: return@forEach
+                val artist = o.obj("artist") ?: return@forEach
+                val who = person(artist.str("name") ?: return@forEach).copy(mbid = artist.str("id"))
                 when (o.str("type")) {
-                    "lyricist", "librettist" -> lyricists += person(name)
-                    "composer" -> composers += person(name)
-                    "writer" -> writers += person(name)
+                    "lyricist", "librettist" -> lyricists += who
+                    "composer" -> composers += who
+                    "writer" -> writers += who
                 }
             }
         }
@@ -441,6 +449,13 @@ object KanTrackParser {
         val programImage: String?,
         val endTime: java.time.Instant? = null,
     )
+
+    /** The show on air and its picture, also while no song is recognized. */
+    fun show(text: String): Pair<String, String?>? {
+        val pd = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()?.obj("programData") ?: return null
+        val name = pd.str("programName")?.trim()?.ifEmpty { null } ?: return null
+        return name to pd.str("imageSrc")?.let { if (it.startsWith("/")) "https://www.kan.org.il$it" else it }
+    }
 
     fun parse(text: String, now: java.time.Instant = java.time.Instant.now()): KanTrack? {
         if (text.isBlank()) return null

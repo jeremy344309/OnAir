@@ -98,7 +98,7 @@ fun RadioMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
         }
         if (stack.isNotEmpty()) {
             StationStackSheet(stack, favoriteIds, player.station?.id, onDismiss = { stack = emptyList() },
-                onPlay = { vm.play(it) }, onToggleFavorite = { vm.toggleFavorite(it) })
+                onPlay = { vm.play(it, stack) }, onToggleFavorite = { vm.toggleFavorite(it) })
         }
         selected?.let { st ->
             Surface(

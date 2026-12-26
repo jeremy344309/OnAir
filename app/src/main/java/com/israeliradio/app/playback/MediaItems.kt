@@ -25,6 +25,8 @@ object MediaIds {
     const val LANGUAGE_PREFIX = "lang/"
     /** Marks a queue that is to be played as it is, without the rest of a folder. */
     const val EXACT = "com.israeliradio.app.EXACT"
+    /** The ids of the list a station was chosen in. */
+    const val FROM = "com.israeliradio.app.FROM"
     const val COUNTRY_PREFIX = "country/"
     const val TAG_PREFIX = "tag/"
     const val MY_FILES = "browse/files"

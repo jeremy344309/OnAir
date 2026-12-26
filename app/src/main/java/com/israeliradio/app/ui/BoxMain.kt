@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -104,7 +105,7 @@ fun BoxMain(vm: PlayerViewModel) {
     LaunchedEffect(Unit) {
         val last = c.tvChannels.lastToStart() ?: return@LaunchedEffect
         // (Unless something else was started, or another page opened, in the meantime.)
-        if (tv.state.value.channel == null && !c.isRadioPlaying() && section == BoxSection.HOME) { tv.play(last); watching = true }
+        if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running && section == BoxSection.HOME) { tv.play(last); watching = true }
     }
     val watch: (TvChannel) -> Unit = { ch -> if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); radio = false; watching = true }
 
@@ -136,6 +137,8 @@ fun BoxMain(vm: PlayerViewModel) {
     BackHandler { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else if (section != BoxSection.HOME) section = BoxSection.HOME else leaving = true }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // (Drawn above every page; a remote can't reach a button in time, so it only says what was done.)
+        Box(Modifier.fillMaxSize().zIndex(5f), contentAlignment = Alignment.BottomCenter) { UndoBar(button = false) }
         if (watching && st.channel != null) { BoxWatch(keys) { watching = false }; return@Box }
         if (radio && player.station != null) { BoxRadioPlayer(vm, player) { radio = false }; return@Box }
         LaunchedEffect(enter) {
@@ -259,7 +262,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
                         Column(Modifier.padding(8.dp)) {
                             ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false, badge = 36.dp)
                             Text(p?.title ?: ch.displayName(hebrew), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                            Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) ProgressLine(p.progress(now), Modifier.fillMaxWidth().padding(top = 5.dp), color = if (focused) androidx.compose.material3.LocalContentColor.current else MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -332,7 +335,7 @@ private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
             items(programs) { p -> byId[p.channel]?.let { ch -> val live = p.on(now); BoxLine(p.title, own(ch.displayName(hebrew)) + ", " + if (p.on(now)) stringResource(R.string.now) else dayName(java.time.Instant.ofEpochMilli(p.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) + " " + clockTime(p.start)) { if (live) onWatch(ch) else later = p to ch } } }
             val list = stations
             if (list == null) item { LoadingBox() }
-            else if (list.isNotEmpty()) { item { Text(stringResource(R.string.tab_radio), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }; items(list.take(40)) { s -> BoxLine(s.displayName(hebrew), stationSubtitle(s)) { vm.play(s) } } }
+            else if (list.isNotEmpty()) { item { Text(stringResource(R.string.tab_radio), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }; items(list.take(40)) { s -> BoxLine(s.displayName(hebrew), stationSubtitle(s)) { vm.play(s, list) } } }
             else if (q.length >= 2 && found.isEmpty() && programs.isEmpty()) item { MessageBox(stringResource(R.string.nothing_found)) }
         }
     }

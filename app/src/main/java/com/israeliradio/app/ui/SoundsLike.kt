@@ -63,7 +63,7 @@ private fun ListeningProgress(vm: PlayerViewModel) {
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (p.running) R.string.sound_scan_running else R.string.sound_scan_charging), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(stringResource(if (p.running) R.string.sound_scan_running else R.string.scan_best), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             TextButton(onClick = { if (p.running) vm.stopFileScan() else vm.startFileScan() }) { Text(stringResource(if (p.running) R.string.stop else R.string.sound_scan_now)) }
         }
     }
@@ -153,7 +153,7 @@ fun FilesBySound(vm: PlayerViewModel, player: PlayerUi) {
         val l = all?.filter { fits(it.second) }
         when {
             l == null -> LoadingBox()
-            l.isEmpty() -> MessageBox(stringResource(if (all.isNullOrEmpty()) R.string.sounds_like_none else R.string.no_results))
+            l.isEmpty() -> MessageBox(stringResource(if (all.isNullOrEmpty()) R.string.sounds_like_none else R.string.no_songs_fit))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { Button(colors = mainButton(), onClick = { vm.playFiles(l.map { it.first }) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(if (l.size > com.israeliradio.app.data.LocalFiles.QUEUE) stringResource(R.string.play_first_fmt, com.israeliradio.app.data.LocalFiles.QUEUE, l.size) else stringResource(R.string.play_these) + " (${l.size})") } }
                 items(l, key = { it.first.id }) { (f, p) -> SoundRow(f, p, player.station?.id == f.id) { vm.playFiles(l.map { it.first }, f) } }

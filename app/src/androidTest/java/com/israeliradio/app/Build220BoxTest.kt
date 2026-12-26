@@ -53,11 +53,11 @@ class Build220BoxTest {
         s.log("screen ${s.w}×${s.h}, box=${c.isTvBox}, Android ${android.os.Build.VERSION.RELEASE}")
         try {
             s.step("first start") {
-                s.shot("01_first"); somewhere("home"); section("TV"); s.shot("02_no_channels"); s.seen("From a link"); s.must(s.gone("Guide"), "no guide in the menu any more")
+                s.shot("01_first"); somewhere("home"); section("TV"); s.shot("02_no_channels"); s.seen("Enter a link"); s.must(s.gone("Guide"), "no guide in the menu any more")
                 // The list goes in with the remote and the on-screen keyboard's text.
-                to("From a link", RIGHT, 3); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
-                if (s.find("In this list", 6_000) == null) { s.log("typing by remote: on \"${s.focused()}\""); for (k in listOf(BACK, DOWN, RIGHT, RIGHT)) { if (s.focused() == "Add") break; s.key(k) }; if (s.focused() == "Add") s.key(OK) }
-                if (s.seen("In this list", 10_000)) { s.shot("04_preview"); for (i in 0 until 6) { if (s.focused() == "Add") break; s.key(if (i % 2 == 0) DOWN else RIGHT) }; on("Add", "preview"); s.key(OK) }
+                to("Enter a link", RIGHT, 3); s.key(OK); delay(1_200); s.sh("input text ${server.base}/list.m3u"); delay(500); s.shot("03_typing"); s.key(KeyEvent.KEYCODE_ENTER); delay(1_000)
+                if (s.find("What this list holds", 6_000) == null) { s.log("typing by remote: on \"${s.focused()}\""); for (k in listOf(BACK, DOWN, RIGHT, RIGHT)) { if (s.focused() == "Read this list") break; s.key(k) }; if (s.focused() == "Read this list") s.key(OK) }
+                if (s.seen("What this list holds", 10_000)) { s.shot("04_preview"); for (i in 0 until 6) { if (s.focused() == "Add this list") break; s.key(if (i % 2 == 0) DOWN else RIGHT) }; on("Add this list", "preview"); s.key(OK) }
                 if (!until(10_000) { c.tvChannels.channels.value.size == 13 }) { s.problem("the list didn't go in with the remote (${c.tvChannels.channels.value.size})"); s.key(BACK, 2); c.tvChannels.add(server.list(), "Test", null) }
                 until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }; delay(1_500)
             }
@@ -68,7 +68,7 @@ class Build220BoxTest {
                 s.must(c.tv.zapList.size == 6, "CH+ stays in this list (${c.tv.zapList.size})")
             }
             s.step("watching") {
-                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "More" in it } && names.any { "Guide" in it } && names.any { "Last channel" in it }, "every button of the bar can be reached"); s.key(LEFT, 12); to("More", RIGHT, 9); s.key(OK); delay(900); s.shot("10b_more"); on("Sound", "More"); s.key(DOWN, 4); somewhere("More, down"); s.key(BACK); delay(500)
+                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "More" in it } && names.any { "Guide" in it } && names.any { "Last watched" in it }, "every button of the bar can be reached"); s.key(LEFT, 12); to("More", RIGHT, 9); s.key(OK); delay(900); s.shot("10b_more"); on("Sound", "More"); s.key(DOWN, 4); somewhere("More, down"); s.key(BACK); delay(500)
                 s.key(BACK); delay(500); s.must(s.gone("Channels"), "Back hides the bar"); val id = c.tv.state.value.channel?.id
                 s.key(UP); delay(1_500); s.must(c.tv.state.value.channel?.id != id, "up changes the channel"); s.shot("11_zap"); s.key(DOWN); delay(1_000); s.must(c.tv.state.value.channel?.id == id, "down changes back")
                 s.key(KeyEvent.KEYCODE_2); s.key(KeyEvent.KEYCODE_1); s.shot("12_number"); delay(2_600); s.must(c.tv.state.value.channel?.number == 21, "typing 2 1 opens channel 21 (${c.tv.state.value.channel?.number})")
@@ -82,13 +82,13 @@ class Build220BoxTest {
             }
             s.step("hold OK") {
                 holdOk(); s.shot("22_hold"); on("Add to favorites", "menu of the channel"); s.key(OK); delay(900); s.must(c.tvChannels.prefs.value.favorites.size == 1, "favorite by holding OK"); on("Kite Kids", "back in the list")
-                holdOk(); to("Country and category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(700)
+                holdOk(); to("Fix country or category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(700)
                 on("Kite Kids", "after closing it"); holdOk(); s.key(DOWN); s.key(OK); delay(1_200); s.must(c.tvChannels.prefs.value.hidden.size == 1, "hidden by holding OK"); s.shot("24_hidden"); somewhere("list after hiding"); c.tvChannels.showAllHidden(); delay(500)
             }
             s.step("chips") {
                 s.key(UP, 8); delay(300); s.log("top: ${s.focused()}"); for (i in 0 until 6) { if (s.focused() == "By category") break; s.key(if (i < 3) RIGHT else LEFT) }; if (s.focused() != "By category") s.log("chips not above the list: ${s.focused()}")
                 to("By category", RIGHT, 5); s.key(OK); delay(1_200); s.shot("25_by_category"); somewhere("by category"); s.key(UP, 9); to("Favorites", LEFT, 5); s.key(OK); delay(1_200); s.shot("26_favorites"); on("Kite Kids", "favorites")
-                s.key(UP, 2); to("Any language", RIGHT, 6); s.key(OK); delay(1_000); s.shot("27_filter"); somewhere("the filter"); s.key(DOWN, 2); s.key(BACK); delay(700); somewhere("after the filter")
+                s.key(UP, 2); to("Filter channels", RIGHT, 6); s.key(OK); delay(1_000); s.shot("27_filter"); somewhere("the filter"); s.key(DOWN, 2); s.key(BACK); delay(700); somewhere("after the filter")
             }
             s.step("guide") {
                 section("TV"); s.key(UP, 9); to("Guide", RIGHT, 5); s.key(OK); delay(3_000); s.shot("28_guide"); s.key(DOWN); s.key(RIGHT, 3); delay(600); s.shot("29_guide_right"); s.key(LEFT, 5); delay(400); s.must(s.focused() in MENU, "left from now is the menu (${s.focused()})"); s.key(RIGHT); s.key(UP, 14); delay(300); somewhere("above the grid"); s.shot("30_guide_chips")
@@ -104,7 +104,7 @@ class Build220BoxTest {
             }
             s.step("my media") { section("My media"); s.shot("37_media"); somewhere("my media"); s.key(OK); delay(1_200); s.shot("38_first"); s.key(BACK); delay(600); s.key(DOWN, 3); somewhere("my media, down"); s.must(s.gone("Podcasts"), "no podcasts") }
             s.step("search") {
-                section("Search"); on("Channels, programmes", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
+                section("Search"); on("Channels, shows and stations", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
             }
             s.step("settings") {
                 section("Settings"); s.shot("40_settings"); somewhere("settings"); s.must(s.gone("Cars"), "no car settings on a TV box")

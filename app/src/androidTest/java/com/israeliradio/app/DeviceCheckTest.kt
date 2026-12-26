@@ -508,7 +508,7 @@ class DeviceCheckTest {
             return o != null
         }
         /** The card is in the song's language, not always the app's. */
-        fun insightsTitle(): String { fresh(); return if (dev.hasObject(By.textContains("תובנות מוזיקה"))) "תובנות מוזיקה" else "Music insights" }
+        fun insightsTitle(): String { fresh(); return if (dev.hasObject(By.textContains("ניתוח המוזיקה"))) "ניתוח המוזיקה" else "Music insights" }
         /** Scrolls down to it first. */
         suspend fun reach(text: String): Boolean {
             repeat(9) {
@@ -552,7 +552,7 @@ class DeviceCheckTest {
         if (reach("Cars")) { delay(1_500); screenshot("29_settings_car"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         if (reach("Back up")) { delay(1_500); screenshot("29c_settings_data"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         repeat(6) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
-        if (reach("Stop after pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
+        if (reach("Close the player after a pause")) { delay(1_200); screenshot("29d_settings_dialog"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }
         repeat(4) { sh("input swipe ${w / 2} ${(h * 0.3).toInt()} ${w / 2} ${(h * 0.8).toInt()} 250"); delay(400) }
         repeat(5) { if (!dev.hasObject(By.text("Theme"))) { sh("input swipe ${w / 2} ${(h * 0.7).toInt()} ${w / 2} ${(h * 0.45).toInt()} 400"); delay(700) } }
         if (tapText("Theme")) { delay(2_000); screenshot("29e_theme_page"); swipeUp(); delay(1_200); screenshot("29f_theme_page_more"); sh("input keyevent KEYCODE_BACK"); delay(1_200) }

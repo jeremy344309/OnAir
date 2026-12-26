@@ -220,7 +220,8 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         val now = System.currentTimeMillis()
         // A year found by older rules isn't mixed into the new answer (it returns only if nothing else is found).
         val stored = cacheLock.withLock { cache[raw.key] }
-        val known = if (stored != null && stored.rules in 1 until RULES) stored.copy(year = null, albumYear = null) else stored
+        val known = if (stored != null && stored.rules in 1 until RULES) stored.copy(year = null, albumYear = null).let { s -> // (Writers from there could be those of another song in the same recording.)
+            if (s.creditSource == "musicbrainz" && s.rules < 9) s.copy(lyricists = emptyList(), composers = emptyList(), writers = emptyList(), creditSource = null) else s } else stored
         if (known != null && !fresh && !needsLookup(known, now)) {
             // Details from the recognition (e.g. Shazam's cover or IDs) fill any gaps, and are kept.
             val merged = if (base == null) known else known.fillFrom(base)
@@ -822,7 +823,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             val text = get("https://musicbrainz.org/ws/2/recording/$id?inc=work-rels+work-level-rels+artist-rels+releases+release-groups&fmt=json")
             if (facts.release == null) facts.release = MusicBrainzReleases.best(text)
             if (facts.recording == null) facts.recording = id
-            val c = MusicBrainzParser.parseRecording(text)
+            val c = MusicBrainzParser.parseRecording(text, listOf(raw.title))
             if (c.hasCredits) return listOf(Found(c.copy(year = listOfNotNull(c.year, searchYear).minOrNull()), "musicbrainz"))
         }
         facts.year = listOfNotNull(facts.year, searchYear).minOrNull()
@@ -1008,7 +1009,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     companion object {
         const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
         /** Bump when the lookup rules change: songs saved without writers are looked up again. */
-        const val RULES = 8
+        const val RULES = 9
         /** How often a song is asked about again while the radio plays. */
         const val LATER_TRIES = 4
 

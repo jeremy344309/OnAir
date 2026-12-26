@@ -65,8 +65,8 @@ class ScreenWalker(private val activity: () -> Activity?) {
     suspend fun wait(ms: Long, ok: () -> Boolean): Boolean { val end = android.os.SystemClock.uptimeMillis() + ms; while (true) { still(); if (runCatching(ok).getOrDefault(false)) return true; if (android.os.SystemClock.uptimeMillis() >= end) return false; delay(60) } }
 
     /** Presses what has these words; scrolls down for it when it isn't there. False: it can't be found. */
-    suspend fun press(word: String, wait: Long = 2_500, /** one of the menu: nothing else is written on it, and on a TV it comes first */ menu: Boolean = false): Boolean {
-        fun hit(): Boolean { val n = (if (menu) inMenu(word) else null) ?: find(word) ?: return false; return click(n).also { opened() } }
+    suspend fun press(word: String, wait: Long = 2_500, /** one of the menu: nothing else is written on it, and on a TV it comes first */ menu: Boolean = false, /** the first one: further down the same word can lead out of the app (a song's lyrics on a website) */ first: Boolean = false): Boolean {
+        fun hit(): Boolean { val n = (if (menu) inMenu(word) else if (first) nodes().firstOrNull { seen(it) && word in words(it) && SemanticsActions.OnClick in it.config && !off(it) } else null) ?: find(word) ?: return false; return click(n).also { opened() } }
         if (wait(wait) { find(word) != null } && hit()) return true
         repeat(10) { if (!scroll()) return false; delay(220); if (hit()) return true }
         return false

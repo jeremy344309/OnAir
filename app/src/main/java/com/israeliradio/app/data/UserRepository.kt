@@ -447,6 +447,12 @@ class UserRepository(
 
     suspend fun removeFavorite(id: String) = update { s -> s.copy(favorites = s.favorites.filterNot { it.id == id }) }
 
+    /** A favorite that was taken away, back in its place. */
+    suspend fun putFavorite(st: Station, at: Int) = update { s -> if (s.favorites.any { it.id == st.id }) s else s.copy(favorites = s.favorites.toMutableList().apply { add(at.coerceIn(0, size), st) }) }
+    suspend fun putSavedSong(x: SavedSong, at: Int) = update { s -> if (s.savedSongs.any { it.song.key == x.song.key }) s else s.copy(savedSongs = s.savedSongs.toMutableList().apply { add(at.coerceIn(0, size), x) }) }
+    /** Home as it was. */
+    suspend fun putHome(order: List<HomeSection>, hidden: Set<HomeSection>) = save { p -> p[homeOrderKey] = order.joinToString(",") { it.name }; p[homeHiddenKey] = hidden.map { it.name }.toSet(); p[homeKeptKey] = true }
+
     /** Moves a favorite by [delta] positions (negative = earlier). */
     suspend fun moveFavorite(id: String, delta: Int) = update { s ->
         val list = s.favorites.toMutableList()

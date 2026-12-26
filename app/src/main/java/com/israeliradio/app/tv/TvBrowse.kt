@@ -9,15 +9,20 @@ data class Place(val key: String, val count: Int, val inside: List<Place> = empt
  * @param channels the channels to show, in your order
  * @param scheduled ids of the channels a guide covers
  * @param silent ids of the channels that didn't answer in the last check
+ * @param picture channel id → the height of its picture, as far as anyone knows
  */
-class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(), scheduled: Set<String> = emptySet(), silent: Set<String> = emptySet()) {
-    val shown: List<TvChannel> = if (!filter.active) channels else channels.filter { c -> passes(c, filter, scheduled, silent) }
+class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(), scheduled: Set<String> = emptySet(), silent: Set<String> = emptySet(), picture: Map<String, Int> = emptyMap(), order: TvOrder = TvOrder()) {
+    private val fitting = if (!filter.active) channels else channels.filter { c -> passes(c, filter, scheduled, silent) }
+    val shown: List<TvChannel> = if (filter.picture == 0) fitting else fitting.filter { c -> picture[c.id]?.let { TvQuality.step(it) >= filter.picture } == true }
+    /** Channels that fit everything else, but nobody knows how sharp their picture is: they are left out, and the pages say so. */
+    val unknownPicture: Int = if (filter.picture == 0) 0 else fitting.count { it.id !in picture }
+    private val placeOrder = Comparator<Place> { a, b -> order.countries.compare(a.key, b.key) }
 
     private val byCountry: Map<String, List<TvChannel>> = shown.groupBy { countryOf(it) }
     private val byCategory: Map<String, List<TvChannel>> = shown.groupBy { categoryOf(it) }
 
-    /** Israel first, then the countries with the most channels; channels for the whole world and those without a country come last. */
-    val countries: List<Place> = byCountry.map { (k, v) -> Place(k, v.size, categoriesIn(v)) }.sortedWith(COUNTRY_ORDER)
+    /** Israel first, then your own country, then from A to Z ([TvOrder]). */
+    val countries: List<Place> = byCountry.map { (k, v) -> Place(k, v.size, categoriesIn(v)) }.sortedWith(placeOrder)
 
     /** Known categories in one fixed order, then the list's own ones by name, then the rest. */
     val categories: List<Place> = categoriesIn(shown).map { p -> Place(p.key, p.count, countriesIn(byCategory.getValue(p.key))) }
@@ -39,11 +44,10 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
         l.filter { it.sub != null }.groupBy { it.sub!! }.map { (k, v) -> Place(k, v.size) }.filter { it.count < l.size }
     }
 
-    private fun countriesIn(l: List<TvChannel>) = l.groupBy { countryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(COUNTRY_ORDER)
+    private fun countriesIn(l: List<TvChannel>) = l.groupBy { countryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(placeOrder)
     private fun categoriesIn(l: List<TvChannel>) = l.groupBy { categoryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(CATEGORY_ORDER)
 
     companion object {
-        private val COUNTRY_ORDER = compareBy<Place>({ when (it.key) { "IL" -> 0; TvPlaces.INTERNATIONAL -> 2; "" -> 3; else -> 1 } }, { -it.count })
         /** "" stands for "no country said". */
         fun countryOf(c: TvChannel) = c.country.orEmpty()
         fun categoryOf(c: TvChannel) = c.category ?: TvPlaces.OTHER

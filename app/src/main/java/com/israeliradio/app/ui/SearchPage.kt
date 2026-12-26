@@ -49,7 +49,7 @@ fun SearchEverywhere(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Str
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             val radio = stations
             if (found.isNotEmpty()) { item(key = "h2") { Head(R.string.tv_channels_word) }; items(found.take(30), key = { "c:" + it.id }) { ch -> TvRow(ch, ch.id == st.channel?.id, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, Modifier.padding(horizontal = 8.dp)) { onPlayTv(ch, found) } } }
-            if (radio != null && radio.isNotEmpty()) { item(key = "h1") { Head(R.string.tab_radio) }; items(radio.take(30), key = { "s:" + it.id }) { s -> StationRow(s, s.id in favoriteIds, player.station?.id == s.id, { vm.play(s) }) { vm.toggleFavorite(s) } } }
+            if (radio != null && radio.isNotEmpty()) { item(key = "h1") { Head(R.string.tab_radio) }; items(radio.take(30), key = { "s:" + it.id }) { s -> StationRow(s, s.id in favoriteIds, player.station?.id == s.id, { vm.play(s, radio) }) { vm.toggleFavorite(s) } } }
             if (programs.isNotEmpty()) { item(key = "h3") { Head(R.string.tv_programmes_word) }; items(programs, key = { "p:${it.channel}:${it.start}" }) { p -> byId[p.channel]?.let { ch -> ProgramRow(p, ch, now) { if (p.on(now)) onPlayTv(ch, channels) else detail = p } } } }
             if (radio == null) item(key = "wait") { LoadingBox() }
             else if (word.length >= 2 && radio.isEmpty() && found.isEmpty() && programs.isEmpty()) item(key = "none") { MessageBox(stringResource(R.string.nothing_found)) }

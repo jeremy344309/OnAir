@@ -84,7 +84,7 @@ internal val COVER_LEAST = 177.dp
  */
 @Composable
 fun CoverAndPeople(
-    layout: PlayerLayout, room: PlayerRoom, faces: List<Face>, searching: Boolean, he: Boolean,
+    layout: PlayerLayout, room: PlayerRoom, faces: List<Face>, searching: Boolean, he: Boolean, /** photos came one after another: their size stays as it began */ steady: Boolean = false,
     cover: @Composable (Dp, Boolean) -> Unit, buttons: @Composable () -> Unit, title: @Composable () -> Unit, onOpen: (Face) -> Unit,
 ) {
     val n = faces.size
@@ -93,7 +93,7 @@ fun CoverAndPeople(
         when (val l = layoutFor(layout, room, if (n == 0 && searching) layout.places else n)) {
             PlayerLayout.LARGE -> { cover(min(room.width - 64.dp, room.height - 216.dp - 66.dp * room.text - (if (room.file) 96.dp else 0.dp)).coerceIn(COVER_LEAST, 340.dp), true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(12.dp)) }
             PlayerLayout.ROW, PlayerLayout.LIST -> {
-                val z = rowSizes(room, n, l == PlayerLayout.LIST)
+                val z = rowSizes(room, if (n > 0 && (steady || searching)) maxOf(n, 3) else n, l == PlayerLayout.LIST)
                 if (n == 0 && !searching) { cover(min(room.width - 64.dp, z.cover + z.people).coerceAtMost(340.dp), true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(16.dp)) }
                 else {
                     cover(z.cover, true); Spacer(Modifier.height(12.dp)); title(); Spacer(Modifier.height(14.dp))
@@ -166,7 +166,7 @@ private fun Around(faces: List<Face>, room: PlayerRoom, he: Boolean, cover: @Com
     Direction(he) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Side(start)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { cover(c, false); Spacer(Modifier.height(12.dp)); buttons() }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { cover(c, false); Spacer(Modifier.height(12.dp)); Box(Modifier.width(c), contentAlignment = Alignment.Center) { buttons() } }
             Side(end)
         }
     }
@@ -228,10 +228,7 @@ private fun RoleLine(f: Face, align: TextAlign, lines: Int) = Text(
 private fun Photo(f: Face, size: Dp) = Box(Modifier.size(size).then(if (f.onAir && !LocalBox.current) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp) else Modifier)) { Picture(f, Modifier.matchParentSize().clip(CircleShape)) }
 
 @Composable
-private fun Picture(f: Face, modifier: Modifier) = AsyncImage(
-    model = f.photo, contentDescription = null, contentScale = ContentScale.Crop, alignment = TOWARDS_TOP, modifier = modifier.background(MaterialTheme.colorScheme.secondaryContainer),
-    onError = { photoFailed(f.photo as? String, it.result.throwable) },
-)
+private fun Picture(f: Face, modifier: Modifier) = PersonPicture(f.name, f.photo, modifier, TOWARDS_TOP)
 private val TOWARDS_TOP = BiasAlignment(0f, -.7f)
 
 /** A square photo with a strip for the name and the role. */

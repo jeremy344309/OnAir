@@ -105,7 +105,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
         when (mode) {
             BoxMode.GUIDE -> { val b = rememberBrowse(); BoxGuide(tv = true, compact = false, channels = b.shown, onTv = { place.channel = it.id; onWatch(it, b.shown) }, onRadio = {}, onHold = { hold = it }) }
             BoxMode.FAVORITES -> BoxFavorites(place, favorites, { hold = it }) { onWatch(it, favorites) }
-            else -> BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
+            else -> if (rememberBrowse().channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
         }
     }
     hold?.let { BoxChannelMenu(it, mode == BoxMode.FAVORITES) { hold = null } }
@@ -131,7 +131,7 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     }
     val second = place.second?.takeIf { x -> inside.any { it.key == x } }
     val list = remember(b, first, second, byCategory) { val x = first?.takeIf { it != ALL }; if (byCategory) listOf3(b, second, x) else listOf3(b, x, second) }
-    if (firsts.isEmpty()) { MessageBox(stringResource(R.string.filter_nothing)); return }
+    if (firsts.isEmpty()) { Column { MessageBox(stringResource(R.string.filter_nothing)); if (b.unknownPicture > 0) UnknownPicture(b.unknownPicture) }; return }
     val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
     val state = remember(first, second, byCategory) { LazyListState((list.indexOfFirst { it.id == watched } - 1).coerceAtLeast(0)) }
@@ -142,13 +142,13 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
     LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.width(if (compact) 146.dp else 168.dp)) {
+        Column(Modifier.width(if (compact) 146.dp else 192.dp)) {
             ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(placeFocus).focusGroup(), firstState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(firsts, key = { it.key }) { p -> BoxPlaceRow(p, byCategory, own, p.key == first, all = if (byCategory) R.string.all_categories else R.string.all_countries, modifier = Modifier.then(if (p.key == first) Modifier.focusRequester(placeFocus) else Modifier), onFocus = { if (ready && place.first != p.key) { place.first = p.key; place.second = null } }) { runCatching { listFocus.requestFocus() } } }
             }
         }
-        if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 152.dp else 176.dp)) {
+        if (inside.size > 1 || !compact) Column(Modifier.width(if (compact) 152.dp else 164.dp)) {
             ColumnTitle(if (byCategory) R.string.country_word else R.string.category_word)
             LazyColumn(Modifier.fillMaxHeight().focusRestorer(insideFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 item(key = ALL) { BoxPlaceRow(Place(ALL, list.size.takeIf { second == null } ?: inside.filter { PART !in it.key }.sumOf { it.count }), !byCategory, own, second == null, if (second == null) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = null }) { runCatching { listFocus.requestFocus() } } }
@@ -170,6 +170,7 @@ private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, s
     val part = p.key.substringAfter(PART, "")
     BoxCard(onClick, modifier.fillMaxWidth(), selected = selected, plain = true, shape = RoundedCornerShape(12.dp), onFocus = onFocus) {
         Row(Modifier.padding(start = if (part.isEmpty()) 12.dp else 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!category && p.key != ALL && part.isEmpty()) Flag(p.key, Modifier.padding(end = 9.dp), 18.dp)
             Text(if (p.key == ALL) stringResource(all) else if (part.isNotEmpty()) subName(part) else if (category) categoryName(p.key, own) else placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(p.count.toString(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
@@ -202,6 +203,7 @@ private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Bo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ch.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg.copy(alpha = .75f), maxLines = 1, modifier = Modifier.padding(end = 8.dp)) }
                 Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                QualityTag(ch.id, Modifier.padding(start = 7.dp), fg.copy(alpha = .85f))
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(14.dp))
             }
             Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))

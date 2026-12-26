@@ -170,7 +170,7 @@ class Joined(
                 id = id, number = first { it.number }, guideId = first { it.guideId }, logo = logo,
                 logo2 = first { it.logo2 } ?: l.mapNotNull { it.logo }.firstOrNull { it != logo },
                 country = first { it.country }, category = placed?.category, sub = placed?.sub, languages = l.firstOrNull { it.languages.isNotEmpty() }?.languages.orEmpty(),
-                sources = l.flatMap { it.sources }.distinctBy { it.url }.sortedBy { it.special }, backupOf = first { it.backupOf },
+                sources = l.flatMap { it.sources }.groupBy { it.url }.values.map { s -> if (s.size == 1 || s[0].quality != null) s[0] else s[0].copy(quality = s.firstNotNullOfOrNull { it.quality }) }.sortedBy { it.special }, backupOf = first { it.backupOf },
             )
         }
 

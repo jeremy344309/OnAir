@@ -97,7 +97,7 @@ object GlzWeekParser {
                         host = cleanText(li.selectFirst(".presenter")?.text())?.takeIf { it != title },
                         start = t.atZone(ISRAEL).toInstant(),
                         end = end.atZone(ISRAEL).toInstant(),
-                        image = li.selectFirst(".popoverContent img")?.absUrl("src")?.takeIf { it.startsWith("http") },
+                        image = li.selectFirst(".popoverContent img")?.absUrl("src")?.takeIf { it.startsWith("http") }?.let(GlzLiveParser::glzImage),
                     )
                 }
                 t = end

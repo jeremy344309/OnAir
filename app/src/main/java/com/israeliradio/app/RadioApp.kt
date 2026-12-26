@@ -61,6 +61,13 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
                 }
             }
         }
+        container.onWake = { startWork() }
+        // A recording and the channel check share the little time Android gives such work, and the connection.
+        container.appScope.launch { container.recorder.state.collect { if (it != null) container.tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.RECORDING) } }
+    }
+
+    /** What the app does by itself once someone uses it. (Android starts it now and then only to ask about the player: then nothing of this happens.) */
+    private fun startWork() {
         // New files in your folders are listened to while the phone charges ("Sounds like this").
         container.appScope.launch {
             kotlinx.coroutines.delay(20_000)
@@ -69,7 +76,8 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
         }
         com.israeliradio.app.playback.AppShortcuts.keepUpdated(this, container)
         container.tvGuide.start()
-        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone(); container.tvTest.forget() } }
+        // (After the guide has put in its own part.)
+        container.tvChannels.onChannelsChanged.let { guide -> container.tvChannels.onChannelsChanged = { guide?.invoke(); container.tvThumbs.forgetGone(); container.appScope.launch { container.tvTest.stopped(); container.tvChannels.pruneLinks() } } }
         // Once a day, a little after start: fetch updated station links (used from the next start).
         val app = this
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -118,11 +126,11 @@ class AppContainer(context: Context) {
     @Volatile var idleStopTestMs: Long? = null
 
     val http: OkHttpClient = OkHttpClient.Builder()
-        // Wikipedia/Wikimedia ask apps to identify themselves; other sites keep the default.
+        // Wikipedia/Wikimedia and MusicBrainz ask apps to identify themselves; other sites keep the default.
         .addInterceptor { chain ->
             val req = chain.request()
             val host = req.url.host
-            if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org"))) {
+            if (req.header("User-Agent") == null && (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org") || host.endsWith("wikidata.org") || host.endsWith("musicbrainz.org"))) {
                 chain.proceed(req.newBuilder().header("User-Agent", contactAgent).build())
             } else chain.proceed(req)
         }
@@ -205,10 +213,10 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }
-        e.opening = { ch, source -> tvTest.cancel(); tvThumbs.channelOpened(ch, source) }
+        e.opening = { ch, source -> tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.CHANNEL_OPENED); tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
-        appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id to it.source }.distinctUntilChanged().collectLatest { (id, source) -> if (id != null) { tvTest.cancel(); tvThumbs.channelOpened(e.state.value.channel, source) } else tvThumbs.channelClosed() } }
+        appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id to it.source }.distinctUntilChanged().collectLatest { (id, source) -> if (id != null) { tvThumbs.channelOpened(e.state.value.channel, source) } else tvThumbs.channelClosed() } }
         // Only the sound plays: the notification and the lock screen say what's on.
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             e.state.map { it.channel?.id.takeIf { _ -> it.soundOnly } }.distinctUntilChanged().collectLatest { id ->
@@ -220,9 +228,9 @@ class AppContainer(context: Context) {
             }
         }
     } }
-    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope) {
+    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) }, network = {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
-    } }
+    }) }
     /** Small pictures of what is on. */
     val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running || com.israeliradio.app.data.Quiet.on } }
     /** "Test this device". */
@@ -232,6 +240,12 @@ class AppContainer(context: Context) {
     @Volatile var pausePlayer: (() -> Unit)? = null
     @Volatile var radioWantsToPlay: (() -> Boolean)? = null
     fun isRadioPlaying(): Boolean = radioWantsToPlay?.invoke() == true
+    /** The ids the radio's player goes through with Previous and Next. */
+    @Volatile var queue: (() -> List<String>)? = null
+    private val woken = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile var onWake: (() -> Unit)? = null
+    /** Someone uses the app (its screen, a car, a play button): its own work starts, once. */
+    fun wake() { if (woken.compareAndSet(false, true)) onWake?.invoke() }
     /** Sends numbered lines to the car radio; false when nothing is playing. */
     @Volatile var testCarDisplay: (() -> Boolean)? = null
     /** The radio starts: a TV channel that is on stops. */

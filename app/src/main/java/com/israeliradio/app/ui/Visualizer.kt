@@ -36,6 +36,21 @@ import kotlin.math.sqrt
 enum class VisualizerStyle { OFF, BARS, MIRROR, WAVE, RING, MUSIC_WHEEL }
 
 /**
+ * Finds the beat: the lowest notes are clearly louder than they were over their own last half
+ * second. At most about three a second, whatever the number of frames.
+ */
+class BeatFinder {
+    private var usual = 0f; private var beat = 0f; private var since = 1f
+    /** @param low how loud the lowest notes are, 0..1; @return 1 on a beat, falling to 0 after it */
+    fun next(low: Float, dt: Float): Float {
+        since += dt
+        if (low > usual + 0.09f && low > 0.4f && since >= 0.3f) { beat = 1f; since = 0f } else beat = max(0f, beat - dt * 2.8f)
+        usual += (low - usual) * min(1f, dt * 3.2f)
+        return beat
+    }
+}
+
+/**
  * Turns the audio the app is playing into frequency bands and a loudness history for drawing.
  * Uses the app's own decoded audio (no microphone permission, unlike Android's Visualizer API).
  */
@@ -70,7 +85,9 @@ class VisualizerEngine(private val tap: AudioTap) {
     /** 1 on a beat, falling to 0 (drives the pulse). */
     var beat = 0f
         private set
-    private var prevBass = 0f
+    private val beats = BeatFinder()
+    /** [beat], also while no style is drawn (the moving background asks for it then). */
+    fun beatNow(): Float { val t = System.nanoTime(); if (t - lastNanos > 100_000_000L) update(t); return beat }
     private var chromaFrame = 0
     private val chromaFft = com.israeliradio.app.analysis.Fft(8192)
     private val cSamples = FloatArray(8192)
@@ -155,9 +172,7 @@ class VisualizerEngine(private val tap: AudioTap) {
             if (f1 < 160) bassAcc = max(bassAcc, bands[b])
         }
         bass += (bassAcc - bass) * min(1f, dt * (if (bassAcc > bass) 20f else 5f))
-        // A beat: the bass jumps up quickly.
-        if (bass - prevBass > 0.12f && bass > 0.45f) beat = 1f else beat = max(0f, beat - dt * 3.5f)
-        prevBass = bass
+        beat = beats.next(max(max(bands[1], bands[2]), max(bands[3], bands[4])), dt)
         if (wantChroma && ++chromaFrame % 4 == 0) updateChroma(rate, dt)
 
         // Loudness history: one step every ~70 ms (about 5 seconds across the screen).

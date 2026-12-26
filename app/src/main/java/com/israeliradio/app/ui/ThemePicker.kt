@@ -65,7 +65,7 @@ fun ThemePage(vm: PlayerViewModel) {
     var askMode by remember { mutableStateOf(false) }
     val current = Look.of(look)
 
-    SettingsNote(stringResource(R.string.look_intro))
+    SettingsNote(stringResource(R.string.look_intro) + " " + stringResource(R.string.look_press))
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         CARDS.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -76,7 +76,7 @@ fun ThemePage(vm: PlayerViewModel) {
     }
     Spacer(Modifier.height(Spacing.l))
     val modeOptions = listOf(
-        ChoiceOption("SYSTEM", stringResource(R.string.theme_system)),
+        ChoiceOption("SYSTEM", stringResource(R.string.theme_system), best = stringResource(R.string.theme_system_best)),
         ChoiceOption("LIGHT", stringResource(R.string.theme_light)),
         ChoiceOption("DARK", stringResource(R.string.theme_dark)),
     )
@@ -86,11 +86,11 @@ fun ThemePage(vm: PlayerViewModel) {
             SettingsRow(stringResource(R.string.theme_title), modeOptions.firstOrNull { it.value == mode }?.label, R.drawable.sym_dark_mode) { askMode = true }
             SettingsDivider()
         }
-        SettingsSwitch(stringResource(R.string.living_bg), stringResource(R.string.living_bg_desc), R.drawable.ic_graphic_eq, living) { vm.setLivingBackground(it) }
+        SettingsSwitch(stringResource(R.string.living_bg), stringResource(R.string.living_bg_desc), R.drawable.ic_graphic_eq, living, best = true, tip = R.string.tip_living) { vm.setLivingBackground(it) }
         SettingsDivider()
         SettingsSwitch(
             stringResource(R.string.mood_bg), stringResource(if (insights) R.string.mood_bg_desc else R.string.mood_bg_needs_insights),
-            R.drawable.sym_auto_awesome, mood && living && insights, enabled = living && insights,
+            R.drawable.sym_auto_awesome, mood && living && insights, enabled = living && insights, best = true, tip = R.string.tip_mood,
         ) { vm.setMoodBackground(it) }
     }
     if (askMode) ChoiceDialog(stringResource(R.string.theme_title), modeOptions, mode, { askMode = false }) { vm.setTheme(it) }
@@ -119,7 +119,7 @@ private fun LookPreview(c: LookCard, selected: Boolean, modifier: Modifier, onPi
             Text(stringResource(c.name), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             RadioButton(selected = selected, onClick = null)
         }
-        Text(stringResource(c.desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(c.desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, minLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(1.dp))
     }
 }

@@ -100,6 +100,9 @@ class StreamMonitor : TransferListener {
         }
     }
 
+    /** Playing again after a pause: the quiet time in between is no measure of the stream. */
+    fun resumed() { synchronized(lock) { perSecond.clear() }; sessionStart = System.currentTimeMillis() }
+
     override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
 
     /**

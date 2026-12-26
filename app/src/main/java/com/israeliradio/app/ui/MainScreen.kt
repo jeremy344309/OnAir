@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -177,6 +178,7 @@ fun MainScreen(vm: PlayerViewModel) {
             more = more, onMoreDone = { more = false },
         )
     }
+    UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerOpen || onWatchPage) 12.dp else 84.dp))
     }
 }
 
@@ -250,7 +252,7 @@ fun RecordingEnds(vm: PlayerViewModel) {
             val text = when (e) {
                 is com.israeliradio.app.playback.RecordingEnd.Saved -> ctx.getString(R.string.recording_saved_fmt, e.fileName)
                 is com.israeliradio.app.playback.RecordingEnd.Nothing -> ctx.getString(R.string.recording_nothing)
-                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, e.why)
+                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, ctx.getString(plainReason(e.why)))
             }
             android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
         }

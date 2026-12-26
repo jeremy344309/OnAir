@@ -129,7 +129,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, text = { Text(stringResource(R.string.listening_clear_confirm)) },
-        confirmButton = { TextButton(onClick = { confirm = false; vm.clearListening() }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { confirm = false; vm.clearListening() }) { Text(stringResource(R.string.delete_forever), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }

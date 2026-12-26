@@ -360,7 +360,7 @@ private fun ChordsPage(s: MusicSummary, he: Boolean) {
             }
             if (outside.isNotEmpty()) Para(
                 (if (he) "אקורדים מחוץ לסולם (${k.name(true)}): " else "Chords outside the key (${k.name()}): ") + outside.joinToString(", ") { ltr(ChordFinder.name(it, key)) } +
-                    (if (he) " – צבע מיוחד, או טעות בזיהוי." else ": a special colour, or a mistake in the detection."),
+                    (if (he) " – צבע מיוחד, או טעות בזיהוי." else ": a special color, or a mistake in the detection."),
             )
         }
     }

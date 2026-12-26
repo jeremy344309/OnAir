@@ -54,7 +54,7 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
                 leadingContent = { Icon(painterResource(R.drawable.ic_record), null, tint = MaterialTheme.colorScheme.error) },
                 headlineContent = { Text(stringResource(R.string.recording_now_fmt, r.stationName)) },
                 supportingContent = { Text("%.1f MB".format(r.bytes / 1_000_000.0)) },
-                trailingContent = { FilledTonalButton(onClick = { vm.stopRecording() }) { Text(stringResource(R.string.stop)) } },
+                trailingContent = { FilledTonalButton(onClick = { vm.stopRecording() }) { Text(stringResource(R.string.stop_recording)) } },
             )
         }
         when (state) {
@@ -81,14 +81,14 @@ fun RecordingsList(vm: PlayerViewModel, player: PlayerUi) {
                                     val send = Intent(Intent.ACTION_SEND).setType("audio/*").putExtra(Intent.EXTRA_STREAM, r.uri)
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     ctx.startActivity(Intent.createChooser(send, null))
-                                }) { Text(stringResource(R.string.share)) }
+                                }) { Text(stringResource(R.string.share_recording)) }
                                 var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                                 TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.delete_word)) }
                                 if (confirm) androidx.compose.material3.AlertDialog(
                                     onDismissRequest = { confirm = false },
                                     text = { androidx.compose.material3.Text(stringResource(R.string.delete_recording_confirm)) },
                                     confirmButton = { TextButton(onClick = { confirm = false; scope.launch { vm.deleteRecording(r) } }) {
-                                        androidx.compose.material3.Text(stringResource(R.string.remove), color = androidx.compose.material3.MaterialTheme.colorScheme.error) } },
+                                        androidx.compose.material3.Text(stringResource(R.string.delete_forever), color = androidx.compose.material3.MaterialTheme.colorScheme.error) } },
                                     dismissButton = { TextButton(onClick = { confirm = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } },
                                 )
                     }

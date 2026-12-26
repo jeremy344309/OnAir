@@ -87,13 +87,13 @@ object MusicGlossary {
         InstrumentGroup.GUITAR -> "A plucked string instrument. Acoustic guitar sounds warm and natural; electric can be clean or distorted. It usually strums chords in rhythm, plays repeating riffs, or takes a solo."
         InstrumentGroup.BASS -> "The song's low line. The bass ties the drums to the harmony: it marks each chord's root and gives the rhythm its weight."
         InstrumentGroup.DRUMS -> "The rhythmic heart: kick, snare and cymbals. A real kit sounds live and varied; a drum machine repeats exactly, as in most pop and electronic music."
-        InstrumentGroup.PERCUSSION -> "Percussion beyond the drum kit: tambourine, shakers, hand drums, mallet instruments. They add colour and movement to the rhythm."
+        InstrumentGroup.PERCUSSION -> "Percussion beyond the drum kit: tambourine, shakers, hand drums, mallet instruments. They add color and movement to the rhythm."
         InstrumentGroup.KEYS -> "Piano, organ and electric keyboards. They can play melody and harmony together, so they work both as a song's backbone and for decoration."
         InstrumentGroup.SYNTH -> "Electronically made sounds: soft pads, deep basses, sharp leads. A hallmark of pop, electronic music and hip hop."
         InstrumentGroup.STRINGS -> "Violin, viola, cello and orchestras. They add emotion, depth and a cinematic feel, especially in ballads and choruses."
         InstrumentGroup.BRASS -> "Trumpet, trombone and horn. A bright, powerful sound known from jazz, funk, ska and orchestras."
         InstrumentGroup.WOODWINDS -> "Flute, clarinet and saxophone. Sax stands out in jazz and soul; clarinet and flute in classical and klezmer."
-        InstrumentGroup.FOLK -> "Folk and traditional instruments: bouzouki, mandolin, accordion, harmonica, sitar. They give a song the colour of a place and a culture."
+        InstrumentGroup.FOLK -> "Folk and traditional instruments: bouzouki, mandolin, accordion, harmonica, sitar. They give a song the color of a place and a culture."
     }
 
     /** How the family is used in this song, from how much of the music it plays in. */
@@ -102,7 +102,7 @@ object MusicGlossary {
         share >= 0.7f -> if (he) "מנגן כמעט לאורך כל השיר – חלק מהבסיס שלו." else "Plays through almost all of the song: part of its backbone."
         share >= 0.4f -> if (he) "מנגן בחלקים גדולים מהשיר." else "Plays in large parts of the song."
         share >= 0.15f -> if (he) "מופיע ונעלם – כנראה בחלקים מסוימים, כמו פזמון או מעבר." else "Comes and goes, probably in certain parts such as a chorus or a bridge."
-        else -> if (he) "נשמע רק מדי פעם – לצבע או לקישוט." else "Heard only now and then, for colour or decoration."
+        else -> if (he) "נשמע רק מדי פעם – לצבע או לקישוט." else "Heard only now and then, for color or decoration."
     }
 
     // ------------------------------------------------------------ moods
@@ -136,13 +136,13 @@ object MusicGlossary {
         else -> ""
     } else when (key) {
         "upbeat" -> "Happy and full of movement: music that invites you to dance or sing along."
-        "intense" -> "High energy with a dark or tense colour: anger, drama, suspense."
+        "intense" -> "High energy with a dark or tense color: anger, drama, suspense."
         "energetic" -> "Lots of drive and power, without a clear lean to happy or sad."
         "easygoing" -> "Slow and quiet but positive: pleasant, warm, relaxed."
         "melancholic" -> "Quiet and heavy: longing, sadness, looking inward."
-        "calm" -> "Little movement or power, with no strong emotional colour."
-        "cheerful" -> "A positive emotional colour at a medium pace."
-        "moody" -> "A dark emotional colour at a medium pace."
+        "calm" -> "Little movement or power, with no strong emotional color."
+        "cheerful" -> "A positive emotional color at a medium pace."
+        "moody" -> "A dark emotional color at a medium pace."
         else -> ""
     }
 

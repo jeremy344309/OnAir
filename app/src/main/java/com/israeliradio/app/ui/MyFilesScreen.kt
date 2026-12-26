@@ -154,7 +154,7 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
                         Icon(painterResource(R.drawable.sym_folder), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(Spacing.m))
                         Text(lib.folderName(t), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { removing = t }) { Text(stringResource(R.string.remove)) }
+                        TextButton(onClick = { removing = t }) { Text(stringResource(R.string.remove_folder)) }
                     }
                 }
             }
@@ -164,7 +164,7 @@ fun MyFilesScreen(vm: PlayerViewModel, player: PlayerUi) {
         AlertDialog(
             onDismissRequest = { removing = null },
             text = { Text(stringResource(R.string.my_files_remove_confirm_fmt, lib.folderName(t))) },
-            confirmButton = { TextButton(onClick = { removing = null; vm.inApp { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove)) } },
+            confirmButton = { TextButton(onClick = { removing = null; vm.inApp { lib.removeFolder(t) } }) { Text(stringResource(R.string.remove_folder)) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -183,6 +183,7 @@ private fun LostFilesNotice(count: Int, onChoose: () -> Unit, onRemove: () -> Un
                 TextButton(onClick = onChoose) { Text(stringResource(R.string.my_files_choose_again)) }
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.my_files_remove_lost)) }
             }
+            Text(stringResource(R.string.lost_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }
