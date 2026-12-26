@@ -6,8 +6,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -138,9 +136,8 @@ internal class PianoScene(words: VizWords) : FlatScene(words) {
         for (black in booleanArrayOf(false, true)) for (n in 0 until Hearing.NOTES) {
             val k = KEYS[n]; if (k.black != black) continue; val x = k.at * kw; val wide = k.wide * kw; val H = if (black) kh * .62f else kh; val q = max(0f, (s.notes[n] - .3f) / .7f); val hu = hue(n); val gap = if (black) 0f else .8f; val r = kw * .14f
             c.drawRoundRect(x + gap, top - r, x + wide - gap, top + H, r, r, ink(if (black) ebony!! else ivory!!))
-            if (q > .03f) { c.drawRoundRect(x + gap, top - r, x + wide - gap, top + H, r, r, ink(down(top, top + H, 0f to hsv(hu, .75f, 1f), 1f to hsv(hu, .9f, .82f))).apply { alpha = (min(1f, q * 1.25f) * 255).toInt() }); val gx = x + wide / 2; val g = kw * 2.6f; c.save(); c.clipRect(gx - g, top - g, gx + g, top); c.drawRect(gx - g, top - g, gx + g, top, ink(around(gx, top, g, 0f to hsv(hu, .7f, 1f, .55 * q), 1f to hsv(hu, .7f, 1f, .0))).apply { xfermode = ADD }); c.restore() }
+            if (q > .03f) { c.drawRoundRect(x + gap, top - r, x + wide - gap, top + H, r, r, ink(down(top, top + H, 0f to hsv(hu, .75f, 1f), 1f to hsv(hu, .9f, .82f))).apply { alpha = (min(1f, q * 1.25f) * 255).toInt() }); val gx = x + wide / 2; val g = kw * 2.6f; c.save(); c.clipRect(gx - g, top - g, gx + g, top); c.drawRect(gx - g, top - g, gx + g, top, ink(around(gx, top, g, 0f to hsv(hu, .7f, 1f, .55 * q), 1f to hsv(hu, .7f, 1f, .0)))); c.restore() }
         }
         c.drawRect(0f, top - 2, w, top + 1, ink(a(.45, 0))); c.drawRect(0f, top, w, top + 9 * dp, ink(shade!!))
     }
-    private val ADD = PorterDuffXfermode(PorterDuff.Mode.ADD)
 }

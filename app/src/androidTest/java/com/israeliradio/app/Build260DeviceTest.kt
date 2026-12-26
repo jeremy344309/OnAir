@@ -78,7 +78,7 @@ class Build260DeviceTest {
             }
             s.step("in Hebrew, from the radio tab") { language("iw"); s.tap("רדיו"); delay(1_500); s.reach("מפת העולם"); s.shot("50_he_radio"); s.tap("מפת העולם"); until(40_000) { st.ready && st.shown > 50 }; delay(6_000); s.shot("51_he_map"); s.tap("סינון המפה"); delay(1_500); s.shot("52_he_filter"); s.back(); language("en") }
             s.log("  " + st.events.filter { "error" in it }.take(5).joinToString("\n  "))
-        } finally { scenario.close(); server.close(); st.diag = false; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id) }
+        } finally { runCatching { scenario.close() }; server.close(); st.diag = false; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id) }
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
 
@@ -93,7 +93,7 @@ class Build260DeviceTest {
             s.step("in the player") {
                 if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
                 for (v in VIZ_ORDER.filter { it.isScene }) {
-                    c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
+                    s.log("now $v"); c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
                     val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
             }
