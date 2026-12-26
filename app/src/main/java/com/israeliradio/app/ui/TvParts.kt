@@ -27,6 +27,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -159,20 +162,25 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
     }
 }
 
-/** What a channel showed a few minutes ago, or its logo until there is a picture. Asks for one only while it is in sight. */
+/**
+ * What a channel showed a few minutes ago. Asks for a picture only while it is in sight.
+ * @param quiet the channel's logo stands beside it: an empty tile until there is a picture, not a second logo
+ * @param badge the logo in the lower corner of the picture (until there is one: large, in the middle)
+ */
 @Composable
-fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, /** false (Home): shows a picture of the last hour when there is one, but fetches none */ fetch: Boolean = true) {
+fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, /** false (Home): shows a picture of the last hour when there is one, but fetches none */ fetch: Boolean = true, quiet: Boolean = false, badge: Dp? = null) {
     val thumbs = LocalContext.current.container.tvThumbs
     val all by thumbs.pictures.collectAsStateWithLifecycle()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     if (fetch) androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
     val minute = rememberNow(60_000); val t = all[c.id]?.takeIf { fetch || minute - it.at < 60 * 60_000L }
     Box(modifier.clip(RoundedCornerShape(corner)).background(tileColor(c.id)), contentAlignment = Alignment.Center) {
-        if (t == null) ChannelLogo(c, 40.dp)
+        if (t == null) { if (quiet) Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(20.dp), tint = Color.White.copy(alpha = .28f)) else ChannelLogo(c, 40.dp) }
         else {
             AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(t.file).memoryCacheKey(t.file.name + t.at).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val old = ((minute - t.at) / 60_000).toInt()
             if (old > 15) CappedText(1f) { Text(stringResource(R.string.min_ago_fmt, old), color = Color.White, fontSize = 10.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .62f)).padding(horizontal = 5.dp, vertical = 1.dp)) }
+            if (badge != null) ChannelLogo(c, badge, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 9.dp).clip(RoundedCornerShape(badge * .27f + 2.dp)).background(MaterialTheme.colorScheme.surface).padding(2.dp))
         }
     }
 }
@@ -194,34 +202,34 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.
 
 // ---------------------------------------------------------------- rows
 
-/** A channel in a list: what it shows, its name, the programme, and how much of it is left. */
+/** A channel in a list: its logo, number and name, the programme and how much of it is left; what it shows at the end. Held: its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Boolean, modifier: Modifier = Modifier, dark: Boolean = false, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val fg = when { current -> cs.onPrimaryContainer; dark -> Color.White; else -> cs.onSurface }; val soft = fg.copy(alpha = .78f)
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     val name = c.displayName(isHebrew())
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (current) cs.primaryContainer else Color.Transparent)
-            .combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_options) else null, onLongClick = onMore, onClick = onClick).padding(start = 12.dp, end = if (onMore != null) 0.dp else 12.dp, top = 9.dp, bottom = 9.dp),
+            .combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_for_fmt, name) else null, onLongClick = onMore, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChannelPicture(c, Modifier.size(if (big) 76.dp else 104.dp, if (big) 44.dp else 60.dp)); Spacer(Modifier.width(14.dp))
+        ChannelLogo(c, 46.dp); Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChannelLogo(c, 26.dp); Spacer(Modifier.width(8.dp))
-                Text(name, style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                c.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
+                c.number?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = soft, maxLines = 1, modifier = Modifier.padding(end = 8.dp)) }
+                Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(15.dp), tint = soft)
             }
-            Text(p?.title ?: stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.bodyMedium.byContent(), color = if (p != null) fg else soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            if (p != null) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = if (p != null) FontWeight.Medium else null, color = if (p != null) fg else soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (p != null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProgressLine(p.progress(now), Modifier.weight(1f), color = if (dark) Color.White else cs.primary, track = fg.copy(alpha = .2f)); Spacer(Modifier.width(10.dp))
                 Text(minutesLeft(p, now), style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1)
             }
         }
-        if (onMore != null) IconButton(onClick = onMore, modifier = Modifier.width(40.dp)) { Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_for_fmt, name), tint = soft) }
+        // (With very large text the words need the room more.)
+        if (scale <= 1.6f) { Spacer(Modifier.width(12.dp)); ChannelPicture(c, Modifier.size(if (scale > 1.2f) 76.dp else 102.dp, if (scale > 1.2f) 44.dp else 60.dp), quiet = true) }
     }
 }
 
@@ -231,7 +239,7 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
 fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, fetch: Boolean = true, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_options) else null, onLongClick = onMore, onClick = onClick)) {
         Box {
-            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, fetch)
+            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, fetch, badge = 34.dp)
             if (p != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .35f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(p.progress(now)).background(MaterialTheme.colorScheme.primary)) }
         }
         val name = c.displayName(isHebrew())
@@ -282,9 +290,9 @@ fun PillSwitch(options: List<String>, selected: Int, modifier: Modifier = Modifi
 /** A round choice; [on]: chosen. */
 @Composable
 fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = null, min: Dp = 40.dp, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme; val fg = if (on) cs.onPrimary else cs.onSurface
+    val cs = MaterialTheme.colorScheme; val box = LocalBox.current; val fg = if (on) (if (box) cs.onSecondaryContainer else cs.onPrimary) else cs.onSurface
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(if (on) cs.primary else cs.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
+        modifier.clip(RoundedCornerShape(50)).background(if (on) (if (box) cs.secondaryContainer else cs.primary) else if (box) cs.surfaceContainerLow else cs.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
             .heightIn(min = min).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
@@ -292,6 +300,10 @@ fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = 
         Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** The main button of a page. On a TV box yellow says where the remote is, so there it is as quiet as the others. */
+@Composable
+fun mainButton() = if (LocalBox.current) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors()
 
 /** One of the big named buttons under the picture. */
 @Composable
@@ -305,4 +317,19 @@ fun RowScope.BigButton(icon: Int, label: String, on: Boolean = false, onClick: (
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = fg); Spacer(Modifier.height(6.dp))
         CappedText(1.15f) { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
+}
+
+/** A row that can be wider than the screen: what is chosen comes to its middle, so its neighbours can be seen too. */
+class ChosenInSight(val scroll: androidx.compose.foundation.ScrollState, /** for the chosen one */ val here: Modifier)
+
+@Composable
+fun chosenInSight(chosen: Any?): ChosenInSight {
+    val scroll = androidx.compose.foundation.rememberScrollState(); var middle by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    LaunchedEffect(chosen, middle, scroll.maxValue, scroll.viewportSize) {
+        if (middle < 0 || scroll.maxValue !in 1 until Int.MAX_VALUE) return@LaunchedEffect
+        val from = if (rtl) scroll.maxValue + scroll.viewportSize - middle else middle
+        scroll.animateScrollTo((from - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue))
+    }
+    return ChosenInSight(scroll, Modifier.onPlaced { c -> middle = (c.positionInParent().x + c.size.width / 2).toInt() })
 }

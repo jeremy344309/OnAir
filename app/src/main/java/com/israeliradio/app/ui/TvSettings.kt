@@ -22,17 +22,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -227,12 +223,13 @@ private fun ListsPage(onDoubles: () -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle(); val undo by repo.undoable.collectAsStateWithLifecycle()
     DoublesCard(onDoubles)
-    SettingsGroup(null) {
+    SettingsGroup(stringResource(R.string.your_lists)) {
         for (l in lists) ListRow(l)
         if (lists.isEmpty()) SettingsNote(stringResource(R.string.tv_empty))
         undo?.let { SettingsRow(stringResource(R.string.undo_lists), stringResource(R.string.undo_lists_fmt, whenText(it)), R.drawable.ic_replay) { c.appScope.launch { c.orSay { repo.undo() } } } }
     }
     SettingsGroup(stringResource(R.string.add_list)) { Column(Modifier.padding(16.dp)) { AddListButtons() } }
+    if (lists.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
     if (lists.isNotEmpty()) SettingsGroup(null) { SettingsSwitch(stringResource(R.string.show_backups), stringResource(R.string.show_backups_desc), R.drawable.ic_link, prefs.showBackups) { on -> repo.edit { it.copy(showBackups = on) } } }
 }
 
@@ -449,7 +446,7 @@ private fun TestPage() {
                 else if (run.cancelled) SettingsNote(stringResource(R.string.test_cancelled))
                 else if (prefs.checkedAt > 0) SettingsNote(stringResource(R.string.checked_fmt, (prefs.checkedCount - prefs.silent.size).coerceAtLeast(0), prefs.checkedCount, whenText(prefs.checkedAt)))
                 SettingsButtons {
-                    Button(onClick = { c.tv.stop(); c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
+                    Button(colors = mainButton(), onClick = { c.tv.stop(); c.tvTest.start(channels) }, modifier = Modifier.boxFirst()) { Text(stringResource(if (run.finishedAt > 0 || prefs.checkedAt > 0) R.string.test_again else R.string.test_start)) }
                     if (run.bad.isNotEmpty()) OutlinedButton(onClick = { c.tv.stop(); c.tvTest.retryFailed() }) { Text(stringResource(R.string.test_retry_failed)) }
                 }
             }

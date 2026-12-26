@@ -311,7 +311,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
 
     private suspend fun cacheGet(key: String): PersonInfo? = lock.withLock { load(); cache[key] }
 
-    private suspend fun cachePut(key: String, info: PersonInfo) = lock.withLock {
+    internal suspend fun cachePut(key: String, info: PersonInfo) = lock.withLock {
         cache[key] = info
         while (cache.size > 800) cache.remove(cache.keys.first())
         scheduleSave()

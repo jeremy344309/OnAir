@@ -108,7 +108,7 @@ fun MusicTopicSheet(vm: PlayerViewModel, topic: MusicTopic, s: MusicSummary, son
                 is MusicTopic.Instrument -> InstrumentPage(topic.group, s, song, facts, he)
             }
             Spacer(Modifier.height(Spacing.xl))
-            Small(if (he) "הערכות מהצליל, על הטלפון עצמו. הן יכולות לטעות." else "Estimates from the sound, made on the phone itself. They can be wrong.")
+            Small(if (he) "הערכות מהצליל, במכשיר עצמו. הן יכולות לטעות." else "Estimates from the sound, made on the device itself. They can be wrong.")
         } }
     }
 }

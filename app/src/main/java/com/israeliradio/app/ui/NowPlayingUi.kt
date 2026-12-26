@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -122,7 +121,7 @@ internal fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: 
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        androidx.compose.material3.TextButton(onClick = onLyrics, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.lyrics), maxLines = 1) }
+        TextButton(onClick = onLyrics, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.lyrics), maxLines = 1) }
         IconButton(onClick = onSave) {
             Icon(
                 painterResource(if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border),
@@ -162,7 +161,7 @@ fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> 
                         )
                     }
                     val removeLabel = stringResource(R.string.remove) + ": " + s.song.displayTitle(he)
-                    androidx.compose.material3.TextButton(onClick = { vm.removeSavedSong(s.song.key) }, modifier = Modifier.semantics { contentDescription = removeLabel }) { Text(stringResource(R.string.remove)) }
+                    TextButton(onClick = { vm.removeSavedSong(s.song.key) }, modifier = Modifier.semantics { contentDescription = removeLabel }) { Text(stringResource(R.string.remove)) }
                 }
                 HorizontalDivider(Modifier.padding(start = 94.dp), thickness = 0.5.dp)
             }
@@ -236,14 +235,14 @@ internal fun ModeButton(icon: Int, label: String, on: Boolean, onClick: () -> Un
 
 /** The file's cover between the previous and next files' covers: swiping it changes the song. Media order runs left to right in Hebrew too. */
 @Composable
-internal fun CoverPages(vm: PlayerViewModel, player: PlayerUi, station: Station, size: Dp, current: @Composable () -> Unit) {
+internal fun CoverPages(vm: PlayerViewModel, player: PlayerUi, station: Station, size: Dp, /** people stand beside the cover: only the cover itself moves */ narrow: Boolean = false, current: @Composable () -> Unit) {
     val pages = listOfNotNull(player.previousStation, station, player.nextStation).distinctBy { it.id }
     val here = pages.indexOfFirst { it.id == station.id }.coerceAtLeast(0)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         androidx.compose.runtime.key(station.id, pages.map { it.id }) {
             val state = androidx.compose.foundation.pager.rememberPagerState(here) { pages.size }
             LaunchedEffect(state.settledPage) { if (state.settledPage > here) vm.next() else if (state.settledPage < here) vm.previous() }
-            androidx.compose.foundation.pager.HorizontalPager(state, Modifier.fillMaxWidth(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { i ->
+            androidx.compose.foundation.pager.HorizontalPager(state, if (narrow) Modifier.width(size) else Modifier.fillMaxWidth(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { i ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     if (i == here) current() else FileCover(rememberFileFacts(pages[i].streams.firstOrNull()), size, 28.dp)
                 }

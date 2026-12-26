@@ -32,6 +32,8 @@ import com.israeliradio.app.R
 
 /** One spacing scale for every screen. */
 object Spacing {
+    /** Between a page's content and the sides of the screen. */
+    val side = 20.dp
     val xs = 4.dp
     val s = 8.dp
     val m = 12.dp
@@ -251,7 +253,7 @@ private fun typographyFor(look: Look): Typography {
         displayLarge = t.displayLarge.f(display, bold), displayMedium = t.displayMedium.f(display, bold), displaySmall = t.displaySmall.f(display, bold),
         headlineLarge = t.headlineLarge.f(display, bold), headlineMedium = t.headlineMedium.f(display, bold),
         headlineSmall = t.headlineSmall.f(display, if (bold == FontWeight.Normal) bold else FontWeight.SemiBold),
-        titleLarge = t.titleLarge.f(body, FontWeight.SemiBold), titleMedium = t.titleMedium.f(body, FontWeight.SemiBold),
+        titleLarge = t.titleLarge.f(body, FontWeight.SemiBold), titleMedium = t.titleMedium.f(body, FontWeight.SemiBold).copy(fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
         titleSmall = t.titleSmall.f(body, FontWeight.SemiBold),
         bodyLarge = t.bodyLarge.f(body), bodyMedium = t.bodyMedium.f(body), bodySmall = t.bodySmall.f(body),
         labelLarge = t.labelLarge.copy(fontFamily = body, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
@@ -264,7 +266,7 @@ private fun shapesFor(corner: Dp): Shapes = if (corner == 0.dp) {
     Shapes(extraSmall = s, small = s, medium = s, large = s, extraLarge = s)
 } else Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(corner),
+    large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(corner),
 )
 
 /**

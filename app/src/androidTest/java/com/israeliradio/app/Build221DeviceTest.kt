@@ -44,16 +44,17 @@ class Build221DeviceTest {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
         until(120_000) { runCatching { java.net.InetAddress.getByName("devstreaming-cdn.apple.com") }.isSuccess }
         s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(thumbnails = false) }
-        s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; c.user.setOpenPlayer(false)
+        s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; c.user.setOpenPlayer(false); c.user.setPeoplePhotos(false)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }; delay(3_000)
         try {
             s.step("the guide waits on mobile data") {
-                add(server.list(), "Oldest"); delay(6_000)
+                s.sh("svc wifi disable"); delay(8_000); add(server.list(), "Oldest"); delay(6_000)
                 if (c.tvGuide.waiting.value) {
-                    s.must(c.tvGuide.status().none { it.programs > 0 }, "nothing was downloaded"); s.tap("TV"); s.tap("Guide"); s.seen("hasn't been downloaded yet"); s.shot("01_guide_waits"); s.tap("Download now")
+                    s.must(c.tvGuide.status().none { it.programs > 0 }, "nothing was downloaded"); s.tap("TV"); delay(600); s.tap("Guide"); s.seen("hasn't been downloaded yet"); s.shot("01_guide_waits"); s.tap("Download now")
                     s.must(until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }, "one press downloads it"); s.must(until(5_000) { !c.tvGuide.waiting.value }, "and it waits no more"); delay(1_000); s.shot("02_guide_there"); s.tap("Channels")
                 } else { s.log("(this emulator's network doesn't count as mobile data)"); c.tvGuide.refreshNow(); until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 } }
+                s.sh("svc wifi enable"); delay(6_000)
             }
             s.step("overlapping lists") {
                 c.tvChannels.toggleFavorite(channel("Harbor").id); c.tvChannels.setHidden(channel("Quai Neuf").id, true); delay(600); val fav = c.tvChannels.prefs.value.favorites.single()
@@ -63,7 +64,7 @@ class Build221DeviceTest {
                 lists(); s.shot("03_lists"); s.seen("channels are in more than one list"); s.tap("See them"); delay(800); s.shot("04_doubles"); s.seen("Harbor TV"); s.back(); s.tap("Remove older lists"); delay(700); s.shot("05_remove_older"); s.seen("Middle"); s.must(s.gone("Oldest"), "a list with a channel of its own isn't offered for removal")
                 s.dev.findObjects(androidx.test.uiautomator.By.text("Remove")).lastOrNull()?.click(); s.must(until(8_000) { c.tvChannels.lists.value.size == 2 }, "the older one is gone"); s.must(until(4_000) { c.tvChannels.prefs.value.favorites == listOf(fav) }, "the favorite stays")
                 c.tvChannels.remove(c.tvChannels.lists.value.first { it.name == "Oldest" }.id); s.must(until(5_000) { c.tvChannels.prefs.value.favorites.size == 1 && c.tvChannels.find(c.tvChannels.prefs.value.favorites[0])?.name?.startsWith("Harbor") == true }, "also when the list it was chosen in goes")
-                s.must(c.tvChannels.channels.value.none { it.name == "Quai Neuf" }, "and hidden stays hidden"); s.must(c.tvChannels.undo() && until(5_000) { c.tvChannels.lists.value.size == 2 && c.tvChannels.prefs.value.favorites == listOf(fav) }, "undone"); s.back(); s.back()
+                s.must(until(3_000) { c.tvChannels.channels.value.none { it.name == "Quai Neuf" } }, "and hidden stays hidden"); s.must(c.tvChannels.undo() && until(5_000) { c.tvChannels.lists.value.size == 2 && c.tvChannels.prefs.value.favorites == listOf(fav) }, "undone"); s.back(); s.back()
             }
             s.step("a refusal ends it") {
                 main { c.tv.stop() }; server.paths.clear(); main { c.tv.play(channel("Members Only")) }; s.must(until(25_000) { c.tv.state.value.refused }, "refused is said at once (${c.tv.state.value.step})"); delay(6_000)

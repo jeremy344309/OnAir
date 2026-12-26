@@ -161,7 +161,7 @@ private fun InsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?
                 }
             }
             // Something is left out in the short view only when there is a lot.
-            if (shown.size > 4 || chips.size > 4) androidx.compose.material3.TextButton(
+            if (shown.size > 4 || chips.size > 4) TextButton(
                 onClick = { all = !all }, modifier = Modifier.align(Alignment.CenterHorizontally).height(36.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             ) { Text(stringResource(if (all) R.string.show_less else R.string.mi_more), style = MaterialTheme.typography.labelLarge) }
@@ -432,7 +432,7 @@ internal fun NotesBars(chroma: List<Float>, tonic: Int?) {
 @Composable
 fun AlbumSheet(vm: PlayerViewModel, song: SongInfo, hebrew: Boolean, station: Station?, onClose: () -> Unit) {
     val result by produceState<Pair<Boolean, com.israeliradio.app.songinfo.AlbumTracks?>>(false to null, song.key) { value = true to vm.albumTracks(song) }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val (done, album) = result
         PageLanguage(hebrew) { Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

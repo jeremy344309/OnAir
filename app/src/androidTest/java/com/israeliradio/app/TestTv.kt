@@ -42,6 +42,7 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
             path == "/sounds.m3u8" -> send(s, "application/vnd.apple.mpegurl", sounds().toByteArray())
             path == "/refused.m3u8" -> s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
             path.endsWith(".mp3") && sound.isNotEmpty() -> { val o = s.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n".toByteArray()); while (true) { var i = 0; while (i < sound.size) { val n = minOf(16_000, sound.size - i); o.write(sound, i, n); o.flush(); i += n; Thread.sleep(350) } } }
+            path.startsWith("/face/") -> send(s, "image/png", face(path.filter { it.isDigit() }.toIntOrNull() ?: 0))
             path == "/guide.xml.gz" && !guideBroken -> send(s, "application/gzip", java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(guide().toByteArray()) } }.toByteArray())
             path == "/list.m3u" -> send(s, "audio/x-mpegurl", list().toByteArray())
             path == "/main.m3u8" && mainRefused -> s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
@@ -70,6 +71,14 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
         #EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=960x540,CODECS="avc1.640020,mp4a.40.2",AUDIO="full"
         $APPLE/img_bipbop_adv_example_ts/v5/prog_index.m3u8
     """.trimIndent()
+
+    /** A drawn face: nobody real is ever in a test's pictures. */
+    private fun face(n: Int): ByteArray {
+        val b = android.graphics.Bitmap.createBitmap(300, 380, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(1)
+        c.drawColor(intArrayOf(0xFFC75D7B.toInt(), 0xFF5A8F7B.toInt(), 0xFF3F7CB5.toInt(), 0xFF8E6BB0.toInt(), 0xFFF4A259.toInt())[n % 5]); if (n == 4) { p.color = 0xFF2A7A8A.toInt(); c.drawRect(0f, 230f, 300f, 380f, p); p.color = -1; c.drawCircle(200f, 110f, 45f, p) }
+        else { p.color = 0xFF3A2430.toInt(); c.drawOval(75f, 60f, 225f, 270f, p); p.color = 0xFFF2C09A.toInt(); c.drawOval(95f, 85f, 205f, 235f, p); p.color = 0xFFF2F0E0.toInt(); c.drawOval(30f, 260f, 270f, 520f, p); p.color = 0xFF222222.toInt(); c.drawCircle(130f, 150f, 8f, p); c.drawCircle(170f, 150f, 8f, p) }
+        return java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+    }
 
     /** Two languages; the player by itself takes the first. */
     private fun tongues() = """

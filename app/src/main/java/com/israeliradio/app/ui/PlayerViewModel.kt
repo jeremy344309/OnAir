@@ -63,6 +63,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val streamInfo: StateFlow<com.israeliradio.app.playback.StreamInfo?> = c.streamInfo
     val visualizer: StateFlow<VisualizerStyle> = c.user.visualizer
     val peoplePhotos: StateFlow<Boolean> = c.user.peoplePhotos
+    val playerLayout: StateFlow<PlayerLayout> = c.user.playerLayout
+    fun setPlayerLayout(l: PlayerLayout) = viewModelScope.launch { c.user.setPlayerLayout(l) }
     val peopleYears: StateFlow<Boolean> = c.user.peopleYears
     val visualizerEngine by lazy { VisualizerEngine(c.audioTap) }
     fun setVisualizer(s: VisualizerStyle) = viewModelScope.launch { c.user.setVisualizer(s) }
@@ -305,6 +307,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val homeOrder: StateFlow<List<com.israeliradio.app.data.HomeSection>> = c.user.homeOrder
     fun moveHomeSection(s: com.israeliradio.app.data.HomeSection, delta: Int) = viewModelScope.launch { c.user.moveHomeSection(s, delta) }
     fun resetHome() = viewModelScope.launch { c.user.resetHome() }
+    fun shortenHome() = viewModelScope.launch { c.user.shortenHome() }
+    val homeWhole: StateFlow<Boolean> = c.user.homeWhole
     val tvTab: StateFlow<Boolean> = c.user.tvTab
     val tvLists get() = c.tvChannels.lists
     val lyricsLookup: StateFlow<Boolean> = c.user.lyricsLookup
@@ -478,7 +482,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("Favorites: ${u.current().favorites.joinToString { it.id }}")
         appendLine("My streams: ${u.current().myStreams.size} · Recents: ${u.current().recents.size}")
         appendLine("Quality=${u.quality.value} leveler=${u.leveler.value} eq=${u.eqOutputs.value[c.outputs.output.value.key] ?: u.eq.value} (output: ${c.outputs.output.value.kind}, own settings for ${u.eqOutputs.value.size})")
-        appendLine("Song language=${u.songLanguage.value} song ID=${u.songIdMode.value} photos=${u.peoplePhotos.value} years=${u.peopleYears.value}")
+        appendLine("Song language=${u.songLanguage.value} song ID=${u.songIdMode.value} photos=${u.peoplePhotos.value} pictures=${u.playerLayout.value} years=${u.peopleYears.value}")
         appendLine("Home order=${u.homeOrder.value} hidden=${u.homeHidden.value}")
         appendLine("Tabs: tv=${u.tvTab.value} · open player=${u.openPlayer.value}")
         appendLine("Car: info tab=${u.carInfoTab.value} quality=${u.carQuality.value} photos=${u.carPhotos.value} writers=${u.carWriters.value} · Latin text for ${u.latinDevices.value.size} devices, ${u.carLine.value}, ${u.carLetters.value} letters")

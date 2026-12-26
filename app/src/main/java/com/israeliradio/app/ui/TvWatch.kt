@@ -47,7 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -461,14 +459,18 @@ internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames)) { page = "place" }
             OptionRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) } ?: "") { page = "details" }
             OptionRow(stringResource(R.string.last_channel), "") { tv.lastChannel(); onClose() }
+            OptionRow(stringResource(R.string.move_up_list), placeInList(ch)) { c.tvChannels.move(ch.id, -1, false) }
+            OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
+            OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); onClose() }
             OptionRow(stringResource(R.string.close_channel), "") { tv.stop(); onClose() }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
+            FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
         }
     }
 }
 
 @Composable
 internal fun OptionRow(title: String, value: String, onClick: () -> Unit) {
+    if (LocalBox.current) { SettingsValue(title, value, onClick); return }
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp))
@@ -494,7 +496,7 @@ internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> U
             SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(c.id); onClose() }
             SettingsRow(stringResource(R.string.country_and_category), placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
             SettingsRow(stringResource(R.string.choose_schedule), stringResource(R.string.choose_schedule_desc), R.drawable.ic_guide) { page = "guide" }
-            SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
+            SettingsRow(stringResource(R.string.move_up_list), placeInList(c, inFavorites), R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
             SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(c.id, 1, inFavorites) }
             SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(c.id, true); onClose() }
         }
@@ -519,7 +521,7 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
             OptionRow(stringResource(R.string.category_word), categoryName(now.category.orEmpty(), prefs.groupNames)) { ask = "category" }
             OptionRow(stringResource(R.string.language_word), now.languages.firstOrNull()?.let { languageName(it) } ?: stringResource(R.string.none_word)) { ask = "language" }
             if (own?.country != null || own?.category != null || own?.language != null) TextButton(onClick = { set(null, null, null) }) { Text(auto) }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.done_word)) }
+            FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.done_word)) }
         }
     }
     val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
@@ -632,6 +634,7 @@ fun TvMiniBar(onOpen: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = openLabel, onClick = onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TvPicture(Modifier.size(100.dp, 56.dp), forceFit = true)
+            Spacer(Modifier.width(10.dp)); ChannelLogo(ch, 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(p?.title ?: ch.displayName(isHebrew()), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (st.step != null) stepText(st.step) else if (p != null) ch.displayName(isHebrew()) else stringResource(R.string.tab_tv), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -657,3 +660,11 @@ internal fun NoChannelsYet(onSettings: () -> Unit) {
     }
 }
 
+/** "3 of 12": where a channel is among those of its country and category (or your favorites). */
+@Composable
+internal fun placeInList(ch: TvChannel, favorites: Boolean = false): String {
+    val repo = LocalContext.current.container.tvChannels
+    val channels by repo.channels.collectAsStateWithLifecycle(); val prefs by repo.prefs.collectAsStateWithLifecycle()
+    val ids = remember(channels, prefs.favorites, ch.id, favorites) { if (favorites) prefs.favorites.filter { f -> channels.any { it.id == f } } else channels.filter { it.country == ch.country && it.category == ch.category }.map { it.id } }
+    val i = ids.indexOf(ch.id); return if (i < 0) "" else stringResource(R.string.source_of_fmt, i + 1, ids.size)
+}

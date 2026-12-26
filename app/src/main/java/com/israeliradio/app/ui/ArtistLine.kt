@@ -75,7 +75,7 @@ fun ArtistLine(
         }
         if (years && performers.size == 1) first?.info?.let { yearsLine(it, isHebrew()) }?.let { add(it) }
     }.joinToString(" · ")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (compact) Arrangement.Start else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (withPhoto.isNotEmpty()) {
             val size = if (compact) 36.dp else 56.dp
             val step = if (compact) 24.dp else 36.dp
@@ -95,14 +95,14 @@ fun ArtistLine(
             }
             Spacer(Modifier.width(10.dp))
         }
-        Column(horizontalAlignment = if (withPhoto.isEmpty()) Alignment.CenterHorizontally else Alignment.Start) {
+        Column(horizontalAlignment = if (withPhoto.isEmpty() && !compact) Alignment.CenterHorizontally else Alignment.Start) {
             if (compactLabel != null) {
                 Text(compactLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (text.isNotEmpty()) Text(
                 text, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
-                textAlign = if (withPhoto.isEmpty()) TextAlign.Center else TextAlign.Start,
+                textAlign = if (withPhoto.isEmpty() && !compact) TextAlign.Center else TextAlign.Start,
             )
             if (extra.isNotEmpty()) {
                 Text(extra, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

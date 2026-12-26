@@ -39,12 +39,16 @@ class Build220BoxTest {
 
     @Test fun remote() = runBlocking {
         ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("force_tv", true).commit()
-        server = TestTv()
+        server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
         until(60_000) { runCatching { java.net.InetAddress.getByName("devstreaming-cdn.apple.com") }.isSuccess }
         s.sh("input keyevent 224"); s.sh("wm dismiss-keyguard")
         c.user.setAppLanguage("en"); s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }
         s.ins.setInTouchMode(false) // (A TV has no touch; the emulator starts out with it.)
-        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
+        s.noUpdates(ctx); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true; c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", false); c.user.setSongIdMode(com.israeliradio.app.songid.SongIdMode.OFF)
+        // The radio: an invented station and invented people (their faces are drawn); nobody is looked for on the internet.
+        val harbor = com.israeliradio.app.data.Station("custom:harbor", "Harbor FM", streams = listOf("${server.base}/harbor.mp3"))
+        listOf("Noa Arbel", "Lior Katz", "Dan Peretz", "Yael Stern").forEachIndexed { i, n -> for (k in listOf(com.israeliradio.app.songinfo.normalizeName(n), "host:" + com.israeliradio.app.songinfo.normalizeName(n))) c.people.cachePut(k, com.israeliradio.app.songinfo.PersonInfo(query = k, found = true, qid = "Q$i", nameEn = n, imageUrl = "${server.base}/face/$i", born = "19${60 + i}-05-01", checkedAt = System.currentTimeMillis(), deezerTried = true)) }
+        for (id in c.user.state.value.favorites.map { it.id }) c.user.removeFavorite(id); c.registry.remember(harbor); c.user.toggleFavorite(harbor)
         val scenario = ActivityScenario.launch(MainActivity::class.java); delay(6_000)
         s.log("screen ${s.w}×${s.h}, box=${c.isTvBox}, Android ${android.os.Build.VERSION.RELEASE}")
         try {
@@ -58,13 +62,13 @@ class Build220BoxTest {
                 until(40_000) { c.tvGuide.nowNext(System.currentTimeMillis()).size >= 6 }; delay(1_500)
             }
             s.step("countries, categories, channels") {
-                section("TV"); delay(1_200); on("Israel", "first column"); s.shot("05_columns"); s.key(DOWN); delay(600); on("United States", "a country"); s.shot("06_us"); s.key(RIGHT); delay(500); on("All", "the middle column"); s.key(DOWN); delay(500); s.shot("07_us_category"); somewhere("a category")
+                section("TV"); delay(1_200); on("All countries", "first column"); s.shot("05a_all"); s.key(DOWN); delay(600); on("Israel", "a country"); s.shot("05_columns"); s.key(DOWN); delay(600); on("United States", "the next one"); s.shot("06_us"); s.key(RIGHT); delay(500); on("All", "the middle column"); s.key(DOWN); delay(500); s.shot("07_us_category"); somewhere("a category")
                 s.key(RIGHT); delay(500); somewhere("a channel"); s.log("channel: ${s.focused()}"); s.key(LEFT, 2); s.key(UP); delay(400); on("Israel", "back in the first column"); s.key(OK); delay(500); on("North One", "OK goes to its channels")
                 until(90_000) { c.tvThumbs.pictures.value.size >= 2 }; delay(800); s.shot("08_pictures"); s.key(DOWN); on("Harbor", "list, down"); s.key(OK); playing("Harbor TV"); delay(5_500); s.shot("09_watching")
                 s.must(c.tv.zapList.size == 6, "CH+ stays in this list (${c.tv.zapList.size})")
             }
             s.step("watching") {
-                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "Stream details" in it } && names.any { "Subtitles" in it }, "every button of the bar can be reached")
+                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "More" in it } && names.any { "Guide" in it } && names.any { "Last channel" in it }, "every button of the bar can be reached"); s.key(LEFT, 12); to("More", RIGHT, 9); s.key(OK); delay(900); s.shot("10b_more"); on("Sound", "More"); s.key(DOWN, 4); somewhere("More, down"); s.key(BACK); delay(500)
                 s.key(BACK); delay(500); s.must(s.gone("Channels"), "Back hides the bar"); val id = c.tv.state.value.channel?.id
                 s.key(UP); delay(1_500); s.must(c.tv.state.value.channel?.id != id, "up changes the channel"); s.shot("11_zap"); s.key(DOWN); delay(1_000); s.must(c.tv.state.value.channel?.id == id, "down changes back")
                 s.key(KeyEvent.KEYCODE_2); s.key(KeyEvent.KEYCODE_1); s.shot("12_number"); delay(2_600); s.must(c.tv.state.value.channel?.number == 21, "typing 2 1 opens channel 21 (${c.tv.state.value.channel?.number})")
@@ -73,7 +77,7 @@ class Build220BoxTest {
                 until(20_000) { c.tv.state.value.playing }
                 s.sh("input keyevent 165"); delay(1_500); s.shot("16_info"); s.key(DOWN, 3); somewhere("stream details"); s.shot("17_info_down"); s.key(BACK); delay(400)
                 s.key(OK); delay(500); s.key(RIGHT, 2); on("Guide", "bar"); s.key(OK); delay(2_500); s.shot("18_guide_over"); s.key(RIGHT, 2); s.key(UP); delay(500); s.shot("19_guide_moved"); s.must(c.tv.state.value.channel?.number == 21, "the arrows move in the guide, not between channels"); s.key(BACK); delay(500)
-                s.key(OK); delay(500); s.key(RIGHT, 5); s.key(OK); delay(900); s.shot("20_dialog"); somewhere("a choice"); s.key(BACK); delay(500); s.key(BACK); delay(400)
+                s.key(OK); delay(500); s.key(LEFT, 9); to("More", RIGHT, 9); s.key(OK); delay(900); s.key(DOWN); s.key(OK); delay(900); s.shot("20_dialog"); somewhere("a choice"); s.key(BACK); delay(500); s.key(BACK); delay(400)
                 s.key(BACK); delay(1_800); s.shot("21_left"); s.must(c.tv.state.value.channel != null, "Back leaves the full screen, the picture goes on in the menu"); on("Kite Kids", "Back leads to the channel you watched")
             }
             s.step("hold OK") {
@@ -91,7 +95,10 @@ class Build220BoxTest {
             }
             s.step("radio") {
                 section("Radio"); s.shot("31_radio"); somewhere("radio"); s.key(DOWN, 4); somewhere("radio, down"); s.shot("32_radio_down")
-                section("Home"); delay(1_000); s.shot("33_home_watching"); withContext(Dispatchers.Main) { c.tv.stop() }; delay(800); for (i in 0 until 6) { if ("Galgalatz" in s.focused() || "Kan " in s.focused()) break; s.key(DOWN) }; delay(400); s.log("on: ${s.focused()}"); s.shot("34_home_down"); s.key(OK); delay(9_000); s.shot("35_radio_player"); somewhere("radio player")
+                section("Home"); delay(1_000); s.shot("33_home_watching"); withContext(Dispatchers.Main) { c.tv.stop() }; delay(800); for (i in 0 until 6) { if ("Harbor FM" in s.focused()) break; s.key(DOWN) }; delay(400); s.log("on: ${s.focused()}"); s.shot("34_home_down"); on("Harbor FM", "radio on Home"); s.key(OK); delay(4_000)
+                fun p(n: String) = com.israeliradio.app.songinfo.Person(n)
+                val song = com.israeliradio.app.songinfo.SongInfo("Noa Arbel", "Paper Boats", year = 2019, album = "Small Harbor", artworkUrl = "${server.base}/face/4", lyricists = listOf(p("Lior Katz")), composers = listOf(p("Dan Peretz")), complete = true)
+                withContext(Dispatchers.Main) { c.nowPlaying.value = com.israeliradio.app.playback.NowPlaying("custom:harbor", program = "Morning on the Pier", host = "Yael Stern", song = song) }; delay(6_000); s.shot("35_radio_player"); somewhere("radio player")
                 val names = LinkedHashSet<String>(); names += s.focused(); s.key(RIGHT); repeat(5) { names += s.focused(); s.key(RIGHT) }; repeat(3) { s.key(DOWN); names += s.focused() }; s.log("player: $names")
                 s.key(BACK); delay(1_000); somewhere("after the player"); s.shot("36_after_player")
             }
@@ -101,7 +108,7 @@ class Build220BoxTest {
             }
             s.step("settings") {
                 section("Settings"); s.shot("40_settings"); somewhere("settings"); s.must(s.gone("Cars"), "no car settings on a TV box")
-                var i = 0; while (i++ < 25 && "guide and how it plays" !in s.focused()) s.key(DOWN); on("guide and how it plays", "settings"); s.key(OK); delay(1_200); s.shot("41_tv_settings"); somewhere("TV settings")
+                s.key(OK); delay(900); s.shot("40b_player"); somewhere("player settings"); s.key(BACK); delay(600); var i = 0; while (i++ < 9 && "Channel lists, guide" !in s.focused()) s.key(DOWN); on("Channel lists, guide", "settings"); s.key(OK); delay(1_200); s.shot("41_tv_settings"); somewhere("TV settings")
                 for (p in listOf("Channel lists", "Arrange channels", "TV guide", "Watching", "Check channels")) { s.key(UP, 5); to(p, DOWN, 6); s.key(OK); delay(1_200); s.shot("42_" + p.replace(' ', '_')); somewhere(p); s.key(DOWN, 4); somewhere("$p, down"); if (p != "Arrange channels") { s.key(DOWN, 6); val at = s.focused(); s.key(DOWN); s.must(at.isNotBlank() && s.focused() == at && s.inPage(), "$p: down stays at the end of the page ($at)") }; s.key(BACK); delay(700); on(p, "back from $p") }
                 s.key(BACK); delay(600); somewhere("back in settings")
             }
@@ -118,6 +125,7 @@ class Build220BoxTest {
             }
         } finally {
             s.step("putting things back") {
+                c.user.resetFavorites(); c.user.setSwitch("lyrics_lookup", true); c.user.setSongIdMode(com.israeliradio.app.songid.SongIdMode.AUTO)
                 withContext(Dispatchers.Main) { c.tv.stop() }; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); s.must(c.tvChannels.lists.value.isEmpty(), "lists removed")
                 ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("force_tv", false).commit(); server.close(); scenario.close()
             }

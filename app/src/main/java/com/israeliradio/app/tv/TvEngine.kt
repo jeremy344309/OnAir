@@ -291,6 +291,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val list = shown.associateBy { it.id }.let { m -> zapList.mapNotNull { m[it] } }.takeIf { l -> l.size > 1 && l.any { it.id == now } } ?: shown
         if (list.isEmpty()) return
         val i = list.indexOfFirst { it.id == now }
+        // (Hidden while it was on: on from where it was.)
+        if (i < 0) repo.beside(now, delta)?.let { play(it); return }
         play(list[if (i < 0) 0 else (i + delta).mod(list.size)])
     }
 

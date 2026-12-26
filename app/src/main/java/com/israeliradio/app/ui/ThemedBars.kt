@@ -1,6 +1,9 @@
 package com.israeliradio.app.ui
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.israeliradio.app.R
 import com.israeliradio.app.ui.theme.LocalOnAirStyle
 import com.israeliradio.app.ui.theme.Look
@@ -39,7 +43,8 @@ fun ScreenTitle(text: String, main: Boolean = true) {
     val plain = style.look == Look.RETRO || style.look == Look.BLOCKS
     Text(
         if (style.capsHeaders && main) text.uppercase() else text,
-        style = (if (main) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge).copy(fontFamily = style.display),
+        // (One size on every page; a long title gets a smaller one rather than an end that is cut off.)
+        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = style.display, fontSize = if (text.length > 22) 20.sp else if (text.length > 16) 23.sp else 26.sp),
         fontWeight = if (plain) FontWeight.Normal else FontWeight.Bold,
         letterSpacing = if (style.capsHeaders && main) TextUnit(2f, TextUnitType.Sp) else TextUnit.Unspecified,
         color = when (style.look) {
@@ -71,6 +76,14 @@ fun OnAirLargeTopBar(title: String, scroll: TopAppBarScrollBehavior, onBack: (()
         title = { ScreenTitle(title) }, scrollBehavior = scroll,
         navigationIcon = { if (onBack != null && !LocalBox.current) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
     )
+}
+
+/** A button of the top bar that says in words what it opens. */
+@Composable
+fun WordButton(text: String, icon: Int, onClick: () -> Unit) = CappedText(1.2f) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.padding(end = 12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp)); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)); Text(text, maxLines = 1)
+    }
 }
 
 /** List rows without their own background, so the look's background shows. */

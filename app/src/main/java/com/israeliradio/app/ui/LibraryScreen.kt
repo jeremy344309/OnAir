@@ -57,7 +57,7 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, state: androidx.compose
     if (page == null) {
         Column(Modifier.fillMaxSize()) {
             OnAirTopBar(stringResource(R.string.tab_media))
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                 for (p in pages) LibraryRow(p) { open = p }
             }
         }

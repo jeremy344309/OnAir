@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,7 +24,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,7 +107,7 @@ fun SoundsLikeSheet(vm: PlayerViewModel, station: Station, onClose: () -> Unit) 
                 l == null -> LoadingBox()
                 l.isEmpty() -> MessageBox(stringResource(R.string.sounds_like_none))
                 else -> {
-                    Button(onClick = { vm.playFiles(l.map { it.first }); onClose() }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.play_these)) }
+                    Button(colors = mainButton(), onClick = { vm.playFiles(l.map { it.first }); onClose() }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.play_these)) }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(l, key = { it.first.id }) { (f, p) -> SoundRow(f, p, false) { vm.playFiles(l.map { it.first }, f); onClose() } }
                     }
@@ -157,7 +155,7 @@ fun FilesBySound(vm: PlayerViewModel, player: PlayerUi) {
             l == null -> LoadingBox()
             l.isEmpty() -> MessageBox(stringResource(if (all.isNullOrEmpty()) R.string.sounds_like_none else R.string.no_results))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Button(onClick = { vm.playFiles(l.map { it.first }) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(if (l.size > com.israeliradio.app.data.LocalFiles.QUEUE) stringResource(R.string.play_first_fmt, com.israeliradio.app.data.LocalFiles.QUEUE, l.size) else stringResource(R.string.play_these) + " (${l.size})") } }
+                item { Button(colors = mainButton(), onClick = { vm.playFiles(l.map { it.first }) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(if (l.size > com.israeliradio.app.data.LocalFiles.QUEUE) stringResource(R.string.play_first_fmt, com.israeliradio.app.data.LocalFiles.QUEUE, l.size) else stringResource(R.string.play_these) + " (${l.size})") } }
                 items(l, key = { it.first.id }) { (f, p) -> SoundRow(f, p, player.station?.id == f.id) { vm.playFiles(l.map { it.first }, f) } }
             }
         }

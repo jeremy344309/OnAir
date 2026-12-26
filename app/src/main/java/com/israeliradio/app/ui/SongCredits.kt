@@ -160,7 +160,7 @@ fun hiResUrl(url: String): String = when {
     else -> url
 }
 
-data class ViewerImage(val url: String, val caption: String)
+data class ViewerImage(val url: String, val caption: String, /** someone who can be followed */ val artist: com.israeliradio.app.data.FollowedArtist? = null)
 
 /** The song's pictures for the full-screen viewer: the cover, then each person with a photo. */
 fun songImages(song: SongInfo, rows: List<CreditRow>, hebrew: Boolean): List<ViewerImage> = buildList {
@@ -169,7 +169,8 @@ fun songImages(song: SongInfo, rows: List<CreditRow>, hebrew: Boolean): List<Vie
     rows.forEach { r ->
         r.people.forEach { p ->
             val url = p.info?.imageUrl ?: return@forEach
-            if (seen.add(url)) add(ViewerImage(url, listOfNotNull(p.name, r.label, ageTag(p.info, hebrew)).joinToString(" · ")))
+            val a = if (p.performer) artistsOf(song).firstOrNull { a -> listOfNotNull(a.name, a.nameHe, a.nameEn).any { com.israeliradio.app.songinfo.normalizeName(it) == com.israeliradio.app.songinfo.normalizeName(p.name) } } else null
+            if (seen.add(url)) add(ViewerImage(url, listOfNotNull(p.name + (ageTag(p.info, hebrew)?.let { " $it" } ?: ""), roleText(p, hebrew)).joinToString("\n"), a))
         }
     }
 }
@@ -264,10 +265,10 @@ fun SongTitle(song: SongInfo, hebrew: Boolean) {
     Text(
         buildAnnotatedString {
             append(song.displayTitle(hebrew))
-            song.year?.let { y -> withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" ($y)") } }
+            song.year?.let { y -> withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" $y") } }
         },
         style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }
 
@@ -279,7 +280,7 @@ fun SongTitle(song: SongInfo, hebrew: Boolean) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ImageViewer(images: List<ViewerImage>, start: Int, onClose: () -> Unit) {
+fun ImageViewer(images: List<ViewerImage>, start: Int, /** something to press for the picture in sight */ extra: @Composable (ViewerImage) -> Unit = {}, onClose: () -> Unit) {
     if (images.isEmpty()) return
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val pager = rememberPagerState(initialPage = start.coerceIn(0, images.lastIndex)) { images.size }
@@ -294,9 +295,10 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 cur?.caption?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+                cur?.let { extra(it) }
                 if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
-            androidx.compose.material3.FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
+            FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
                 Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close))
             }
         }

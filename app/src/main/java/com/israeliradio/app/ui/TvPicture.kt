@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,7 +114,7 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
         if (!st.gaveUp) CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
         if (st.gaveUp || late) Text(stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         if (st.gaveUp && buttons) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-            Button(onClick = tv::retry, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.retry)) }
+            Button(colors = mainButton(), onClick = tv::retry, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.retry)) }
             // Another link only by your word: after a refusal nothing goes on by itself.
             st.otherLink?.let { other -> FilledTonalButton(onClick = { tv.useSource(other) }) { Text(stringResource(R.string.try_other_link)) } }
             FilledTonalButton(onClick = { tv.zap(1) }) { Text(stringResource(R.string.next_channel)) }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import com.israeliradio.app.container
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.israeliradio.app.R
@@ -70,21 +70,13 @@ fun HomeScreen(
     order: List<HomeSection>,
     tvOn: Boolean,
     onBrowse: () -> Unit,
+    onSearch: () -> Unit,
     onSettings: () -> Unit,
     onTv: () -> Unit,
     onPlayTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit,
-    onOpenPlayer: () -> Unit = {},
-    onHeroVisible: (Boolean) -> Unit = {},
-    onHeroBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     var page by remember { mutableStateOf<StationListPage?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // The small player bar is hidden only while the large "now playing" card is on screen.
-    val heroShown by remember { androidx.compose.runtime.derivedStateOf { page == null && listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } } }
-    LaunchedEffect(heroShown) { onHeroVisible(heroShown) }
-    // The card appears above what was the top of the list: a list that is at its top stays there.
-    LaunchedEffect(player.station != null) { if (player.station != null) { delay(50); if (listState.firstVisibleItemIndex <= 1 && listState.firstVisibleItemScrollOffset == 0) listState.scrollToItem(0) } }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onHeroVisible(false) } }
     BackHandler(enabled = page != null) { page = null }
     val favoriteIds = remember(user.favorites) { user.favorites.map { it.id }.toSet() }
     val hebrew = isHebrew()
@@ -98,6 +90,8 @@ fun HomeScreen(
     if (editFavorites) EditFavorites(user.favorites, onMove = { id, d -> vm.moveFavorite(id, d) }, onRemove = { vm.removeFavorite(it) }) { editFavorites = false }
 
     // "What's on" under each favorite, refreshed every minute while Home is visible.
+    // (The TV has the small bar: a paused station isn't in it.)
+    val tvAway = androidx.compose.ui.platform.LocalContext.current.container.tv.state.collectAsStateWithLifecycle().value.channel != null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val following = show(HomeSection.ARTISTS_ON) && user.artists.isNotEmpty()
     if (show(HomeSection.NOW_ON_FAVORITES) || following) {
@@ -125,18 +119,14 @@ fun HomeScreen(
     val newer = update as? com.israeliradio.app.data.Updates.State.Available
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.app_name)) {
-            androidx.compose.material3.FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
+            IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_word)) }
+            FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
                 // A dot while a newer version waits.
                 androidx.compose.material3.BadgedBox(badge = { if (newer != null) androidx.compose.material3.Badge() }) { Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
             }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-            // What's playing, large (the small bar is hidden on Home).
-            if (player.station != null) item(key = "hero") {
-                val np = now?.takeIf { it.stationId == player.station.id }
-                NowPlayingHero(vm, player, np?.song, np?.host, np?.programImage, onOpenPlayer, onHeroBounds)
-            }
             item(key = "cards") { HomeCards(vm, update) }
             for (section in order) {
                 if (section != HomeSection.FAVORITES && !show(section)) continue
@@ -152,7 +142,7 @@ fun HomeScreen(
                     // Jump back in: only when nothing is playing (otherwise the player bar already shows it).
                     HomeSection.JUMP_BACK -> {
                         val last = user.lastStationId?.let { id -> (user.recents + user.favorites).firstOrNull { it.id == id } }
-                        if (player.station == null && last != null) item(key = "jump") { JumpBackCard(last) { vm.play(last) } }
+                        if ((player.station == null || tvAway && !player.wantsToPlay) && last != null) item(key = "jump") { JumpBackCard(last) { vm.play(last) } }
                     }
                     HomeSection.ON_TV -> if (tvOn) item(key = "ontv") { OnTvNow(onAll = onTv, onPlay = onPlayTv) }
                     HomeSection.FAVORITES -> {
@@ -181,7 +171,7 @@ fun HomeScreen(
                             user.favorites.chunked(columns).forEachIndexed { r, row ->
                                 item(key = "favrow$r:" + row.joinToString { it.id }) {
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         row.forEach { st ->
@@ -207,13 +197,13 @@ fun HomeScreen(
                         }
                     }
                     HomeSection.RECENT -> if (user.recents.isNotEmpty()) item(key = "recent") {
-                        RowHeader(recentTitle, stringResource(R.string.recent_stations_sub), stringResource(R.string.see_all)) {
+                        RowHeader(recentTitle, null, stringResource(R.string.see_all)) {
                             page = StationListPage("recent", recentTitle) { user.recents }
                         }
                         StationCardRow(user.recents.take(15), player, favoriteIds, vm)
                     }
                     HomeSection.MY_STREAMS -> if (user.myStreams.isNotEmpty()) item(key = "mine") {
-                        RowHeader(stringResource(R.string.my_streams), stringResource(R.string.my_streams_sub))
+                        RowHeader(stringResource(R.string.my_streams))
                         StationCardRow(user.myStreams, player, favoriteIds, vm) { st, close ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.remove)) },
@@ -225,7 +215,7 @@ fun HomeScreen(
                     HomeSection.TIME_OF_DAY -> item(key = "tod$hour") {
                         val pick = remember(hour) { vm.discover.timeOfDay(hour) }
                         if (pick.stations.isNotEmpty()) {
-                            RowHeader("${pick.emoji} ${pick.label(hebrew)}", stringResource(R.string.time_of_day_sub), stringResource(R.string.see_all)) {
+                            RowHeader("${pick.emoji} ${pick.label(hebrew)}", null, stringResource(R.string.see_all)) {
                                 page = StationListPage("tod$hour", pick.label(hebrew)) { pick.stations }
                             }
                             StationCardRow(pick.stations, player, favoriteIds, vm)
@@ -234,20 +224,20 @@ fun HomeScreen(
                     HomeSection.TRENDING -> item(key = "trending") {
                         RemoteRow(
                             vm, player, favoriteIds, "trending",
-                            "🔥 " + stringResource(R.string.trending), stringResource(R.string.trending_sub),
+                            stringResource(R.string.trending), null,
                             onSeeAll = { title, list -> page = StationListPage("trending", title) { list } },
                         ) { vm.discover.trending() }
                     }
                     HomeSection.FOR_YOU -> item(key = "foryou:" + favoriteIds.hashCode()) {
                         RemoteRow(
                             vm, player, favoriteIds, "foryou" + favoriteIds.hashCode(),
-                            stringResource(R.string.for_you), stringResource(R.string.for_you_sub),
+                            stringResource(R.string.for_you), null,
                             onSeeAll = { title, list -> page = StationListPage("foryou", title) { list } },
                         ) { vm.discover.forYou(user.favorites, user.recents) }
                     }
                     HomeSection.COLLECTIONS -> item(key = "collections") {
-                        RowHeader(stringResource(R.string.collections), stringResource(R.string.collections_sub))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RowHeader(stringResource(R.string.collections))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(COLLECTIONS, key = { it.id }) { col ->
                                 GradientTile(
                                     col.label(hebrew), col.emoji, col.from, col.to,
@@ -259,21 +249,11 @@ fun HomeScreen(
                     HomeSection.NOW_ON_FAVORITES -> Unit
                 }
             }
-
-            item(key = "hint") {
-                Text(
-                    stringResource(R.string.home_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp, start = 24.dp, end = 24.dp),
-                )
-            }
         }
     }
 }
 
-/** A newer version (with its button), and once a word about the car: cards of the page, never in front of it. */
+/** A newer version (with its button), and things said once: cards of the page, never in front of it. */
 @Composable
 private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Updates.State) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -291,16 +271,30 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
     // Once, after the first time in the car: where the song's details are there.
     var car by remember { mutableStateOf(prefs.getBoolean("car_seen", false) && !prefs.getBoolean("car_hint_done", false)) }
     if (car) HomeCard(stringResource(R.string.car_hint), stringResource(R.string.got_it), { car = false; prefs.edit().putBoolean("car_hint_done", true).apply() }, null)
+    // Without notifications Android can't show the player on the lock screen.
+    val playing by vm.ui.collectAsStateWithLifecycle()
+    var bell by remember { mutableStateOf(!prefs.getBoolean("bell_hint_done", false)) }
+    var back by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { back++; onPauseOrDispose { } }
+    val off = remember(playing.playing, back) { playing.station != null && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    if (bell && off) HomeCard(stringResource(R.string.notifications_off_hint), stringResource(R.string.turn_on), {
+        runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }) { bell = false; prefs.edit().putBoolean("bell_hint_done", true).apply() }
+    // Said once to someone who has all the rows of before: Home can be shorter.
+    val everything by vm.homeWhole.collectAsStateWithLifecycle()
+    var shorter by remember { mutableStateOf(!prefs.getBoolean("short_home_done", false)) }
+    fun shorterDone() { shorter = false; prefs.edit().putBoolean("short_home_done", true).apply() }
+    if (shorter && everything) HomeCard(stringResource(R.string.short_home_hint), stringResource(R.string.short_home), { vm.shortenHome(); shorterDone() }, ::shorterDone)
 }
 
 @Composable
 private fun HomeCard(text: String, action: String?, onAction: () -> Unit, onClose: (() -> Unit)?) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (onClose != null) androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.not_now)) }
-                if (action != null) androidx.compose.material3.TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
+                if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(R.string.not_now)) }
+                if (action != null) TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -335,7 +329,7 @@ private fun JumpBackCard(station: Station, onPlay: () -> Unit) {
     Surface(
         tonalElevation = 2.dp,
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlay),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlay),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             StationLogo(station, 72.dp, corner = 14.dp)
@@ -383,12 +377,12 @@ fun ListPageScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.edit_favorites), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
+                    TextButton(onClick = onClose) { Text(stringResource(R.string.done_word)) }
                 }
             }
             items(favorites, key = { it.id }) { st ->
@@ -398,7 +392,7 @@ private fun EditFavorites(favorites: List<Station>, onMove: (String, Int) -> Uni
                     Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     IconButton(onClick = { onMove(st.id, -1) }, enabled = i > 0) { Icon(painterResource(R.drawable.ic_arrow_up), stringResource(R.string.move_earlier) + ": " + name) }
                     IconButton(onClick = { onMove(st.id, 1) }, enabled = i < favorites.lastIndex) { Icon(painterResource(R.drawable.ic_arrow_down), stringResource(R.string.move_later) + ": " + name) }
-                    androidx.compose.material3.TextButton(onClick = { onRemove(st.id) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { onRemove(st.id) }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

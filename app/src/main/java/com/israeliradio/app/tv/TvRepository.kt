@@ -386,6 +386,12 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     fun checked(about: Set<String>, silent: Set<String>, at: Long, count: Int?) = edit { p -> p.copy(checkedAt = at, checkedCount = count ?: p.checkedCount, silent = _joined.value.checked(p, about, silent)) }
 
     /** Moves a channel up (-1) or down (+1) among the channels of its country and category, of your favorites, or of the whole list. */
+    /** The first channel after (or before) one that isn't shown any more. */
+    fun beside(id: String?, delta: Int): TvChannel? {
+        val shown = channels.value.mapTo(HashSet()) { it.id }; val every = visible(all.value, prefs.value.copy(hidden = emptySet())); val i = every.indexOfFirst { it.id == id }
+        return if (i < 0) null else (1..every.size).firstNotNullOfOrNull { n -> every[(i + delta * n).mod(every.size)].takeIf { it.id in shown } }
+    }
+
     fun move(id: String, delta: Int, favorites: Boolean, wholeList: Boolean = false) = edit { stored ->
         val p = _joined.value.view(stored)
         if (favorites) stored.copy(favorites = moved(p.favorites, p.favorites, id, delta))

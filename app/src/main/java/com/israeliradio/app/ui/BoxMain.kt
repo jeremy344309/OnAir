@@ -28,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.ensureActive
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.TvChannel
@@ -142,8 +142,8 @@ fun BoxMain(vm: PlayerViewModel) {
             // (These two put the remote where it belongs themselves; this is only for when they have nothing to show.)
             if (section == BoxSection.TV) delay(1_000)
             if (enter > 0 || section == BoxSection.HOME) for (i in 0 until 25) { if (inContent) break; runCatching { content.requestFocus() }; delay(90) } }
-        Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 27.dp)) {
-            Column(Modifier.width(96.dp).fillMaxHeight().padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
+            Column(Modifier.width(98.dp).fillMaxHeight().padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(clockTime(rememberNow(5_000)), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                 // Coming to the menu always lands on the page you are on.
                 Column(Modifier.focusRequester(menu).focusProperties { onEnter = { selected.requestFocus() } }.onFocusChanged {
@@ -155,7 +155,7 @@ fun BoxMain(vm: PlayerViewModel) {
                     for (s in BoxSection.entries.filter { it != BoxSection.GUIDE }) androidx.compose.runtime.key(s) { BoxCard({ if (s != section) { tvSettings = false; inContent = false }; section = s; enter++ }, Modifier.fillMaxWidth().then(if (s == section) Modifier.focusRequester(selected) else Modifier), selected = s == section, plain = true, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(painterResource(s.icon), null, Modifier.size(24.dp))
-                            Text(stringResource(s.label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                            Text(stringResource(s.label), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                         }
                     } }
                 }
@@ -164,7 +164,7 @@ fun BoxMain(vm: PlayerViewModel) {
                 else if (st.channel == null && player.station != null) BoxCard({ radio = true }, Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         StationLogo(player.station, 40.dp)
-                        Text(player.title.orEmpty(), style = MaterialTheme.typography.labelMedium.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text(player.title.orEmpty(), style = MaterialTheme.typography.labelSmall.byContent(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
@@ -237,7 +237,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
             BoxCard({ onWatch(last) }, Modifier.fillMaxWidth(), onHold = { hold = last }) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(164.dp, 92.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) { if (st.channel != null) TvPicture(Modifier.fillMaxSize(), forceFit = true) else Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(40.dp), tint = Color.White) }
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(18.dp)); ChannelLogo(last, 56.dp); Spacer(Modifier.width(16.dp))
                     Column {
                         Text(stringResource(R.string.continue_watching_fmt, own(last.displayName(hebrew))), style = MaterialTheme.typography.bodyMedium)
                         Text(p?.title ?: last.displayName(hebrew), style = MaterialTheme.typography.headlineSmall.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -257,7 +257,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
                     val p = nowNext[ch.id]?.first
                     BoxCard({ c.tv.zapList = list.map { it.id }; onWatch(ch) }, Modifier.width(196.dp), onHold = { hold = ch }) { focused ->
                         Column(Modifier.padding(8.dp)) {
-                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false)
+                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false, badge = 36.dp)
                             Text(p?.title ?: ch.displayName(hebrew), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_channel), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) ProgressLine(p.progress(now), Modifier.fillMaxWidth().padding(top = 5.dp), color = if (focused) androidx.compose.material3.LocalContentColor.current else MaterialTheme.colorScheme.primary)
@@ -313,8 +313,8 @@ private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
     val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
     val nowNext = rememberNowNext(); val now = rememberNow(); val hebrew = isHebrew()
     val found = remember(q, channels) { com.israeliradio.app.tv.TvBrowse.search(channels, q) }
-    val programs by produceState(emptyList<TvProgram>(), q) { value = if (q.length < 2) emptyList() else runCatching { c.tvGuide.search(q) }.getOrDefault(emptyList()) }
-    val stations by produceState<List<com.israeliradio.app.data.Station>?>(emptyList(), q) { value = null; value = if (q.length < 2) emptyList() else runCatching { c.directory.search(q) }.getOrDefault(emptyList()) }
+    val programs by produceState(emptyList<TvProgram>(), q) { val r = if (q.length < 2) emptyList() else runCatching { c.tvGuide.search(q) }.getOrDefault(emptyList()); ensureActive(); value = r }
+    val stations by produceState<List<com.israeliradio.app.data.Station>?>(emptyList(), q) { value = null; val r = if (q.length < 2) emptyList() else runCatching { c.directory.search(q) }.getOrDefault(emptyList()); ensureActive(); value = r }
     // Something later on: its details first, never the channel by surprise.
     var later by remember { mutableStateOf<Pair<TvProgram, TvChannel>?>(null) }
     later?.let { (p, ch) -> AlertDialog(
@@ -353,7 +353,7 @@ private fun BoxRadioPlayer(vm: PlayerViewModel, player: PlayerUi, onLeave: () ->
     val saved = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var more by remember { mutableStateOf(false) }
     BackHandler(onBack = onLeave)
-    Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
         PlayerHeader(vm, player) { more = true }
         Box(Modifier.weight(1f)) {
             FullPlayer(vm, player, now, saved, user.favorites.any { it.id == player.station?.id }, { player.station?.let { vm.toggleFavorite(it) } }, more) { more = false }

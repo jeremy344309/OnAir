@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -37,7 +38,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -151,6 +151,10 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     })
     DisposableEffect(Unit) { val h: (KeyEvent) -> Boolean = { handler(it) }; keys.push(h); onDispose { keys.pop(h) } }
     LaunchedEffect(number.digits) { if (number.digits.isNotEmpty()) { delay(1_800); jump() } }
+    // Said once, over the first channel: what the arrows and OK do here.
+    val ctx = LocalContext.current; val ui = remember(ctx) { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    var teach by remember { mutableStateOf(!ui.getBoolean("box_watch_hint_done", false)) }
+    LaunchedEffect(teach, st.picture) { if (teach && st.picture) { delay(9_000); teach = false; ui.edit().putBoolean("box_watch_hint_done", true).apply() } }
     LaunchedEffect(note) { if (note != null) { delay(2_000); note = null } }
     LaunchedEffect(st.channel?.id) { banner = true; delay(4_500); banner = false }
     LaunchedEffect(bar, touched, st.wantsToPlay) { if (bar && st.wantsToPlay) { delay(7_000); bar = false } }
@@ -192,10 +196,14 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
             if (over == Over.INFO) BoxInfoPanel(Modifier.width(400.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(start = 20.dp, end = 32.dp, top = 27.dp, bottom = 27.dp))
         }
         BoxNumber(number.digits, Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 27.dp))
+        if (teach && st.picture && note == null && over == null && !bar) Text(stringResource(R.string.box_hint_watch), color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .75f)).padding(horizontal = 22.dp, vertical = 12.dp))
         note?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .75f)).padding(horizontal = 22.dp, vertical = 12.dp)) }
     }
     val close = { dialog = "" }
     when (dialog) {
+        "more" -> BoxMore(st, { p -> if (p == "info") { dialog = ""; bar = false; over = Over.INFO } else dialog = p }, close)
+        "place" -> st.channel?.let { PlaceSheet(repo.find(it.id) ?: it, close) }
+        "schedule" -> st.channel?.let { GuidePicker(it, close) }
         "subs" -> TrackDialog(st, subtitles = true, close)
         "audio" -> TrackDialog(st, subtitles = false, close)
         "size" -> ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, close) { tv.setSize(it) }
@@ -224,44 +232,67 @@ private fun TrackDialog(st: TvState, subtitles: Boolean, onClose: () -> Unit) {
 private fun WatchBar(st: TvState, on: Pair<TvProgram?, TvProgram?>?, now: Long, tag: String, favorite: Boolean, buttons: Boolean, onAction: (String) -> Unit) {
     val ch = st.channel ?: return
     val p = on?.first; val name = ch.displayName(isHebrew())
-    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .78f)).padding(horizontal = 48.dp).padding(top = 16.dp, bottom = 27.dp)) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF140F1C).copy(alpha = .86f)).padding(horizontal = 48.dp).padding(top = 18.dp, bottom = 27.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ch.number?.let { Text(it.toString(), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold); Spacer(Modifier.width(18.dp)) }
+            ChannelLogo(ch, 60.dp); Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
                 Text(p?.title ?: name, color = Color.White, style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val next = on?.second?.let { stringResource(R.string.next_at_fmt, clockTime(it.start), own(it.title)) }
-                Text(listOfNotNull(own(name).takeIf { p != null }, next).joinToString(". "), color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(listOfNotNull(ch.number?.toString(), own(name).takeIf { p != null }).joinToString(" ").ifEmpty { null }, next).joinToString(". "), color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(tag, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(clockTime(now), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tag, color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodyMedium)
+            }
         }
-        if (p != null) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (p != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(clockTime(p.start), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator({ p.progress(now) }, Modifier.weight(1f).padding(horizontal = 12.dp).height(5.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .3f), drawStopIndicator = {})
+            LinearProgressIndicator({ p.progress(now) }, Modifier.weight(1f).padding(horizontal = 14.dp).height(5.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .3f), drawStopIndicator = {})
             Text(minutesLeft(p, now), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 14.dp))
             Text(clockTime(p.end), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
-        if (buttons) Row(Modifier.fillMaxWidth().padding(top = 14.dp).focusGroup(), Arrangement.SpaceBetween) {
+        if (buttons) Row(Modifier.fillMaxWidth().padding(top = 16.dp).focusGroup(), Arrangement.SpaceBetween) {
             WatchButton(R.drawable.sym_queue_music, R.string.channels_word, Modifier.boxFirst()) { onAction("channels") }
             WatchButton(if (st.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, if (st.wantsToPlay) R.string.pause else R.string.play) { onAction("play") }
             WatchButton(R.drawable.ic_guide, R.string.tab_guide) { onAction("guide") }
             WatchButton(R.drawable.ic_replay, R.string.last_channel) { onAction("last") }
+            if (st.subtitles.isNotEmpty()) WatchButton(R.drawable.sym_lyrics, R.string.subtitles_word) { onAction("subs") }
             WatchButton(if (favorite) R.drawable.ic_star else R.drawable.ic_star_border, if (favorite) R.string.in_favorites_station else R.string.favorite_word) { onAction("fav") }
-            WatchButton(R.drawable.sym_lyrics, R.string.subtitles_word) { onAction("subs") }
-            WatchButton(R.drawable.sym_volume_up, R.string.info_sound) { onAction("audio") }
-            WatchButton(R.drawable.ic_fullscreen, R.string.picture_size) { onAction("size") }
-            if (st.heights.size > 1) WatchButton(R.drawable.ic_tune, R.string.t_quality) { onAction("quality") }
-            if (ch.sources.size > 1) WatchButton(R.drawable.ic_link, R.string.t_source) { onAction("source") }
-            WatchButton(R.drawable.ic_info, R.string.stream_details) { onAction("info") }
+            WatchButton(R.drawable.ic_more_vert, R.string.more) { onAction("more") }
         }
     }
+}
+
+/** Everything about the channel being watched that has no button of its own in the bar. */
+@Composable
+private fun BoxMore(st: TvState, onPage: (String) -> Unit, onClose: () -> Unit) {
+    val ch = st.channel ?: return onClose(); val repo = LocalContext.current.container.tvChannels
+    AlertDialog(
+        onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(R.string.info_sound), st.audio.firstOrNull { it.selected }?.let { trackName(it, st.audio.indexOf(it)) }, R.drawable.sym_volume_up) { onPage("audio") } }
+                SettingsRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label, R.drawable.ic_fullscreen) { onPage("size") }
+                SettingsRow(stringResource(R.string.t_quality), st.chosenHeight?.let { ltr("${it}p") } ?: stringResource(R.string.quality_auto), R.drawable.ic_tune) { onPage("quality") }
+                if (ch.sources.size > 1) SettingsRow(stringResource(R.string.t_source), if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source), R.drawable.ic_link) { onPage("source") }
+                if (st.subtitles.isEmpty()) SettingsRow(stringResource(R.string.subtitles_word), stringResource(R.string.none_word), R.drawable.sym_lyrics) { onPage("subs") }
+                SettingsRow(stringResource(R.string.stream_details), null, R.drawable.ic_info) { onPage("info") }
+                SettingsRow(stringResource(R.string.country_and_category), null, R.drawable.ic_public) { onPage("place") }
+                SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { onPage("schedule") }
+                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
+                SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, false) }
+                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
+            }
+        },
+    )
 }
 
 @Composable
 private fun WatchButton(icon: Int, label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
-    Column(modifier.width(82.dp).onFocusChanged { focused = it.isFocused }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(if (focused) c.primary else Color.White.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (focused) c.onPrimary else Color.White) }
+    Column(modifier.width(112.dp).onFocusChanged { focused = it.isFocused }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(54.dp).clip(CircleShape).background(if (focused) c.primary else Color.White.copy(alpha = .16f)).then(if (focused) Modifier.border(3.dp, Color.White, CircleShape) else Modifier), contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (focused) c.onPrimary else Color.White) }
         Text(stringResource(label), color = if (focused) Color.White else Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelMedium, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 5.dp))
     }
 }
@@ -282,7 +313,7 @@ internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose
                 SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); onClose() }
                 SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
                 SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { page = "guide" }
-                SettingsRow(stringResource(R.string.move_up_list), null, R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
+                SettingsRow(stringResource(R.string.move_up_list), placeInList(ch, inFavorites), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
                 SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
             }
         },
@@ -307,7 +338,7 @@ private fun BoxInfoPanel(modifier: Modifier) {
                 for (l in lines) {
                     val here = at == l.term; val c = MaterialTheme.colorScheme
                     Row(
-                        Modifier.fillMaxWidth().boxFirst(n++ == 0).clip(RoundedCornerShape(10.dp)).background(if (here) c.primary else Color.Transparent).onFocusChanged { if (it.isFocused) at = l.term }.focusable().padding(horizontal = 10.dp, vertical = 5.dp),
+                        Modifier.fillMaxWidth().boxFirst(n++ == 0).clip(RoundedCornerShape(10.dp)).background(if (here) c.primary else Color.Transparent).then(if (here) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier).onFocusChanged { if (it.isFocused) at = l.term }.focusable().padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(stringResource(l.term.label), style = MaterialTheme.typography.bodyMedium, color = if (here) c.onPrimary else c.onSurfaceVariant, modifier = Modifier.weight(.5f))
                         Text(l.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (here) c.onPrimary else c.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(.5f))
