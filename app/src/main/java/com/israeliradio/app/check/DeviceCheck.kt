@@ -374,7 +374,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 if (tvOn) p(R.string.tab_tv, R.string.tv_settings, expect = R.string.channel_lists) else null, if (tvOn) p(R.string.tab_tv, R.string.tv_settings, R.string.watching) else null, if (tvOn && c.tvChannels.channels.value.isNotEmpty()) p(R.string.tab_tv, R.string.tv_settings, R.string.arrange_channels) else null,
                 // (Names of your files, lists and guides are on these: they are opened, and no picture is taken.)
                 if (tvOn) p(R.string.tab_tv, R.string.tv_settings, R.string.channel_lists, shot = false) else null,
-                p(media), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.saved_songs, shot = !ownFiles), p(media, R.string.my_listening, shot = !ownFiles), p(media, R.string.followed_artists),
+                p(media, expect = R.string.my_files), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.saved_songs, shot = !ownFiles), p(media, R.string.my_listening, shot = !ownFiles), p(media, R.string.followed_artists),
                 p(home, set, expect = R.string.set_player), p(home, set, R.string.set_player), p(home, set, R.string.set_player, R.string.pictures_layout, title = Say(R.string.pictures_title)), p(home, set, R.string.set_sound), p(home, set, R.string.set_look), p(home, set, R.string.set_home), p(home, set, R.string.set_car), p(home, set, R.string.set_backup), p(home, set, R.string.set_help),
             )
         }
@@ -400,6 +400,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             runCatching { w.addOnFrameMetricsAvailableListener(metrics, h) }
             try {
                 val from = System.currentTimeMillis()
+                // (A tab opens where it was left; pressed once more it shows its first page.)
+                if (!c.isTvBox && !p.inPlayer && p.path[0] != R.string.tab_home) { walker.press(word(p.path[0]), menu = true); delay(250) }
                 for ((i, x) in p.path.withIndex()) { if (walker.press(word(x), menu = i == 0 && !p.inPlayer)) deep = i else return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
                 walker.still(); val calm = walker.settle(if (again) 1_500 else 3_500); val took = System.currentTimeMillis() - from
                 val here = p.expect == null || walker.wait(2_500) { walker.shows(word(p.expect)) }

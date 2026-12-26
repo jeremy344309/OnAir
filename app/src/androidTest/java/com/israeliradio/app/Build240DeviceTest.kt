@@ -102,11 +102,13 @@ class Build240DeviceTest {
                 if (!box) {
                     // Your Back, on a page that answers Back itself; and Stop while a sheet is open.
                     main { check.start(vm, false, emptyList(), false) }; until(90_000) { check.progress.value?.step == "Sound" }; delay(700); s.dev.pressBack(); s.must(until(8_000) { !check.running } && check.run.value?.stoppedEn == "you stopped it", "Back stops it (${check.run.value?.stoppedEn})")
-                    main { check.start(vm, false, emptyList(), false) }; until(60_000) { check.progress.value?.step == "Equalizer" }; until(4_000) { main { check.walker.covered } }; s.dev.click((s.w * .92f).toInt(), (check.barBottom * .75f).toInt()); s.must(until(8_000) { !check.running }, "Stop works with a sheet open"); s.must(!main { check.walker.covered }, "and the sheet is gone"); delay(800); s.shot("10b_stopped_sheet"); s.seen("It ended early", 3_000)
+                    main { check.start(vm, false, emptyList(), false) }; until(60_000) { check.progress.value?.step == "Equalizer" }; until(4_000) { main { check.walker.covered } }; delay(500); s.dev.click((s.w * .92f).toInt(), (check.barBottom * .75f).toInt()); s.must(until(8_000) { !check.running }, "Stop works with a sheet open"); s.must(!main { check.walker.covered }, "and the sheet is gone"); delay(800); s.shot("10b_stopped_sheet"); s.seen("It ended early", 3_000)
                 }
                 if (!box) { main { check.start(vm, false, emptyList(), true) }; until(5_000) { check.running }; delay(6_000); s.dev.pressHome(); s.must(until(8_000) { !check.running }, "leaving the app stops it"); s.must(check.run.value?.stoppedEn == "you left the app", "and says so"); s.front() }
             }
             s.step("a full test") {
+                // (My media was left on one of its pages: the test still finds its way.)
+                if (!box) { s.front(); main { check.open.value = false }; delay(500); s.tap("My media"); s.tap("Saved songs"); delay(500) }
                 val vm = main { androidx.lifecycle.ViewModelProvider(check.activity as MainActivity)[com.israeliradio.app.ui.PlayerViewModel::class.java] }; delay(1_500); main { check.start(vm, true, listOf(channel("Harbor TV")), true) }
                 s.must(until(5_000) { check.running }, "it runs"); s.must(until(1_500_000) { !check.running }, "it ends by itself"); val r = check.run.value!!; s.log("took ${r.seconds} s; " + Verdict.entries.joinToString { "$it ${r.count(it)}" })
                 for (x in r.results) if (x.verdict != Verdict.OK || x.titleEn == "Memory" || x.titleEn.startsWith("TV: ") || x.titleEn.startsWith("Radio: Harbor")) s.log("  ${x.verdict} ${x.titleEn} · ${x.textEn} [${x.details}]")
