@@ -528,16 +528,15 @@ private fun PlayerTabs(tabs: List<PlayerTab>, selected: PlayerTab, tag: LyricsTa
     CappedText(1.3f) {
         Surface(shape = RoundedCornerShape(50), color = on.surfaceContainerHigh.copy(alpha = .94f), modifier = Modifier.fillMaxWidth()) {
             BoxWithConstraints {
-                val scroll = rememberScrollState(); var at by remember { mutableIntStateOf(0) }
                 // With large text the row is wider than the screen: the chosen tab comes into sight.
-                LaunchedEffect(selected, at, scroll.maxValue) { if (scroll.maxValue in 1 until Int.MAX_VALUE) runCatching { scroll.animateScrollTo((at - 60).coerceIn(0, scroll.maxValue)) } }
-                EvenTabs(Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).padding(4.dp)) {
+                val sight = chosenInSight(selected)
+                EvenTabs(Modifier.horizontalScroll(sight.scroll).widthIn(min = maxWidth).padding(4.dp)) {
                     for (t in tabs) {
                         val sel = t == selected
                         val shownTag = tag.takeIf { t == PlayerTab.LYRICS }
                         val spoken = shownTag?.let { stringResource(it.spoken) }
                         Row(
-                            Modifier.then(if (sel) Modifier.onPlaced { c -> at = c.positionInParent().x.toInt() } else Modifier).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
+                            Modifier.then(if (sel) sight.here else Modifier).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(if (!sel) Color.Transparent else if (LocalBox.current) on.secondaryContainer else on.primary)
                                 .clickable(role = Role.Tab) { onSelect(t) }.semantics { this.selected = sel; if (spoken != null) stateDescription = spoken }.padding(horizontal = 14.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                         ) {

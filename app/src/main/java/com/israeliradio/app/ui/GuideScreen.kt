@@ -145,9 +145,10 @@ private fun guideChoice(key: String, israel: Boolean, before: @Composable () -> 
     val now = rememberNow(20_000)
     val zone = if (israel && timesDiffer()) ISRAEL else remember { ZoneId.systemDefault() }
     val day = GuideDays.day(whenAt, pickedDay?.let(LocalDate::parse), zone, now)
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val sight = chosenInSight(whenAt to day)
+    Row(Modifier.horizontalScroll(sight.scroll).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         before()
-        for (w in GuideWhen.entries) Pill(if (w == GuideWhen.DAY && whenAt == w) dayName(day) else stringResource(if (w == GuideWhen.NOW) R.string.now_and_next else w.label), whenAt == w) { if (w == GuideWhen.DAY) picking = true else { whenAt = w; again++ } }
+        for (w in GuideWhen.entries) Pill(if (w == GuideWhen.DAY && whenAt == w) dayName(day) else stringResource(if (w == GuideWhen.NOW) R.string.now_and_next else w.label), whenAt == w, if (whenAt == w) sight.here else Modifier) { if (w == GuideWhen.DAY) picking = true else { whenAt = w; again++ } }
     }
     if (picking) DayPicker(zone, now, day, { picking = false }) { d -> pickedDay = d.toString(); whenAt = GuideWhen.DAY; again++ }
     return GuideChoice(whenAt, day, zone, now, again)

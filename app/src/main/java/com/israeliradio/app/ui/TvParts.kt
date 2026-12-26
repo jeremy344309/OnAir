@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -314,4 +316,19 @@ fun RowScope.BigButton(icon: Int, label: String, on: Boolean = false, onClick: (
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = fg); Spacer(Modifier.height(6.dp))
         CappedText(1.15f) { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
+}
+
+/** A row that can be wider than the screen: what is chosen comes to its middle, so its neighbours can be seen too. */
+class ChosenInSight(val scroll: androidx.compose.foundation.ScrollState, /** for the chosen one */ val here: Modifier)
+
+@Composable
+fun chosenInSight(chosen: Any?): ChosenInSight {
+    val scroll = androidx.compose.foundation.rememberScrollState(); var middle by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    LaunchedEffect(chosen, middle, scroll.maxValue, scroll.viewportSize) {
+        if (middle < 0 || scroll.maxValue !in 1 until Int.MAX_VALUE) return@LaunchedEffect
+        val from = if (rtl) scroll.maxValue + scroll.viewportSize - middle else middle
+        scroll.animateScrollTo((from - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue))
+    }
+    return ChosenInSight(scroll, Modifier.onPlaced { c -> middle = (c.positionInParent().x + c.size.width / 2).toInt() })
 }
