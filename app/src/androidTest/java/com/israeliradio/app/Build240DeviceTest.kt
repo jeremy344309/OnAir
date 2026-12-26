@@ -108,7 +108,7 @@ class Build240DeviceTest {
             }
             s.step("a full test") {
                 // (My media was left on one of its pages: the test still finds its way.)
-                if (!box) { s.front(); main { check.open.value = false }; delay(500); s.tap("My media"); s.tap("Saved songs"); delay(500) }
+                if (!box) { s.front(); main { check.open.value = false }; delay(500); if (s.find("My media", 1_000) == null) s.back(); s.tap("My media"); s.tap("Saved songs"); delay(500) }
                 val vm = main { androidx.lifecycle.ViewModelProvider(check.activity as MainActivity)[com.israeliradio.app.ui.PlayerViewModel::class.java] }; delay(1_500); main { check.start(vm, true, listOf(channel("Harbor TV")), true) }
                 s.must(until(5_000) { check.running }, "it runs"); s.must(until(1_500_000) { !check.running }, "it ends by itself"); val r = check.run.value!!; s.log("took ${r.seconds} s; " + Verdict.entries.joinToString { "$it ${r.count(it)}" })
                 for (x in r.results) if (x.verdict != Verdict.OK || x.titleEn == "Memory" || x.titleEn.startsWith("TV: ") || x.titleEn.startsWith("Radio: Harbor")) s.log("  ${x.verdict} ${x.titleEn} · ${x.textEn} [${x.details}]")
