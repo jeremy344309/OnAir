@@ -1,0 +1,15 @@
+ok: the three lists are untouched
+ok: each channel once: [North One, Harbor TV, Kite Kids, Metro Desk, Old Hall, Moss Radio Vision, Morning Tide]
+from 2.1-dev
+ok: favorites, each once: [Kite Kids, Metro Desk, Harbor TV]
+ok: hidden in every list stays hidden, hidden in one doesn't hide it: [Old Hall]
+ok: last channel
+ok: the newest list's number, every list's link
+ok: old log lines are gone
+ok: position in a file kept
+ok: a favorite stored twice goes off with one press
+ok: sound quality choice kept
+ok: own station kept
+ok: shows "Favorites"
+ok: shows "Israel"
+== done, 0 problems
