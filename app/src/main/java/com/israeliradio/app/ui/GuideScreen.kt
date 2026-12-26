@@ -184,7 +184,7 @@ private fun GuideList(
             val list = items[id]
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 val label = stringResource(rowLabel, name)
-                Box(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = label, onLongClick = onRowHold?.let { h -> { h(id) } }, onLongClickLabel = if (onRowHold != null) stringResource(R.string.more_options) else null) { onRow(id) }.padding(4.dp)) { icon(id) }
+                Box(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = label, onLongClick = onRowHold?.let { h -> { h(id) } }, onLongClickLabel = if (onRowHold != null) stringResource(R.string.more_options) else null) { onRow(id) }.semantics { contentDescription = label }.padding(4.dp)) { icon(id) }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label) { onRow(id) }.padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 2.dp))

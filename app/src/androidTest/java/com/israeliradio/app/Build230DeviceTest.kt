@@ -126,6 +126,9 @@ class Build230DeviceTest {
         s.tap("Search settings"); s.type("dark"); delay(700); s.shot("32_search"); s.tap("Theme"); delay(900); s.seen("Language / שפה"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back(); s.back()
     }
 
+    /** Opens the player from the small bar. (Its button can be drawn anew while it is being read.) */
+    private fun bar(button: String, he: Boolean) { repeat(3) { val y = runCatching { s.dev.findObject(By.desc(button))?.visibleBounds?.centerY() }.getOrNull(); if (y != null) { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, y); return }; Thread.sleep(400) } }
+
     /** Pictures of the windows that no other step opens. */
     private suspend fun windows(lang: String) {
         language(lang); s.front(); delay(1_000)
@@ -136,7 +139,7 @@ class Build230DeviceTest {
         go(R.string.tab_radio); delay(900); shot("radio"); if (s.reach(r(R.string.countries))) { go(R.string.see_all); delay(1_500); shot("countries"); s.back() }
         go(R.string.tab_media); delay(700); shot("media"); for (p in listOf(R.string.my_files, R.string.recordings, R.string.saved_songs, R.string.my_listening, R.string.followed_artists)) { go(p); delay(1_000); shot("media_" + ctx.resources.getResourceEntryName(p)); s.back() }
         // The player's other pages and sheets.
-        s.dev.findObject(By.desc(r(R.string.pause)))?.let { b -> s.dev.click(if (lang == "he") s.w * 2 / 3 else s.w / 3, b.visibleBounds.centerY()) }; delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(3_500)
+        bar(r(R.string.pause), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(3_500)
         go(R.string.lyrics); delay(1_500); shot("lyrics"); go(R.string.ptab_insights); delay(1_500); shot("insights"); go(R.string.ptab_song); delay(600)
         for (p in listOf(R.string.eq_title, R.string.quality_title, R.string.info_title, R.string.viz_title)) { go(R.string.more); delay(700); if (p == R.string.eq_title) shot("more"); go(p); delay(1_000); shot("more_" + ctx.resources.getResourceEntryName(p)); s.back(); delay(400) }
         if (s.find("Small Harbor", 1_000) != null) { s.tap("Small Harbor"); delay(2_000); shot("album"); s.back() }; s.back(); delay(600)
@@ -149,7 +152,7 @@ class Build230DeviceTest {
         for ((lang, scale, look) in listOf(Triple("he", "1.0", "NIGHT"), Triple("en", "1.3", "RETRO"), Triple("he", "1.3", "DAY"), Triple("en", "2.0", "STUDIO"), Triple("en", "1.0", "NEON"), Triple("he", "1.0", "BLOCKS"), Triple("en", "1.0", "SEA"))) {
             val n = "40_${lang}_${scale}_$look"; s.sh("settings put system font_scale $scale"); c.user.setLook(look); s.front(); language(lang); s.front(); delay(1_200); fun t(e: String, h: String) = if (lang == "he") h else e
             s.tap(t("Home", "בית")); delay(700); s.shot("${n}_home")
-            s.dev.findObject(By.desc(t("Pause", "השהיה")))?.let { b -> s.dev.click(if (lang == "he") s.w * 2 / 3 else s.w / 3, b.visibleBounds.centerY()) }; delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); s.back()
+            bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); s.back()
             s.tap(t("Settings", "הגדרות")); delay(800); s.shot("${n}_settings"); s.tap(t("Player", "נגן")); delay(800); s.shot("${n}_settings_player"); s.back(); s.back()
         }
         s.sh("settings put system font_scale 1.0"); c.user.setLook("NIGHT"); language("en")
