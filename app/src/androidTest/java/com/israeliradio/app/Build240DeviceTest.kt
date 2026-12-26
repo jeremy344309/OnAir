@@ -34,7 +34,7 @@ class Build240DeviceTest {
     private val s = Screen(ctx, if (box) "240box" else "240")
     private val c get() = ctx.container
     private lateinit var server: TestTv
-    private val harbor get() = Station("custom:harbor", "Harbor FM", streams = listOf("${server.base}/harbor.mp3"))
+    private val harbor get() = Station("custom:harbor240", "Harbor FM", streams = listOf("${server.base}/harbor.mp3"))
     private suspend fun until(ms: Long, ok: suspend () -> Boolean): Boolean { val t = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < t) { if (ok()) return true; delay(200) }; return false }
     private suspend fun <T> main(f: suspend () -> T): T = withContext(Dispatchers.Main) { f() }
     private fun channel(n: String) = c.tvChannels.channels.value.first { it.name.startsWith(n) }
@@ -43,6 +43,7 @@ class Build240DeviceTest {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx)
         // The app "died" in the middle of a test before: the page says in which step.
         File(ctx.filesDir, "device_test").mkdirs(); File(ctx.filesDir, "device_test/run.json").writeText("""{"startedAt":1700000000000,"version":"2.4.0","full":false,"results":[{"title":"Internet","titleEn":"Internet","verdict":"OK"}],"now":"Radio guide","nowEn":"Radio guide"}""")
+        val early = Screen.made == 1
         c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }
         c.user.setSongIdMode(SongIdMode.OFF); c.user.setSwitch("lyrics_lookup", false); c.user.setPeoplePhotos(false)
         c.tvChannels.add(server.list(), "My secret list", null)
@@ -50,18 +51,19 @@ class Build240DeviceTest {
         for (id in c.user.state.value.favorites.map { it.id }) c.user.removeFavorite(id); c.registry.remember(harbor); c.user.toggleFavorite(harbor)
         val scenario = ActivityScenario.launch(MainActivity::class.java); val controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }; delay(4_000); val check = c.deviceCheck
         try {
-            s.step("after a crash") { s.must(until(5_000) { check.run.value?.let { it.finished && it.results.last().verdict == Verdict.PROBLEM && it.results.last().titleEn == "Radio guide" } == true }, "the step it died in is a problem"); main { check.open.value = true }; delay(1_500); s.shot("01_after_crash"); s.seen("Radio guide") }
+            // (Only in a process of its own: after other tests the app has long read what was there.)
+            if (early) s.step("after a crash") { s.must(until(5_000) { check.run.value?.let { it.finished && it.results.last().verdict == Verdict.PROBLEM && it.results.last().titleEn == "Radio guide" } == true }, "the step it died in is a problem"); main { check.open.value = true }; delay(1_500); s.shot("01_after_crash"); s.seen("Radio guide") }
             s.step("the page") {
                 main { check.forget(); check.open.value = false }; delay(800)
                 if (!box) { s.front(); s.tap("Settings"); s.reach("Help and updates"); s.tap("Help and updates"); s.tap("Test this device") } else main { check.open.value = true }
                 delay(1_200); s.shot("02_page"); s.seen("Test this device")
                 if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { for (i in 0 until 6) { if (s.find(n, 900) != null) break; s.up(.3f) }; s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
             }
-            main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor").build()); controller.prepare(); controller.play() }; until(15_000) { main { controller.isPlaying } }; delay(35_000)
+            main { controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("custom:harbor240").build()); controller.prepare(); controller.play() }; until(15_000) { main { controller.isPlaying } }; delay(35_000)
             // "Start on the last channel" is on: the test opens the TV tab, and still nothing plays that wasn't picked.
             c.tvChannels.watched(channel("Kite Kids").id); c.tvChannels.edit { it.copy(startOnLast = true) }; delay(1_000)
             val opened = java.util.Collections.synchronizedSet(LinkedHashSet<String>()); val watch = c.appScope.launch { c.tv.state.collect { x -> x.channel?.let { opened += it.name } } }
-            val user = c.user.state.value; val tv = c.tvChannels.prefs.value; val heard = c.history.list("custom:harbor").size
+            val user = c.user.state.value; val tv = c.tvChannels.prefs.value; val heard = c.history.list("custom:harbor240").size
             s.step("a quick test") {
                 if (!box) { s.reach("Start the test"); s.tap("Start the test") } else { val vm = main { (check.activity as MainActivity).let { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java] } }; main { check.start(vm, false, listOf(channel("Harbor TV"), channel("Closed Door"), channel("After It")), true) } }
                 s.must(until(5_000) { check.running }, "it runs"); val seen = server.paths.size; s.must(until(5_000) { Quiet.on }, "nothing is saved meanwhile"); delay(6_000); s.shot("05_running"); if (!box) { until(60_000) { check.progress.value?.step == "Equalizer" }; delay(900); s.dev.click(s.w / 2, (s.h * .7f).toInt()) }; if (!box) { s.dev.click(s.w / 2, s.h / 2); s.dev.click(s.w / 8, (s.h * .95f).toInt()) }
@@ -74,8 +76,8 @@ class Build240DeviceTest {
                 val lost = r.results.filter { it.verdict == Verdict.PROBLEM && !it.titleEn.startsWith("TV: ") && !it.titleEn.startsWith("This device") }; s.must(lost.isEmpty(), "pages without problems: " + lost.joinToString { it.titleEn + ": " + it.textEn })
             }
             s.step("nothing stayed") {
-                delay(3_000); s.must(c.tvChannels.prefs.value == tv, "TV choices as before"); c.tvChannels.edit { it.copy(startOnLast = false) }; s.must(c.user.state.value == user, "favorites, recently played and saved songs as before"); s.must(c.history.list("custom:harbor").size == heard, "song history as before")
-                s.must(until(15_000) { main { controller.currentMediaItem?.mediaId == "custom:harbor" && controller.playWhenReady } }, "the station goes on")
+                delay(3_000); s.must(c.tvChannels.prefs.value == tv, "TV choices as before"); c.tvChannels.edit { it.copy(startOnLast = false) }; s.must(c.user.state.value == user, "favorites, recently played and saved songs as before"); s.must(c.history.list("custom:harbor240").size == heard, "song history as before")
+                s.must(until(15_000) { main { controller.currentMediaItem?.mediaId == "custom:harbor240" && controller.playWhenReady } }, "the station goes on")
             }
             s.step("the result") {
                 s.shot("06_result"); s.seen("Share the result"); val r = check.run.value!!
@@ -115,7 +117,7 @@ class Build240DeviceTest {
         } finally {
             s.step("putting things back") {
                 s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }; delay(1_500); main { check.stop(); check.open.value = false; check.forget(); controller.stop(); controller.clearMediaItems(); controller.release() }
-                Quiet.on = false; c.user.removeFavorite("custom:harbor"); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.user.resetFavorites(); c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", true); c.user.setSongIdMode(SongIdMode.AUTO); c.user.setAppLanguage(""); server.close(); runCatching { scenario.close() }
+                Quiet.on = false; c.user.removeFavorite("custom:harbor240"); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.user.resetFavorites(); c.user.setPeoplePhotos(true); c.user.setSwitch("lyrics_lookup", true); c.user.setSongIdMode(SongIdMode.AUTO); c.user.setAppLanguage(""); server.close(); runCatching { scenario.close() }
             }
         }
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())

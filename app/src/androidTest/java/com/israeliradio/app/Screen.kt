@@ -14,6 +14,9 @@ import java.io.File
 
 /** What the 2.1 tests share: finding and tapping things, pictures, and a list of problems. */
 class Screen(private val ctx: Context, private val tag: String) {
+    /** How many tests have run in this process so far, this one included. */
+    companion object { var made = 0 }
+    init { made++ }
     val ins = InstrumentationRegistry.getInstrumentation()
     val dev: UiDevice = UiDevice.getInstance(ins)
     private val out = File((if (android.os.Build.VERSION.SDK_INT <= 30) ctx.filesDir else ctx.getExternalFilesDir(null)), "check").apply { mkdirs() }
