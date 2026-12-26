@@ -129,12 +129,14 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
     LaunchedEffect(song?.key, song?.complete, he, song?.hashCode()) {
         if (song == null) return@LaunchedEffect
         if (people.isEmpty()) people = vm.people(song, he, lookUp = false)
-people = keepFound(people, vm.peopleOneByOne(song, he) { people = keepFound(people, it) }); if (song.complete || song.guessed) peopleDone = true
+        people = keepFound(people, vm.peopleOneByOne(song, he) { people = keepFound(people, it) }); if (song.complete || song.guessed) peopleDone = true
     }
     LaunchedEffect(host, tick) { if (host != null) { hosts = keepFound(hosts, vm.hosts(host)); hostsDone = true } }
     // (One picture under two names: only the first of them has it.)
     val own = remember(people) { PeopleLookup.onePictureEach(people) }; val speaking = remember(own, hosts) { PeopleLookup.onePictureEach(hosts, own.filter { o -> hosts.none { same(it, o) } }) }
-    val ownNow by androidx.compose.runtime.rememberUpdatedState(own); val speakingNow by androidx.compose.runtime.rememberUpdatedState(speaking)
+    // (Worked out from what was found itself: when all is known already it is there before the screen has been drawn anew.)
+    fun ownNow() = PeopleLookup.onePictureEach(people)
+    fun speakingNow() = ownNow().let { o -> PeopleLookup.onePictureEach(hosts, o.filter { p -> hosts.none { same(it, p) } }) }
     /** Photo links as they are drawn; only what has been loaded gets here. */
     val loaded = remember { HashMap<String, String>() }
     var shown by remember(now, places) { mutableStateOf(emptyList<SongPerson>()) }
@@ -146,20 +148,20 @@ people = keepFound(people, vm.peopleOneByOne(song, he) { people = keepFound(peop
         suspend fun opens(url: String) = runCatching { SingletonImageLoader.get(ctx).execute(ImageRequest.Builder(ctx).data(url).build()) is SuccessResult }.getOrDefault(false)
         /** Only photos that really open; the larger version where there is one. */
         suspend fun ready(limit: Long): List<SongPerson> = coroutineScope {
-            val all = (ownNow + speakingNow).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
+            val all = (ownNow() + speakingNow()).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }
             withTimeoutOrNull(limit) { all.map { u -> async { val big = largerPhoto(u); if (opens(big)) loaded[u] = big else if (big != u && opens(u)) loaded[u] = u } }.awaitAll() }
-            placesFor(ownNow, speakingNow, places) { it.info?.imageUrl in loaded }
+            placesFor(ownNow(), speakingNow(), places) { it.info?.imageUrl in loaded }
         }
         withTimeoutOrNull(1_500) { snapshotFlow { peopleDone && hostsDone }.first { it } }
         val began = System.currentTimeMillis(); shown = shown.filter { !it.host }
         while (true) {
-            val whole = peopleDone && hostsDone; val seen = (ownNow + speakingNow).mapNotNull { it.info?.imageUrl }.toSet()
+            val whole = peopleDone && hostsDone; val seen = (ownNow() + speakingNow()).mapNotNull { it.info?.imageUrl }.toSet()
             shown = fillPlaces(shown, ready(if (whole) 20_000 else 3_000), places)
             if (whole) break
             if (shown.isNotEmpty()) steady = true
             // The room for the pictures isn't kept free for ever, but late ones (a slow connection) still come.
             val left = 10_000 - (System.currentTimeMillis() - began); if (left <= 0) searching = false
-            val more = withTimeoutOrNull(if (left > 0) left else 60_000) { snapshotFlow { peopleDone && hostsDone || (ownNow + speakingNow).any { p -> p.info?.imageUrl.let { it != null && it !in seen } } }.first { it } }
+            val more = withTimeoutOrNull(if (left > 0) left else 60_000) { snapshotFlow { peopleDone && hostsDone || (ownNow() + speakingNow()).any { p -> p.info?.imageUrl.let { it != null && it !in seen } } }.first { it } }
             if (more == null && left <= 0) break
         }
         searching = false

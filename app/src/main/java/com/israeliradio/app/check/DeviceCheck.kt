@@ -353,6 +353,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 delay(250); if (seconds < 6) listen(); val b = st().buffering; if (b && !was) waits++; was = b
                 val t = System.currentTimeMillis(); if (t - lastAt >= 1_000) { val n = shown(); if (n != null && last != null) { val d = (n - last!!).coerceAtLeast(0); frames += d; seconds += (t - lastAt) / 1000.0; if (d == 0) { still++; worst = maxOf(worst, still) } else still = 0 }; last = n; lastAt = t }
             }
+            // A sharper picture may still be on its way.
+            val soft = { val m = a.windowManager.defaultDisplay.let { @Suppress("DEPRECATION") it.mode }; st().chosenHeight == null && !st().soundOnly && tooSoft(st().videoHeight, st().heights, minOf(m.physicalWidth, m.physicalHeight)) }
+            if (soft()) walker.wait(20_000) { st().gaveUp || !soft() }
             val fps = if (seconds > 0) frames / seconds else null; val i = c.tv.info.value
             val screen = a.windowManager.defaultDisplay.let { @Suppress("DEPRECATION") it.mode }.let { minOf(it.physicalWidth, it.physicalHeight) }; val best = bestFor(st().heights, screen)
             val slow = i?.health == com.israeliradio.app.tv.TvStreamInfo.Health.WEAK && i.reason == com.israeliradio.app.tv.TvStreamInfo.Reason.SLOW_CONNECTION
@@ -365,7 +368,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 waits > 1 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_waits_fmt, waits), details, true)
                 start > 12_000 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_fmt, start / 1000), details, true)
                 slow -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_net), details, true)
-                best != null && st().chosenHeight == null && !st().soundOnly && tooSoft(st().videoHeight, st().heights, screen) -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_soft_fmt, st().videoHeight, best), details, true)
+                best != null && soft() -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_soft_fmt, st().videoHeight, best), details, true)
                 fps == null -> Found(Verdict.UNSURE, Say(R.string.ck_tv_unsure), details, true)
                 else -> fine(details, true)
             }
@@ -403,8 +406,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         }
         private fun playerPages(): List<Page> = if (stations.isEmpty()) emptyList() else if (c.isTvBox) listOf(Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true)) else listOf(
             Page(Say(R.string.set_player), emptyList(), R.string.ptab_song, inPlayer = true), Page(Say(R.string.lyrics), listOf(R.string.lyrics), inPlayer = true),
-            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.more), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.pictures_title), listOf(R.string.more, R.string.pictures_title), R.string.pic_row, inPlayer = true, sheet = true),
-            Page(Say(R.string.eq_title), listOf(R.string.more, R.string.eq_title), R.string.eq_desc, inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.more, R.string.info_title), R.string.tap_line, inPlayer = true, sheet = true),
+            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.player_options), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.pictures_title), listOf(R.string.player_options, R.string.pictures_title), R.string.pic_row, inPlayer = true, sheet = true),
+            Page(Say(R.string.eq_title), listOf(R.string.player_options, R.string.eq_title), R.string.eq_desc, inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.player_options, R.string.info_title), R.string.tap_line, inPlayer = true, sheet = true),
         )
 
         private var frames = 0; private var slow = 0; private var longest = 0L
@@ -418,7 +421,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 val from = System.currentTimeMillis()
                 // (A tab opens where it was left; pressed once more it shows its first page.)
                 if (!c.isTvBox && !p.inPlayer && p.path[0] != R.string.tab_home) { walker.press(word(p.path[0]), menu = true); delay(250) }
-                for ((i, x) in p.path.withIndex()) { if (walker.press(word(x), menu = i == 0 && !p.inPlayer)) deep = i else return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
+                for ((i, x) in p.path.withIndex()) { if (walker.press(word(x), menu = i == 0 && !p.inPlayer, first = p.inPlayer)) deep = i else return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(120) }
                 walker.still(); val calm = walker.settle(if (again) 1_500 else 3_500); val took = System.currentTimeMillis() - from
                 val here = p.expect == null || walker.wait(2_500) { walker.shows(word(p.expect)) }
                 val f = walker.facts(density, private)

@@ -103,7 +103,7 @@ class Build250DeviceTest {
     }
 
     private suspend fun undo() {
-        home(); delay(600); c.user.setHomeSection(com.israeliradio.app.data.HomeSection.TRENDING, true); val order = c.user.homeOrder.value; val hidden = c.user.homeHidden.value
+        home(); delay(600); c.user.setHomeSection(com.israeliradio.app.data.HomeSection.TRENDING, true); until(3_000) { com.israeliradio.app.data.HomeSection.TRENDING !in c.user.homeHidden.value }; val order = c.user.homeOrder.value; val hidden = c.user.homeHidden.value
         s.tap("Settings"); s.tap("Home and tabs"); s.reach("Use the short Home"); s.tap("Use the short Home"); delay(700); s.shot("30_undo"); s.must(c.user.homeHidden.value != hidden, "Home is short"); s.tap("Undo"); s.must(until(3_000) { c.user.homeHidden.value == hidden && c.user.homeOrder.value == order }, "and back as it was"); s.back(); s.back()
     }
 

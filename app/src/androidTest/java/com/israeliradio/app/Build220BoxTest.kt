@@ -104,7 +104,7 @@ class Build220BoxTest {
             }
             s.step("my media") { section("My media"); s.shot("37_media"); somewhere("my media"); s.key(OK); delay(1_200); s.shot("38_first"); s.key(BACK); delay(600); s.key(DOWN, 3); somewhere("my media, down"); s.must(s.gone("Podcasts"), "no podcasts") }
             s.step("search") {
-                section("Search"); on("Channels, programmes", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
+                section("Search"); on("Channels, shows and stations", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
             }
             s.step("settings") {
                 section("Settings"); s.shot("40_settings"); somewhere("settings"); s.must(s.gone("Cars"), "no car settings on a TV box")
