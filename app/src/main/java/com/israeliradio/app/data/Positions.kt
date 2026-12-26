@@ -78,12 +78,13 @@ class Positions(dir: File, scope: CoroutineScope) {
     fun startOf(id: String): Long = of(id)?.takeIf { !it.finished }?.positionMs ?: 0L
 
     suspend fun save(id: String, positionMs: Long, durationMs: Long) {
-        if (!isOwn(id)) return
+        if (!isOwn(id) || Quiet.on) return
         ready.await()
         lock.withLock { withContext(Dispatchers.IO) { map = kept(map + (id to PlayPosition(positionMs, durationMs))); store(Saved(map, _speed.value)) } }
     }
 
     suspend fun setSpeed(f: Float) {
+        if (Quiet.on) return
         ready.await()
         lock.withLock { withContext(Dispatchers.IO) { _speed.value = f; store(Saved(map, f)) } }
     }

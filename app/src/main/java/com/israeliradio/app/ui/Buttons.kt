@@ -64,7 +64,8 @@ private fun BoxButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean,
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
         androidx.compose.material3.Button(
             onClick, modifier, enabled, colors = if (here) ButtonDefaults.buttonColors(c.primary, c.onPrimary) else colors, elevation = null,
-            border = if (here) BorderStroke(3.dp, Color.White) else border, contentPadding = contentPadding, interactionSource = source, content = content,
+            border = if (here) BorderStroke(3.dp, Color.White) else border, // (Yellow around the words needs room.)
+            contentPadding = if (contentPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) < 10.dp) PaddingValues(horizontal = 14.dp, vertical = 8.dp) else contentPadding, interactionSource = source, content = content,
         )
     }
 }

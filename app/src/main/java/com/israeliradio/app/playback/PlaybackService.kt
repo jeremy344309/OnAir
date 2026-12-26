@@ -1122,7 +1122,7 @@ class PlaybackService : MediaLibraryService() {
             runCatching { c.music.setPlaying(isPlaying && (currentStation()?.kind == null || currentStation()?.kind == "local")) }
             val st = currentStation() ?: return
             if (st.isOnDemand) { if (!isPlaying) saveProgress(); return }
-            if (isPlaying && lastRecordedId != st.id) {
+            if (isPlaying && lastRecordedId != st.id && !com.israeliradio.app.data.Quiet.on) {
                 lastRecordedId = st.id
                 scope.launch { c.user.addRecent(st) }
                 c.appScope.launch { c.radioBrowser.reportClick(st.id) }
@@ -1549,7 +1549,7 @@ class PlaybackService : MediaLibraryService() {
                 val wanted = mediaItems.getOrNull(startIndex)?.mediaId
                 val items = mediaItems.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }
                 val at = items.indexOfFirst { it.mediaId == wanted }.takeIf { it >= 0 } ?: startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-                MediaSession.MediaItemsWithStartPosition(hiddenFirst(items), at, C.TIME_UNSET)
+                MediaSession.MediaItemsWithStartPosition(hiddenFirst(items), at, if (items.getOrNull(at)?.mediaId == wanted) startPositionMs else C.TIME_UNSET)
             }
         }
 

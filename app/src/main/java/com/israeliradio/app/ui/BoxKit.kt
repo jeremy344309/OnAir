@@ -188,7 +188,7 @@ fun SearchField(value: String, onValue: (String) -> Unit, hint: String, modifier
         return
     }
     OutlinedTextField(
-        value, onValue, modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(hint) }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+        value, onValue, modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
         trailingIcon = { if (value.isNotEmpty()) IconButton(onClick = { onValue("") }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) } },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onDone() }), shape = RoundedCornerShape(28.dp),

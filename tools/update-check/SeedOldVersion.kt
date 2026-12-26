@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 class SeedOldVersion {
     @Test fun seed() = runBlocking {
         val c = ApplicationProvider.getApplicationContext<Context>().container; val tv = c.tvChannels
-        tv.awaitLoaded()
+        tv.awaitLoaded(); ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("seed", Context.MODE_PRIVATE).edit().putString("from", BuildConfig.VERSION_NAME).commit()
         fun e(name: String, no: Int?, group: String, link: String, id: String = "") = "#EXTINF:-1 tvg-id=\"$id\"${no?.let { " tvg-chno=\"$it\"" } ?: ""} group-title=\"$group\",$name\nhttps://tv.example.com/$link\n"
         // Added beside each other, as someone does who doesn't notice the offer to update.
         suspend fun add(name: String, vararg l: String) { tv.apply(tv.preview("#EXTM3U\n" + l.joinToString(""), name, null), update = false); delay(400) }

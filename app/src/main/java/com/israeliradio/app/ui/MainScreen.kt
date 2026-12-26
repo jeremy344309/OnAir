@@ -82,6 +82,8 @@ fun MainScreen(vm: PlayerViewModel) {
     RecordingEnds(vm)
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTvSettings by rememberSaveable { mutableStateOf(false) }
+    // Settings always open at their first page, not where they were left some time ago.
+    var visit by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
     val nav = rememberTvNav()
     val radioGuide = rememberSaveable { mutableStateOf(false) }
@@ -148,13 +150,13 @@ fun MainScreen(vm: PlayerViewModel) {
         val backdrop = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.backdrop
         Box((if (fullTv.on) Modifier.fillMaxSize() else if (onWatchPage) Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier) else Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding))) {
             tabStates.SaveableStateProvider(tab.name) { when (tab) {
-                Tab.FAVORITES -> if (showSettings) SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false })
+                Tab.FAVORITES -> if (showSettings) androidx.compose.runtime.key(visit) { SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { visit++; showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false }) }
                     else if (searching) SearchEverywhere(vm, player, favoriteIds, tvOn, onPlayTv = playTv) { searching = false }
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
                 Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide)
-                Tab.TV -> if (showTvSettings) TvSettingsScreen(isBox = false) { showTvSettings = false }
-                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip })
+                Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { showTvSettings = false } }
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip })
             } }
         }
     }

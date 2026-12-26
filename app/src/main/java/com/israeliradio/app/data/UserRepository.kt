@@ -413,6 +413,7 @@ class UserRepository(
 
     /** The one way a setting is saved. When it can't be (the storage is full), that is said instead of crashing. */
     private suspend fun save(block: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        if (Quiet.on) return
         try { context.userStore.edit(block) } catch (e: java.io.IOException) { SaveTrouble.say(context, "settings", e) }
     }
 

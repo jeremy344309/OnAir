@@ -152,7 +152,7 @@ class Build230DeviceTest {
         for ((lang, scale, look) in listOf(Triple("he", "1.0", "NIGHT"), Triple("en", "1.3", "RETRO"), Triple("he", "1.3", "DAY"), Triple("en", "2.0", "STUDIO"), Triple("en", "1.0", "NEON"), Triple("he", "1.0", "BLOCKS"), Triple("en", "1.0", "SEA"))) {
             val n = "40_${lang}_${scale}_$look"; s.sh("settings put system font_scale $scale"); c.user.setLook(look); s.front(); language(lang); s.front(); delay(1_200); fun t(e: String, h: String) = if (lang == "he") h else e
             s.tap(t("Home", "בית")); delay(700); s.shot("${n}_home")
-            bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); s.back()
+            bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); if (s.find(t("More", "עוד"), 1_500) != null) s.back()
             s.tap(t("Settings", "הגדרות")); delay(800); s.shot("${n}_settings"); s.tap(t("Player", "נגן")); delay(800); s.shot("${n}_settings_player"); s.back(); s.back()
         }
         s.sh("settings put system font_scale 1.0"); c.user.setLook("NIGHT"); language("en")

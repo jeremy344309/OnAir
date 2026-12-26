@@ -28,8 +28,8 @@ jobs:
           python3 - <<'E' >> "$GITHUB_OUTPUT"
           import json, os, re
           m = re.search(r"\[only ([\w,]+)\]", os.environ["MESSAGE"]); d = json.load(open("tools/check-devices.json"))
-          d = [x for x in d if (x["on"] in m[1].split(",") if m else x["on"] != "new")]
-          print("devices=" + json.dumps(d)); print("old=" + str(any(x["on"] == "update" for x in d)).lower())
+          d = [x for x in d if (x["on"] in m[1].split(",") if m else not x["on"].startswith("new"))]
+          print("devices=" + json.dumps(d)); print("old=" + " ".join(x["on"] + "=" + x["from"] for x in d if "from" in x))
           E
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
@@ -40,13 +40,15 @@ jobs:
           G="./gradlew --no-daemon assembleDebug assembleDebugAndroidTest"
           $G > build.txt 2>&1 || { sleep 20; $G > build.txt 2>&1; } || { grep -E '^e: |went wrong' -A3 build.txt | head -40; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk apks/new.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/new-test.apk
-      - name: Build version 2.2.0 with the same test key
-        if: steps.which.outputs.old == 'true'
+      - name: Build the older versions with the same test key
+        if: steps.which.outputs.old != ''
         run: |
-          git fetch -q --depth=1 origin tag v2.2.0; git worktree add -q ../old v2.2.0
-          rm -f ../old/app/src/androidTest/java/com/israeliradio/app/*.kt; cp tools/update-check/SeedOldVersion.kt ../old/app/src/androidTest/java/com/israeliradio/app/
-          cd ../old; chmod +x gradlew; ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest > old.txt 2>&1 || { grep -E '^e: |went wrong' -A3 old.txt | head -40; exit 1; }
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apks/old.apk"; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$GITHUB_WORKSPACE/apks/old-test.apk"
+          for x in ${{ steps.which.outputs.old }}; do
+            on=${x%%=*}; tag=${x##*=}; git fetch -q --depth=1 origin tag $tag; git worktree add -q ../$on $tag
+            rm -f ../$on/app/src/androidTest/java/com/israeliradio/app/*.kt; cp tools/update-check/SeedOldVersion.kt ../$on/app/src/androidTest/java/com/israeliradio/app/
+            ( cd ../$on; chmod +x gradlew; ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest > old.txt 2>&1 || { grep -E '^e: |went wrong' -A3 old.txt | head -40; exit 1; } ) || exit 1
+            cp ../$on/app/build/outputs/apk/debug/app-debug.apk "apks/old-$on.apk"; cp ../$on/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "apks/old-$on-test.apk"
+          done
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks, retention-days: 1 }
 
@@ -72,8 +74,8 @@ jobs:
           adb shell settings put global hide_error_dialogs 1
           adb shell wm size ${{ matrix.size }}; adb shell wm density ${{ matrix.density }}
           sleep 100
-          if [ "${{ matrix.on }}" = update ]; then
-            adb install -r apks/old.apk; adb install -r apks/old-test.apk
+          if [ -f "apks/old-${{ matrix.on }}.apk" ]; then
+            adb install -r "apks/old-${{ matrix.on }}.apk"; adb install -r "apks/old-${{ matrix.on }}-test.apk"
             adb shell am instrument -w -e class $P.SeedOldVersion $P.test/$R > out/instrument_seed.txt 2>&1
             adb shell dumpsys package $P | grep versionName >> out/instrument_seed.txt
           fi

@@ -292,7 +292,7 @@ object Diag {
         if (Build.VERSION.SDK_INT < 29) return@withContext null
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, report.name)
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.MIME_TYPE, if (report.extension == "zip") "application/zip" else "text/plain")
         }
         val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@withContext null
         context.contentResolver.openOutputStream(uri)?.use { o -> report.inputStream().use { it.copyTo(o) } }
