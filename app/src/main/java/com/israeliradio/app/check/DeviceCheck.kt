@@ -201,6 +201,11 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         private val stations = pickStations()
         private val total = 2 + stations.size + maxOf(1, channels.size) + pages.size + playerPages().size + if (full) pages.size + 1 else 0
         private lateinit var private: PrivateWords
+        /** Everything the app itself says, in the language it is in. */
+        private val app: Set<String> = buildSet {
+            val r = a.resources; val base = R.string.cancel and 0xffff.inv(); var gone = 0; var i = 0
+            while (gone < 50 && i < 6_000) { val t = runCatching { r.getString(base + i) }.getOrNull(); if (t == null) gone++ else { gone = 0; if (t.isNotBlank()) add(t.trim()) }; i++ }
+        }
 
         suspend fun all() {
             private = withContext(Dispatchers.Default) {
@@ -208,7 +213,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 val files = c.localFiles.files.value; val mine = { x: Station -> x.kind == LocalFiles.KIND || x.kind == "recording" || x.id.startsWith(LocalFiles.PREFIX) }
                 val known = (c.catalog.stations + (u.favorites + u.recents + u.myStreams).filterNot(mine)).flatMapTo(HashSet()) { listOfNotNull(it.name, it.nameHe) }
                 val own = files.flatMap { listOf(it.title, it.name) + it.folder.split('/') } + (u.favorites + u.recents).filter(mine).map { it.name } + u.savedSongs.mapNotNull { it.stationName }.filter { it !in known } + runCatching { c.recorder.list().map { it.name } }.getOrDefault(emptyList())
-                PrivateWords((lists.mapNotNull { it.url } + lists.flatMap { l -> l.guides + l.channels.flatMap { x -> x.sources.map { it.url } } } + (u.myStreams + u.favorites + u.recents).filter { x -> x.id.startsWith("custom:") || u.myStreams.any { it.id == x.id } }.flatMap { it.streams }).mapNotNull { runCatching { android.net.Uri.parse(it).host }.getOrNull() }.distinct(), own + lists.map { it.name })
+                PrivateWords((lists.mapNotNull { it.url } + lists.flatMap { l -> l.guides + l.channels.flatMap { x -> x.sources.map { it.url } } } + (u.myStreams + u.favorites + u.recents).filter { x -> x.id.startsWith("custom:") || u.myStreams.any { it.id == x.id } }.flatMap { it.streams }).mapNotNull { runCatching { android.net.Uri.parse(it).host }.getOrNull() }.distinct(), own + lists.map { it.name }, known + app)
             }
             a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             try {
@@ -263,7 +268,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             fun hw(mime: String) = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { i -> !i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } && (Build.VERSION.SDK_INT < 29 || i.isHardwareAccelerated) } }.getOrDefault(false)
             val d = @Suppress("DEPRECATION") a.windowManager.defaultDisplay; val mode = d.mode
             val video = listOf("H.264" to "video/avc", "H.265" to "video/hevc", "AV1" to "video/av01", "MPEG-2" to "video/mpeg2").joinToString { (n, t) -> "$n ${if (Build.VERSION.SDK_INT < 29) "?" else if (hw(t)) "chip" else "no chip"}" }
-            val details = "${m.totalMem / 1_000_000} MB memory, ${m.availMem / 1_000_000} free, app may use ${Runtime.getRuntime().maxMemory() / 1_000_000}; storage free $free MB; screen ${mode.physicalWidth}×${mode.physicalHeight} at ${"%.1f".format(Locale.ROOT, mode.refreshRate)} Hz, density $density, text ${a.resources.configuration.fontScale}; $video; sound to ${c.outputs.output.value.key.substringBefore(':')}; notifications ${if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "on" else "off"}"
+            val u = c.user.state.value; val tp = c.tvChannels.prefs.value
+            val state = "language ${a.resources.configuration.locales[0].language}, theme ${c.user.look.value}, player ${c.user.playerLayout.value}, moving picture ${c.user.visualizer.value}, song search ${c.user.songIdMode.value}, quality ${c.user.quality.value}; ${u.favorites.size} favorites, ${u.myStreams.size} own stations, ${u.savedSongs.size} saved songs, ${c.localFiles.files.value.size} files; TV tab ${if (c.user.tvTab.value) "on" else "off"}, ${c.tvChannels.lists.value.size} lists, ${c.tvChannels.channels.value.size} channels, ${tp.favorites.size} TV favorites, order ${tp.sorting}, sound with the screen off ${if (tp.screenOffSound) "on" else "off"}"
+            val details = "$state; ${m.totalMem / 1_000_000} MB memory, ${m.availMem / 1_000_000} free, app may use ${Runtime.getRuntime().maxMemory() / 1_000_000}; storage free $free MB; screen ${mode.physicalWidth}×${mode.physicalHeight} at ${"%.1f".format(Locale.ROOT, mode.refreshRate)} Hz, density $density, text ${a.resources.configuration.fontScale}; $video; sound to ${c.outputs.output.value.key.substringBefore(':')}; notifications ${if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "on" else "off"}"
             return when { free < 200 -> Found(Verdict.PROBLEM, Say(R.string.ck_storage_fmt, free), details); m.lowMemory -> Found(Verdict.PROBLEM, Say(R.string.ck_low_memory), details); !hw("video/avc") -> Found(Verdict.PROBLEM, Say(R.string.ck_no_chip), details); else -> fine(details) }
         }
 
@@ -274,7 +281,10 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             val from = System.currentTimeMillis()
             val list = withContext(Dispatchers.IO) { runCatching { c.directory.search("jazz") } }; val ms = System.currentTimeMillis() - from
             val details = "$kind, about ${n.linkDownstreamBandwidthKbps / 1000} Mbps by Android's estimate, VPN ${if (n.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) "yes" else "no"}; station directory: ${list.getOrNull()?.size ?: "no answer"} in $ms ms"
-            return if (list.getOrNull().isNullOrEmpty()) Found(Verdict.PROBLEM, Say(R.string.ck_directory), details) else if (ms > 8_000) Found(Verdict.PROBLEM, Say(R.string.ck_slow_fmt, ms / 1000), details) else fine(details)
+            val vpn = n.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            return if (list.getOrNull().isNullOrEmpty()) Found(Verdict.PROBLEM, Say(R.string.ck_directory), details) else if (ms > 8_000) Found(Verdict.PROBLEM, Say(R.string.ck_slow_fmt, ms / 1000), details)
+            // (Only told: many people have one on, and it seldom does harm.)
+            else if (vpn) Found(Verdict.OK, Say(R.string.ck_vpn), details) else fine(details)
         }
 
         // ---- radio
@@ -329,8 +339,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         @androidx.annotation.OptIn(UnstableApi::class)
         private suspend fun channel(ch: TvChannel): Found {
             val from = System.currentTimeMillis()
-            // One link, the first one: another one is never tried.
-            c.tv.play(ch.copy(sources = ch.sources.take(1)), 0, false); vm.openTv(); delay(600); listen()
+            // One link, the one the channel opens with: another one is never tried.
+            c.tv.play(ch.copy(sources = listOfNotNull(ch.sources.getOrNull(c.tvChannels.opens(ch)) ?: ch.sources.firstOrNull())), 0, false); vm.openTv(); delay(600); listen()
             val st = { c.tv.state.value }
             walker.wait(25_000) { st().gaveUp || st().picture && st().playing }
             if (st().refused) return Found(Verdict.PROBLEM, Say(R.string.ck_tv_refused), "refused by the channel; nothing more was tried", true)
@@ -344,7 +354,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 val t = System.currentTimeMillis(); if (t - lastAt >= 1_000) { val n = shown(); if (n != null && last != null) { val d = (n - last!!).coerceAtLeast(0); frames += d; seconds += (t - lastAt) / 1000.0; if (d == 0) { still++; worst = maxOf(worst, still) } else still = 0 }; last = n; lastAt = t }
             }
             val fps = if (seconds > 0) frames / seconds else null; val i = c.tv.info.value
-            val details = "picture after $start ms; ${st().videoWidth}×${st().videoHeight}; ${fps?.let { "%.1f".format(Locale.ROOT, it) } ?: "?"} pictures a second${i?.fps?.let { " (the channel sends ${"%.0f".format(Locale.ROOT, it)})" } ?: ""}; ${i?.videoFormat ?: "?"} on ${when (i?.hardware) { true -> "the chip"; false -> "the processor"; else -> "?" }}; skipped ${i?.skipped ?: 0}; stopped to load $waits×; longest still $worst s; radio ${if (radioOff) "silent" else "STILL ON"}"
+            val screen = a.windowManager.defaultDisplay.let { @Suppress("DEPRECATION") it.mode }.let { minOf(it.physicalWidth, it.physicalHeight) }; val best = bestFor(st().heights, screen)
+            val slow = i?.health == com.israeliradio.app.tv.TvStreamInfo.Health.WEAK && i.reason == com.israeliradio.app.tv.TvStreamInfo.Reason.SLOW_CONNECTION
+            val details = "picture after $start ms; ${st().videoWidth}×${st().videoHeight} of ${st().heights.joinToString("/").ifEmpty { "one size" }}; connection measured ${i?.connection?.let { "%.1f Mbps".format(Locale.ROOT, it / 1e6) } ?: "?"}; ${fps?.let { "%.1f".format(Locale.ROOT, it) } ?: "?"} pictures a second${i?.fps?.let { " (the channel sends ${"%.0f".format(Locale.ROOT, it)})" } ?: ""}; ${i?.videoFormat ?: "?"} on ${when (i?.hardware) { true -> "the chip"; false -> "the processor"; else -> "?" }}; skipped ${i?.skipped ?: 0}; stopped to load $waits×; longest still $worst s; radio ${if (radioOff) "silent" else "STILL ON"}"
             return when {
                 st().refused -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_refused), details, true)
                 st().gaveUp -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_stopped), details, true)
@@ -352,6 +364,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 worst >= 3 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_froze_fmt, worst), details, true)
                 waits > 1 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_waits_fmt, waits), details, true)
                 start > 12_000 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_fmt, start / 1000), details, true)
+                slow -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_net), details, true)
+                best != null && st().chosenHeight == null && !st().soundOnly && tooSoft(st().videoHeight, st().heights, screen) -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_soft_fmt, st().videoHeight, best), details, true)
                 fps == null -> Found(Verdict.UNSURE, Say(R.string.ck_tv_unsure), details, true)
                 else -> fine(details, true)
             }
@@ -412,13 +426,14 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 var lost = false; val stood = ArrayList<String>()
                 if (c.isTvBox && !again) for (k in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) { walker.key(k); if (!walker.wait(1_200) { walker.focused() != null }) lost = true else walker.focused()?.let { if (p.shot && !private.has(it)) stood += it.take(24) } }
                 val details = "opened in $took ms, calm after $calm ms; $frames pictures drawn, $slow slow (over 50 ms), longest $longest ms; ${f.texts} texts, ${f.pressable} buttons, without a name ${f.nameless}, small ${f.small}; cut off ${f.cut.size}: ${(if (p.shot) f.cut else emptyList()).take(6).joinToString(" | ") { it.take(40) }.ifEmpty { "-" }}" + if (c.isTvBox && !again) "; remote on: ${stood.joinToString(" > ")}" else ""
-                val ok = p.shot && !again
+                val ok = p.shot && !again; val short = ownCut(f.cut, app)
                 return when {
                     !here -> Found(Verdict.PROBLEM, Say(R.string.ck_page_other_fmt, Say(p.expect!!)), details, p.shot)
                     f.texts == 0 -> Found(Verdict.PROBLEM, Say(R.string.ck_page_empty), details, p.shot)
                     lost -> Found(Verdict.PROBLEM, Say(R.string.ck_page_remote), details, p.shot)
                     longest > 1_500 -> Found(Verdict.PROBLEM, Say(R.string.ck_page_stuck_fmt, "%.1f".format(Locale.ROOT, longest / 1000.0)), details, ok)
                     f.nameless > 0 -> Found(Verdict.PROBLEM, Say(R.string.ck_page_nameless_fmt, f.nameless), details, ok)
+                    short.isNotEmpty() -> Found(Verdict.PROBLEM, Say(R.string.ck_page_cut_fmt, short.size, short.first().take(40)), details, ok)
                     else -> fine(details, ok)
                 }
             } finally { runCatching { w.removeOnFrameMetricsAvailableListener(metrics) } }

@@ -259,6 +259,7 @@ private fun DoublesCard(onSee: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(pluralStringResource(R.plurals.doubles_n, n, n), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.doubles_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.doubles_best), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (older.isNotEmpty()) OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.remove_older_lists)) }
                 OutlinedButton(onClick = onSee) { Text(stringResource(R.string.see_them)) }

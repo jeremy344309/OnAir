@@ -380,7 +380,6 @@
     <string name="sounds_like_desc">Your files that sound closest to the song playing.</string>
     <string name="sounds_like_none">The app hasn\'t listened to your files yet. It does so while the phone charges, or press the button above.</string>
     <string name="sound_scan_fmt">Listened to %1$d of %2$d files</string>
-    <string name="sound_scan_charging">The rest is done while the phone is charging.</string>
     <string name="sound_scan_running">A few seconds per song. Nothing leaves the phone.</string>
     <string name="sound_scan_now">Listen to the rest now</string>
     <string name="play_these">Play all of these</string>
@@ -1266,7 +1265,7 @@
     <string name="tip_start_last">Turn on if you nearly always watch the same channel.</string>
     <string name="tip_refresh">Turn on if text running along the bottom jerks.</string>
     <string name="tip_pip">You don\'t lose the channel when you answer a message.</string>
-    <string name="tip_screen_off">The channel goes on like a radio, and uses much less data.</string>
+    <string name="tip_screen_off">The channel goes on like a radio, also in your pocket.</string>
     <string name="tip_guide_mobile">Wi-Fi at home is enough: the guide holds several days.</string>
     <string name="tip_ck_pictures">A picture shows more than words, and you see each one before you share.</string>
     <string name="diag_off_ask">Turn it off and delete the log? If something is wrong now, share a report first.</string>
@@ -1302,4 +1301,9 @@
     <string name="reason_server">The other side didn\'t answer as it should. Try again later.</string>
     <string name="reason_other">Something went wrong. Try again.</string>
     <string name="update_not_installed">The new version wasn\'t installed.</string>
+    <string name="doubles_best">Recommended: leave it. The second link steps in when the first one fails. Remove older lists only if their links stopped working.</string>
+    <string name="ck_vpn">A VPN is on, or an ad blocker that works like one. That is fine. If a station or channel fails, try once without it.</string>
+    <string name="ck_tv_slow_net">The internet here is slower than this channel needs, so it may stop.</string>
+    <string name="ck_tv_soft_fmt">The picture stayed soft: %1$dp, and the channel also has %2$dp. Usually the connection is too slow, or it needs a minute.</string>
+    <string name="ck_page_cut_fmt">%1$d of the app\'s own words don\'t fit on the screen, such as “%2$s”</string>
 </resources>

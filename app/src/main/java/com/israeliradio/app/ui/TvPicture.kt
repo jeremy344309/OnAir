@@ -114,11 +114,14 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
         if (!st.gaveUp) CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
         if (st.gaveUp || late) Text(stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         if (st.gaveUp && buttons) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-            Button(colors = mainButton(), onClick = tv::retry, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.retry)) }
+            // The strong button is the one most likely to help: the same link was just tried several times, and a refusal seldom changes.
             // Another link only by your word: after a refusal nothing goes on by itself.
-            st.otherLink?.let { other -> FilledTonalButton(onClick = { tv.useSource(other) }) { Text(stringResource(R.string.try_other_link)) } }
-            FilledTonalButton(onClick = { tv.zap(1) }) { Text(stringResource(R.string.next_channel)) }
+            val acts = listOfNotNull(
+                stringResource(R.string.retry) to { tv.retry() }, st.otherLink?.let { o -> stringResource(R.string.try_other_link) to { tv.useSource(o); Unit } }, stringResource(R.string.next_channel) to { tv.zap(1); Unit },
+            ).let { l -> if (st.step == Step.REFUSED) l.reversed() else if (st.otherLink != null) listOf(l[1], l[0], l[2]) else l }
+            acts.forEachIndexed { i, (word, act) -> if (i == 0) Button(colors = mainButton(), onClick = act, modifier = Modifier.boxFirst()) { Text(word) } else FilledTonalButton(onClick = act) { Text(word) } }
         }
+        if (st.gaveUp && buttons && st.otherLink != null) Text(stringResource(R.string.source_note), color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 

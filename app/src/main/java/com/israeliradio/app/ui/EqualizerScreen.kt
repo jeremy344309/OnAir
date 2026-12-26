@@ -141,7 +141,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
         } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             // A headset you no longer have.
-            if (picked.key in own && picked.key.startsWith("bt:") && picked.key != now.key) val name = outputName(picked); TextButton(onClick = { vm.forgetEq(picked.key, name); picked = now }) { Text(stringResource(R.string.eq_forget)) }
+            val name = outputName(picked); if (picked.key in own && picked.key.startsWith("bt:") && picked.key != now.key) TextButton(onClick = { vm.forgetEq(picked.key, name); picked = now }) { Text(stringResource(R.string.eq_forget)) }
             TextButton(onClick = { vm.setEqPreset(picked.key, eq, EqSettings(enabled = eq.enabled, preset = "flat", gains = List(10) { 0f })) }) {
                 Text(stringResource(R.string.eq_reset))
             }

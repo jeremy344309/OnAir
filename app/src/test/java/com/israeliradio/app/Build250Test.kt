@@ -137,4 +137,64 @@ class Build250Test {
         val guide = mapOf("Harbor.IL" to listOf("Harbor"), "kite" to listOf("Kite TV")); val names = M3uReader.guideNames(guide)
         assertEquals("Harbor.IL", M3uReader.matchGuide(ch("a", guide = "harbor.il"), null, guide, names)); assertEquals("kite", M3uReader.matchGuide(ch("b", "Kite TV", guide = "nothing"), null, guide, names)); assertEquals("", ChannelMemory(guideId = "").guideId)
     }
+
+    // ---------------------------------------------------------------- the radio's queue
+
+    private fun st(id: String, vararg urls: String = arrayOf("https://r.example/$id")) = com.israeliradio.app.data.Station(id = id, name = id, streams = urls.toList())
+
+    @Test fun previousAndNextGoThroughTheListYouChoseFrom() {
+        val fav = listOf(st("a"), st("b")); val list = (1..120).map { st("s$it") }
+        // A favorite: the favorites. Any other: its own list. None: the favorites come after it.
+        assertEquals(listOf("a", "b"), com.israeliradio.app.playback.stationQueue(fav[1], fav, list + fav[1]).map { it.id })
+        val q = com.israeliradio.app.playback.stationQueue(list[60], fav, list); assertEquals(50, q.size); assertTrue(list[59] in q && list[60] in q && list[61] in q)
+        assertEquals(listOf("x", "a", "b"), com.israeliradio.app.playback.stationQueue(st("x"), fav, emptyList()).map { it.id })
+        // The ends of a long list, a station twice, and one without a link.
+        assertEquals("s1", com.israeliradio.app.playback.queueWindow(list, list[0]).first().id); assertEquals("s120", com.israeliradio.app.playback.queueWindow(list, list[119]).last().id)
+        assertEquals(listOf("a", "c"), com.israeliradio.app.playback.queueWindow(listOf(st("a"), st("a"), com.israeliradio.app.data.Station(id = "b", name = "b", streams = emptyList()), st("c")), st("a")).map { it.id })
+        assertTrue(com.israeliradio.app.playback.queueWindow(list, st("elsewhere")).isEmpty())
+    }
+
+    // ---------------------------------------------------------------- people
+
+    @Test fun onePictureStandsForOnePerson() {
+        val k = { u: String -> com.israeliradio.app.songinfo.PeopleLookup.pictureKey(u) }
+        assertEquals(k("https://commons.wikimedia.org/wiki/Special:FilePath/Two%20Singers.jpg?width=400"), k("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Two_Singers.jpg/250px-Two_Singers.jpg"))
+        assertEquals(k("https://e-cdns-images.dzcdn.net/images/artist/abc123/250x250.jpg"), k("https://e-cdns-images.dzcdn.net/images/artist/abc123/500x500.jpg"))
+        assertFalse(k("https://upload.wikimedia.org/a/One.jpg") == k("https://upload.wikimedia.org/a/Two.jpg"))
+        fun p(n: String, u: String?) = com.israeliradio.app.songinfo.SongPerson(n, info = com.israeliradio.app.songinfo.PersonInfo(query = n, found = true, imageUrl = u))
+        val out = com.israeliradio.app.songinfo.PeopleLookup.onePictureEach(listOf(p("Noa", "https://x.example/1.jpg"), p("Tom", "https://x.example/1.jpg"), p("Dana", "https://x.example/2.jpg")))
+        assertEquals(listOf("https://x.example/1.jpg", null, "https://x.example/2.jpg"), out.map { it.info?.imageUrl }); assertEquals(listOf("Noa", "Tom", "Dana"), out.map { it.name })
+    }
+
+    // ---------------------------------------------------------------- the moving picture finds the beat
+
+    @Test fun beatsAreFound() {
+        val b = com.israeliradio.app.ui.BeatFinder(); var hits = 0; var was = 0f
+        // Two beats a second for ten seconds.
+        for (i in 0 until 600) { val low = if (i % 30 < 3) .9f else .25f; val v = b.next(low, 1 / 60f); if (v == 1f && was < 1f) hits++; was = v }
+        assertTrue("$hits", hits in 17..21)
+        // An even hum has none.
+        val h = com.israeliradio.app.ui.BeatFinder(); repeat(120) { h.next(.6f, 1 / 60f) }; for (i in 0 until 300) assertTrue(h.next(.6f, 1 / 60f) < .2f)
+    }
+
+    // ---------------------------------------------------------------- the device test tells the truth
+
+    @Test fun softPicturesAndCutWordsAreProblems() {
+        val all = listOf(2160, 1080, 720, 360)
+        assertEquals(1080, com.israeliradio.app.check.bestFor(all, 1080)); assertEquals(2160, com.israeliradio.app.check.bestFor(all, 2160)); assertNull(com.israeliradio.app.check.bestFor(listOf(576), 1080)); assertEquals(1080, com.israeliradio.app.check.bestFor(listOf(1080, 2160), 720))
+        assertTrue(com.israeliradio.app.check.tooSoft(360, all, 1080)); assertTrue(com.israeliradio.app.check.tooSoft(720, all, 1080)); assertFalse(com.israeliradio.app.check.tooSoft(1080, all, 2000)); assertFalse(com.israeliradio.app.check.tooSoft(576, listOf(576), 1080)); assertFalse(com.israeliradio.app.check.tooSoft(0, all, 1080))
+        assertEquals(listOf("Stop recording"), com.israeliradio.app.check.ownCut(listOf("A very long song name", "Stop recording"), setOf("Stop recording", "Share")))
+        // A folder called like something the app says is not covered; its other names are.
+        val p = com.israeliradio.app.check.PrivateWords(listOf("tv.example.net"), listOf("Music", "2019", "Grandma sings"), listOf("Music", "Radio"))
+        assertFalse(p.has("Music")); assertFalse(p.has("Born 2019")); assertTrue(p.has("Grandma sings")); assertTrue(p.has("on tv.example.net"))
+    }
+
+    // ---------------------------------------------------------------- reasons in plain words
+
+    @Test fun reasonsAreInPlainWords() {
+        fun r(m: String?) = com.israeliradio.app.ui.plainReason(m)
+        assertEquals(R.string.reason_no_internet, r("Unable to resolve host \"x\": No address associated with hostname")); assertEquals(R.string.reason_no_internet, r("timeout"))
+        assertEquals(R.string.reason_storage, r("write failed: ENOSPC (No space left on device)")); assertEquals(R.string.reason_not_backup, r("not an OnAir backup file")); assertEquals(R.string.reason_newer, r("made by a newer version of OnAir: update the app first"))
+        assertEquals(R.string.reason_server, r("HTTP 404")); assertEquals(R.string.reason_bad_file, r("signed with a different key")); assertEquals(R.string.reason_format, r("This station sends something that can't be recorded")); assertEquals(R.string.reason_other, r(null))
+    }
 }
