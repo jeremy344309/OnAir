@@ -1,0 +1,10 @@
+ok: the three lists are untouched
+ok: each channel once: [North One, Harbor TV, Kite Kids, Metro Desk, Old Hall, Moss Radio Vision, Morning Tide]
+from 2.4-dev
+ok: favorites as they were: [Kite Kids, Metro Desk]
+ok: hidden as they were: [North One, Old Hall]
+ok: position in a file kept
+ok: sound quality choice kept
+ok: own station kept
+ok: shows "Israel"
+== done, 0 problems
