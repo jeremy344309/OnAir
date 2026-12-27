@@ -48,7 +48,7 @@ class Build280DeviceTest {
     private suspend fun <T> main(f: suspend () -> T): T = withContext(Dispatchers.Main) { f() }
     private suspend fun language(tag: String) { c.user.setAppLanguage(tag); s.ins.runOnMainSync { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(tag)) }; delay(3_000) }
 
-    private suspend fun player(a: ActivityScenario<MainActivity>) { if (box) { s.front(); a.onActivity { x -> androidx.lifecycle.ViewModelProvider(x)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Options", 5_000) != null, "the player is open") } else s.openPlayer() }
+    private suspend fun player(a: ActivityScenario<MainActivity>) { if (box) { s.front(); a.onActivity { x -> androidx.lifecycle.ViewModelProvider(x)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Options", 5_000) != null, "the player is open") } else if (s.find("Options", 1_500) == null) s.openPlayer() }
     /** The network says the same here as where it was converted. */
     @Test fun network() {
         val fd = ctx.assets.openFd("models/voice.tflite"); val m = java.io.FileInputStream(fd.fileDescriptor).channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength); val net = Interpreter(m, Interpreter.Options().setNumThreads(2)); val n = VoiceNet.FRAMES * VoiceNet.BINS * 2

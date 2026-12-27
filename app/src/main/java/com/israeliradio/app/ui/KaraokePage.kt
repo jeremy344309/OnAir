@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,10 +119,10 @@ internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station
         }
     }
     Box(Modifier.fillMaxSize().background(NIGHT).background(Brush.verticalGradient(listOf((art?.main ?: Color(0xFF5A3FA0)).copy(alpha = .42f), Color.Transparent, (art?.second ?: Color(0xFF1C6E8C)).copy(alpha = .22f))))) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().then(if (box) Modifier.padding(horizontal = 32.dp, vertical = 20.dp) else Modifier)) {
             if (maxWidth > maxHeight * 1.15f && maxHeight < 620.dp) Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(.6f).fillMaxHeight()) { Words(vm, player, station, song) }
-                Column(Modifier.weight(.4f).fillMaxHeight().verticalScroll(rememberScrollState())) { head(); Controls(vm, k, player, box, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                Column(Modifier.weight(.56f).fillMaxHeight()) { Words(vm, player, station, song) }
+                Column(Modifier.weight(.44f).fillMaxHeight().verticalScroll(rememberScrollState())) { head(); Controls(vm, k, player, box, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             } else Column(Modifier.fillMaxSize()) { head(); Words(vm, player, station, song); Controls(vm, k, player, box, Modifier.background(Color.Black.copy(alpha = .28f)).padding(horizontal = 16.dp, vertical = 10.dp)) }
         }
     }
@@ -150,8 +151,9 @@ private fun Controls(vm: PlayerViewModel, k: Karaoke, player: PlayerUi, box: Boo
             if (works) Row(Modifier.weight(1f).height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((s, name, more) in listOf(Triple(Karaoke.Singer.OUT, R.string.karaoke_out, R.string.recommended), Triple(Karaoke.Singer.SOFT, R.string.karaoke_soft, R.string.karaoke_soft_for), Triple(Karaoke.Singer.FULL, R.string.karaoke_full, R.string.karaoke_full_for))) { val on = singer == s; val c = MaterialTheme.colorScheme
                     Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.primary else white.copy(alpha = .10f)).selectable(on, role = Role.RadioButton) { k.choose(s) }.padding(horizontal = 6.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(stringResource(name), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (on) c.onPrimary else white, textAlign = TextAlign.Center, maxLines = 2)
-                        Text(stringResource(more), style = MaterialTheme.typography.labelSmall, color = (if (on) c.onPrimary else white).copy(alpha = .85f), textAlign = TextAlign.Center, maxLines = 2)
+                        Text(stringResource(name), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (on) c.onPrimary else white, textAlign = TextAlign.Center, maxLines = 3)
+                        // (One long word stays one word: smaller rather than broken.)
+                        val small = MaterialTheme.typography.labelSmall; val one = more == R.string.recommended; Text(stringResource(more), style = small, color = (if (on) c.onPrimary else white).copy(alpha = .9f), textAlign = TextAlign.Center, maxLines = if (one) 1 else 2, softWrap = !one, autoSize = if (one) androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = small.fontSize, stepSize = .5.sp) else null)
                     } }
             } else Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(12.dp)); val first = remember { FocusRequester() }; if (box) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
