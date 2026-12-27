@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.israeliradio.app.R
+import com.israeliradio.app.container
 import com.israeliradio.app.data.LocalFiles
 import com.israeliradio.app.data.Station
 import com.israeliradio.app.lyrics.Lyrics
