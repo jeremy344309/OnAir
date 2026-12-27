@@ -132,7 +132,7 @@ fun streamTag(i: TvStreamInfo?, soundOnly: Boolean, withBitrate: Boolean = false
 /** "1080p · 50 fps · H.264 · Stereo · 4.2 Mbps": what of it is known. */
 @Composable
 fun qualityWords(i: TvStreamInfo?, soundOnly: Boolean): String {
-    if (i == null) return stringResource(R.string.reason_loading)
+    if (i == null) return stringResource(if (soundOnly) R.string.buffering else R.string.reason_loading)
     val parts = listOfNotNull(
         if (soundOnly) stringResource(R.string.sound_only) else i.height?.let { ltr("${it}p") }, if (soundOnly) null else i.fps?.takeIf { it > 1 }?.let { ltr("${Math.round(it)} fps") }, if (soundOnly) null else i.videoFormat?.let { ltr(it) }, i.colors?.takeIf { it != "SDR" && !soundOnly }?.let { ltr(it) },
         i.audioFormat?.let { ltr(it) }, i.audioChannels?.let { channelsName(it) }, i.bitrate?.let { mbps(it) }, healthWord(i.health).takeIf { i.health != TvStreamInfo.Health.STEADY },

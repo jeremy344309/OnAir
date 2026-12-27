@@ -196,14 +196,21 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
     val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     LaunchedEffect(here, on) { if (here) on?.let { it.renew = true; it.dirty = true; Painter.wake() } }
     val follow = LocalVizSong.current; val writing by rememberUpdatedState(follow?.writing)
-    LaunchedEffect(on, follow?.traits) { val c = on ?: return@LaunchedEffect; follow?.traits?.collect { c.song = it; if (!c.moving) { c.dirty = true; Painter.wake() } } }
+    LaunchedEffect(on, follow?.traits, here) {
+        val c = on ?: return@LaunchedEffect; if (!here) return@LaunchedEffect; var seen: Any? = null
+        // (One that rests is drawn again only for another song, not for every word played.)
+        follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place); if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now }
+    }
     LaunchedEffect(on, follow?.writing) { on?.let { it.writing = follow?.writing; it.dirty = true; Painter.wake() } }
-    if (guarded) DisposableEffect(style) { VizMarker.trying(ctx.applicationContext, style); onDispose { VizMarker.fine(ctx.applicationContext, style) } }
-    if (guarded) LaunchedEffect(style) { delay(10_000); VizMarker.fine(ctx.applicationContext, style) }
+    // (Whoever goes quickly through the pictures starts none of them on the way. Written down before it starts.)
+    var ready by remember(style) { mutableStateOf(!guarded) }
+    if (guarded) { LaunchedEffect(style) { delay(220); withContext(Dispatchers.IO) { VizMarker.trying(ctx.applicationContext, style) }; ready = true; delay(10_000); VizMarker.fine(ctx.applicationContext, style) }; DisposableEffect(style) { onDispose { VizMarker.fine(ctx.applicationContext, style) } } }
     val go = moving && here; val now by rememberUpdatedState(go)
     SideEffect { on?.let { if (it.cover !== cover) { it.cover = cover; it.dirty = true; Painter.wake() }; if (it.moving != go) { it.moving = go; Painter.wake() } } }
-    androidx.compose.runtime.key(style) {
-        AndroidView(
+    // (Until its first picture is there: what it looks like.)
+    var drawn by remember(style) { mutableStateOf(false) }
+    Box(modifier.fillMaxSize()) { androidx.compose.runtime.key(style) {
+        if (ready) AndroidView(
             factory = { c ->
                 TextureView(c).apply {
                     isOpaque = true; importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -212,13 +219,14 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
                         override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.song = follow?.traits?.value ?: it.song; it.writing = writing; it.moving = now; on = it; Painter.add(it) } }
                         override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.renew = true; it.dirty = true; Painter.wake() } }
                         override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
-                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
+                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) { if (!drawn) drawn = true }
                     }
                 }
             },
-            modifier = modifier.fillMaxSize().background(Color(0xFF0C0A1C)),
+            modifier = Modifier.fillMaxSize().background(Color(0xFF0C0A1C)),
         )
-    }
+        if (!drawn) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(style.still), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } }
 }
 
 /** Any style in any size, the bars and the round ones too: for the list of styles and for the whole screen. */

@@ -186,10 +186,10 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
 @Composable
 private fun QualityLine(st: TvState, info: TvStreamInfo?, onDetails: () -> Unit) {
     val c = MaterialTheme.colorScheme; val title = stringResource(R.string.tv_quality_line)
-    Row(Modifier.fillMaxWidth().background(c.surfaceContainerHigh).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).semantics { contentDescription = title }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    CappedText(1.4f) { Row(Modifier.fillMaxWidth().background(c.surfaceContainerHigh).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).semantics { contentDescription = title }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(qualityWords(info, st.soundOnly), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
         Text(stringResource(R.string.tv_quality_open), style = MaterialTheme.typography.labelLarge, color = c.primary)
-    }
+    } }
 }
 
 /** What's on, how far it is, and the four buttons. */

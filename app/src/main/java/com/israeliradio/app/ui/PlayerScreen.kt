@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -67,6 +68,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -323,10 +325,8 @@ fun FullPlayer(
                                 if (isFile) Box(Modifier.padding(horizontal = 24.dp)) { FileControls(vm, player, station) }
                             }
                             val moving: @Composable (Dp) -> Unit = { h -> VizPanel(vm, player, song, station, viz, room.width - 12.dp, h) }
-                            // Someone speaks and nobody sings: they are the picture.
-                            if (song == null && found.faces.size in 1..2) Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                HostPictures(found.faces, room, speaks, openFace); Spacer(Modifier.height(10.dp)); if (viz != VisualizerStyle.OFF) { moving(hostSizes(room, found.faces.size).moving); Spacer(Modifier.height(8.dp)) }; title(); Spacer(Modifier.height(12.dp))
-                            } else CoverAndPeople(if (song == null && layout != PlayerLayout.LARGE) PlayerLayout.ROW else layout, room, found.faces, found.searching && song != null, speaks, found.steady, cover, moving, title, openFace)
+                            // (Someone speaks and nobody sings: they are the main image.)
+                            CoverAndPeople(if (song == null && layout != PlayerLayout.LARGE) PlayerLayout.ROW else layout, room, found.faces, found.searching && song != null, speaks, found.steady, song == null && found.faces.size in 1..2, cover, moving, title, openFace)
                         }
                         stickyHeader(key = "tabs") { Box(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) { tabRow() } }
                         item(key = "song") { Box(Modifier.padding(horizontal = 20.dp)) { songTab() } }
@@ -400,7 +400,7 @@ private fun StationButtons(vm: PlayerViewModel, player: PlayerUi, big: Dp, small
     if (all) QueueSheet(vm, player) { all = false }
     // Media controls keep their direction in Hebrew too (previous on the left, next on the right).
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { CappedText(1.3f) {
-        Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(if (names) 8.dp else 16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (names) 8.dp else 16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(R.drawable.ic_skip_previous, stringResource(if (isFile) R.string.previous_song else R.string.previous) + before?.let { ": $it" }.orEmpty(), small, player.hasPrevious, more, vm::previous)
             if (names) StationName(before, TextAlign.Start, player.hasPrevious, Modifier.weight(1f), vm::previous)
             // (On a TV yellow is only where the remote is.)
@@ -419,7 +419,7 @@ private fun StationButtons(vm: PlayerViewModel, player: PlayerUi, big: Dp, small
 
 /** (Said by the button itself to a screen reader; a tap on the name does the same.) */
 @Composable
-private fun StationName(name: String?, side: TextAlign, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.clip(RoundedCornerShape(10.dp)).then(if (name != null && enabled) Modifier.clickable(onClick = onClick) else Modifier).clearAndSetSemantics {}.heightIn(min = 44.dp).padding(horizontal = 2.dp), contentAlignment = if (side == TextAlign.Start) Alignment.CenterStart else Alignment.CenterEnd) {
+private fun StationName(name: String?, side: TextAlign, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.clip(RoundedCornerShape(10.dp)).clearAndSetSemantics {}.then(if (name != null && enabled) Modifier.pointerInput(onClick) { androidx.compose.foundation.gestures.detectTapGestures { onClick() } } else Modifier).heightIn(min = 44.dp).padding(horizontal = 2.dp), contentAlignment = if (side == TextAlign.Start) Alignment.CenterStart else Alignment.CenterEnd) {
     Text(name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, textAlign = side, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
@@ -728,8 +728,8 @@ private fun PlayerActions(vm: PlayerViewModel, player: PlayerUi, station: Statio
     // The "Recording…" notification (with its Stop button) needs permission on Android 13+.
     val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.toggleRecording(station) }
     CappedText(1.3f) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .92f)) {
-            Row(Modifier.fillMaxWidth().widthIn(max = 640.dp).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .92f)) {
+            Row(Modifier.wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 val saved = song != null && song.key in savedKeys
                 Action(if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border, stringResource(if (saved) R.string.song_saved else R.string.save_song_short), saved, song != null) { song?.let { vm.toggleSavedSong(it, name) } }
                 if (!isFile) {

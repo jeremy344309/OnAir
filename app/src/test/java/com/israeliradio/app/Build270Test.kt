@@ -106,7 +106,7 @@ class Build270Test {
         }
         val z = rowSizes(PlayerRoom(412.dp, 610.dp, 1f, VisualizerStyle.BAND, false), 2, false); val used = z.cover + 10.dp + z.moving + vizFoot(VisualizerStyle.BAND, 1f) + 8.dp + 56.dp + 10.dp + z.people + 12.dp + 56.dp + 6.dp; assertTrue("used $used, picture ${z.moving}", used <= 612.dp && z.moving >= 160.dp && z.moving > z.cover)
         assertTrue("alone it is larger", aloneSizes(PlayerRoom(412.dp, 610.dp, 1f, VisualizerStyle.BAND, false)).moving > z.moving + 40.dp)
-        for ((w, h, box) in listOf(Triple(915, 270, false), Triple(1280, 640, false), Triple(1000, 600, false), Triple(860, 440, true))) { val low = h < 420; val width = sideWidth(w.dp, low); val q = sideSizes(h.dp, width, 1f, VisualizerStyle.BAND, box, low); assertTrue("$w×$h ${q.cover} ${q.moving}", q.cover >= 72.dp && q.moving >= 100.dp && q.cover + q.moving <= h.dp) }
+        for ((w, h, box) in listOf(Triple(915, 270, false), Triple(1280, 640, false), Triple(1000, 600, false), Triple(860, 440, true), Triple(860, 370, true))) { val low = h < 420; val width = sideWidth(w.dp, low); val q = sideSizes(h.dp, width, 1f, VisualizerStyle.BAND, box, low); assertTrue("$w×$h ${q.cover} ${q.moving}", q.cover >= 72.dp && q.moving >= 100.dp && q.cover + q.moving + vizFoot(VisualizerStyle.BAND, 1f) + (if (box) 76.dp else 0.dp) <= maxOf(h, 270).dp) }
         for (n in 1..2) { val q = hostSizes(PlayerRoom(412.dp, 610.dp, 1f, VisualizerStyle.PLANET, false), n); assertTrue("${q.cover} ${q.moving}", q.cover >= 110.dp && q.moving >= 136.dp) }
     }
 

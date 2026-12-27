@@ -102,7 +102,7 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
     val ctx = LocalContext.current; val box = LocalBox.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val player by vm.ui.collectAsStateWithLifecycle(); val playing = player.playing
     val sample = if (playing) null else rememberSample(); val still = rememberStill(); val cover = rememberNowCover(vm); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val song = np?.takeIf { it.stationId == player.station?.id }?.song
     val engine = remember(sample, playing) { if (playing) vm.visualizerEngine else sample?.let { VisualizerEngine(vm.audioTap, com.israeliradio.app.viz.SampleSound.both.let { (l, r) -> com.israeliradio.app.viz.LoopSource(l, r, com.israeliradio.app.viz.SampleSound.RATE) }) } }
-    DisposableEffect(Unit) { vizListOpen++; onDispose { vizListOpen-- } }
+    DisposableEffect(Unit) { vizListOpen++; onDispose { vizListOpen-- } }; androidx.lifecycle.compose.LifecycleStartEffect(Unit) { vm.setPlayerVisible(true); onStopOrDispose { vm.setPlayerVisible(false) } }
     val broken = VizMarker.broken(ctx); var here by remember { mutableStateOf<VisualizerStyle?>(null) }; var ask by remember { mutableStateOf<VisualizerStyle?>(null) }
     ask?.let { s -> AskFirst(stringResource(R.string.viz_try_ask), stringResource(R.string.viz_try), { ask = null }) { VizMarker.setBroken(ctx, s, false); vm.setVisualizer(s) } }
     FollowsSong(vm, sample = !playing) { LazyVerticalGrid(GridCells.Adaptive(if (box) 210.dp else 156.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -183,7 +183,7 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
                         Column(Modifier.weight(1f)) {
                             Text(song?.displayTitle(he) ?: player.station?.displayName(he).orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (song != null) Text(song.displayArtist(he), color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val t by vm.songTraits.collectAsStateWithLifecycle(); if (style.knowsSong && !t.soundOnly) Text(songWords(t), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val t by vm.songTraits.collectAsStateWithLifecycle(); if (style.knowsSong && !t.soundOnly) Text(listOfNotNull(styleWords(t), songWords(t).ifEmpty { null }).joinToString(" · "), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (!box) { Spacer(Modifier.width(8.dp)); VizButton(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.wantsToPlay) R.string.pause else R.string.play), 52) { vm.togglePlay(); poke++ } }
                     }

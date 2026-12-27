@@ -66,14 +66,14 @@ fun layoutFor(chosen: PlayerLayout, room: PlayerRoom, people: Int): PlayerLayout
 
 /** The bars need little room; what has details needs more, and its name under it. */
 internal val STRIP = 58.dp
-internal fun vizFoot(v: VisualizerStyle, text: Float): Dp = if (v.isLarge) 42.dp * maxOf(1f, minOf(text, 1.5f) * .92f) else 0.dp
+internal fun vizFoot(v: VisualizerStyle, text: Float): Dp = if (v.isLarge) 42.dp * maxOf(1f, minOf(text, 1.5f) * .92f) else if (v == VisualizerStyle.OFF) 0.dp else 20.dp * minOf(text, 1.5f)
 
 /** How large the cover, the moving picture under it ([moving], without its line of text) and the photos are. */
 class RowSizes(val cover: Dp, val photo: Dp, val people: Dp, val moving: Dp = 0.dp)
 /** Shares out [rest] between the cover and the moving picture: a cover is always there, the picture gets the larger part when it is a detailed one. */
 internal fun share(rest: Dp, v: VisualizerStyle, text: Float, most: Dp): Pair<Dp, Dp> {
     if (v == VisualizerStyle.OFF) return rest.coerceIn(COVER_LEAST, maxOf(COVER_LEAST, most)) to 0.dp
-    if (!v.isLarge) return (rest - STRIP - 10.dp).coerceIn(COVER_LEAST, maxOf(COVER_LEAST, most)) to STRIP
+    if (!v.isLarge) return (rest - STRIP - 10.dp - vizFoot(v, text)).coerceIn(COVER_LEAST, maxOf(COVER_LEAST, most)) to STRIP
     val both = rest - 10.dp - vizFoot(v, text); val cover = (both * .40f).coerceIn(COVER_LEAST, 190.dp); return cover to (both - cover).coerceIn(136.dp, 300.dp)
 }
 /** Sizes for the row under the title: everything down to the tabs stays in sight, except on small phones and with large text, where the people go down first. */
@@ -96,9 +96,9 @@ internal fun hostSizes(room: PlayerRoom, n: Int): RowSizes {
 /** On a tablet and on a phone on its side: the column with the cover. */
 internal fun sideWidth(width: Dp, low: Boolean): Dp = (width * (if (low) .44f else .42f)).coerceIn(250.dp, 460.dp)
 internal fun sideSizes(height: Dp, width: Dp, text: Float, v: VisualizerStyle, box: Boolean, low: Boolean): RowSizes {
-    if (low) { val cover = (height * .36f).coerceIn(72.dp, 112.dp); return RowSizes(cover, 0.dp, 0.dp, if (v.isLarge) (height - cover - 14.dp - vizFoot(v, text)).coerceIn(104.dp, 240.dp) else STRIP) }
+    if (low) { val cover = (height * .36f).coerceIn(72.dp, 112.dp); return RowSizes(cover, 0.dp, 0.dp, if (v.isLarge) (height - cover - 14.dp - vizFoot(v, text) - (if (box) 72.dp else 0.dp)).coerceIn(104.dp, 240.dp) else STRIP) }
     val rest = height - (if (box) 78.dp + 74.dp * text else 26.dp + 66.dp * text); if (v == VisualizerStyle.OFF) return RowSizes(rest.coerceIn(120.dp, min(width - 24.dp, 340.dp)), 0.dp, 0.dp)
-    if (!v.isLarge) return RowSizes((rest - STRIP - 10.dp).coerceIn(112.dp, min(width - 24.dp, 320.dp)), 0.dp, 0.dp, STRIP)
+    if (!v.isLarge) return RowSizes((rest - STRIP - 10.dp - vizFoot(v, text)).coerceIn(112.dp, min(width - 24.dp, 320.dp)), 0.dp, 0.dp, STRIP)
     val both = rest - 10.dp - vizFoot(v, text); val cover = (both * .44f).coerceIn(100.dp, 260.dp); return RowSizes(cover, 0.dp, 0.dp, (both - cover).coerceIn(104.dp, 330.dp))
 }
 /** Smaller than this the cover says nothing any more. */
@@ -110,37 +110,31 @@ internal val COVER_LEAST = 116.dp
  */
 @Composable
 fun CoverAndPeople(
-    layout: PlayerLayout, room: PlayerRoom, faces: List<Face>, searching: Boolean, he: Boolean, /** photos came one after another: their size stays as it began */ steady: Boolean = false,
+    layout: PlayerLayout, room: PlayerRoom, faces: List<Face>, searching: Boolean, he: Boolean, /** photos came one after another: their size stays as it began */ steady: Boolean = false, /** nobody sings and these speak: they are the main image */ talking: Boolean = false,
     cover: @Composable (Dp, Boolean) -> Unit, moving: @Composable (Dp) -> Unit, title: @Composable () -> Unit, onOpen: (Face) -> Unit,
 ) {
-    val n = faces.size; val shows = room.moving != VisualizerStyle.OFF
-    @Composable fun under(h: Dp, gap: Dp = 10.dp) { if (shows) { Spacer(Modifier.height(gap)); moving(h) } }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // (Decided for as many as may come, so the cover keeps its size when they do.)
-        when (val l = layoutFor(layout, room, if (n == 0 && searching) layout.places else n)) {
-            PlayerLayout.LARGE -> { val z = aloneSizes(room); cover(z.cover, true); under(z.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            PlayerLayout.ROW, PlayerLayout.LIST -> {
-                val z = rowSizes(room, if (n > 0 && (steady || searching)) maxOf(n, 3) else n, l == PlayerLayout.LIST)
-                if (n == 0 && !searching) { val a = aloneSizes(room); cover(a.cover, true); under(a.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(16.dp)) }
-                else {
-                    cover(z.cover, true); under(z.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(10.dp))
-                    Box(Modifier.fillMaxWidth().heightIn(min = z.people - 16.dp), contentAlignment = Alignment.TopCenter) {
-                        if (l == PlayerLayout.ROW) FaceRow(faces, z.photo, room.width, he, onOpen) else FaceList(faces, room, he, onOpen)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-            PlayerLayout.AROUND -> if (n == 0 && !searching) { val a = aloneSizes(room); cover(min(a.cover, 280.dp), true); under(a.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            else { Around(faces, room, he, cover, onOpen); under(restHeight(room, aroundHeight(room, n))); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            PlayerLayout.TILES -> if (n == 0 && !searching) { val a = aloneSizes(room); cover(min(a.cover, 300.dp), true); under(a.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            else { Tiles(faces, room, he, cover, onOpen); under(restHeight(room, min(room.width - 32.dp, 440.dp) * (if (n > 2) 1f else .667f))); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            PlayerLayout.DUO -> if (n == 0 && !searching) { val a = aloneSizes(room); cover(min(a.cover, 300.dp), true); under(a.moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
-            else {
-                val s = min((room.width - 42.dp) / 2, 220.dp)
-                Direction(he) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cover(s, false); if (n > 0) Tile(faces[0], s, he, onOpen) else Box(Modifier.size(s)) } }
-                under(restHeight(room, s)); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp))
-            }
+    val n = faces.size; val none = n == 0 && !searching
+    // (Decided for as many as may come, so the cover keeps its size when they do.)
+    val l = if (talking) PlayerLayout.LARGE else layoutFor(layout, room, if (n == 0 && searching) layout.places else n); val list = l == PlayerLayout.ROW || l == PlayerLayout.LIST
+    val alone = aloneSizes(room); val z = if (list && !none) rowSizes(room, if (n > 0 && (steady || searching)) maxOf(n, 3) else n, l == PlayerLayout.LIST) else alone; val half = min((room.width - 42.dp) / 2, 220.dp)
+    val high = when { talking -> hostSizes(room, n).moving; list || none || l == PlayerLayout.LARGE -> z.moving; l == PlayerLayout.AROUND -> restHeight(room, aroundHeight(room, n)); l == PlayerLayout.TILES -> restHeight(room, min(room.width - 32.dp, 440.dp) * (if (n > 2) 1f else .667f)); else -> restHeight(room, half) }
+    Column(Modifier.fillMaxWidth().padding(top = if (talking) 6.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        when {
+            talking -> HostPictures(faces, room, he, onOpen)
+            list || l == PlayerLayout.LARGE -> cover(z.cover, true)
+            none -> cover(min(z.cover, if (l == PlayerLayout.AROUND) 280.dp else 300.dp), true)
+            l == PlayerLayout.AROUND -> Around(faces, room, he, cover, onOpen)
+            l == PlayerLayout.TILES -> Tiles(faces, room, he, cover, onOpen)
+            else -> Direction(he) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cover(half, false); if (n > 0) Tile(faces[0], half, he, onOpen) else Box(Modifier.size(half)) } }
         }
+        // (One place for whatever stands above it: so it runs on when the song, its people or the speaker change.)
+        if (room.moving != VisualizerStyle.OFF) { Spacer(Modifier.height(10.dp)); moving(high) }
+        Spacer(Modifier.height(8.dp)); title()
+        if (list && !none) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = z.people - 16.dp), contentAlignment = Alignment.TopCenter) { if (l == PlayerLayout.ROW) FaceRow(faces, z.photo, room.width, he, onOpen) else FaceList(faces, room, he, onOpen) }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }
 

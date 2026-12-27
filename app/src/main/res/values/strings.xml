@@ -1405,7 +1405,7 @@
     </plurals>
     <string name="map_word">Map</string>
     <string name="viz_band">The band</string>
-    <string name="viz_band_when">A stage with exactly the instruments you hear, and whoever sings. Each lights up and moves when it plays.</string>
+    <string name="viz_band_when">A stage with the instruments you hear, and whoever sings. Each lights up and moves when it plays.</string>
     <string name="viz_close">Instrument close-up</string>
     <string name="viz_close_when">The instrument that leads now, large: its strings, keys and valves move with the notes.</string>
     <string name="viz_parade">Instrument parade</string>
@@ -1417,11 +1417,11 @@
     <string name="viz_why">See what the picture follows now</string>
     <string name="viz_now_talk">Someone is talking: the picture rests</string>
     <string name="viz_listening">Listening to the song…</string>
-    <string name="viz_sound_only">Follows only the sound now. Tap to see why</string>
+    <string name="viz_sound_only">Mood, instruments and singer aren\'t followed now. Tap to see why</string>
     <string name="viz_only_sound">Follows the sound itself</string>
     <string name="viz_only_sound_long">This picture shows the sound itself: how loud it is, which notes, left and right. Those that also follow the style, the instruments and the singer are: The band, Instrument close-up, Instrument parade, Song planet, Bicycle ride, Running radio, Plane, Motorcycle and River between mountains.</string>
     <string name="viz_cant_here">This device can\'t listen to the music closely enough to know its style and instruments, so the picture follows only the sound.</string>
-    <string name="viz_insights_off">Music insights are turned off, so the picture follows only the sound. Turn them on and it also follows the style, mood, instruments and singer. Everything is worked out on your device. To undo: Settings, Song details, Music insights.</string>
+    <string name="viz_insights_off">Music insights are turned off, so the picture can\'t tell the mood, the instruments or who sings. Turn them on and it follows these too. Everything is worked out on your device. To undo: Settings, Player, Music insights.</string>
     <string name="viz_why_title">What it follows now, and what you see</string>
     <string name="viz_not_known">not known yet</string>
     <string name="viz_y_style">Style</string>
@@ -1512,4 +1512,6 @@
     <string name="tv_quality_open">All details</string>
     <string name="mi_language">Language of the song</string>
     <string name="mi_from">The artist is from</string>
+    <string name="viz_mood_fmt">%s</string>
+    <string name="viz_y_station_place">Where the station is from</string>
 </resources>

@@ -1358,7 +1358,7 @@
     <string name="viz_piano_when">התווים שנשמעים נופלים על הקלידים. הכי טוב עם כלי נגינה אחד.</string>
     <string name="viz_kaleidoscope_when">העטיפה הופכת לצורות צבעוניות.</string>
     <string name="viz_light_when">קווי אור רגועים בצבעי העטיפה.</string>
-    <string name="viz_mountains_when">הזמר בסירה והכלים על רפסודות. הבס והצלילים הגבוהים בונים את ההרים משני הצדדים.</string>
+    <string name="viz_mountains_when">מי ששר בסירה והכלים על רפסודות. הבס והצלילים הגבוהים בונים את ההרים משני הצדדים.</string>
     <string name="viz_bicycle_when">מי ששר רוכב על אופניים. הדרך עולה ויורדת עם המנגינה.</string>
     <string name="viz_runner_when">רדיו קטן שר וקופץ בקצב מאבן לאבן, בגובה המנגינה.</string>
     <string name="viz_plane_when">מי ששר מטיס את המטוס, בגובה המנגינה, וגורר אחריו את שם השיר.</string>
@@ -1449,16 +1449,16 @@
     <string name="viz_parade_when">הכלים של השיר צועדים בקצב שלו, במקום שמתאים למוזיקה.</string>
     <string name="viz_planet">כוכב השיר</string>
     <string name="viz_planet_when">עולם קטן לשיר הזה: הסגנון הוא האדמה, העיר עומדת למעלה, והצלילים הם הטבעת.</string>
-    <string name="viz_before_fmt">תמונה זזה קודמת: %s</string>
-    <string name="viz_after_fmt">תמונה זזה הבאה: %s</string>
-    <string name="viz_why">מה התמונה מראה עכשיו</string>
+    <string name="viz_before_fmt">התמונה הקודמת: %s</string>
+    <string name="viz_after_fmt">התמונה הבאה: %s</string>
+    <string name="viz_why">אחרי מה התמונה עוקבת עכשיו</string>
     <string name="viz_now_talk">מדברים עכשיו: התמונה נחה</string>
-    <string name="viz_listening">מקשיב לשיר…</string>
-    <string name="viz_sound_only">עוקבת כרגע רק אחרי הצליל. לחצו כדי לראות למה</string>
+    <string name="viz_listening">מקשיבים לשיר…</string>
+    <string name="viz_sound_only">כרגע בלי אווירה, כלים ומי ששר. לחצו כדי לראות למה</string>
     <string name="viz_only_sound">עוקבת אחרי הצליל עצמו</string>
     <string name="viz_only_sound_long">התמונה הזאת מראה את הצליל עצמו: עוצמה, צלילים, שמאל וימין. התמונות שעוקבות גם אחרי הסגנון, הכלים והשירה הן: הלהקה, כלי נגינה מקרוב, מצעד הכלים, כוכב השיר, רכיבה על אופניים, הרדיו הרץ, מטוס, אופנוע ונהר בין הרים.</string>
     <string name="viz_cant_here">המכשיר הזה לא יכול להקשיב למוזיקה מספיק כדי לזהות סגנון וכלים, ולכן התמונה עוקבת רק אחרי הצליל.</string>
-    <string name="viz_insights_off">תובנות המוזיקה כבויות, ולכן התמונה עוקבת רק אחרי הצליל. אם תפעילו אותן היא תעקוב גם אחרי הסגנון, האווירה, הכלים והשירה. הכול מחושב במכשיר שלכם. לביטול: הגדרות, פרטי השיר, תובנות מוזיקה.</string>
+    <string name="viz_insights_off">ניתוח המוזיקה כבוי, ולכן התמונה לא יודעת מה האווירה, אילו כלים מנגנים ומי שר. אם תפעילו אותו היא תעקוב גם אחריהם. הכול מחושב במכשיר שלכם. לביטול: הגדרות, נגן, ניתוח המוזיקה.</string>
     <string name="viz_why_title">אחרי מה היא עוקבת עכשיו, ומה רואים</string>
     <string name="viz_not_known">עוד לא ידוע</string>
     <string name="viz_y_style">סגנון</string>
@@ -1548,5 +1548,7 @@
     <string name="tv_quality_line">איכות התמונה והקול עכשיו</string>
     <string name="tv_quality_open">כל הפרטים</string>
     <string name="mi_language">שפת השיר</string>
-    <string name="mi_from">האמן מ</string>
+    <string name="mi_from">מוצא האמן</string>
+    <string name="viz_mood_fmt">אווירה %s</string>
+    <string name="viz_y_station_place">מאיפה התחנה</string>
 </resources>

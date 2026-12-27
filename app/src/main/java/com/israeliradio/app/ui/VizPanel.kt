@@ -104,12 +104,13 @@ fun VizPanel(vm: PlayerViewModel, player: PlayerUi, song: SongInfo?, station: St
                     // Until the first picture is drawn: what it will look like.
                     if (now.isLarge) Image(painterResource(now.still), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .55f)
                     val cover = rememberNowCover(vm); val rest = vizFull || vizListOpen > 0
-                    androidx.compose.runtime.key(now) { VizAny(now, vm.visualizerEngine, { TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !rest, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 460_000, rate = if (box) 30 else 60, guarded = !rest, onFail = { VizMarker.setBroken(ctx, now); vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, R.string.viz_failed, android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = z / 2) } }
+                    if (!rest || !now.isLarge) androidx.compose.runtime.key(now) { val s = now; VizAny(s, vm.visualizerEngine, { TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !rest, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 460_000, rate = if (box) 30 else 60, guarded = !rest, onFail = { VizMarker.setBroken(ctx, s); if (now == s) vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, R.string.viz_failed, android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = z / 2) } }
                 }
                 Rail(after, true) { go(1) }
             }
         }
         if (now.isLarge) VizLine(vm, now) { why = true }
+        else CappedText(1.5f) { Text(stringResource(now.label), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 3.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
     } }
 }
 
@@ -122,17 +123,20 @@ private fun Rail(to: VisualizerStyle, forward: Boolean, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(24.dp).then(if (forward) Modifier else Modifier.rotate(180f)), tint = c.onSurface)
-        Image(painterResource(to.still), null, Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 46.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+        Image(painterResource(to.still), null, Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 60.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
     }
 }
 
-/** What the picture follows now, in a few words: "Jazz, calm · Piano, saxophone · A woman's voice · French · Paris". */
+/** "Jazz, calm mood". */
+@Composable
+internal fun styleWords(t: SongTraits): String? = if (!t.lookKnown || t.talk) null else listOfNotNull(stringResource(t.look.words), moodOf(t)?.let { stringResource(R.string.viz_mood_fmt, stringResource(it)) }).joinToString(", ")
+/** What else the picture follows now, in a few words: "Piano, saxophone · A woman's voice · French · Paris". */
 @Composable
 internal fun songWords(t: SongTraits): String {
-    val he = isHebrew(); val tools = t.cast.take(3).map { stringResource(it.tool.words) }
+    val he = isHebrew(); val tools = t.cast.take(2).map { stringResource(it.tool.words) }
     if (t.talk) return stringResource(R.string.viz_now_talk)
     return listOfNotNull(
-        if (t.lookKnown) listOfNotNull(stringResource(t.look.words), moodOf(t)?.let { stringResource(it) }).joinToString(", ") else null, tools.joinToString(", ").ifEmpty { null }, voiceOf(t)?.let { stringResource(it) },
+        tools.joinToString(", ").ifEmpty { null }, voiceOf(t)?.let { stringResource(it) },
         t.language?.takeIf { t.voice != Voice.NONE }?.let { languageName(it, he) }, t.place?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
 }
@@ -142,10 +146,11 @@ private fun VizLine(vm: PlayerViewModel, style: VisualizerStyle, onWhy: () -> Un
     val live by vm.songTraits.collectAsStateWithLifecycle(); var t by remember { mutableStateOf(live) }
     // (Not another line every second: only when the song changes, or every few seconds.)
     val key = live.key + live.look + live.language + live.place + live.talk; LaunchedEffect(key) { t = live; while (true) { delay(5_000); t = vm.songTraits.value } }
+    val look = if (style.knowsSong) styleWords(t) else null
     val words = if (style.knowsSong) (if (t.soundOnly) stringResource(R.string.viz_sound_only) else songWords(t).ifEmpty { stringResource(R.string.viz_listening) }) else null
     CappedText(1.5f) { Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.viz_why), onClick = onWhy).heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 2.dp), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(style.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }); Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_info), null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(style.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }); look?.let { Text(" · $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }; Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_info), null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) }
             Text(words ?: stringResource(R.string.viz_only_sound), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!LocalBox.current) Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { vizFull = true }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.viz_full), Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface) }
@@ -158,7 +163,7 @@ private fun VizLine(vm: PlayerViewModel, style: VisualizerStyle, onWhy: () -> Un
 internal fun VizWhy(vm: PlayerViewModel, style: VisualizerStyle, onClose: () -> Unit) {
     val t by vm.songTraits.collectAsStateWithLifecycle(); val he = isHebrew(); val on by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val unknown = stringResource(R.string.viz_not_known)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        val at = rememberScrollState(); Column(Modifier.boxScroll(at).verticalScroll(at).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(stringResource(style.label), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(stringResource(style.whenTo), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
             if (!style.knowsSong) Text(stringResource(R.string.viz_only_sound_long), style = MaterialTheme.typography.bodyMedium)
@@ -173,7 +178,7 @@ internal fun VizWhy(vm: PlayerViewModel, style: VisualizerStyle, onClose: () -> 
                 Row(R.string.viz_y_tune, stringResource(R.string.viz_y_tune_now), stringResource(R.string.viz_y_tune_does))
                 Row(R.string.viz_y_voice, voiceOf(t)?.let { stringResource(it) }, stringResource(R.string.viz_y_voice_does))
                 Row(R.string.viz_y_language, t.language?.let { languageName(it, he) }, stringResource(R.string.viz_y_language_does))
-                Row(R.string.viz_y_place, t.place, stringResource(R.string.viz_y_place_does))
+                Row(if (t.key.startsWith("@")) R.string.viz_y_station_place else R.string.viz_y_place, t.place, stringResource(R.string.viz_y_place_does))
                 Row(R.string.viz_y_key, t.tonic?.let { com.israeliradio.app.analysis.MusicKey(it, t.minor, 1f).name(he) }, stringResource(R.string.viz_y_key_does))
                 Row(R.string.viz_y_tempo, t.bpm?.let { stringResource(R.string.viz_bpm_fmt, it.toInt()) }, stringResource(R.string.viz_y_tempo_does))
                 Row(R.string.viz_y_part, stringResource(R.string.viz_y_part_now), stringResource(R.string.viz_y_part_does))
