@@ -60,7 +60,7 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
 
     private fun run() {
         while (true) {
-            try { session() } catch (e: Throwable) { Diag.log("karaoke", "doesn't work here: $e"); core.turn(false); core.giveBack(); synchronized(lock) { if (open) _phase.value = Phase.BROKEN; open = false; thread = null }; return }
+            try { session() } catch (e: Throwable) { Diag.log("karaoke", "doesn't work here: $e"); synchronized(lock) { core.giveBack(); if (open) _phase.value = Phase.BROKEN; open = false; thread = null }; return }
             synchronized(lock) { if (!open) { thread = null; return } }
         }
     }
@@ -70,6 +70,11 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
         // (A crash in there takes the whole app along, and nobody can catch that: so it is written down first.)
         val crashes = if (tried.exists()) runCatching { tried.readText().trim().toInt() }.getOrDefault(1) else 0; check(crashes < 2) { "the app closed twice while it began" }
         tried.writeText("${crashes + 1}")
+        // (Whatever ends in an ordinary way takes its mark back; only a crash leaves it.)
+        try { useNet() } finally { if (crashes == 0) tried.delete() else if (tried.exists()) tried.writeText("$crashes") }
+    }
+
+    private fun useNet() {
         val model = context.assets.openFd("models/voice.tflite").use { fd -> FileInputStream(fd.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength) } }
         val net = Interpreter(model, Interpreter.Options().setNumThreads(2))
         try {
@@ -84,10 +89,10 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
                 if (_phase.value == Phase.LOADING) synchronized(lock) { if (open) _phase.value = if (quick) Phase.WAITING else Phase.SLOW }
                 core.work(timed)
             }
-        } finally { net.close(); if (crashes == 0) tried.delete() }
+        } finally { net.close() }
     }
 
-    private companion object { /** Of 740 ms there have to be enough left for everything else. */ const val SLOWEST = 330L }
+    private companion object { /** Of 740 ms there have to be enough left for everything else. */ const val SLOWEST = 420L }
 }
 
 /** First in the player's chain. Off, the sound goes straight through. */
@@ -126,7 +131,8 @@ class KaraokeSink(sink: AudioSink, private val karaoke: Karaoke) : ForwardingAud
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean = if (waits()) false else super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     override fun playToEndOfStream() { waits(); super.playToEndOfStream() }
-    override fun hasPendingData(): Boolean = super.hasPendingData() || core.holds
+    // (Only while the player waits for the worker. What is held back because nothing more comes in must not hide that the stream has stopped.)
+    override fun hasPendingData(): Boolean = super.hasPendingData() || core.full()
     // (Asked again after ten thousandths of a second instead of half a buffer: the sound held here isn't on its way yet.)
     override fun getAudioTrackBufferSizeUs(): Long = if (core.busy) C.TIME_UNSET else super.getAudioTrackBufferSizeUs()
 
@@ -136,5 +142,5 @@ class KaraokeSink(sink: AudioSink, private val karaoke: Karaoke) : ForwardingAud
         if (now - since < PATIENCE) return true
         since = 0; if (core.rescue()) karaoke.tooSlow(); return false
     }
-    private companion object { const val PATIENCE = 120L }
+    private companion object { const val PATIENCE = 150L }
 }

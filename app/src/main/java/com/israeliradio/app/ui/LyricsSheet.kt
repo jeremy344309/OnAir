@@ -132,7 +132,7 @@ private object WordsShift {
     private fun key(c: android.content.Context): String? = c.container.outputs.output.value.takeIf { it.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH }?.key
     private fun prefs(c: android.content.Context) = c.getSharedPreferences("words_shift", android.content.Context.MODE_PRIVATE)
     fun of(c: android.content.Context): Double = key(c)?.let { prefs(c).getFloat(it, 0f).toDouble() } ?: 0.0
-    fun keep(c: android.content.Context, s: Double) { key(c)?.let { prefs(c).edit().putFloat(it, s.toFloat().coerceIn(-3f, 3f)).apply() } }
+    fun keep(c: android.content.Context, s: Double) { if (abs(s) <= 1.01) key(c)?.let { prefs(c).edit().putFloat(it, s.toFloat()).apply() } /* (more than that is this song's own) */ }
 }
 
 /** @param lead a line lights up so many seconds before it is sung, so there is time to read it */

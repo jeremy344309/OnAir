@@ -41,7 +41,8 @@ class KaraokeCore {
     fun flush() = synchronized(lock) { drop() }
     private fun drop() { generation++; inAt = 0; doneAt = 0; outAt = 0; keptFrom = Long.MAX_VALUE; keptTo = Long.MAX_VALUE; on = false; leaving = false; ended = false; late = 0; lock.notifyAll() }
 
-    fun turn(on: Boolean) = synchronized(lock) { wanted = on; late = 0; lock.notifyAll() }
+    fun turn(on: Boolean) = synchronized(lock) { if (wanted && !on) offAt = System.nanoTime(); wanted = on; late = 0; lock.notifyAll() }
+    private var offAt = 0L
     /** Something is held here, or soon will be. */
     val busy: Boolean get() = synchronized(lock) { on || inAt > outAt }
     val holds: Boolean get() = synchronized(lock) { inAt > outAt }
@@ -59,13 +60,16 @@ class KaraokeCore {
         copyIn(orig, inAt, x, n); if (!on) { copyIn(done, inAt, x, n); doneAt = inAt + n }
         inAt += n; lock.notifyAll()
     }
-    /** Up to [most] finished samples; 0: none yet. */
+    /** So much is kept in hand: with it the worker has most of a piece's own length for the next one. */
+    private fun hand() = (FIRST + UNIT) * hop().toLong() * channels
+    /** Up to [most] finished samples; 0: none yet, or first more has to come in. (A player that is given everything finished takes nothing in until it is short of sound.) */
     fun take(x: ShortArray, most: Int): Int = synchronized(lock) {
+        if (on && !ended && inAt - outAt < hand()) return 0
         val n = minOf(most.toLong(), doneAt - outAt).toInt() / channels * channels; if (n <= 0) return 0
         copyOut(done, outAt, x, n); outAt += n; if (!on && inAt == outAt) { leaving = false; keptTo = outAt }; n
     }
     /** So much is held that the next piece must be finished first. */
-    fun full(): Boolean = synchronized(lock) { on && doneAt <= outAt && inAt > outAt && (ended || inAt - outAt >= (FIRST + UNIT) * hop().toLong() * channels) }
+    fun full(): Boolean = synchronized(lock) { on && doneAt <= outAt && inAt > outAt && (ended || inAt - outAt >= hand()) }
     /** Nothing more comes: what is held is finished without waiting for what follows. */
     fun end() = synchronized(lock) { ended = true; lock.notifyAll() }
     /** The player needs sound now: the next piece goes on as it was sent. True: that happened too often. */
@@ -75,7 +79,8 @@ class KaraokeCore {
         ++late >= 3
     }
     /** The one who does the work is gone: everything held goes on as it was sent. */
-    fun giveBack() = synchronized(lock) { if (!on) return@synchronized; while (doneAt < inAt) { done[(doneAt % done.size).toInt()] = orig[(doneAt % orig.size).toInt()]; doneAt++ }; on = false; leaving = true; wanted = false }
+    fun giveBack() = synchronized(lock) { wanted = false; if (on) release() }
+    private fun release() { while (doneAt < inAt) { done[(doneAt % done.size).toInt()] = orig[(doneAt % orig.size).toInt()]; doneAt++ }; on = false; leaving = true; if (outAt == inAt) { leaving = false; keptTo = outAt } }
     /** The original of the samples [from]..: false when those only passed through. (For the ones who listen along.) */
     fun original(from: Long, x: ShortArray, n: Int): Boolean = synchronized(lock) { if (from < keptFrom || from + n > minOf(keptTo, outAt) || inAt - from > orig.size) false else { copyOut(orig, from, x, n); true } }
 
@@ -95,7 +100,11 @@ class KaraokeCore {
             p = parts!!; ch = channels; gen = generation
             // (The first time the piece before the look ahead has to be filled as well.)
             val blocks = if (step == 0) FIRST else UNIT; from = start + p.taken.toLong() * ch; need = blocks * p.hop; val there = ((inAt - from) / ch).toInt()
-            if (there < need && !ended) { if (ms > 0) lock.wait(ms); return false }
+            if (there < need && !ended) {
+                // (Closed while nothing plays: it doesn't wait for sound that may not come.)
+                if (!wanted && System.nanoTime() - offAt > 1_500_000_000L) { release(); return true }
+                if (ms > 0) lock.wait(ms); return false
+            }
             have = there.coerceIn(0, need); last = !wanted; copyOut(orig, from, p.room(need * ch), have * ch)
         }
         p.listen(net, have, need, ch, if (last) 0f else strength); step++
@@ -108,7 +117,7 @@ class KaraokeCore {
                 val soft = if (i > first && i > start) 512L * ch else 0L; val i0 = i
                 while (i < end) { val v = p.out[(i - first).toInt()]; done[(i % done.size).toInt()] = if (i - i0 >= soft) v else { val w = (i - i0) / soft.toFloat(); (v * w + orig[(i % orig.size).toInt()] * (1 - w)).toInt().toShort() }; i++ }; doneAt = end }
             if (last && p.quiet || ended && doneAt >= inAt) { // back to the sound as it is sent
-                while (doneAt < inAt) { done[(doneAt % done.size).toInt()] = orig[(doneAt % orig.size).toInt()]; doneAt++ }; on = false; leaving = true; if (outAt == inAt) { leaving = false; keptTo = outAt }
+                release()
             }
         }
         return true

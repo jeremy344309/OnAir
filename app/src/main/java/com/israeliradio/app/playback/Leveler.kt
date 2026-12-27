@@ -81,8 +81,6 @@ class LevelerAudioProcessor(val leveler: Leveler, private val karaoke: KaraokeCo
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        leveler.configure(inputAudioFormat.sampleRate)
         return inputAudioFormat
     }
 
@@ -104,5 +102,5 @@ class LevelerAudioProcessor(val leveler: Leveler, private val karaoke: KaraokeCo
         if (inputBuffer.hasRemaining()) inputBuffer.position(inputBuffer.limit())
     }
 
-    override fun onFlush() { at = 0 /* keep the level across seeks; reset happens on station change */ }
+    override fun onFlush() { at = 0; if (inputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) { channels = inputAudioFormat.channelCount.coerceAtLeast(1); leveler.configure(inputAudioFormat.sampleRate) } /* keep the level across seeks; reset happens on station change */ }
 }

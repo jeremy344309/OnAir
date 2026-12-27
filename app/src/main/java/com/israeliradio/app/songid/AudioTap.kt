@@ -169,8 +169,6 @@ class AudioTapProcessor(private val tap: AudioTap, /** gives the sound as it was
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        tap.configure(inputAudioFormat.sampleRate)
         return inputAudioFormat
     }
 
@@ -188,5 +186,5 @@ class AudioTapProcessor(private val tap: AudioTap, /** gives the sound as it was
         out.flip()
     }
 
-    override fun onFlush() { at = 0; tap.reset() }
+    override fun onFlush() { at = 0; if (inputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) { channels = inputAudioFormat.channelCount.coerceAtLeast(1); tap.configure(inputAudioFormat.sampleRate) } else tap.reset() }
 }

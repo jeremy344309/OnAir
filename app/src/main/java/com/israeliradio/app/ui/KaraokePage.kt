@@ -135,7 +135,8 @@ private fun Round(icon: Int, label: String, size: Int, strong: Boolean = false, 
 @Composable
 private fun Controls(vm: PlayerViewModel, k: Karaoke, player: PlayerUi, box: Boolean, modifier: Modifier) = CappedText(1.5f) {
     val phase by k.phase.collectAsStateWithLifecycle(); val singer by k.singer.collectAsStateWithLifecycle(); val talking by k.talking.collectAsStateWithLifecycle(); val white = Color.White
-    val works = phase != Karaoke.Phase.SLOW && phase != Karaoke.Phase.BROKEN
+    val fits by produceState(true) { while (true) { value = k.core.fits; kotlinx.coroutines.delay(1_500) } }; val works = phase != Karaoke.Phase.SLOW && phase != Karaoke.Phase.BROKEN && fits
+    val insights by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val deaf = !insights || music.available == false
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
             if (phase == Karaoke.Phase.LOADING || phase == Karaoke.Phase.WAITING && player.playing) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = white); Spacer(Modifier.width(10.dp)) }
@@ -145,7 +146,7 @@ private fun Controls(vm: PlayerViewModel, k: Karaoke, player: PlayerUi, box: Boo
                 phase == Karaoke.Phase.LOADING || phase == Karaoke.Phase.WAITING -> R.string.karaoke_ready
                 talking && singer != Karaoke.Singer.FULL -> R.string.karaoke_talk
                 singer == Karaoke.Singer.OUT -> R.string.karaoke_out_now; singer == Karaoke.Singer.SOFT -> R.string.karaoke_soft_now; else -> R.string.karaoke_full_now
-            }), style = MaterialTheme.typography.bodyMedium, color = white, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            }) + (if (works && deaf && singer != Karaoke.Singer.FULL && phase == Karaoke.Phase.ON) " " + stringResource(R.string.karaoke_deaf) else ""), style = MaterialTheme.typography.bodyMedium, color = white, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (works) Row(Modifier.weight(1f).height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
