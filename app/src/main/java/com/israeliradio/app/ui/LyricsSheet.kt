@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** What is known about the place in the song, for the line above the words. */
-private enum class Follow { YES, LISTENING, NO }
+internal enum class Follow { YES, LISTENING, NO }
 
 /**
  * The song's words, moving with the music when that can be done right: the times belong to a
@@ -75,6 +75,7 @@ private enum class Follow { YES, LISTENING, NO }
  */
 @Composable
 internal fun LyricsPage(vm: PlayerViewModel, song: SongInfo?, station: Station, playing: Boolean) {
+    if (karaokeOpen) return // (It has the same words, and only one of the two should ask for the place in the song.)
     val ctx = LocalContext.current
     val isFile = station.kind == LocalFiles.KIND
     val key = (song?.key ?: "") + "|" + station.id
@@ -108,12 +109,31 @@ private fun Source(words: Lyrics) = Text(
     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 24.dp, bottom = 32.dp),
 )
 
+/** Where the song is in its words: the line being sung, and whether that is known at all. */
+internal class WordsPlace {
+    var line by mutableIntStateOf(-1); internal set
+    /** Seconds into the song; null: not known. (Read it where only a small part is drawn anew.) */
+    var at by androidx.compose.runtime.mutableStateOf<Double?>(null); internal set
+    internal var follow by mutableStateOf(Follow.LISTENING)
+    /** Your own correction, when the words are a little early or late. */
+    var nudge by mutableDoubleStateOf(0.0); internal set
+    internal var round by mutableIntStateOf(0)
+    val known get() = follow == Follow.YES; val looking get() = follow == Follow.LISTENING
+    fun again() { round++ }
+}
+
+/** Bluetooth is late by the same bit every time: a correction made there is kept for that device. */
+private object WordsShift {
+    private fun key(c: android.content.Context): String? = c.container.outputs.output.value.takeIf { it.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH }?.key
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("words_shift", android.content.Context.MODE_PRIVATE)
+    fun of(c: android.content.Context): Double = key(c)?.let { prefs(c).getFloat(it, 0f).toDouble() } ?: 0.0
+    fun keep(c: android.content.Context, s: Double) { key(c)?.let { prefs(c).edit().putFloat(it, s.toFloat().coerceIn(-3f, 3f)).apply() } }
+}
+
+/** @param lead a line lights up so many seconds before it is sung, so there is time to read it */
 @Composable
-private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, words: Lyrics, playing: Boolean, isFile: Boolean, key: String) {
-    var line by remember(key) { mutableIntStateOf(-1) }
-    var follow by remember(key) { mutableStateOf(if (isFile) Follow.YES else Follow.LISTENING) }
-    // Your own correction, when the words are a little early or late.
-    var nudge by remember(key) { mutableDoubleStateOf(0.0) }
+internal fun rememberWordsPlace(vm: PlayerViewModel, song: SongInfo?, station: Station, words: Lyrics, playing: Boolean, isFile: Boolean, key: String, lead: Double = .2): WordsPlace {
+    val ctx = LocalContext.current; val place = remember(key) { WordsPlace().apply { follow = if (isFile) Follow.YES else Follow.LISTENING; nudge = WordsShift.of(ctx) } }
     val isPlaying by rememberUpdatedState(playing)
     // The place in the song, frame by frame. The count of samples played arrives in small jumps:
     // the shown time runs evenly and is pulled gently towards it.
@@ -129,35 +149,40 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
                 shown = if (shown.isNaN() || abs(at - shown) > 1.0) at else { val s = shown + (if (isPlaying) dt else 0.0); s + (at - s) * .06 }
             }
             val ok = !shown.isNaN() && (words.duration <= 0 || shown < words.duration + 3)
-            follow = if (ok) Follow.YES else if (follow == Follow.YES) Follow.LISTENING else follow
-            // A line lights up just before it is sung, so there is time to read it.
-            line = if (ok) words.lineAt(shown + nudge + .2) else -1
+            place.follow = if (ok) Follow.YES else if (place.follow == Follow.YES) Follow.LISTENING else place.follow
+            place.line = if (ok) words.lineAt(shown + place.nudge + lead) else -1; place.at = if (ok) shown + place.nudge else null
             if (!isPlaying) delay(120)
         }
     }
     // Stations: ask Shazam for the place (up to three times in a row, and again when it was lost: a
     // reconnect, another link), and once more after a minute to stay exact.
-    var round by remember(key) { mutableIntStateOf(0) }
-    if (!isFile) LaunchedEffect(key, words, playing, round) {
+    if (!isFile) LaunchedEffect(key, words, playing, place.round) {
         if (!playing) return@LaunchedEffect
         var tries = 0; var asks = 0; var steady = 0
         while (true) {
             val at = vm.songPosition(song, station)
             if (at != null) {
                 // Over, although the station still shows it.
-                if (words.duration > 0 && at > words.duration + 3) { follow = Follow.NO; return@LaunchedEffect }
+                if (words.duration > 0 && at > words.duration + 3) { place.follow = Follow.NO; return@LaunchedEffect }
                 tries = 0
                 if (steady++ == 12) vm.askSongPosition()
                 delay(5_000); continue
             }
             steady = 0
-            if (tries++ >= 3 || asks++ >= 8 || !vm.askSongPosition()) { follow = Follow.NO; return@LaunchedEffect }
-            follow = Follow.LISTENING
+            if (tries++ >= 3 || asks++ >= 8 || !vm.askSongPosition()) { place.follow = Follow.NO; return@LaunchedEffect }
+            place.follow = Follow.LISTENING
             var waited = 0
             while (waited < 26 && vm.songPosition(song, station) == null) { delay(1_000); waited++ }
         }
     }
 
+    return place
+}
+internal fun WordsPlace.shift(c: android.content.Context, by: Double) { nudge += by; WordsShift.keep(c, nudge) }
+
+@Composable
+private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, words: Lyrics, playing: Boolean, isFile: Boolean, key: String) {
+    val ctx = LocalContext.current; val place = rememberWordsPlace(vm, song, station, words, playing, isFile, key); val line = place.line; val follow = place.follow
     val list = rememberLazyListState()
     val dragged by list.interactionSource.collectIsDraggedAsState()
     // Scrolling by hand stops the words from moving away; they pick up again after a few seconds.
@@ -176,12 +201,12 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
             stringResource(when (follow) { Follow.YES -> R.string.lyrics_following; Follow.LISTENING -> R.string.lyrics_finding; Follow.NO -> R.string.lyrics_not_following }),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
         )
-        if (follow == Follow.NO) TextButton(onClick = { round++ }) { Text(stringResource(R.string.retry)) }
+        if (follow == Follow.NO) TextButton(onClick = { place.again() }) { Text(stringResource(R.string.retry)) }
     }
     // Your own correction: each press moves the words by half a second.
     if (follow == Follow.YES) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { nudge -= .5 }) { Text(stringResource(R.string.lyrics_early)) }
-        FilledTonalButton(onClick = { nudge += .5 }) { Text(stringResource(R.string.lyrics_late)) }
+        FilledTonalButton(onClick = { place.shift(ctx, -.5) }) { Text(stringResource(R.string.lyrics_early)) }
+        FilledTonalButton(onClick = { place.shift(ctx, .5) }) { Text(stringResource(R.string.lyrics_late)) }
     }
     if (follow == Follow.YES) Text(stringResource(R.string.lyrics_shift_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
     Box(Modifier.fillMaxSize()) {

@@ -275,7 +275,8 @@ fun FullPlayer(
     val openFace: (Face) -> Unit = { f -> viewerAt = f.person?.info?.imageUrl }
     val chosenViz by vm.visualizer.collectAsStateWithLifecycle(); val viz = VizMarker.working(LocalContext.current, chosenViz)
     if (vizFull) VizFullScreen(vm) { vizFull = false }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vizFull = false } }
+    if (karaokeOpen) KaraokePage(vm, player, station, song) { karaokeOpen = false }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vizFull = false; karaokeOpen = false } }
     val tabRow: @Composable () -> Unit = { PlayerTabs(tabs, tab, tag) { chosen = it } }
     val songTab: @Composable () -> Unit = { SongTab(vm, player, station, np, song, he, rows, refresh, found, layout) { viewerAt = it } }
 
@@ -606,7 +607,10 @@ private fun LyricsTagChip(tag: LyricsTag, onSelected: Boolean) {
 private fun TabPage(vm: PlayerViewModel, tab: PlayerTab, player: PlayerUi, station: Station, song: SongInfo?, he: Boolean, music: com.israeliradio.app.analysis.MusicState, insightsOn: Boolean) {
     val isFile = station.kind == LocalFiles.KIND
     when (tab) {
-        PlayerTab.LYRICS -> if (song == null && !isFile) MessageBox(stringResource(R.string.lyrics_no_song)) else PageLanguage(he) { Column(Modifier.fillMaxSize()) { LyricsPage(vm, song, station, player.playing) } }
+        PlayerTab.LYRICS -> Column(Modifier.fillMaxSize()) {
+            KaraokeButton { karaokeOpen = true }
+            if (song == null && !isFile) MessageBox(stringResource(R.string.lyrics_no_song)) else PageLanguage(he) { Column(Modifier.fillMaxSize()) { LyricsPage(vm, song, station, player.playing) } }
+        }
         PlayerTab.SCHEDULE -> StationSchedule(station)
         PlayerTab.INSIGHTS -> { val scroll = rememberScrollState(); Column(Modifier.fillMaxSize().boxScroll(scroll).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             when {
@@ -788,6 +792,7 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
             SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
             if (!isFile && !LocalBox.current) SettingsRow(stringResource(R.string.queue_title), stringResource(R.string.queue_desc), R.drawable.ic_skip_next) { page = "queue" }
             if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
+            SettingsRow(stringResource(R.string.karaoke), stringResource(R.string.karaoke_desc), R.drawable.sym_mic) { onClose(); karaokeOpen = true }
             SettingsRow(stringResource(R.string.eq_title), stringResource(R.string.eq_more_desc), R.drawable.ic_tune) { page = "eq" }
             if (!isFile) {
                 SettingsRow(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label, R.drawable.ic_wifi) { page = "quality" }

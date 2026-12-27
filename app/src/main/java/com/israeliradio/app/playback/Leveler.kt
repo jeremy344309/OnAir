@@ -40,14 +40,14 @@ class Leveler(
      * Processes interleaved 16-bit samples in place, in blocks of ~50 ms.
      * [frames] = samples / channels.
      */
-    fun process(samples: ShortArray, channels: Int, count: Int = samples.size) {
+    fun process(samples: ShortArray, channels: Int, count: Int = samples.size, /** what to judge the loudness by, when it isn't [samples] */ heard: ShortArray = samples) {
         val total = count.coerceAtMost(samples.size)
         val block = (sampleRate / 20) * channels
         var i = 0
         while (i < total) {
             val end = minOf(total, i + block)
             var sum = 0.0
-            for (k in i until end) { val s = samples[k] / 32768.0; sum += s * s }
+            for (k in i until end) { val s = heard[k] / 32768.0; sum += s * s }
             val rms = sqrt(sum / (end - i).coerceAtLeast(1))
             val db = if (rms > 1e-9) 20 * log10(rms) else -120.0
             val dt = (end - i).toDouble() / channels / sampleRate
@@ -74,7 +74,8 @@ class Leveler(
 
 /** Plugs the [Leveler] into ExoPlayer's audio pipeline (16-bit PCM only; anything else passes through). */
 @OptIn(UnstableApi::class)
-class LevelerAudioProcessor(val leveler: Leveler) : BaseAudioProcessor() {
+class LevelerAudioProcessor(val leveler: Leveler, private val karaoke: KaraokeCore? = null) : BaseAudioProcessor() {
+    private var at = 0L; private var sent = ShortArray(0)
     private var channels = 2
     private var scratch = ShortArray(0)
 
@@ -92,7 +93,9 @@ class LevelerAudioProcessor(val leveler: Leveler) : BaseAudioProcessor() {
         if (scratch.size < count) scratch = ShortArray(count)
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(scratch, 0, count)
         inputBuffer.position(inputBuffer.position() + count * 2)
-        leveler.process(scratch, channels, count)
+        // (With the singer out it is quieter: that must not turn the rest up.)
+        if (sent.size < count) sent = ShortArray(count); val changed = karaoke?.original(at, sent, count) == true; at += count
+        leveler.process(scratch, channels, count, if (changed) sent else scratch)
         val out = replaceOutputBuffer(count * 2)
         out.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(scratch, 0, count)
         out.position(count * 2)
@@ -101,5 +104,5 @@ class LevelerAudioProcessor(val leveler: Leveler) : BaseAudioProcessor() {
         if (inputBuffer.hasRemaining()) inputBuffer.position(inputBuffer.limit())
     }
 
-    override fun onFlush() { /* keep the level across seeks; reset happens on station change */ }
+    override fun onFlush() { at = 0 /* keep the level across seeks; reset happens on station change */ }
 }

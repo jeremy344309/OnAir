@@ -1551,4 +1551,23 @@
     <string name="mi_from">מוצא האמן</string>
     <string name="viz_mood_fmt">אווירה %s</string>
     <string name="viz_y_station_place">מאיפה התחנה</string>
+    <string name="karaoke">קריוקי</string>
+    <string name="karaoke_desc">לשיר יחד: קול הזמר נחלש והמילים מוצגות בגדול</string>
+    <string name="karaoke_close">סגירת הקריוקי. התחנה תישמע שוב כרגיל</string>
+    <string name="karaoke_ready">מתכוננים. זה מתחיל מעצמו בעוד כמה שניות.</string>
+    <string name="karaoke_paused">לחצו על נגינה כדי להתחיל.</string>
+    <string name="karaoke_out">כמעט בלי זמר</string>
+    <string name="karaoke_soft">זמר חלש</string>
+    <string name="karaoke_soft_for">כדי לעקוב</string>
+    <string name="karaoke_full">כרגיל</string>
+    <string name="karaoke_full_for">ללא שינוי</string>
+    <string name="karaoke_out_now">קול הזמר הוחלש ככל האפשר. ייתכן שמעט ממנו עדיין נשמע.</string>
+    <string name="karaoke_soft_now">הזמר נשמע חלש ברקע, כדי שיהיה קל לעקוב.</string>
+    <string name="karaoke_full_now">הצליל כמו שהתחנה משדרת אותו.</string>
+    <string name="karaoke_talk">מישהו מדבר, ולכן הקול חזר. הוא ייחלש שוב כשהמוזיקה תחזור.</string>
+    <string name="karaoke_slow">המכשיר הזה איטי מדי מכדי להחליש את הזמר. המילים עובדות כרגיל.</string>
+    <string name="karaoke_broken">החלשת הזמר לא עובדת במכשיר הזה. המילים עובדות כרגיל.</string>
+    <string name="karaoke_no_words">לא נמצאו מילים לשיר הזה. קול הזמר עדיין מוחלש.</string>
+    <string name="karaoke_no_song">המילים יופיעו כשיתחיל שיר.</string>
+    <string name="karaoke_still">למילים האלה אין זמנים, ולכן הן לא זזות מעצמן.</string>
 </resources>
