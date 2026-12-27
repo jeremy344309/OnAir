@@ -11,6 +11,7 @@
   {"on": "update24", "from": "v2.4.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
   {"on": "update25", "from": "v2.5.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
   {"on": "update26", "from": "v2.6.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
+  {"on": "update27", "from": "v2.7.0", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.UpdatedAppTest", "size": "1080x2424", "density": 420},
   {"on": "layouts", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.LayoutsTest", "size": "1080x2424", "density": 420},
   {"on": "new14s", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build260DeviceTest#pictures", "size": "1080x2424", "density": 420, "gpu": "swangle_indirect", "limit": 1200},
   {"on": "newmap", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build260DeviceTest#map", "size": "1080x2424", "density": 420, "limit": 1200},
