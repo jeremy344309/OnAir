@@ -65,6 +65,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** The tests put made-up words here, and where in them the song is. */
+internal var testWords: Lyrics? = null
+internal var testSongAt: (() -> Double)? = null
+
 /** What is known about the place in the song, for the line above the words. */
 internal enum class Follow { YES, LISTENING, NO }
 
