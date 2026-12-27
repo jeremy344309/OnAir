@@ -43,6 +43,7 @@ import com.israeliradio.app.ui.CoverAndPeople
 import com.israeliradio.app.ui.CreditRow
 import com.israeliradio.app.ui.Face
 import com.israeliradio.app.ui.HostPictures
+import com.israeliradio.app.ui.isLarge
 import com.israeliradio.app.ui.PicturesChoice
 import com.israeliradio.app.ui.PlayerLayout
 import com.israeliradio.app.ui.PlayerRoom
@@ -52,7 +53,7 @@ import com.israeliradio.app.ui.roleText
 
 /** Test builds only: the player's arrangements with invented people and drawn faces, in any screen size and text size. */
 class ShowcaseActivity : ComponentActivity() {
-    data class Show(val layout: PlayerLayout = PlayerLayout.ROW, val people: Int = 4, val he: Boolean = false, val text: Float = 1f, val width: Int = 390, val height: Int = 844, val look: String = "NIGHT", val searching: Boolean = false, val page: String = "player")
+    data class Show(val layout: PlayerLayout = PlayerLayout.ROW, val people: Int = 4, val he: Boolean = false, val text: Float = 1f, val width: Int = 390, val height: Int = 844, val look: String = "NIGHT", val searching: Boolean = false, val page: String = "player", val moving: com.israeliradio.app.ui.VisualizerStyle = com.israeliradio.app.ui.VisualizerStyle.BARS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,21 +77,23 @@ class ShowcaseActivity : ComponentActivity() {
             .mapIndexed { i, p -> Face((if (s.he) HE else EN)[FACES.indexOf(FACES.first { it.name == p.name })], roleText(p, s.he), face(i), p.host, p) }.let { l -> l.take(s.layout.places.coerceAtLeast(if (s.page == "host") 2 else 0)) }
         Column(Modifier.fillMaxWidth().padding(top = 44.dp, bottom = 10.dp).height(44.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("Harbor FM", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary); Text(if (s.he) "תוכנית הבוקר" else "Morning show", style = MaterialTheme.typography.labelSmall) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val room = PlayerRoom(maxWidth, maxHeight, s.text, strip = true, file = false); val all = maxHeight; val d = LocalDensity.current
+            val room = PlayerRoom(maxWidth, maxHeight, s.text, s.moving, file = false); val all = maxHeight; val d = LocalDensity.current
             val title: @androidx.compose.runtime.Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (s.page == "host") Text(if (s.he) "העיר בשמונה" else "The City at Eight", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     else { SongTitle(SongInfo("Noa Arbel", if (s.he) "סירות נייר" else "Paper Boats", year = 2019), s.he); Text(if (s.he) "נועה ארבל" else "Noa Arbel", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-            val cover: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { z, on -> Column { Box(Modifier.size(z).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF4A259)), contentAlignment = Alignment.BottomCenter) { if (on) Buttons() }; if (on) Box(Modifier.padding(top = 8.dp).size(z, 26.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .3f))) } }
+            val cover: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { z, _ -> Box(Modifier.size(z).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF4A259))) }
+            val moving: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp) -> Unit = { h -> Column { Box(Modifier.width(maxWidth - 12.dp).height(h).clip(RoundedCornerShape(20.dp)).background(Color(0xFF14122B))); if (s.moving.isLarge) Spacer(Modifier.height(42.dp)) } }
             Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (s.page == "host") { HostPictures(faces, room, s.he) {}; Box(Modifier.padding(vertical = 12.dp)) { Buttons() }; title() }
-                else CoverAndPeople(s.layout, room, faces, s.searching, s.he, cover = cover, buttons = { Buttons() }, title = title) {}
+                if (s.page == "host") { HostPictures(faces, room, s.he) {}; Spacer(Modifier.height(10.dp)); moving(com.israeliradio.app.ui.hostSizes(room, faces.size).moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
+                else CoverAndPeople(s.layout, room, faces, s.searching, s.he, cover = cover, moving = moving, title = title) {}
                 Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).onGloballyPositioned { below = with(d) { (all - (it.positionInParent().y + it.size.height).toDp()).value } }, contentAlignment = Alignment.CenterStart) { Text(if (s.he) "  שיר    מילים    תובנות    לוח" else "  Song    Lyrics    Insights    Schedule", maxLines = 1) }
                 Box(Modifier.padding(horizontal = 20.dp)) { SongCredits(if (s.he) listOf(CreditRow("אלבום", emptyList(), "נמל קטן", true), CreditRow("כותבים נוספים", listOf(SongPerson("תום גליל")))) else listOf(CreditRow("Album", emptyList(), "Small Harbor", true), CreditRow("Other writers", listOf(SongPerson("Tom Galil")))), s.he, true, true, {}, {}) }
             }
         }
+        Box(Modifier.fillMaxWidth().height(66.dp).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) { Buttons() }
         Box(Modifier.fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainer))
     }
 

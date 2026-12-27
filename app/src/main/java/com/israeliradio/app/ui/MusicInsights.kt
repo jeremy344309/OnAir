@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -159,6 +160,11 @@ private fun InsightsCard(vm: PlayerViewModel, music: MusicState, song: SongInfo?
                     // Each opens a page about that label: what it means and why it was shown.
                     chips.forEach { (text, t) -> Tag(text, onClick = { topic = t }, about = topicAbout(t, hebrew)) }
                 }
+            }
+            // From outside the sound: the language, and where the artist is from.
+            val known by vm.songTraits.collectAsStateWithLifecycle(); if (song != null && known.key == song.key) {
+                known.language?.let { Line(stringResource(R.string.mi_language), languageName(it, hebrew)) }
+                known.place?.takeIf { it.isNotBlank() }?.let { Line(stringResource(R.string.mi_from), it + known.country?.let { x -> " " + flagOf(x) }.orEmpty()) }
             }
             // Something is left out in the short view only when there is a lot.
             if (shown.size > 4 || chips.size > 4) TextButton(

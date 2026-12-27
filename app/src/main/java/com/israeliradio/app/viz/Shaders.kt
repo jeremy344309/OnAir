@@ -2,42 +2,7 @@ package com.israeliradio.app.viz
 
 /** The small programs that run on the graphics chip. Lengths are parts of the picture's smaller side; T is time, L M E the low, middle and high sounds. */
 internal object Shaders {
-    const val COMMON = """precision highp float;float ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
-uniform vec2 R;uniform float T,HIT,DAY,HI;
-float H(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec3 pal(vec3 night,vec3 dusk,vec3 dawn){return DAY<.5?mix(dusk,night,ss(0.,1.,DAY*2.)):mix(night,dawn,ss(0.,1.,DAY*2.-1.));}
-vec3 hor(){return pal(vec3(.16,.24,.52),vec3(1.,.50,.30),vec3(1.,.66,.56));}
-vec3 sky(float y){vec3 top=pal(vec3(.015,.02,.09),vec3(.10,.05,.24),vec3(.12,.20,.46)),mid=pal(vec3(.07,.08,.28),vec3(.50,.16,.42),vec3(.52,.40,.66));y=clamp(y,0.,1.);return mix(mix(hor(),mid,ss(0.,.32,y)),top,ss(.22,1.,y));}
-vec3 sunc(){return pal(vec3(.80,.90,1.),vec3(1.,.80,.50),vec3(1.,.90,.68));}"""
     const val SKY_V = "attribute vec4 v;void main(){gl_Position=vec4(v.xy,.9999,1.);}"
-    const val SKY_F = """uniform float HZ;uniform vec4 S;
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+vec2(1,1)),f.x),f.y);}
-void main(){vec2 u=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);float y=u.y-HZ,ay=abs(y);if(y<0.){u.x+=sin(ay*160.-T*3.)*.006*(1.-ay);}
-vec3 c=sky(ay*1.25);float night=1.-abs(DAY*2.-1.);vec2 sp=vec2(S.x,S.y);float d=length(vec2(u.x,ay)-sp);
-vec3 sc=sunc();float mo=ss(.35,.75,night);float disc=ss(S.z+.004,S.z-.004,d);float crat=mo*(.75+.25*n2(vec2(u.x,ay)*26.+3.));c=mix(c,sc*mix(1.,crat,mo),disc);
-c+=sc*(.030+.02*HIT)/(d*d*7.+.05)*mix(1.,.45,mo);
-vec2 q=floor(vec2(u.x,ay)*95.);float h=H(q);vec2 f=fract(vec2(u.x,ay)*95.)-.5;c+=step(.975,h)*ss(.34,.0,length(f))*(.5+.5*sin(T*2.+h*300.))*ss(.10,.45,ay)*(.25+.9*night)*(1.-disc);
-float au=0.;for(int i=0;i<3;i++){float k=float(i);float yy=.30+.09*k+.05*sin(u.x*(2.6+k)+T*(.25+.07*k)+k*2.)+.03*n2(vec2(u.x*5.+T*.3,k));float e=ay-yy;au+=ss(.22,.0,e)*ss(-.012,.012,e)*(.55+.45*n2(vec2(u.x*34.+k*9.,T*.7)));}
-c+=mix(vec3(.10,.95,.65),vec3(.65,.25,.95),ss(.3,.6,ay))*au*night*HI*.85*(1.-disc);
-float cl=n2(vec2(u.x*2.2-T*.03,ay*13.))*n2(vec2(u.x*5.-T*.05,ay*22.+4.));c+=hor()*ss(.22,.55,cl)*.42*ss(.03,.12,ay)*ss(.42,.18,ay)*(1.-disc*.6);
-float s0=S.w;if(s0<1.&&y>0.){vec2 a=vec2(-.42+s0*.9,.52-s0*.20)-vec2(u.x,ay);vec2 dir=normalize(vec2(.9,-.20));float al=dot(a,dir),pe=length(a-dir*al);c+=vec3(1.)*ss(.004,.0,pe)*ss(.22,.0,al)*step(0.,al)*(1.-s0)*(.4+.6*night);}
-if(y<0.)c=c*.62;gl_FragColor=vec4(c,1);}"""
-    const val LAND_V = """attribute vec4 v;attribute vec3 n;uniform mat4 M;uniform float F,LIFT,SCR;varying vec3 P,N;varying float W;void main(){float z=v.z-SCR,k=v.y>0.?LIFT*(1.+.16*step(.5,v.w)*HIT*ss(-.6,1.8,z)):1.;P=vec3(v.x,v.y*k,z);N=normalize(vec3(n.x*k,1.,n.z*k));W=v.w;gl_Position=M*vec4(P.x,P.y*F,P.z,1.);}"""
-    const val LAND_F = """uniform float F,ZO;varying vec3 P,N;varying float W;
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 a=mod(i,128.),b=mod(i+1.,128.);return mix(mix(H(a),H(vec2(b.x,a.y)),f.x),mix(H(vec2(a.x,b.y)),H(b),f.x),f.y);}
-void main(){if(P.y<.0)discard;float night=1.-abs(DAY*2.-1.);vec3 n=normalize(N);vec2 wp=vec2(P.x,P.z+ZO);float nr=ss(5.,.5,P.z);float g=n2(wp*5.)*.5+n2(wp*13.)*.3+mix(.1,n2(wp*37.)*.2+(n2(wp*90.)-.5)*.35,nr);
-vec3 L=normalize(vec3(.32,.42,.80));float lit=clamp(dot(n,L)*.75+.35,0.,1.);float side=clamp(dot(n,normalize(vec3(-.7,.5,-.5))),0.,1.);
-vec3 low=pal(vec3(.07,.14,.27),vec3(.22,.13,.28),vec3(.17,.24,.28)),rock=pal(vec3(.17,.23,.46),vec3(.55,.22,.38),vec3(.50,.37,.46)),grass=pal(vec3(.06,.26,.32),vec3(.16,.32,.33),vec3(.24,.44,.34));
-vec3 c=mix(mix(low,grass,ss(.0,.25,P.y)*n.y*n.y),rock,ss(.14,.60,P.y+.45*(1.-n.y)));c*=.80+.75*g;
-c=c*(.70+1.75*lit*sunc())+hor()*side*.24+hor()*pow(1.-abs(n.y),2.)*lit*.30;
-float snow=ss(1.15,1.65,P.y+.5*g+.45*n.y-.25);c=mix(c,mix(vec3(.62,.70,.95),sunc(),lit)*(.75+.35*lit),snow*.92);
-c+=mix(vec3(.15,.95,.85),vec3(1.,.55,.25),ss(.4,1.4,P.y))*ss(.55,1.,W)*.85*ss(.045,.0,abs(fract(P.y*4.)-.5))*exp(-P.z*.10);
-float fog=1.-exp(-pow(max(P.z,0.)*.085,1.7));c=mix(c,hor()*1.02,clamp(fog,0.,1.)*.97);if(F<0.)c=c*.62+hor()*.05;gl_FragColor=vec4(c,1);}"""
-    const val WATER_V = "attribute vec4 v;uniform mat4 M;varying vec3 P;void main(){P=v.xyz;gl_Position=M*vec4(v.xyz,1.);}"
-    const val WATER_F = """uniform vec4 S;uniform float ZO;varying vec3 P;
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 a=mod(i,128.),b=mod(i+1.,128.);return mix(mix(H(a),H(vec2(b.x,a.y)),f.x),mix(H(vec2(a.x,b.y)),H(b),f.x),f.y);}
-void main(){float z=P.z+ZO;float a=n2(vec2(P.x*12.,z*21.)+T*.7),b=n2(vec2(P.x*32.,z*53.)-T*.9);float gl=ss(.56,.82,a*.5+b*.55)*ss(.7,4.2,P.z);
-float path=exp(-pow((P.x-S.x*P.z*.55)*1.5,2.));vec3 c=sunc()*gl*(path*1.5+.10)*(1.+.8*HIT);float al=.16+gl*(.22+.6*path);float fog=1.-exp(-pow(max(P.z,0.)*.085,1.7));gl_FragColor=vec4(mix(c+vec3(.02,.05,.10),hor(),fog*.9),mix(al,.95,fog*fog));}"""
     const val FULL_V = "attribute vec4 v;void main(){gl_Position=vec4(v.xy,0.,1.);}"
     const val HEAD = """precision highp float;uniform vec2 R;uniform float T,Z,P,L,M,E;uniform float b[8];uniform vec3 A,B,D;uniform sampler2D C;
 float ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}

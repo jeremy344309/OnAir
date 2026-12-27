@@ -54,7 +54,7 @@ internal class Spectrum(private val n: Int) {
  * One for each picture, used by one thread; only what [wants] asks for is worked out.
  */
 class Hearing(val source: VizSource, private val wants: Set<Want> = emptySet()) {
-    enum class Want { NOTES, SIDES, NEEDLES, WAVE }
+    enum class Want { NOTES, SIDES, NEEDLES, WAVE, TUNE }
     companion object { const val BANDS = 48; const val LOWEST = 36; const val NOTES = 49; private const val N = 2048; private const val LONG = 8192 }
 
     /** Seconds since the last picture. */
@@ -81,23 +81,48 @@ class Hearing(val source: VizSource, private val wants: Set<Want> = emptySet()) 
     private val longSamples by lazy { FloatArray(LONG) }; private val longMags by lazy { FloatArray(LONG / 2) }; private val longFft by lazy { Spectrum(LONG) }
     private val picSamples by lazy { FloatArray(4096) }; private val picMags by lazy { FloatArray(2048) }; private val picFft by lazy { Spectrum(4096) }
     private var count = 0
+    var playing = true; private set
+    /** The song that plays, as far as it is known. */
+    @Volatile var song = SongTraits()
+    /** The leading voice, and where in the song we are (with [Want.TUNE]). */
+    val tune = Tune(); val parts = Parts(); private var hop = 0f
+    /** 1 when a cymbal or a snare cracks, then falling; the bass; what lies where voices are: all quick. */
+    var snap = 0f; private set
+    var bass = 0f; private set
+    var lead = 0f; private set
+    private var usualHigh = 0f; private var busy = 0f; private var usualLead = 0f; private var usualBass = 0f; private val face = FloatArray(20)
+    /** Counts beats, at the song's tempo when that is known, and stays in step with the drums. */
+    var clock = 0.0; private set
+    private var gap = .55f; private var sinceHit = 0f
 
     /** Once a picture. False: nothing is heard (everything sinks to rest). */
     fun next(seconds: Float): Boolean {
         dt = seconds.coerceIn(0.001f, 0.1f); count++; struck = false
-        if (!source.next(dt)) { rest(); return false }
+        playing = source.next(dt); if (!playing) { rest(); return false }
         source.copy(samples, Side.BOTH); fft.of(samples, mags); val rate = source.rate
         val top = min(16_000.0, rate / 2.0 * 0.95)
         for (b in 0 until BANDS) { val level = level(mags, b, top, rate, 512f); val cur = bands[b]; bands[b] = if (level > cur) cur + (level - cur) * min(1f, dt * 28f) else cur - (cur - level) * min(1f, dt * 7f) }
         val k = min(1f, dt * 9)
         low += (average(0, 12) - low) * k; mid += (average(12, 32) - mid) * k; high += (average(32, 48) - high) * k
         val before = hit; hit = beats.next(max(max(bands[1], bands[2]), max(bands[3], bands[4])), dt); struck = hit == 1f && before < 1f
+        if (Want.TUNE in wants) follow(rate)
         if (Want.SIDES in wants) { val l = count % 2 == 0; source.copy(samples, if (l) Side.LEFT else Side.RIGHT); fft.of(samples, mags); val out = if (l) left else right
             for (b in 0 until BANDS) { val level = level(mags, b, 16_000.0, rate, 512f); out[b] += (level - out[b]) * min(1f, dt * 2 * (if (level > out[b]) 24f else 6f)) } }
         if (Want.NEEDLES in wants) { source.copy(vl, Side.LEFT); source.copy(vr, Side.RIGHT); swing(vl, 0); swing(vr, 1) }
         if (Want.WAVE in wants) wave()
         if (Want.NOTES in wants && count % 2 == 0) { source.copy(longSamples, Side.BOTH); longFft.of(longSamples, longMags); findNotes(rate, dt * 2) }
         return true
+    }
+
+    private fun follow(rate: Int) {
+        val h = average(39, 48); if (h > usualHigh + .055f) { if (snap < .5f) busy += 1f; snap = 1f } else snap = max(0f, snap - dt * 5.5f); usualHigh += (h - usualHigh) * min(1f, dt * 6)
+        // Measured against what is usual in this song: loud mixes would otherwise always be at the top.
+        val b = average(0, 11); usualBass += (b - usualBass) * min(1f, dt * .35f); val l = average(16, 34); usualLead += (l - usualLead) * min(1f, dt * .35f); bass += ((.5f + (b - usualBass) * 2.6f).coerceIn(0f, 1f) * min(1f, b * 3) - bass) * min(1f, dt * 16); lead += ((.5f + (l - usualLead) * 3f).coerceIn(0f, 1f) * min(1f, l * 3) - lead) * min(1f, dt * 16)
+        sinceHit += dt; if (struck) { if (sinceHit in .3f..1.2f) gap += (sinceHit - gap) * .12f; sinceHit = 0f; busy += 1f }; busy *= 1 - min(1f, dt * .5f)
+        clock += dt * (song.bpm?.let { it / 60 } ?: (1 / gap)); if (struck) { val off = clock - Math.round(clock); clock -= off * .16 }
+        hop += dt; if (hop >= .030f) { source.copy(longSamples, Side.BOTH, -LONG / 2f / rate); longFft.of(longSamples, longMags); tune.listen(longMags, rate, LONG, hop, when (song.voice) { Voice.MAN -> 230.0; Voice.WOMAN -> 370.0; else -> 330.0 }); hop = 0f }
+        for (i in 0 until 8) { var x = 0f; for (k in 0 until 6) x += bands[i * 6 + k]; face[i] = x / 6 }; for (i in 8 until 20) face[i] *= 1 - min(1f, dt); if (tune.heard) face[8 + tune.tone] += dt
+        parts.next(dt, (low + mid + high) / 3, high / (low + mid + .05f), busy, b, face, struck)
     }
 
     private fun average(a: Int, b: Int): Float { var s = 0f; for (i in a until b) s += bands[i]; return s / (b - a) }
@@ -140,7 +165,7 @@ class Hearing(val source: VizSource, private val wants: Set<Want> = emptySet()) 
     private fun rest() {
         fun sink(a: FloatArray, by: Float) { for (i in a.indices) a[i] = max(0f, a[i] - dt * by) }
         sink(bands, 1.5f); sink(left, 1.5f); sink(right, 1.5f); sink(notes, 2f); sink(hot, 2f); needles[0] *= 1 - min(1f, dt * 5); needles[1] *= 1 - min(1f, dt * 5); speed.fill(0f)
-        low = max(0f, low - dt); mid = max(0f, mid - dt); high = max(0f, high - dt); hit = max(0f, hit - dt * 3); for (i in waveL.indices) { waveL[i] *= .8f; waveR[i] *= .8f }
+        snap = max(0f, snap - dt * 3); bass = max(0f, bass - dt * 2); lead = max(0f, lead - dt * 2); if (Want.TUNE in wants) tune.rest(dt); low = max(0f, low - dt); mid = max(0f, mid - dt); high = max(0f, high - dt); hit = max(0f, hit - dt * 3); for (i in waveL.indices) { waveL[i] *= .8f; waveR[i] *= .8f }
     }
 }
 

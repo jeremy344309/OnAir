@@ -329,6 +329,12 @@ object WikiInfobox {
     /** Words that come from citations or websites, never people. */
     private val NOT_NAMES = setOf("הערה", "אקו\"ם", "אקום", "באתר", "ynet", "וואלה", "mako", "שירונט", "זמרשת", "אתר", "קישור", "ארכיון")
 
+    /** "קיי בן סלמון ו": the "and" before a name that was a link. */
+    internal val HANGING_AND = Regex("\\s+ו[-־]?$")
+    /** Where a tune is from, written where its composer should be: a folk tune, not somebody's name. */
+    internal val ORIGINS = setOf("עממי", "לחן עממי", "ספרדי", "ספרדית", "רוסי", "תימני", "יווני", "ערבי", "חסידי", "פולני", "ארגנטינאי", "איטלקי", "צרפתי", "אוקראיני", "בולגרי", "תורכי", "טורקי", "מסורתי", "traditional", "trad.", "trad", "folk", "folk song", "spanish", "russian", "greek")
+    internal fun realName(n: String): Boolean = n.trim().trim('(', ')', '.').lowercase() !in ORIGINS
+
     /** Names from a credits field: link texts if any, otherwise a comma/line separated list. */
     fun names(value: String?): List<String> {
         if (value.isNullOrBlank()) return emptyList()
@@ -343,7 +349,7 @@ object WikiInfobox {
             .replace(Regex("\\{\\{[^{}]*\\}\\}"), " ")
             .replace("}}", "\n").replace("{{", "\n")
             .split(Regex("<br\\s*/?>|\\n|\\*|,|;|\\|| and | & ", RegexOption.IGNORE_CASE))
-            .map { it.trim().trim('\'', '"', '(', ')', '-', '–') }
+            .map { it.trim().trim('\'', '"', '(', ')', '-', '–').trim().replace(HANGING_AND, "") }
             .filter { it.length in 2..60 && !it.contains('=') && it.any { c -> c.isLetter() } }
             .filterNot { w -> w in setOf("ו", "בהשתתפות", "featuring", "feat.", "with", "עם") }
             .map { it.replace(Regex("\\s+"), " ") }

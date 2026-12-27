@@ -129,7 +129,9 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
 
     /** Names a store sent without spaces are dropped (and looked up again) instead of shown. */
     private fun cleaned(s0: SongInfo): SongInfo {
-        val s = s0.copy(lyricists = joinSuffixes(s0.lyricists), composers = joinSuffixes(s0.composers), writers = joinSuffixes(s0.writers))
+        // (Kept from earlier versions: a hanging "and" after a name, and the origin of a tune in place of its composer.)
+        fun real(l: List<Person>) = joinSuffixes(l).map { p -> p.copy(he = p.he?.replace(WikiInfobox.HANGING_AND, "")) }.filter { p -> listOfNotNull(p.he, p.en).all { WikiInfobox.realName(it) } }
+        val s = s0.copy(lyricists = real(s0.lyricists), composers = real(s0.composers), writers = real(s0.writers))
         val badAlbum = spacelessHebrew(s.album)
         val badTitle = spacelessHebrew(s.titleHe) && !spacelessHebrew(s.title)
         val badArtist = spacelessHebrew(s.artistHe) && !spacelessHebrew(s.artist)

@@ -24,6 +24,8 @@ data class MusicSummary(
     val groups: Map<String, Float> = emptyMap(),
     /** Themes/moods like "energetic", "romantic", best first. */
     val themes: List<Scored> = emptyList(),
+    /** The moods the moving pictures follow, however weak they are. */
+    val feel: Map<String, Float> = emptyMap(),
     val happy: Float? = null,
     val sad: Float? = null,
     val relaxed: Float? = null,
@@ -301,6 +303,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
             instruments = instruments,
             groups = groups,
             themes = top("mtg_jamendo_moodtheme", 4, 0.06f),
+            feel = FEEL.mapNotNull { w -> prob("mtg_jamendo_moodtheme", w)?.let { w to round3(it) } }.toMap(),
             happy = prob("mood_happy", "happy"), sad = prob("mood_sad", "sad"), relaxed = prob("mood_relaxed", "relaxed"),
             aggressive = prob("mood_aggressive", "aggressive"), party = prob("mood_party", "party"),
             danceable = prob("danceability", "danceable"), acoustic = prob("mood_acoustic", "acoustic"),
@@ -321,6 +324,7 @@ class ProfileAccumulator(private val styleLabels: List<String>, private val head
     private fun round3(v: Float) = kotlin.math.round(v * 1000f) / 1000f
 
     companion object {
+        private val FEEL = listOf("romantic", "love", "melancholic", "sad", "calm", "relaxing", "meditative", "soft", "dark", "children")
         private const val ROLL_YAMNET = 24
         private const val ROLL_TONES = 6
         private const val BUCKET_S = 5f

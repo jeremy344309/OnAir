@@ -167,7 +167,7 @@ fun PersonPicture(name: String, picture: Any?, modifier: Modifier, alignment: Al
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
         val size = minOf(maxWidth, maxHeight)
         if (!seen) Text(remember(name) { personInitials(name) }, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold, fontSize = with(LocalDensity.current) { (size * .36f).toSp() }, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
-        links.getOrNull(at)?.let { p -> AsyncImage(p, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment, onSuccess = { seen = true }, onError = { photoFailed((p as? String)?.takeIf { at == links.lastIndex }, it.result.throwable); at++ }) }
+        links.getOrNull(at)?.let { p -> AsyncImage(p, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment, onSuccess = { seen = true }, onError = { if (at == links.lastIndex) photoFailed(picture as? String, it.result.throwable); at++ }) }
     }
 }
 

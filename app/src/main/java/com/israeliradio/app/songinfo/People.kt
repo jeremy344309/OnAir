@@ -72,7 +72,13 @@ data class PersonInfo(
     val deezerTried: Boolean = false,
     /** Israeli (citizenship, or a band from Israel) according to Wikidata. */
     val israeli: Boolean = false,
+    /** Where a performer is from: Wikidata's numbers of the country and the city. */
+    val countryId: String? = null,
+    val cityId: String? = null,
 )
+
+/** Where a performer is from: the country's two letters, and the city's name. */
+data class Home(val country: String?, val cityHe: String?, val cityEn: String?, val group: Boolean)
 
 /** What is known about the song a name is credited on: enough to tell a namesake band apart. */
 data class SongHint(val hebrew: Boolean, val year: Int? = null) {
@@ -129,7 +135,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(dir, "people_cache_v6.json") // new version: re-checks everyone (stricter band and full names)
+    private val file = File(dir, "people_cache_v7.json") // new version: re-checks everyone (other names of a person must be whole ones; where performers are from)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -494,7 +500,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val oneWord = normalizeName(original).split(' ').size == 1
             val fitting = if (oneWord && !hostOnly) jobs - weakJobs else jobs
             if (human && claims.ids("P106").none { it in fitting }) continue
-            val labels = listOfNotNull(e.label("he"), e.label("en")) + e.aliases("he") + e.aliases("en")
+            // (Someone's other names count only when they are the same whole name: a writer born "Ben Harper Lee" isn't the singer Ben Harper.)
+            val labels = listOfNotNull(e.label("he"), e.label("en")) + (e.aliases("he") + e.aliases("en")).filter { group || wholeAlias(q, it) || wholeAlias(original, it) }
             if (labels.none { nameMatches(q, it) || nameMatches(original, it) }) continue
             // A one-word name must be what the person is called, not one of many other names listed for them.
             if (oneWord && human && listOfNotNull(e.label("he"), e.label("en"), (e["sitelinks"] as? JsonObject)?.let { (it["hewiki"] as? JsonObject)?.s("title") })
@@ -514,6 +521,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
                 nameHe = e.label("he")?.let(::stripQualifier), nameEn = e.label("en")?.let(::stripQualifier), imageUrl = image, isGroup = group,
                 born = claims.date(if (human) "P569" else "P571"), died = claims.date(if (human) "P570" else "P576"),
                 israeli = "Q801" in claims.ids("P27") || "Q801" in claims.ids("P495"),
+                countryId = (claims.lasting(if (human) "P27" else "P495") + claims.lasting("P495")).let { l -> l.firstOrNull { it == "Q801" } ?: l.firstOrNull { it in COUNTRIES } ?: l.firstOrNull() },
+                cityId = (claims.lasting("P740") + claims.lasting("P19")).firstOrNull(),
             )
         }
         return null
@@ -532,6 +541,22 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             if (isTemporary(e)) trouble?.failed = true
             throw e
         }
+    }
+
+    /** Where the song's performer is from, for the moving pictures and the insights. Asked for once; null: not known. */
+    suspend fun home(song: SongInfo): Home? {
+        val p = forSong(song, song.inHebrew).firstOrNull { it.performer }?.info?.takeIf { it.found } ?: return null
+        if (p.countryId == null && p.cityId == null) return null
+        val key = "home:${p.countryId}:${p.cityId}"; val old = cacheGet(key)?.takeIf { System.currentTimeMillis() - it.checkedAt < 180 * 24 * 3600_000L }
+        val at = old ?: run {
+            suspend fun claim(q: String, pid: String): List<String> = (get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetclaims", "entity" to q, "property" to pid, "format" to "json"))["claims"] as? JsonObject)?.let { it.lasting(pid) + it.strings(pid) }.orEmpty()
+            val iso = p.countryId?.let { COUNTRIES[it] ?: claim(it, "P297").firstOrNull { c -> c.length == 2 } }
+            // The city only when it lies in that country: born somewhere else says little about the music.
+            val city = p.cityId?.takeIf { p.countryId == null || p.countryId in claim(it, "P17") || COUNTRIES[p.countryId] == "GB" }
+            val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
+            PersonInfo(query = key, found = true, qid = iso, nameHe = names?.label("he")?.let(::stripQualifier), nameEn = names?.label("en")?.let(::stripQualifier), checkedAt = System.currentTimeMillis()).also { cachePut(key, it) }
+        }
+        return Home(at.qid, at.nameHe, at.nameEn, p.isGroup)
     }
 
     /** What came of asking for someone's dates. */
@@ -615,6 +640,10 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
                 // Wikidata marks wrong old values "deprecated" and the best one "preferred".
                 ?.filter { it.s("rank") != "deprecated" }?.sortedByDescending { it.s("rank") == "preferred" }
                 ?.mapNotNull { (it["mainsnak"] as? JsonObject)?.get("datavalue") as? JsonObject }.orEmpty()
+
+        /** Those that still hold (no end date), the best one first. */
+        private fun JsonObject.lasting(pid: String): List<String> = (this[pid] as? JsonArray)?.mapNotNull { it as? JsonObject }?.filter { it.s("rank") != "deprecated" && (it["qualifiers"] as? JsonObject)?.containsKey("P582") != true }?.sortedByDescending { it.s("rank") == "preferred" }
+            ?.mapNotNull { (((it["mainsnak"] as? JsonObject)?.get("datavalue") as? JsonObject)?.get("value") as? JsonObject)?.s("id") }.orEmpty()
 
         private fun JsonObject.ids(pid: String): List<String> = values(pid).mapNotNull { (it["value"] as? JsonObject)?.s("id") }
 
@@ -785,6 +814,16 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             if (long.filter { it in short } != short) return false
             return (long.first() == short.first() && long.last() == short.last()) || (long - short.toSet()).all { it in DESCRIPTORS || it == "the" }
         }
+
+        /** The same name, or one with more words in the middle: never one that goes on after it. */
+        fun wholeAlias(query: String, alias: String): Boolean {
+            val a = normalizeName(query).split(" ").filter { it.isNotEmpty() }; val b = normalizeName(alias).split(" ").filter { it.isNotEmpty() }
+            return a.isNotEmpty() && b.isNotEmpty() && (a == b || a.size > 1 && b.size > 1 && a.first() == b.first() && a.last() == b.last() && nameMatches(query, alias))
+        }
+
+        /** Wikidata's countries that artists come from most, so that nothing has to be asked for them. */
+        private val COUNTRIES = ("Q801 IL Q30 US Q145 GB Q21 GB Q22 GB Q25 GB Q26 GB Q142 FR Q183 DE Q38 IT Q29 ES Q45 PT Q55 NL Q29999 NL Q31 BE Q39 CH Q40 AT Q34 SE Q20 NO Q35 DK Q756617 DK Q33 FI Q189 IS Q27 IE Q16 CA Q408 AU Q664 NZ Q17 JP Q884 KR Q148 CN Q668 IN Q155 BR Q96 MX Q414 AR Q739 CO Q298 CL Q419 PE Q241 CU Q766 JM Q786 DO Q1183 PR " +
+            "Q159 RU Q212 UA Q36 PL Q213 CZ Q28 HU Q218 RO Q219 BG Q41 GR Q229 CY Q43 TR Q79 EG Q1028 MA Q948 TN Q262 DZ Q258 ZA Q1033 NG Q117 GH Q1041 SN Q912 ML Q114 KE Q115 ET Q822 LB Q810 JO Q805 YE Q796 IQ Q794 IR Q878 AE Q230 GE Q399 AM").split(' ').chunked(2).associate { it[0] to it[1] }
 
         fun nameMatches(query: String, label: String): Boolean {
             val a = normalizeName(query.replace(NICKNAME, " ")); val b = normalizeName(label.replace(NICKNAME, " "))

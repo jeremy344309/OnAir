@@ -60,9 +60,9 @@ class Build230Test {
     }
 
     @Test fun sizesFitThePhone() {
-        fun room(w: Int, h: Int, t: Float = 1f, strip: Boolean = true) = PlayerRoom(w.dp, h.dp, t, strip, false)
+        fun room(w: Int, h: Int, t: Float = 1f, v: com.israeliradio.app.ui.VisualizerStyle = com.israeliradio.app.ui.VisualizerStyle.BARS) = PlayerRoom(w.dp, h.dp, t, v, false)
         assertEquals(PlayerLayout.ROW, layoutFor(PlayerLayout.AROUND, room(360, 600), 4)); assertEquals(PlayerLayout.AROUND, layoutFor(PlayerLayout.AROUND, room(390, 680), 4)); assertEquals(PlayerLayout.LIST, layoutFor(PlayerLayout.ROW, room(390, 680, 1.3f), 4)); assertEquals(PlayerLayout.ROW, layoutFor(PlayerLayout.ROW, room(390, 680, 1.3f), 2))
-        for (w in listOf(360, 390, 412)) for (h in listOf(420, 560, 680, 760)) for (n in 0..4) { val z = rowSizes(room(w, h), n, false); assertTrue("$w×$h: ${z.cover}", z.cover >= 177.dp && z.cover <= (w - 64).dp); assertTrue(z.photo * minOf(n, 4) <= w.dp || n <= 2) }
+        for (w in listOf(360, 390, 412)) for (h in listOf(420, 560, 680, 760)) for (n in 0..4) { val z = rowSizes(room(w, h), n, false); assertTrue("$w×$h: ${z.cover}", z.cover >= 116.dp && z.cover <= (w - 64).dp); assertTrue(z.photo * minOf(n, 4) <= w.dp || n <= 2) }
         // The cover has one size for two people and for four: nothing jumps from song to song.
         assertEquals(rowSizes(room(390, 700), 2, false).cover, rowSizes(room(390, 700), 4, false).cover)
     }

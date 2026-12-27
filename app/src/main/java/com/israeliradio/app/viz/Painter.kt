@@ -19,6 +19,7 @@ internal object Painter {
     /** A picture on the screen. Made and changed on any thread, drawn on the painter's. */
     class Canvas3D(val texture: SurfaceTexture, @Volatile var w: Int, @Volatile var h: Int, val make: (Stage) -> Scene, val source: VizSource, /** the most pixels, and pictures a second */ val pixels: Int, val rate: Int, val onFail: (String) -> Unit) {
         @Volatile var cover = Cover(null); @Volatile var moving = true
+        /** The song that plays, and what is written in its pictures. */ @Volatile var song = SongTraits(); @Volatile var writing: Writing? = null; internal var pace = rate
         /** Draw once more although nothing moves: another cover or size. */ @Volatile var dirty = false
         /** The app was away: its surface may have another size by now. */ @Volatile var renew = false
         internal var surface: EGLSurface? = null; internal var scene: Scene? = null; internal var hearing: Hearing? = null; internal var last = 0L; internal var due = 0L; internal var drawn = 0
@@ -71,7 +72,7 @@ internal object Painter {
     private val frame = Choreographer.FrameCallback { now ->
         ticking = false; if (now < pause) { tick(); return@FrameCallback }
         val began = System.nanoTime()
-        for (c in shown.toList()) if (c.wanted && now >= c.due) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; c.surface?.let { s -> runCatching { EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, s) } }; c.surface = null; c.scene = null; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
+        for (c in (if (shown.size > 1) shown.sortedBy { it.last } else shown.toList())) if (c.wanted && now >= c.due && (shown.size == 1 || System.nanoTime() - began < 14_000_000L)) try { paint(c, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message}"); shown -= c; c.surface?.let { s -> runCatching { EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, s) } }; c.surface = null; c.scene = null; if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); c.onFail(e.message ?: e.javaClass.simpleName) }
         // On a weak chip several pictures at once could take all of it: then it rests as long as it drew, so that everything else gets its turn.
         val took = System.nanoTime() - began; pause = if (took > 14_000_000L) System.nanoTime() + minOf(took, 400_000_000L) else 0
         tick()
@@ -86,14 +87,16 @@ internal object Painter {
         if (w != c.sizeW || h != c.sizeH) { c.sizeW = w; c.sizeH = h; c.texture.setDefaultBufferSize(w, h); EGL14.eglMakeCurrent(display, idle, idle, context); EGL14.eglDestroySurface(display, s); c.surface = null; return paint(c, now) }
         if (!EGL14.eglMakeCurrent(display, s, s, context)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) { free(); return }; error("surface unusable") }
         val scene = c.scene ?: c.make(stage).also { c.scene = it }; val ear = c.hearing ?: Hearing(c.source, scene.wants).also { c.hearing = it }
-        val began = System.nanoTime(); val dt = if (c.last == 0L || now - c.last > 500_000_000L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.rate - 3_000_000L
-        ear.next(dt); scene.draw(w, h, ear, c.cover)
+        val began = System.nanoTime(); val dt = if (c.last == 0L || now - c.last > 500_000_000L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.pace - 3_000_000L
+        ear.song = c.song; stage.writing = c.writing; ear.next(dt); scene.draw(w, h, ear, c.cover)
         // (Waits until it is really drawn: only then is it known how hard the chip has to work.)
         android.opengl.GLES20.glFinish()
         if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }
         c.drawn++; val took = System.nanoTime() - began; c.spent += took
-        // Can't it keep up for a second: smaller. Ten good seconds: a little larger again.
-        val late = dt > 1.6f / c.rate || took > 900_000_000L / c.rate; if (late) { c.slow += if (took > 3_000_000_000L / c.rate) 12 else 1; c.good = 0 } else { c.good++; if (c.good > c.rate / 2) c.slow = 0 }
-        if (c.slow > c.rate && c.scale > .45) { c.scale = maxOf(.45, c.scale * .8); c.slow = 0; if (shown.size == 1) usual = c.scale } else if (c.good > c.rate * 10 && c.scale < 1) { c.scale = minOf(1.0, c.scale * 1.12); c.good = 0; if (shown.size == 1) usual = c.scale }
+        // Can't it keep up for a second: fewer pictures a second, then a smaller one. Ten good seconds: a little more again.
+        val late = dt > 1.6f / c.pace || took > 900_000_000L / c.pace; if (late) { c.slow += if (took > 3_000_000_000L / c.pace) 12 else 1; c.good = 0 } else { c.good++; if (c.good > c.pace / 2) c.slow = 0 }
+        if (c.slow > c.pace && c.pace > 30) { c.pace = 30; c.slow = 0; c.good = 0; Diag.log("viz", "${c.scene?.javaClass?.simpleName}: 30 pictures a second here") }
+        else if (c.slow > c.pace && c.scale > .5) { c.scale = maxOf(.5, c.scale * .85); c.slow = 0; if (shown.size == 1) usual = c.scale }
+        else if (c.good > c.pace * 10) { c.good = 0; if (c.scale < 1) { c.scale = minOf(1.0, c.scale * 1.12); if (shown.size == 1) usual = c.scale } else if (c.pace < c.rate && took < 9_000_000L) c.pace = c.rate }
     }
 }
