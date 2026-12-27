@@ -101,9 +101,8 @@ fun VizPanel(vm: PlayerViewModel, player: PlayerUi, song: SongInfo?, station: St
                         .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { if (kotlin.math.abs(drag) > size.width / 6f) latest(if (drag < 0) 1 else -1) }) { _, d -> drag += d } }
                         .clickable(role = Role.Button, onClickLabel = fullLabel) { vizFull = true }, contentAlignment = Alignment.Center,
                 ) {
-                    // Until the first picture is drawn: what it will look like.
-                    if (now.isLarge) Image(painterResource(now.still), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .55f)
                     val cover = rememberNowCover(vm); val rest = vizFull || vizListOpen > 0
+                    if (rest && now.isLarge) Image(painterResource(now.still), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (!rest || !now.isLarge) androidx.compose.runtime.key(now) { val s = now; VizAny(s, vm.visualizerEngine, { TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing && !rest, still, cover, Modifier.fillMaxSize(), pixels = if (box) 300_000 else 460_000, rate = if (box) 30 else 60, guarded = !rest, onFail = { VizMarker.setBroken(ctx, s); if (now == s) vm.setVisualizer(VisualizerStyle.BARS); android.widget.Toast.makeText(ctx, R.string.viz_failed, android.widget.Toast.LENGTH_LONG).show() }) { z -> SongArt(song, station, z, corner = z / 2) } }
                 }
                 Rail(after, true) { go(1) }
@@ -162,8 +161,9 @@ private fun VizLine(vm: PlayerViewModel, style: VisualizerStyle, onWhy: () -> Un
 @Composable
 internal fun VizWhy(vm: PlayerViewModel, style: VisualizerStyle, onClose: () -> Unit) {
     val t by vm.songTraits.collectAsStateWithLifecycle(); val he = isHebrew(); val on by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val unknown = stringResource(R.string.viz_not_known)
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        val at = rememberScrollState(); Column(Modifier.boxScroll(at).verticalScroll(at).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+    val box = LocalBox.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = if (box) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() })) {
+        val at = rememberScrollState(); Column(Modifier.boxScroll(at).verticalScroll(at).padding(horizontal = 20.dp).padding(top = if (box) 20.dp else 0.dp, bottom = 28.dp)) {
             Text(stringResource(style.label), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(stringResource(style.whenTo), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
             if (!style.knowsSong) Text(stringResource(R.string.viz_only_sound_long), style = MaterialTheme.typography.bodyMedium)

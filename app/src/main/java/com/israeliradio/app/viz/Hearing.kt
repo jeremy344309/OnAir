@@ -85,6 +85,8 @@ class Hearing(val source: VizSource, private val wants: Set<Want> = emptySet()) 
     /** The song that plays, as far as it is known. */
     @Volatile var song = SongTraits()
     /** The leading voice, and where in the song we are (with [Want.TUNE]). */
+    /** Nothing moves: what would come little by little is there at once. */
+    var settle = false
     val tune = Tune(); val parts = Parts(); private var hop = 0f
     /** 1 when a cymbal or a snare cracks, then falling; the bass; what lies where voices are: all quick. */
     var snap = 0f; private set

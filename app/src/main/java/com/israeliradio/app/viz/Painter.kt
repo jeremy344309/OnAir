@@ -89,7 +89,7 @@ internal object Painter {
         if (!EGL14.eglMakeCurrent(display, s, s, context)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) { free(); return }; error("surface unusable") }
         val scene = c.scene ?: c.make(stage).also { c.scene = it }; val ear = c.hearing ?: Hearing(c.source, scene.wants).also { c.hearing = it }
         val began = System.nanoTime(); val dt = if (c.last == 0L || now - c.last > 500_000_000L) 1f / 60 else (now - c.last) / 1e9f; c.last = now; c.due = now + 1_000_000_000L / c.pace - 3_000_000L
-        ear.song = c.song; stage.writing = c.writing; ear.next(dt); scene.draw(w, h, ear, c.cover)
+        ear.song = c.song; stage.writing = c.writing; ear.settle = !c.moving; ear.next(dt); scene.draw(w, h, ear, c.cover)
         // (Waits until it is really drawn: only then is it known how hard the chip has to work.)
         android.opengl.GLES20.glFinish()
         c.begun = true; if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }

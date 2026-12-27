@@ -67,7 +67,7 @@ internal class World(private val stage: Stage) {
     fun now(t: SongTraits) = t.look
 
     fun step(s: Hearing, way: Double = 0.0, ahead: Double = 11.0) {
-        val dt = s.dt.toDouble(); time += dt; val t = s.song
+        val dt = s.dt.toDouble(); time += dt; val t = s.song; if (s.settle) first = true
         if (ahead <= 0) { old = t.look; turns.clear() }; val latest = turns.lastOrNull()?.second ?: old; if (first) { old = t.look; turns.clear() } else if (ahead > 0 && t.look != latest) turns += (way + ahead) to t.look; while (turns.size > 1 && turns[1].first < way - 30) { old = turns.removeAt(0).second }
         // Quick and in a major key: lighter, warmer, stronger colors. Slow and minor: darker, bluer, paler. (Palmer and Schloss, 2013.)
         val base = Tone.of.getValue(t.look); val happy = (t.valence + (if (t.tonic == null) 0.0 else if (t.minor) -.18 else .18)).coerceIn(-1.0, 1.0); val sad = max(t.sad.toDouble(), -happy * .7).coerceIn(0.0, 1.0); val love = t.romantic.toDouble(); val part = s.parts.level.toDouble()
@@ -78,7 +78,7 @@ internal class World(private val stage: Stage) {
         fun ease(x: Double, to: Double) = x + (to - x) * e
         air.rain = ease(air.rain, if (t.look == Look.KIDS || t.look == Look.ELECTRONIC) 0.0 else ((sad - .45) / .4).coerceIn(0.0, 1.0)); air.leaves = ease(air.leaves, if (t.look == Look.FOLK) .8 else if (sad > .3 && air.rain < .5) .5 else 0.0); air.petals = ease(air.petals, love); air.mist = ease(air.mist, max(t.calm * .8, sad * .4))
         val wild = if (sad > .4) 0.0 else ((t.energy + .35 * happy - .35) / .5).coerceIn(0.0, 1.0); air.party = ease(air.party, wild * ((part - .55) / .4).coerceIn(0.0, 1.0)); air.glow = ease(air.glow, max(base.night, love * .7)); air.rays = ease(air.rays, max(level(Tool.TRUMPET, Tool.TROMBONE, Tool.HORN), (part - .6).coerceAtLeast(0.0) * 1.5 * (1 - sad))); air.bow = ease(air.bow, if (t.look == Look.KIDS) .9 else 0.0); air.aurora = ease(air.aurora, max(level(Tool.SYNTH), if (t.look == Look.ELECTRONIC) .5 else 0.0) * base.night.coerceAtLeast(.0))
-        val want = t.tonic?.let { keyColor(it) } ?: if (s.tune.heard) keyColor(s.tune.tone) else base.glow; accent = mix(accent, want, min(1.0, dt * (if (t.tonic != null) 1.5 else .8))); energy = ease(energy, t.energy.toDouble())
+        val want = t.tonic?.let { keyColor(it) } ?: if (s.tune.heard) keyColor(s.tune.tone) else base.glow; accent = mix(accent, want, if (first) 1.0 else min(1.0, dt * (if (t.tonic != null) 1.5 else .8))); energy = ease(energy, t.energy.toDouble())
         cast(s); for (i in 0 until 8) { var x = 0f; for (k in 0 until 6) x += s.bands[i * 6 + k]; spectrum[i] = min(1f, x / 6 * 1.1f) }
         flash = max(0.0, flash - dt * 3); first = false
     }
@@ -89,7 +89,7 @@ internal class World(private val stage: Stage) {
         val dt = s.dt.toDouble(); val t = s.song
         for (p in t.cast) if (p.tool !in there) there[p.tool] = 0.0
         for (k in there.keys.toList()) {
-            val p = t.cast.firstOrNull { it.tool == k }; val on = p != null; val x = there.getValue(k) + (if (on) dt / 1.6 else -dt / 2.5); there[k] = x.coerceIn(0.0, 1.0); if (!on && x <= 0) { there.remove(k); plays.remove(k); nod.remove(k); continue }
+            val p = t.cast.firstOrNull { it.tool == k }; val on = p != null; val x = there.getValue(k) + (if (on) dt / 1.6 else -dt / 2.5); there[k] = if (s.settle && on) 1.0 else x.coerceIn(0.0, 1.0); if (!on && x <= 0) { there.remove(k); plays.remove(k); nod.remove(k); continue }
             val quick = when (k) { Tool.DRUMS -> max(s.hit, s.snap * .8f); Tool.CONGAS -> max(s.snap, s.hit * .6f); Tool.BASS, Tool.DOUBLE_BASS -> s.bass; Tool.SYNTH -> .4f + .6f * s.mid; else -> max(s.lead * .75f, s.tune.fresh) }.toDouble()
             val e = (.28 + .72 * (p?.level ?: 0f)) * quick; val was = plays[k] ?: 0.0; plays[k] = was + (e - was) * min(1.0, dt * (if (e > was) 26.0 else 8.0))
         }

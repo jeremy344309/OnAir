@@ -50,7 +50,7 @@ class Build260DeviceTest {
     }
 
     /** Where the picture stands now (0..1 of the screen): found by its name. */
-    private fun placeOf(v: VisualizerStyle): FloatArray { val name = ctx.getString(v.label); val b = s.dev.findObjects(By.desc(name)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds; if (b == null) { s.problem("$v isn't in sight"); return floatArrayOf(.2f, .3f, .8f, .5f) }; val w = s.w.toFloat(); val h = s.h.toFloat(); return floatArrayOf((b.left + 12) / w, (b.top + 12) / h, (b.right - 12) / w, (b.bottom - 12) / h) }
+    private fun placeOf(v: VisualizerStyle): FloatArray { val name = ctx.getString(v.label); fun look() = runCatching { s.fresh(); s.dev.findObjects(By.desc(name)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds }.getOrNull(); val b = look() ?: run { Thread.sleep(2_000); look() }; if (b == null) { s.problem("$v isn't in sight"); return floatArrayOf(.2f, .3f, .8f, .5f) }; val w = s.w.toFloat(); val h = s.h.toFloat(); return floatArrayOf((b.left + 12) / w, (b.top + 12) / h, (b.right - 12) / w, (b.bottom - 12) / h) }
 
     /** One map for radio and TV: flags, a country's channels, the filter, and the way back. */
     @Test fun map() = runBlocking {
@@ -102,11 +102,11 @@ class Build260DeviceTest {
                 if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
                 for (v in VIZ_ORDER.filter { it.isLarge && it !in setOf(VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL) }) {
                     s.log("now $v"); c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
-                    val a = shotNow(); delay(700); val b = shotNow(); val r = placeOf(v); val (d, much) = compare(a, b, r[0], r[1], r[2], r[3]); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
+                    val a = shotNow(); delay(700); val r = placeOf(v); var (d, much) = compare(a, shotNow(), r[0], r[1], r[2], r[3]); for (again in 0..3) if (d <= .15) { delay(1_500); compare(a, shotNow(), r[0], r[1], r[2], r[3]).let { d = it.first; much = it.second } } /* (an emulator draws about one a second) */; s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
             }
             if (box && single) s.step("on the whole screen, by remote") {
-                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if ("Bicycle" in s.focused()) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must("Bicycle" in s.focused(), "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
+                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if (s.focused().let { "Bicycle" in it && "·" !in it }) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must(s.focused().let { "Bicycle" in it && "·" !in it }, "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
                 s.key(RIGHT); s.must(until(4_000) { c.user.visualizer.value == VisualizerStyle.RUNNER }, "right: the next one (${c.user.visualizer.value})"); delay(5_500); s.shot("21_runner"); s.key(RIGHT, 2); delay(5_500); s.shot("21_motorcycle"); s.key(LEFT); delay(500); s.must(c.user.visualizer.value == VisualizerStyle.PLANE, "left: the one before (${c.user.visualizer.value})"); s.key(BACK); delay(1_200); s.must(s.find("Paper Boats", 3_000) != null, "Back leads to the player"); s.log("on: ${s.focused()}"); s.key(BACK); delay(1_000)
             }
             if (!box && single) s.step("on the whole screen") {

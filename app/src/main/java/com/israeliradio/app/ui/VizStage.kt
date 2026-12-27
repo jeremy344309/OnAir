@@ -69,6 +69,7 @@ import com.israeliradio.app.viz.VizSource
 import com.israeliradio.app.viz.VizWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Needs room to be seen well. (The bars are fine in a strip.) */
@@ -130,8 +131,8 @@ internal var vizListOpen by androidx.compose.runtime.mutableIntStateOf(0)
 /** Nothing moves: Android's "Remove animations" is on, or the battery saver. */
 @Composable
 fun rememberStill(): Boolean {
-    val ctx = LocalContext.current
-    val still by produceState(false) { val power = ctx.getSystemService(android.os.PowerManager::class.java); while (true) { value = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || power.isPowerSaveMode; delay(3_000) } }
+    val ctx = LocalContext.current; val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current // (Doesn't look while the app isn't on the screen.)
+    val still by produceState(false) { val power = ctx.getSystemService(android.os.PowerManager::class.java); while (true) { owner.lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }; value = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || power.isPowerSaveMode; delay(3_000) } }
     return still
 }
 
@@ -199,7 +200,7 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
     LaunchedEffect(on, follow?.traits, here) {
         val c = on ?: return@LaunchedEffect; if (!here) return@LaunchedEffect; var seen: Any? = null
         // (One that rests is drawn again only for another song, not for every word played.)
-        follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place); if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now }
+        follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place, it.voice, it.singers, it.talk) + it.cast.map { p -> p.tool }; if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now }
     }
     LaunchedEffect(on, follow?.writing) { on?.let { it.writing = follow?.writing; it.dirty = true; Painter.wake() } }
     // (Whoever goes quickly through the pictures starts none of them on the way. Written down before it starts.)
