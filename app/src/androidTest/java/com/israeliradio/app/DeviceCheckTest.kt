@@ -255,8 +255,8 @@ class DeviceCheckTest {
             delay(1_500)
             ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             delay(2_000)
-            for (style in listOf(com.israeliradio.app.ui.VisualizerStyle.BARS, com.israeliradio.app.ui.VisualizerStyle.MIRROR,
-                com.israeliradio.app.ui.VisualizerStyle.WAVE, com.israeliradio.app.ui.VisualizerStyle.RING)) {
+            for (style in listOf(com.israeliradio.app.ui.VisualizerStyle.BARS, com.israeliradio.app.ui.VisualizerStyle.NEEDLES,
+                com.israeliradio.app.ui.VisualizerStyle.PIANO, com.israeliradio.app.ui.VisualizerStyle.RING)) {
                 c.user.setVisualizer(style)
                 delay(500)
                 ua.executeShellCommand("input tap ${dm.widthPixels / 3} ${(dm.heightPixels * 0.875).toInt()}").close()

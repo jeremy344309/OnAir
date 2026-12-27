@@ -11,12 +11,16 @@ stations. No ads, no accounts.
   [radio-browser.info](https://www.radio-browser.info), plus TuneIn's public
   directory, or your own stream link or playlist file.
 - **Discover:** trending, picks for you, collections and time-of-day rows (hand-picked stations that
-  are checked before each release), genres, languages and a world map of stations. Every country has
+  are checked before each release), genres, languages and a world map of radio stations and TV channels
+  that you can filter by category, language and quality. Every country has
   its own page: its most popular stations, then news, hits, music, sports and religion. Type a
   country's name in the search box to open it.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
   station data are recognised from the audio (Shazam). "Wrong song? Check again" re-checks it.
+- **Moving sound pictures:** fifteen of them, shown live before you choose: from simple bars, a needle meter and a
+  piano that shows the notes to a flight over mountains made of the music, a bicycle ride, a running radio, a plane
+  and a motorcycle at night. Press the one in the player for the whole screen, also on a TV.
 - **Music insights** (Settings → Now playing; on by default): while music plays, the app
   listens on the phone itself and shows the instruments it hears, the style, mood, tempo and
   key, plus a "Music wheel" visualizer. Details from Deezer and MusicBrainz (genres, BPM,

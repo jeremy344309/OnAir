@@ -16,6 +16,8 @@ class AudioTap {
     private val lock = Any()
     private var rate = 0
     private var ring = ShortArray(0)
+    /** Left and right apart, for the moving pictures: about a second and a half. */
+    private var sides = ShortArray(0)
     private var pos = 0
     private var filled = 0
     private var written = 0L
@@ -35,7 +37,7 @@ class AudioTap {
     fun configure(sampleRate: Int): Unit = synchronized(lock) {
         if (sampleRate != rate) {
             rate = sampleRate
-            ring = ShortArray(sampleRate * 14)
+            ring = ShortArray(sampleRate * 14); sides = ShortArray(sampleRate * 3)
         }
         pos = 0; filled = 0; epoch++
         sideSum = 0.0; midSum = 0.0; widthFrames = 0; stereoSideDb = null
@@ -64,6 +66,7 @@ class AudioTap {
                 }
             }
             ring[pos] = (sum / channels).toShort()
+            val s = ((written % (sides.size / 2)) * 2).toInt(); sides[s] = samples[i]; sides[s + 1] = if (channels >= 2) samples[i + 1] else samples[i]
             written++
             pos = (pos + 1) % ring.size
             if (filled < ring.size) filled++
@@ -88,6 +91,19 @@ class AudioTap {
             p = (p + 1) % ring.size
         }
         true
+    }
+
+    /** Whether [n] samples up to number [end] (counted by [framesWritten]) are there. */
+    fun has(end: Long, n: Int): Boolean = synchronized(lock) { rate > 0 && end <= written && end - n >= written - filled }
+
+    /** The samples up to number [end], scaled to -1..1; silence where there are none (any more). */
+    fun copyAt(out: FloatArray, side: com.israeliradio.app.viz.Side, end: Long): Unit = synchronized(lock) {
+        val both = side == com.israeliradio.app.viz.Side.BOTH; val c = if (side == com.israeliradio.app.viz.Side.RIGHT) 1 else 0; val room = if (both) filled else minOf(filled, sides.size / 2)
+        var n = end - out.size
+        for (i in out.indices) {
+            out[i] = if (n < written - room || n >= written || n < 0) 0f else if (both) ring[((pos - (written - n)) % ring.size + ring.size).toInt() % ring.size] / 32768f else sides[((n % (sides.size / 2)) * 2).toInt() + c] / 32768f
+            n++
+        }
     }
 
     /**

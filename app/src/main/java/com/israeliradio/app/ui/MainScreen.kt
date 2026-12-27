@@ -100,13 +100,15 @@ fun MainScreen(vm: PlayerViewModel) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     // Back on another tab goes Home first (instead of closing the app).
     androidx.activity.compose.BackHandler(enabled = tab != Tab.FAVORITES && !showPlayer) { showSettings = false; tab = Tab.FAVORITES }
+    // Back from a channel that was opened on the radio tab's map leads to that map.
+    val radioOnMap = remember { mutableStateOf(false) }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
     LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; if (ctx.container.user.tvTab.value) { nav.watching.value = true; tab = Tab.TV } } }
     val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
-        showTvSettings = false; nav.watching.value = true; tab = Tab.TV
+        nav.back = null; showTvSettings = false; nav.watching.value = true; tab = Tab.TV
     }
     // Turning TV off in Settings also stops it.
     LaunchedEffect(tvOn) { if (!tvOn) tv.stop() }
@@ -128,7 +130,7 @@ fun MainScreen(vm: PlayerViewModel) {
             // The page of the channel being watched has the whole screen.
             if (!onWatchPage) Column {
                 val tvAway = tvState.channel != null
-                if (tvAway) TvMiniBar(onOpen = { showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
+                if (tvAway) TvMiniBar(onOpen = { nav.back = null; showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
                 AnimatedVisibility(visible = player.station != null && (!tvAway || player.wantsToPlay)) {
                     MiniPlayer(
                         vm, player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
@@ -142,7 +144,7 @@ fun MainScreen(vm: PlayerViewModel) {
                     if (t == Tab.BROWSE && tab == t) radioGuide.value = false
                     // Tapping My media while in it goes back to its list.
                     if (t == Tab.LIBRARY && tab == t) libraryPage.value = null
-                    tab = t
+                    nav.back = null; tab = t
                 }
             }
         },
@@ -155,9 +157,9 @@ fun MainScreen(vm: PlayerViewModel) {
                     else if (searching) SearchEverywhere(vm, player, favoriteIds, tvOn, onPlayTv = playTv) { searching = false }
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
-                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide)
+                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide, onMap = radioOnMap, onMapWatch = { nav.back = { radioOnMap.value = true; tab = Tab.BROWSE } })
                 Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { showTvSettings = false } }
-                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip })
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
             } }
         }
     }

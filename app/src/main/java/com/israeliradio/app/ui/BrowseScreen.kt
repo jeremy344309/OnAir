@@ -106,13 +106,14 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, /** it opens with the map this once */ onMap: androidx.compose.runtime.MutableState<Boolean>? = null, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
     val hebrew = isHebrew()
-    var route by remember { mutableStateOf<BrowseRoute>(BrowseRoute.Home) }
+    var route by remember { mutableStateOf<BrowseRoute>(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
     val stack = remember { mutableListOf<BrowseRoute>() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { onMap?.value = false }
     var query by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var allGenres by remember { mutableStateOf(false) }
@@ -143,7 +144,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         BrowseRoute.Languages -> stringResource(R.string.languages)
         is BrowseRoute.LanguageRoute -> r.label
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
-        BrowseRoute.Map -> stringResource(R.string.radio_map)
+        BrowseRoute.Map -> stringResource(if (mapHasTv()) R.string.world_map else R.string.radio_map)
         is BrowseRoute.CountryRow -> "${flagEmoji(r.code)} " + kindLabel(r.kind)
     }
 
@@ -158,7 +159,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             return@Column
         }
         if (route == BrowseRoute.Map) {
-            RadioMapScreen(vm, player, favoriteIds)
+            MediaMapScreen(vm, player, favoriteIds, onWatch = onMapWatch)
             return@Column
         }
         SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }
@@ -204,9 +205,9 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                     if (!noMap) item(key = "map") {
                         GradientTile(
-                            stringResource(R.string.radio_map), "🗺️", 0xFF26A69A, 0xFF1565C0,
+                            stringResource(if (mapHasTv()) R.string.world_map else R.string.radio_map), "🗺️", 0xFF26A69A, 0xFF1565C0,
                             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                            subtitle = stringResource(R.string.radio_map_sub), height = 84.dp,
+                            subtitle = stringResource(if (mapHasTv()) R.string.world_map_sub else R.string.radio_map_sub), height = 84.dp,
                         ) { go(BrowseRoute.Map) }
                     }
                     // Countries: a row of round flags.

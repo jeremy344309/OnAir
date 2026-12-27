@@ -37,7 +37,7 @@ class RadioApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Diag.init(this)
-        com.israeliradio.app.ui.MapMarker.checkAtStart(this)
+        com.israeliradio.app.ui.MapMarker.checkAtStart(this); com.israeliradio.app.ui.VizMarker.checkAtStart(this)
         container = AppContainer(this)
         // A backup restore the app was closed in the middle of: put the old data back.
         container.appScope.launch { runCatching { container.backup.recoverIfInterrupted() } }
