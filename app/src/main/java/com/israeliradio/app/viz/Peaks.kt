@@ -63,7 +63,7 @@ internal class PeaksTrip(stage: Stage) : Trip(stage) {
         val x0 = river(along(-2.6)); val (vp0, _) = camera(w, h, s); val vp = M.mul(vp0, M.move(-x0, 0.0, 0.0)); val eye = eyeNow + v(x0, 0.0, 0.0); val t = world.tone; val sun = unit(v(t.sunX * 1.6, .40 + t.sunY, -.55)); g.view(w, h); g.depthWrite(true); g.clear()
         val light = world.light(vp, eye, sun).let { Light(it.vp, it.eye, it.sun, it.sunColor, it.sky, it.ground, it.fog, it.fogginess * 2.1, it.time) }; kit.begin(light, v(x0, 1.0, -2.0), mix(t.glow, world.accent, .4) * (.3 + .9 * t.night)); kit.end()
         if (vb == 0) { vb = room(land); nb = room(normal) } else if (changed) { g.update(vb, land); g.update(nb, normal) }; changed = false
-        fun go(name: String, vs: String, fr: String): Int { val p = stage.program(name, vs, fr); g.use(p); for (i in 0 until 16) f16[i] = vp[i].toFloat(); g.setMatrix(stage.place(p, "VP"), f16); set(p, "T", time % 3600); set(p, "ZO", along(0.0) % 512); set(p, "SCR", part * STEP); set(p, "LIFT", lift); set(p, "HIT", s.hit.toDouble()); set(p, "FD", light.fogginess)
+        fun go(name: String, vs: String, fr: String): Int { val p = stage.program(name, vs, fr); g.use(p); for (i in 0 until 16) f16[i] = vp[i].toFloat(); g.setMatrix(stage.place(p, "VP"), f16); set(p, "T", time % 3600); set(p, "ZO", along(0.0) % 200); set(p, "SCR", part * STEP); set(p, "LIFT", lift); set(p, "HIT", s.hit.toDouble()); set(p, "FD", light.fogginess)
             fun c(n: String, x: V) = set(p, n, x[0], x[1], x[2])
             c("FOG", light.fog); c("EYE", eye); c("SUN", sun); c("SC", light.sunColor); c("SKY", light.sky); c("LOW", t.a); c("GRASS", t.b); c("ROCK", t.far); c("TOP", t.farTop); c("AC", world.accent); set(p, "KIND", t.kinds[3], t.kinds[4], min(1.0, t.jag * .9 + t.kinds[0] * .3), t.kinds[6]); c("SEA", mix(t.zenith, t.middle, .45)); return p }
         fun ground(up: Double) { val p = go("peaks", LAND_V, LAND_F); g.attributeOff(2); g.attribute(0, vb, 4); g.attribute(1, nb, 3); set(p, "F", up); g.triangles(index, INDEX.size); g.attributeOff(1) }
@@ -94,23 +94,23 @@ internal class PeaksTrip(stage: Stage) : Trip(stage) {
 private const val PART = """precision highp float;uniform float T,ZO,HIT,FD;uniform vec3 FOG,EYE,SUN,SC,SKY,LOW,GRASS,ROCK,TOP,AC,SEA;uniform vec4 KIND;varying vec3 P;
 float ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float H(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+vec2(1,1)),f.x),f.y);}
+float n2(vec2 p,float w){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=mod(i.y,w),b=mod(i.y+1.,w);return mix(mix(H(vec2(i.x,a)),H(vec2(i.x+1.,a)),f.x),mix(H(vec2(i.x,b)),H(vec2(i.x+1.,b)),f.x),f.y);}
 """
 private const val LAND_V = """precision highp float;attribute vec4 v;attribute vec3 n;uniform mat4 VP;uniform float F,LIFT,SCR;varying vec3 P,N;varying float W;void main(){float k=v.y>0.?LIFT:1.;P=vec3(v.x,v.y*k,v.z+SCR);N=vec3(n.x*k,1.,n.z*k);W=v.w;gl_Position=VP*vec4(P.x,P.y*F,P.z,1.);}"""
 private const val LAND_F = PART + """uniform float F;varying vec3 N;varying float W;void main(){if(P.y<-.02)discard;vec3 n=normalize(N);vec2 q=vec2(P.x,P.z-ZO);vec3 e=EYE-P;float l=length(e);float nr=ss(9.,1.5,l);
-float g=n2(q*1.7)*.5+n2(q*5.)*.3+mix(.1,n2(q*17.)*.25,nr);vec2 bump=vec2(n2(q*9.)-.5,n2(q*9.+31.)-.5)*.9*nr;n=normalize(n+vec3(bump.x,0.,bump.y)*(1.2-n.y));
+float g=n2(q*1.7,340.)*.5+n2(q*5.,1000.)*.3+mix(.1,n2(q*17.,3400.)*.25,nr);vec2 bump=vec2(n2(q*9.,1800.)-.5,n2(q*9.+31.,1800.)-.5)*.9*nr;n=normalize(n+vec3(bump.x,0.,bump.y)*(1.2-n.y));
 float up=n.y;vec3 grass=mix(LOW,GRASS,g*1.2);vec3 c=mix(grass,mix(ROCK*.85,ROCK*1.35+.05,g),ss(.86,.55,up+.18*(g-.5)));c=mix(c,LOW*1.12,ss(.16,.02,P.y+.05*g));
 float strata=.5+.5*sin(P.y*16.+g*5.);c*=.90+.16*strata*ss(.8,.4,up);float hi=ss(1.05,1.9,P.y+.55*g);c=mix(c,TOP*1.1+.06,hi*.55);
 float snow=ss(1.35,1.95,P.y+.6*g+.55*up-.45)*KIND.z*(1.-KIND.y);c=mix(c,vec3(.90,.94,1.),snow);
-float d=clamp(dot(n,SUN)*.68+.32,0.,1.);vec3 li=SKY*(.45+.55*up)+SC*d*d*1.35;vec3 o=c*li;o+=SC*pow(1.-max(0.,dot(n,e/l)),3.)*.16;
+float d=clamp(dot(n,SUN)*.68+.32,0.,1.);vec3 li=SKY*(.45+.55*up)+SC*d*d*1.35;vec3 o=c*li;o+=SC*pow(1.-clamp(dot(n,e/l),0.,1.),3.)*.16;
 float ln=ss(.06,.0,abs(fract(P.y*3.5-T*.05)-.5));o+=AC*ln*ss(.45,.95,W)*(.55+.7*HIT)*exp(-l*.10);
 if(KIND.x>.01){vec2 u=abs(fract(q*1.6)-.5);float w=.02+.004*l;float gr=max(ss(.5-w*2.,.5,u.x),ss(.5-w*2.,.5,u.y));o=mix(o,LOW*.35+mix(AC,vec3(.16,.85,1.),.5)*gr*(.6+1.3*W),KIND.x);}
-if(KIND.y>.01){float cr=abs(n2(q*1.3+3.)-.5)+abs(n2(q*3.1)-.5)*.45;o+=vec3(1.,.32,.06)*ss(.085,.0,cr)*(.5+1.4*W)*KIND.y;}
+if(KIND.y>.01){float cr=abs(n2(q*1.3+3.,260.)-.5)+abs(n2(q*3.1,620.)-.5)*.45;o+=vec3(1.,.32,.06)*ss(.085,.0,cr)*(.5+1.4*W)*KIND.y;}
 if(KIND.w>.01){o=mix(o,mix(GRASS,TOP,step(.5,fract(P.y*2.2+g*.2)))*li*1.05,KIND.w*.8);}
 o*=mix(.62,1.,ss(.0,.35,P.y));float f=l*FD;o=mix(o,FOG,1.-exp(-f*f));if(F<0.)o=o*.70+SEA*.08;gl_FragColor=vec4(o,1.);}"""
 private const val WATER_V = "precision highp float;attribute vec4 v;uniform mat4 VP;varying vec3 P;void main(){P=v.xyz;gl_Position=VP*vec4(v.xyz,1.);}"
-private const val WATER_F = PART + """void main(){vec2 q=vec2(P.x,P.z-ZO);vec3 e=EYE-P;float l=length(e);float a=n2(vec2(q.x*7.,q.y*13.)+T*.8),b=n2(vec2(q.x*19.,q.y*31.)-T*1.1);float r=a*.55+b*.45;
+private const val WATER_F = PART + """void main(){vec2 q=vec2(P.x,P.z-ZO);vec3 e=EYE-P;float l=length(e);float a=n2(vec2(q.x*7.,q.y*13.)+T*.8,2600.),b=n2(vec2(q.x*19.,q.y*31.)-T*1.1,6200.);float r=a*.55+b*.45;
 vec3 h=normalize(SUN+e/l);float gl=pow(clamp(h.y+(r-.5)*.22,0.,1.),90.)*.8+ss(.70,.92,r)*.10;float fr=pow(1.-clamp(e.y/l,0.,1.),2.);vec3 c=SEA*(.55+.5*r)+SC*gl*(1.+.6*HIT)+AC*ss(.70,.9,b)*.18;
-float al=mix(.62,.26,fr)+gl*.35;if(KIND.y>.01){float cr=n2(q*3.+vec2(0.,T*.5));c=mix(c,mix(vec3(.95,.22,.03),vec3(1.,.78,.25),ss(.35,.8,cr))*(.8+.4*HIT),KIND.y);al=mix(al,.97,KIND.y);}
+float al=mix(.62,.26,fr)+gl*.35;if(KIND.y>.01){float cr=n2(q*3.+vec2(0.,T*.5),600.);c=mix(c,mix(vec3(.95,.22,.03),vec3(1.,.78,.25),ss(.35,.8,cr))*(.8+.4*HIT),KIND.y);al=mix(al,.97,KIND.y);}
 if(KIND.x>.01){vec2 u=abs(fract(q*1.6+vec2(0.,0.))-.5);float w=.02+.004*l;c=mix(c,vec3(.02,.01,.08)+AC*max(ss(.5-w*2.,.5,u.x),ss(.5-w*2.,.5,u.y)),KIND.x);al=mix(al,.72,KIND.x);}
 float f=l*FD;float fg=1.-exp(-f*f);gl_FragColor=vec4(mix(c,FOG,fg),clamp(mix(al,.98,fg),0.,1.));}"""

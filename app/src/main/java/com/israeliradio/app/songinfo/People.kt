@@ -550,9 +550,9 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         val key = "home:${p.countryId}:${p.cityId}"; val old = cacheGet(key)?.takeIf { System.currentTimeMillis() - it.checkedAt < 180 * 24 * 3600_000L }
         val at = old ?: run {
             suspend fun claim(q: String, pid: String): List<String> = (get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetclaims", "entity" to q, "property" to pid, "format" to "json"))["claims"] as? JsonObject)?.let { it.lasting(pid) + it.strings(pid) }.orEmpty()
-            val iso = p.countryId?.let { COUNTRIES[it] ?: claim(it, "P297").firstOrNull { c -> c.length == 2 } }
+            val iso = p.countryId?.let { COUNTRIES[it] ?: claim(it, "P297").firstOrNull { c -> c.length == 2 } }?.takeIf { it in ISO } // (Not a country that is no more.)
             // The city only when it lies in that country: born somewhere else says little about the music.
-            val city = p.cityId?.takeIf { p.countryId == null || p.countryId in claim(it, "P17") || COUNTRIES[p.countryId] == "GB" }
+            val city = p.cityId?.takeIf { val lies = claim(it, "P17"); p.countryId == null || p.countryId in lies || iso == "GB" && "Q145" in lies }
             val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
             PersonInfo(query = key, found = true, qid = iso, nameHe = names?.label("he")?.let(::stripQualifier), nameEn = names?.label("en")?.let(::stripQualifier), checkedAt = System.currentTimeMillis()).also { cachePut(key, it) }
         }
@@ -822,6 +822,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         }
 
         /** Wikidata's countries that artists come from most, so that nothing has to be asked for them. */
+        private val ISO by lazy { java.util.Locale.getISOCountries().toSet() }
         private val COUNTRIES = ("Q801 IL Q30 US Q145 GB Q21 GB Q22 GB Q25 GB Q26 GB Q142 FR Q183 DE Q38 IT Q29 ES Q45 PT Q55 NL Q29999 NL Q31 BE Q39 CH Q40 AT Q34 SE Q20 NO Q35 DK Q756617 DK Q33 FI Q189 IS Q27 IE Q16 CA Q408 AU Q664 NZ Q17 JP Q884 KR Q148 CN Q668 IN Q155 BR Q96 MX Q414 AR Q739 CO Q298 CL Q419 PE Q241 CU Q766 JM Q786 DO Q1183 PR " +
             "Q159 RU Q212 UA Q36 PL Q213 CZ Q28 HU Q218 RO Q219 BG Q41 GR Q229 CY Q43 TR Q79 EG Q1028 MA Q948 TN Q262 DZ Q258 ZA Q1033 NG Q117 GH Q1041 SN Q912 ML Q114 KE Q115 ET Q822 LB Q810 JO Q805 YE Q796 IQ Q794 IR Q878 AE Q230 GE Q399 AM").split(' ').chunked(2).associate { it[0] to it[1] }
 

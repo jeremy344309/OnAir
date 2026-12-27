@@ -58,10 +58,12 @@ class Tune {
             if (highest - lowest < 24) { val m2 = (highest + lowest) / 2; lowest = m2 - 12; highest = m2 + 12 }
             height += (((pitch - lowest) / (highest - lowest)).coerceIn(0f, 1f) - height) * min(1f, dt * 14)
         }
-        moved = 0f; while (tick >= STEP) { tick -= STEP; moved++; System.arraycopy(past, 1, past, 0, KEEP - 1); past[KEEP - 1] = if (heard) height else -1f }
+        while (tick >= STEP) { tick -= STEP; moved++; System.arraycopy(past, 1, past, 0, KEEP - 1); past[KEEP - 1] = if (heard) height else -1f }
     }
+    /** A new picture. ([moved]: since the one before.) */
+    fun begin() { moved = 0f }
     /** Nothing is heard. */
-    fun rest(dt: Float) { heard = false; fresh = max(0f, fresh - dt * 4); tick += dt; while (tick >= STEP) { tick -= STEP; System.arraycopy(past, 1, past, 0, KEEP - 1); past[KEEP - 1] = -1f } }
+    fun rest(dt: Float) { heard = false; fresh = max(0f, fresh - dt * 4); tick += dt; while (tick >= STEP) { tick -= STEP; moved++; System.arraycopy(past, 1, past, 0, KEEP - 1); past[KEEP - 1] = -1f } }
 }
 /** Seconds between two points of [Tune.past]. */
 internal const val STEP = 1f / 30

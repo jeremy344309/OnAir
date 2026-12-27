@@ -130,24 +130,24 @@ internal class Wave(val amp: Double, val k: Double, val phase: Double, val mode:
 /** Draws what [Bake] made, with its shadow; pictures and letters; rain, snow, leaves and sparks. */
 internal class Kit(private val g: Gl) {
     class Mesh(val buffer: Int, val n: Int)
-    private class Prog(private val g: Gl, vertex: String, fragment: String) { val p = g.program(vertex, fragment); private val at = HashMap<String, Int>(); operator fun get(n: String) = at.getOrPut(n) { g.place(p, n) } }
+    private class Prog(private val g: Gl, vertex: String, fragment: String) { val p = g.program(vertex, fragment); /** something waves in it now */ var waved = false; private val at = HashMap<String, Int>(); operator fun get(n: String) = at.getOrPut(n) { g.place(p, n) } }
     private val lit by lazy { Prog(g, WAVES + LIT_V, LIT_F) }; private val sheet by lazy { Prog(g, WAVES + PIC_V, PIC_F) }; private val bit by lazy { Prog(g, BITS_V, BITS_F) }; private val ground by lazy { Prog(g, GROUND_V, GROUND_F) }; private val far by lazy { Prog(g, FAR_V, FAR_F) }
     private val meshes = HashMap<String, Mesh>(); var count = false
     /** The thing called [name], made once. */
     fun mesh(name: String, make: Bake.() -> Unit): Mesh = meshes.getOrPut(name) { val a = Bake().apply(make).done(); if (count) println("mesh $name ${a.size / 10}"); Mesh(g.buffer(a), a.size / 10) }
 
     private var bound = 0; private var using: Prog? = null; private val f16 = FloatArray(16); private lateinit var light: Light
-    private var waved = false; private var lamp = v(0.0, 0.0, 0.0); private var lampAt = v(0.0, 0.0, 0.0); private var shine = -1.0
+    private var lamp = v(0.0, 0.0, 0.0); private var lampAt = v(0.0, 0.0, 0.0); private var shine = -1.0
     private fun use(p: Prog) { if (using !== p) { g.use(p.p); using = p; bound = 0 } }
     private fun matrix(place: Int, m: DoubleArray) { for (i in 0 until 16) f16[i] = m[i].toFloat(); g.setMatrix(place, f16) }
     private fun set(place: Int, c: V) = g.set(place, c[0].toFloat(), c[1].toFloat(), c[2].toFloat())
     private fun set(place: Int, a: Double, b: Double, c: Double, d: Double) = g.set(place, a.toFloat(), b.toFloat(), c.toFloat(), d.toFloat())
-    private fun wave(p: Prog, w: Wave?) { if (w != null) { set(p["W"], w.amp, w.k, w.phase.wrap(TAU), w.mode.toDouble()); waved = true } else if (waved) { set(p["W"], 0.0, 0.0, 0.0, 0.0); waved = false } }
+    private fun wave(p: Prog, w: Wave?) { if (w != null) { set(p["W"], w.amp, w.k, w.phase.wrap(TAU), w.mode.toDouble()); p.waved = true } else if (p.waved) { set(p["W"], 0.0, 0.0, 0.0, 0.0); p.waved = false } }
 
     /** A new picture. [lampAt], [lamp]: one more light near by (a stage lamp, a street lamp) and its color. */
     fun begin(l: Light, lampAt: V = v(0.0, 0.0, 0.0), lamp: V = v(0.0, 0.0, 0.0)) {
-        late.clear(); holding = true; light = l; using = null; this.lamp = lamp; this.lampAt = lampAt; shine = -1.0; for (p in listOf(lit, sheet)) { use(p); matrix(p["VP"], l.vp); g.set(p["BEND"], l.bendX.toFloat(), l.bendY.toFloat()); set(p["W"], 0.0, 0.0, 0.0, 0.0); set(p["FOG"], l.fog); set(p["EYE"], l.eye); g.set(p["FD"], l.fogginess.toFloat()) }
-        waved = false; use(lit); set(lit["SUN"], unit(l.sun)); set(lit["SC"], l.sunColor); set(lit["SKY"], l.sky); set(lit["GND"], l.ground); lampOn(lampAt, lamp); g.depth(true); g.depthWrite(true); g.mix(Gl.Mix.REPLACE)
+        late.clear(); holding = true; light = l; using = null; this.lamp = lamp; this.lampAt = lampAt; shine = -1.0; for (p in listOf(lit, sheet)) { use(p); matrix(p["VP"], l.vp); g.set(p["BEND"], l.bendX.toFloat(), l.bendY.toFloat()); set(p["W"], 0.0, 0.0, 0.0, 0.0); p.waved = false; set(p["FOG"], l.fog); set(p["EYE"], l.eye); g.set(p["FD"], l.fogginess.toFloat()) }
+        use(lit); set(lit["SUN"], unit(l.sun)); set(lit["SC"], l.sunColor); set(lit["SKY"], l.sky); set(lit["GND"], l.ground); lampOn(lampAt, lamp); g.depth(true); g.depthWrite(true); g.mix(Gl.Mix.REPLACE)
     }
     /** What the camera sees. */
     val vp get() = light.vp
@@ -178,7 +178,7 @@ internal class Kit(private val g: Gl) {
     private val plane by lazy { val o = FloatArray(40 * 24 * 18); var k = 0; for (i in 0 until 40) for (j in 0 until 24) for ((a, b) in listOf(0 to 0, 0 to 1, 1 to 1, 0 to 0, 1 to 1, 1 to 0)) { val x = (i + a) / 20.0 - 1; val z = (j + b) / 12.0 - 1; o[k++] = (sign(x) * abs(x).pow(1.7)).toFloat(); o[k++] = 0f; o[k++] = (sign(z) * abs(z).pow(1.7)).toFloat() }; Mesh(g.buffer(o), o.size / 3) }
     private fun land(o: Land, dark: Double, flat: Boolean) {
         val p = ground; use(p); matrix(p["VP"], light.vp); g.set(p["BEND"], light.bendX.toFloat(), light.bendY.toFloat()); set(p["SUN"], unit(light.sun)); set(p["SC"], light.sunColor); set(p["SKY"], light.sky); set(p["FOG"], light.fog); set(p["EYE"], light.eye); g.set(p["FD"], light.fogginess.toFloat()); g.set(p["T"], (light.time % 3600).toFloat())
-        g.setAll(p["U[0]"], hills); g.set(p["LEV"], level.toFloat()); set(p["A"], o.a); set(p["B"], o.b); set(p["RC"], o.road); set(p["LC"], o.line); set(p["RO"], o.roadAt, o.roadWide, o.sea, if (o.away) 1.0 else 0.0); g.set(p["WAY"], o.way.wrap(512.0).toFloat()); set(p["K1"], o.kind[0], o.kind[1], o.kind[2], o.kind[3]); set(p["K2"], o.kind[4], o.kind[5], o.kind[6], o.paved); g.set(p["WET"], o.wet.toFloat()); set(p["GL"], o.glow); g.set(p["PU"], o.pulse.toFloat()); set(p["SEA"], o.seaColor); set(p["LAMP"], lamp); set(p["LAT"], lampAt); g.set(p["DARK"], dark.toFloat()); g.set(p["FLAT"], if (flat) 1f else 0f)
+        g.setAll(p["U[0]"], hills); g.set(p["LEV"], level.toFloat()); set(p["A"], o.a); set(p["B"], o.b); set(p["RC"], o.road); set(p["LC"], o.line); set(p["RO"], o.roadAt, o.roadWide, o.sea, if (o.away) 1.0 else 0.0); g.set(p["WAY"], o.way.wrap(200.0).toFloat()); set(p["K1"], o.kind[0], o.kind[1], o.kind[2], o.kind[3]); set(p["K2"], o.kind[4], o.kind[5], o.kind[6], o.paved); g.set(p["WET"], o.wet.toFloat()); set(p["GL"], o.glow); g.set(p["PU"], o.pulse.toFloat()); set(p["SEA"], o.seaColor); set(p["LAMP"], lamp); set(p["LAT"], lampAt); g.set(p["DARK"], dark.toFloat()); g.set(p["FLAT"], if (flat) 1f else 0f)
     }
     private var under: Land? = null
     /** How high the land is, from x = -16 to 16. */
@@ -191,7 +191,7 @@ internal class Kit(private val g: Gl) {
     /** Shadows fall on [o] from now on, though it isn't drawn. */
     fun under(o: Land) { under = o; casting = false }
     /** The shadow of [m] on the ground: the ground itself, only darker, so overlapping shadows don't get darker still. */
-    fun shadow(m: Mesh, model: DoubleArray, dark: Double = .52) { val o = under ?: return; if (!casting || using !== ground) { land(o, dark, true); casting = true }; if (bound != m.buffer) { g.attribute(0, m.buffer, 3, 40, 0); bound = m.buffer }; matrix(ground["M"], model); g.triangles(m.n) }
+    fun shadow(m: Mesh, model: DoubleArray, dark: Double = .52) { val o = under ?: return; if (!casting || using !== ground) { land(o, dark, true); casting = true; g.attributeOff(1); g.attributeOff(2) }; if (bound != m.buffer) { g.attribute(0, m.buffer, 3, 40, 0); bound = m.buffer }; matrix(ground["M"], model); g.triangles(m.n) }
 
     // ---- hills, rocks or a skyline far away
     /** @param jag 0 soft hills, 1 sharp rocks; @param town 0 land, 1 houses with windows; @param flat table mountains */
@@ -215,10 +215,10 @@ internal class Kit(private val g: Gl) {
     enum class Shape { STREAK, DOT, LEAF, PAPER, STAR }
     private val many by lazy { val n = 420; val o = FloatArray(n * 6 * 6); var k = 0; for (i in 0 until n) for ((a, b) in listOf(-1 to -1, 1 to -1, 1 to 1, -1 to -1, 1 to 1, -1 to 1)) { o[k++] = a.toFloat(); o[k++] = b.toFloat(); o[k++] = i.toFloat(); o[k++] = chance(i * 3 + 1).toFloat(); o[k++] = chance(i * 3 + 2).toFloat(); o[k++] = chance(i * 3 + 3).toFloat() }; Mesh(g.buffer(o), n) }
     /** [n] of them in a room of the size [room] around [at], all moving with [speed]; or flying apart from [at]: [burst] seconds ago. */
-    fun bits(n: Int, at: V, room: V, speed: V, size: V, c: V, a: Double, shape: Shape, add: Boolean, burst: Double = -1.0, mixed: Double = 0.0) {
-        if (n <= 0 || a <= .003) return; if (holding) { late += { bits(n, at, room, speed, size, c, a, shape, add, burst, mixed) }; return }
+    fun bits(n: Int, at: V, room: V, speed: V, size: V, c: V, a: Double, shape: Shape, add: Boolean, burst: Double = -1.0, mixed: Double = 0.0, /** how far they have come, when [speed] isn't always the same */ moved: V? = null) {
+        if (n <= 0 || a <= .003) return; if (holding) { late += { bits(n, at, room, speed, size, c, a, shape, add, burst, mixed, moved) }; return }
         val p = bit; use(p); g.attributeOff(2); g.attribute(0, many.buffer, 3, 24, 0); g.attribute(1, many.buffer, 3, 24, 12); bound = -1; matrix(p["VP"], light.vp); g.set(p["BEND"], light.bendX.toFloat(), light.bendY.toFloat())
-        val vp = light.vp; val r = unit(v(vp[0], vp[4], vp[8])); val u = unit(v(vp[1], vp[5], vp[9])); set(p["RI"], r); set(p["UP"], u); set(p["AT"], at); set(p["RO"], room); set(p["MV"], speed * light.time.wrap(4000.0)); set(p["DIR"], if (len(speed) > 0) unit(speed) else v(0.0, 1.0, 0.0))
+        val vp = light.vp; val r = unit(v(vp[0], vp[4], vp[8])); val u = unit(v(vp[1], vp[5], vp[9])); set(p["RI"], r); set(p["UP"], u); set(p["AT"], at); set(p["RO"], room); (moved ?: speed * light.time).let { set(p["MV"], v(it[0].wrap(room[0]), it[1].wrap(room[1]), it[2].wrap(room[2]))) }; set(p["DIR"], if (len(speed) > 0) unit(speed) else v(0.0, 1.0, 0.0))
         set(p["SZ"], size[0], size[1], shape.ordinal.toDouble(), burst); set(p["C"], c[0], c[1], c[2], a); g.set(p["MX"], mixed.toFloat()); g.set(p["T"], (light.time % 3600).toFloat()); g.mix(if (add) Gl.Mix.ADD else Gl.Mix.OVER); g.depthWrite(false); g.triangles(minOf(n, many.n) * 6); g.depthWrite(true); g.mix(Gl.Mix.REPLACE); using = null
     }
 
@@ -232,7 +232,7 @@ float d=max(0.,-w.z);w.x+=BEND.x*d*d;w.y+=BEND.y*d*d;return w;}
         const val LIT_F = """precision highp float;varying vec3 P,N;varying vec4 K;uniform vec3 SUN,SC,SKY,GND,FOG,EYE,LP,LC;uniform vec4 C;uniform float FD,SP,AL;
 void main(){vec3 n=normalize(N);vec3 e=EYE-P;float l=length(e);vec3 v=e/l;float d=dot(n,SUN);float wrap=clamp(d*.62+.38,0.,1.);vec3 li=mix(GND,SKY,n.y*.5+.5)+SC*wrap*wrap;
 vec3 q=LP-P;float ql=length(q);float ld=clamp(dot(n,q/ql)*.7+.3,0.,1.)/(1.+ql*ql*.10);li+=LC*ld;
-float sp=pow(max(0.,dot(reflect(-SUN,n),v)),28.)*SP;float sl=pow(max(0.,dot(reflect(-q/ql,n),v)),20.)*SP/(1.+ql*ql*.05);float rim=pow(1.-max(0.,dot(n,v)),3.);
+float sp=pow(max(0.,dot(reflect(-SUN,n),v)),28.)*SP;float sl=pow(max(0.,dot(reflect(-q/ql,n),v)),20.)*SP/(1.+ql*ql*.05);float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
 vec3 a=K.rgb*C.rgb;float em=clamp(K.a+C.a,0.,1.5);vec3 c=mix(a*li+SC*sp+LC*sl+SKY*rim*.30,a*(.9+.5*em),min(1.,em));
 float f=l*FD;gl_FragColor=vec4(mix(c,FOG,(1.-exp(-f*f))*(1.-.45*min(1.,em))),AL>0.?AL:1.);}"""
         const val PIC_V = """attribute vec3 v;attribute vec3 n;uniform vec4 UV;varying vec2 q;varying vec3 P;varying float S;void main(){vec4 w=put(v);P=w.xyz;q=UV.xy+(v.xy*.5+.5)*UV.zw;S=W.w>1.5&&W.w<2.5?.86+.14*cos(W.y*v.x+W.z):1.;gl_Position=VP*w;gl_Position.z-=.004*gl_Position.w;}"""
@@ -241,27 +241,28 @@ float f=l*FD;gl_FragColor=vec4(mix(c,FOG,(1.-exp(-f*f))*(1.-.45*min(1.,em))),AL>
 float hill(float x){float q=clamp((x+16.)*.71875,0.,22.99);int i=int(floor(q));float t=q-floor(q);t=t*t*(3.-2.*t);return mix(U[i],U[i+1],t);}
 void main(){vec4 w=M*vec4(v,1.);if(FLAT>.5){float h=max(0.,w.y-LEV-hill(w.x));w.xz-=SUN.xz/max(SUN.y,.22)*h;w.y=LEV;}w.y+=hill(w.x)*smoothstep(-14.,-6.,w.z);P=w.xyz;float d=max(0.,-w.z);w.x+=BEND.x*d*d;w.y+=BEND.y*d*d;gl_Position=VP*w;if(FLAT>.5)gl_Position.z-=.0012*gl_Position.w;}"""
         /** K1: grass, paving, sand, light grid; K2: glowing cracks, snow, toy tiles, pavement beside the road. */
+        /** (The way starts again after 200: everything that repeats in it fits into that.) */
         const val GROUND_F = """precision highp float;varying vec3 P;uniform vec3 A,B,RC,LC,SUN,SC,SKY,FOG,EYE,GL,SEA,LAMP,LAT;uniform vec4 RO,K1,K2;uniform float WAY,WET,FD,T,PU,DARK;
 float ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float H(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+vec2(1,1)),f.x),f.y);}
+float n2(vec2 p,float w){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=mod(i.x,w),b=mod(i.x+1.,w);return mix(mix(H(vec2(a,i.y)),H(vec2(b,i.y)),f.x),mix(H(vec2(a,i.y+1.)),H(vec2(b,i.y+1.)),f.x),f.y);}
 void main(){vec2 p=RO.w>.5?vec2(-P.z,P.x):P.xz;vec2 s=vec2(p.x+WAY,p.y);vec3 e=EYE-P;float l=length(e);float nr=ss(16.,3.,l);
-float a=n2(s*.35),b=n2(s*2.3),c=n2(s*vec2(9.,13.)),d=n2(s*vec2(34.,47.));vec3 g=mix(A,B,ss(.25,.75,a*.65+b*.35));
-vec3 k=g*(.84+.22*c+(.30*d-.14)*nr);vec3 gr=k*(1.+.10*sin(s.x*1.6+s.y*.8)*(1.-nr*.5));
-vec2 q=s*vec2(1.5,1.9);q.x+=.5*mod(floor(q.y),2.);vec2 f=abs(fract(q)-.5);float jo=ss(.49,.44,max(f.x,f.y));vec3 pa=g*(.72+.34*H(floor(q)))*(.62+.38*jo)*(.9+.2*c);
-vec3 sa=g*(.90+.10*sin(s.x*5.+s.y*9.+b*7.))*(.92+.16*d*nr);
+float a=n2(s*.35,70.),b=n2(s*2.3,460.),c=n2(s*vec2(9.,13.),1800.),d=n2(s*vec2(34.,47.),6800.);vec3 g=mix(A,B,ss(.25,.75,a*.65+b*.35));
+vec3 k=g*(.84+.22*c+(.30*d-.14)*nr);vec3 gr=k*(1.+.10*sin(s.x*1.6022+s.y*.8)*(1.-nr*.5));
+vec2 q=s*vec2(1.5,1.9);q.x+=.5*mod(floor(q.y),2.);vec2 f=abs(fract(q)-.5);float jo=ss(.49,.44,max(f.x,f.y));vec3 pa=g*(.72+.34*H(vec2(mod(floor(q.x),300.),floor(q.y))))*(.62+.38*jo)*(.9+.2*c);
+vec3 sa=g*(.90+.10*sin(s.x*4.9951+s.y*9.+b*7.))*(.92+.16*d*nr);
 vec2 u=abs(fract(s*.8)-.5);float w=.018+.004*l;float li=max(ss(.5-w*2.2,.5,u.x),ss(.5-w*2.2,.5,u.y))/(1.+l*.05);vec3 ne=A*.5+GL*li*(.8+1.6*PU);
-float cr=abs(n2(s*1.1+3.)-.5)+abs(n2(s*2.7)-.5)*.45;vec3 la=A*(.45+.55*c)+vec3(1.,.34,.07)*ss(.085,.0,cr)*(.75+1.3*PU);
+float cr=abs(n2(s*1.1+3.,220.)-.5)+abs(n2(s*2.7,540.)-.5)*.45;vec3 la=A*(.45+.55*c)+vec3(1.,.34,.07)*ss(.085,.0,cr)*(.75+1.3*PU);
 vec3 sn=mix(vec3(.80,.87,.98),vec3(1.),b)*(.92+.10*d);
 vec2 t=floor(s*.9);float h=mod(t.x+t.y,2.);vec3 to=mix(A,B,h)*(.93+.07*ss(.5,.42,max(abs(fract(s.x*.9)-.5),abs(fract(s.y*.9)-.5))));
 vec3 o=gr*K1.x+pa*K1.y+sa*K1.z+ne*K1.w+la*K2.x+sn*K2.y+to*K2.z;float shine=0.;
-float r=abs(p.y-RO.x),rw=RO.y;float ro=ss(rw+.05,rw-.02,r);float pv=ss(rw+.62,rw+.56,r)*(1.-ro)*K2.w;vec2 pq=s*vec2(2.2,3.);vec2 pf=abs(fract(pq)-.5);vec3 pc=mix(RC*1.9+.10,g,.25)*(.86+.2*H(floor(pq)))*(.72+.28*ss(.5,.45,max(pf.x,pf.y)));o=mix(o,pc,pv);
+float r=abs(p.y-RO.x),rw=RO.y;float ro=ss(rw+.05,rw-.02,r);float pv=ss(rw+.62,rw+.56,r)*(1.-ro)*K2.w;vec2 pq=s*vec2(2.2,3.);vec2 pf=abs(fract(pq)-.5);vec3 pc=mix(RC*1.9+.10,g,.25)*(.86+.2*H(vec2(mod(floor(pq.x),440.),floor(pq.y))))*(.72+.28*ss(.5,.45,max(pf.x,pf.y)));o=mix(o,pc,pv);
 vec3 rc=RC*(.82+.24*c+(.5*d-.25)*nr*.8)*(1.-.12*ss(.10,.0,abs(r-rw*.48)-.10));rc=mix(rc,ne*.6,K1.w*.85);
 float dash=ss(.02,.05,fract(s.x*.33)-.02)*ss(.55,.50,fract(s.x*.33));float ln=ss(.055,.035,abs(p.y-RO.x))*dash+ss(.05,.03,abs(r-rw+.14));rc=mix(rc,LC*(.85+.3*c),ln*.9);rc+=GL*ln*K1.w;o=mix(o,rc,ro);
-float wt=WET*(ro+pv*.8+(1.-ro)*.35)*(.35+.65*ss(.35,.65,n2(s*vec2(.9,1.7)+9.)));
-float se=ss(RO.z+.5,RO.z-.3,p.y+.35*n2(vec2(s.x*.7,T*.3)));
-if(se>0.){float a1=n2(vec2(s.x*2.2+T*.6,s.y*5.)),a2=n2(vec2(s.x*6.-T*.8,s.y*13.+T));vec3 wa=mix(SEA*.75,SEA*1.15+SKY*.15,a1);float gl=ss(.62,.9,a1*.45+a2*.6);wa+=SC*gl*.55+vec3(.9)*ss(.45,.95,se)*ss(1.,.75,se)*ss(.35,.7,a2)*.7;wa=mix(wa,FOG,.25);o=mix(o,wa,se);wt*=1.-se;}
-vec3 v=e/l;float fr=pow(1.-max(0.,v.y),3.);o=mix(o,mix(FOG,SKY,.35)*1.05+GL*.25*n2(vec2(s.x*3.,1.)),wt*fr*.75);
+float wt=WET*(ro+pv*.8+(1.-ro)*.35)*(.35+.65*ss(.35,.65,n2(s*vec2(.9,1.7)+9.,180.)));
+float se=ss(RO.z+.5,RO.z-.3,p.y+.35*n2(vec2(s.x*.7,T*.3),140.));
+if(se>0.){float a1=n2(vec2(s.x*2.2+T*.6,s.y*5.),440.),a2=n2(vec2(s.x*6.-T*.8,s.y*13.+T),1200.);vec3 wa=mix(SEA*.75,SEA*1.15+SKY*.15,a1);float gl=ss(.62,.9,a1*.45+a2*.6);wa+=SC*gl*.55+vec3(.9)*ss(.45,.95,se)*ss(1.,.75,se)*ss(.35,.7,a2)*.7;wa=mix(wa,FOG,.25);o=mix(o,wa,se);wt*=1.-se;}
+vec3 v=e/l;float fr=pow(1.-clamp(v.y,0.,1.),3.);o=mix(o,mix(FOG,SKY,.35)*1.05+GL*.25*n2(vec2(s.x*3.,1.),600.),wt*fr*.75);
 vec3 lt=SKY*.72+SC*max(0.,SUN.y)*.95*(DARK<1.?.18:1.);vec3 lq=LAT-P;lt+=LAMP*(1./(1.+dot(lq,lq)*.16));float em=clamp(K1.w*.8+K2.x*.55*ss(.09,.0,cr),0.,1.)*(1.-se);o=o*mix(lt,vec3(1.),em)*mix(1.,DARK*.5+.5,.5);
 float fg=l*FD;gl_FragColor=vec4(mix(o,FOG,1.-exp(-fg*fg)),1.);}"""
         const val FAR_V = """precision highp float;attribute vec3 v;uniform mat4 VP;uniform vec4 Q,S,U;uniform float b[8],LEV;varying vec3 P;varying vec2 L;varying float E,B;

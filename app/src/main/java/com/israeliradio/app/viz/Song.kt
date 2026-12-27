@@ -95,7 +95,7 @@ object Styles {
 }
 
 /** What else is known about the song, from outside the sound. */
-data class SongFacts(val key: String, val title: String = "", val artist: String = "", val genre: String? = null, val band: Boolean = false, val language: String? = null, val country: String? = null, val city: String? = null, val place: String? = null)
+data class SongFacts(val key: String, val title: String = "", val artist: String = "", val genre: String? = null, val band: Boolean = false, val language: String? = null, val country: String? = null, val city: String? = null, val place: String? = null, /** its artist is two people, as far as the name tells */ val two: Boolean = false)
 
 /**
  * Turns what the analysis says from second to second into something steady: an instrument that is
@@ -105,6 +105,7 @@ data class SongFacts(val key: String, val title: String = "", val artist: String
 class SongReader {
     private class Heard(var tool: Tool) { var above = 0f; var below = 0f; var on = false; var since = 0L; var peak = .25f; var level = 0f }
     private val heard = HashMap<InstrumentGroup, Heard>(); private var key: String? = null; private var began = 0L; private var last = 0L; private var look = Look.POP; private var known = false; private var fixed = false; private var changed = 0L; private var rival: Look? = null; private var rivalSince = 0L
+    private val PAIR = Regex("(?i)\\b(feat|ft|with|vs)\\b\\.?|&| x |, (?!the )| עם ")
     private var talkSince = 0L; private var singing = false; private var sungAt = 0L; private var traits = SongTraits()
 
     fun read(m: MusicState, f: SongFacts, insights: Boolean, now: Long): SongTraits {
@@ -119,13 +120,13 @@ class SongReader {
         if (s != null) style(s, f, named, now)
         val talk = insights && m.kind == SoundKind.TALK; if (!talk) talkSince = 0 else if (talkSince == 0L) talkSince = now
         // (The sound of the song before is still in the ear for two seconds.)
-        if (now - began > 2_000 && insights) players(m, s, dt, now)
+        if (!insights) heard.clear() else if (now - began > 2_000) players(m, s, dt, now)
         val voice = when { s?.voice == null -> null; s.voice < .3f -> Voice.NONE; s.voice <= .6f -> Voice.SOMEONE; (s.female ?: .5f) > .7f -> Voice.WOMAN; (s.female ?: .5f) < .3f -> Voice.MAN; else -> Voice.SOMEONE }
         val v = m.levels[InstrumentGroup.VOCALS] ?: 0f; if (v > .35f) { singing = true; sungAt = now } else if (v < .15f && now - sungAt > 1_500) singing = false
         fun feel(vararg w: String): Float = if (s == null) 0f else (((w.maxOfOrNull { x -> s.feel[x] ?: s.themes.firstOrNull { it.label == x }?.score ?: 0f } ?: 0f) - .05f) / .18f).coerceIn(0f, 1f)
         val kinds = s?.kinds?.get(InstrumentGroup.VOCALS.name).orEmpty().associate { it.label to it.score }; val loudest = kinds.values.maxOrNull() ?: 0f
         val choir = s != null && (s.styles.take(2).any { it.label.endsWith("Choral") } || s.genres.any { it.label == "choir" && it.score > .15f } || listOf("Choir", "Chant").any { (kinds[it] ?: 0f) > .7f * loudest && loudest > 0f })
-        val pair = Regex("(?i)\\b(feat|ft|with|vs)\\b\\.?|&| x | ו(?=[א-ת])|, | עם ").containsMatchIn(f.artist) && !f.band
+        val pair = !f.band && (PAIR.containsMatchIn(f.artist) || f.two)
         val energy = s?.energy?.let { ((it - .3f) / .4f).coerceIn(0f, 1f) } ?: when (look) { Look.METAL -> .9f; Look.ROCK, Look.ELECTRONIC -> .7f; Look.CLASSICAL -> .3f; Look.FOLK, Look.JAZZ -> .4f; else -> .5f }
         val sad = maxOf(feel("melancholic", "sad"), ((s?.sad ?: 0f) - .55f).coerceAtLeast(0f) / .35f).coerceIn(0f, 1f) * (1 - energy * .5f)
         traits = SongTraits(

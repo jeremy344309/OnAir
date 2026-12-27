@@ -68,7 +68,7 @@ internal class World(private val stage: Stage) {
 
     fun step(s: Hearing, way: Double = 0.0, ahead: Double = 11.0) {
         val dt = s.dt.toDouble(); time += dt; val t = s.song
-        val latest = turns.lastOrNull()?.second ?: old; if (first) { old = t.look; turns.clear() } else if (t.look != latest) turns += (way + ahead) to t.look; while (turns.size > 1 && turns[1].first < way - 30) { old = turns.removeAt(0).second }
+        if (ahead <= 0) { old = t.look; turns.clear() }; val latest = turns.lastOrNull()?.second ?: old; if (first) { old = t.look; turns.clear() } else if (ahead > 0 && t.look != latest) turns += (way + ahead) to t.look; while (turns.size > 1 && turns[1].first < way - 30) { old = turns.removeAt(0).second }
         // Quick and in a major key: lighter, warmer, stronger colors. Slow and minor: darker, bluer, paler. (Palmer and Schloss, 2013.)
         val base = Tone.of.getValue(t.look); val happy = (t.valence + (if (t.tonic == null) 0.0 else if (t.minor) -.18 else .18)).coerceIn(-1.0, 1.0); val sad = max(t.sad.toDouble(), -happy * .7).coerceIn(0.0, 1.0); val love = t.romantic.toDouble(); val part = s.parts.level.toDouble()
         fun sky(c: V, w: Double): V { var x = saturate(c, .80 + .30 * t.energy + .14 * happy + .16 * (part - .5) - .42 * sad); x = mix(x, v(.30, .38, .56) * (.35 + .75 * (x[0] + x[1] + x[2]) / 3 + .1), sad * .62); x = mix(x, w.let { q -> if (q > .5) hex(0xFF8F8A) else hex(0x8A4FA8) } * (.45 + .55 * (1 - base.night)), love * .42 * (1 - sad * .6)); return x * (1 + .10 * happy - .22 * t.dark - .16 * sad + .10 * (part - .5)) }
@@ -107,15 +107,18 @@ internal class World(private val stage: Stage) {
         f("SP", t.sunX - turn * .9, t.sunY, if (t.night > .6) .055 else .075, t.night); f("K", t.cloud, t.stars, air.aurora, air.bow); f("Q", air.rays, s.hit.toDouble(), turn, s.parts.level.toDouble()); g.triangles(3); g.depthWrite(true)
     }
 
+    private var blown = 0.0
     /** Rain, leaves, petals, lanterns, confetti: after everything solid. */
     fun weather(s: Hearing, eye: V, look: V, wind: Double) {
+        // (How far the wind has carried them, not time multiplied by a wind that changes: that would make them jump about.)
+        blown += wind * s.dt; fun gone(w: Double, still: V) = v(-blown * w, 0.0, 0.0) + still * time
         val at = eye + unit(look - eye) * 4.2; val room = v(9.0, 6.0, 9.0); val low = v(at[0], 2.2, at[2]); val k = kit
-        if (air.rain > .02) k.bits((260 * air.rain).toInt(), low, room, v(-wind * .6, -9.0, 0.0), v(.006, .22, 0.0), mix(tone.horizon, v(1.0, 1.0, 1.0), .5), .42, Kit.Shape.STREAK, false)
-        if (air.leaves > .02) { k.bits((70 * air.leaves).toInt(), low, room, v(-wind - .5, -.55, .15), v(.055, .085, 0.0), hex(0xE07A2E), .95 * air.leaves, Kit.Shape.LEAF, false) }
-        if (air.petals > .02) k.bits((90 * air.petals).toInt(), low, room, v(-wind * .7 - .3, -.45, .1), v(.045, .065, 0.0), hex(0xFFB3C6), .95 * air.petals, Kit.Shape.LEAF, false)
-        if (air.glow > .02) k.bits((60 * air.glow).toInt(), v(at[0], 1.6, at[2]), v(9.0, 3.4, 9.0), v(-wind * .35, .16, 0.0), v(.05, .05, 0.0), mix(tone.glow, accent, .4), .8 * air.glow, Kit.Shape.DOT, true)
-        val drum = max(level(Tool.CONGAS), 0.0); if (drum > .05) k.bits(60, v(at[0], .6, at[2]), v(8.0, 1.6, 6.0), v(-wind, .8, 0.0), v(.035, .035, 0.0), accent, .9 * drum, Kit.Shape.STAR, true)
-        if (air.party > .02) k.bits((220 * air.party).toInt(), low, room, v(-wind * .5, -1.1, .2), v(.045, .030, 0.0), v(1.0, 1.0, 1.0), .95, Kit.Shape.PAPER, false, mixed = 1.0)
+        if (air.rain > .02) k.bits((260 * air.rain).toInt(), low, room, v(-wind * .6, -9.0, 0.0), v(.006, .22, 0.0), mix(tone.horizon, v(1.0, 1.0, 1.0), .5), .42, Kit.Shape.STREAK, false, moved = gone(.6, v(0.0, -9.0, 0.0)))
+        if (air.leaves > .02) { k.bits((70 * air.leaves).toInt(), low, room, v(-wind - .5, -.55, .15), v(.055, .085, 0.0), hex(0xE07A2E), .95 * air.leaves, Kit.Shape.LEAF, false, moved = gone(1.0, v(-.5, -.55, .15))) }
+        if (air.petals > .02) k.bits((90 * air.petals).toInt(), low, room, v(-wind * .7 - .3, -.45, .1), v(.045, .065, 0.0), hex(0xFFB3C6), .95 * air.petals, Kit.Shape.LEAF, false, moved = gone(.7, v(-.3, -.45, .1)))
+        if (air.glow > .02) k.bits((60 * air.glow).toInt(), v(at[0], 1.6, at[2]), v(9.0, 3.4, 9.0), v(-wind * .35, .16, 0.0), v(.05, .05, 0.0), mix(tone.glow, accent, .4), .8 * air.glow, Kit.Shape.DOT, true, moved = gone(.35, v(0.0, .16, 0.0)))
+        val drum = max(level(Tool.CONGAS), 0.0); if (drum > .05) k.bits(60, v(at[0], .6, at[2]), v(8.0, 1.6, 6.0), v(-wind, .8, 0.0), v(.035, .035, 0.0), accent, .9 * drum, Kit.Shape.STAR, true, moved = gone(1.0, v(0.0, .8, 0.0)))
+        if (air.party > .02) k.bits((220 * air.party).toInt(), low, room, v(-wind * .5, -1.1, .2), v(.045, .030, 0.0), v(1.0, 1.0, 1.0), .95, Kit.Shape.PAPER, false, mixed = 1.0, moved = gone(.5, v(0.0, -1.1, .2)))
     }
 
     private companion object {

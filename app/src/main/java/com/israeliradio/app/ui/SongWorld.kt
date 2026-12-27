@@ -48,7 +48,7 @@ internal fun songFacts(c: AppContainer, vm: PlayerViewModel): Flow<SongFacts> = 
         val he = com.israeliradio.app.playback.isHebrewUi(vm.getApplication()); val here = st.countryCode?.uppercase()?.takeIf { song == null && it.length == 2 && st.kind != LocalFiles.KIND }
         // Without a song there is still the station: it stands somewhere too.
         var f = if (song == null) SongFacts("@${st.id}", title = st.displayName(he), country = here, place = here?.let { countryName(it, if (he) java.util.Locale.forLanguageTag("he") else java.util.Locale.ENGLISH) })
-        else { val heSong = vm.songHebrew(song); SongFacts(song.key, song.displayTitle(heSong), song.displayArtist(heSong), song.genre, language = Tongue.of(song.title).takeIf { it != "en" } ?: if (hasHebrew(song.titleHe ?: "") && song.israeliArtist) "he" else null) }
+        else { val heSong = vm.songHebrew(song); SongFacts(song.key, song.displayTitle(heSong), song.displayArtist(heSong), song.genre, language = Tongue.of(song.title).takeIf { it != "en" } ?: if (hasHebrew(song.titleHe ?: "") && song.israeliArtist) "he" else null, two = com.israeliradio.app.songinfo.WikiInfobox.splitHebrewAnd(song.displayArtist(heSong)).size > 1) }
         send(f); if (song == null) return@collectLatest
         if (!song.complete) delay(6_000)
         val heSong = vm.songHebrew(song)

@@ -79,7 +79,7 @@ class Build270DeviceTest {
     private suspend fun plays(x: SongInfo?, host: String? = null, program: String? = null) = main { c.nowPlaying.value = NowPlaying("custom:harbor270", program = program, host = host, song = x) }
 
     private fun set(work: suspend () -> Unit): Unit = runBlocking {
-        server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx); s.sh("settings put global animator_duration_scale 1")
+        server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() }); s.noUpdates(ctx); s.sh("settings put global animator_duration_scale 1"); s.sh("settings put secure immersive_mode_confirmations confirmed")
         listOf("Noa Arbel", "Lior Katz", "Dan Peretz", "Yael Stern").forEachIndexed { i, n -> for (k in listOf(normalizeName(n), "host:" + normalizeName(n))) c.people.cachePut(k, PersonInfo(query = k, found = true, qid = "Q$i", nameEn = n, imageUrl = "${server.base}/face/$i", born = "19${60 + i}-05-01", checkedAt = System.currentTimeMillis(), deezerTried = true)) }
         val st = Station("custom:harbor270", "Harbor FM", streams = listOf("${server.base}/harbor.mp3")); val north = Station("custom:north270", "North FM", streams = listOf("${server.base}/north.mp3")); for (x in listOf(st, north)) { c.registry.remember(x); if (!c.user.isFavorite(x.id)) c.user.toggleFavorite(x) }
         c.user.setSongIdMode(SongIdMode.OFF); c.user.setPeoplePhotos(true); c.user.setPlayerLayout(PlayerLayout.ROW); c.user.setSwitch("lyrics_lookup", false); c.user.setOpenPlayer(true); c.user.setVisualizer(VisualizerStyle.BARS)

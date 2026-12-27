@@ -19,8 +19,8 @@ internal class RunnerTrip(stage: Stage) : Trip(stage) {
     private val stones = ArrayDeque<Double>(); private var from = 0L; private var beat = -1.0; private var squash = 0.0; private var spin = 0.0; private var landed = 0L; private var follow = .3; private val long = 1.15
     override fun draw(w: Int, h: Int, s: Hearing, cover: Cover) {
         val dt = s.dt.toDouble(); val t = s.song; if (beat < 0) { beat = s.clock; repeat(20) { stones += .35 }; from = -8 }
-        // One stone for a beat, two when it is wild, half a one when it is calm; nothing moves when nothing plays.
-        val pace = if (t.talk) .5 else if (life > .74) 2.0 else 1.0; go(s, 1.0, 1.0); val step = max(0.0, s.clock - beat) * pace; beat = s.clock; val before = way / long; way = way - speed * dt + (if (s.playing) step * long else 0.0); val at = way / long
+        // One stone for a beat, two when it is wild and not a quick song anyway (more would flicker), half a one when somebody talks; nothing moves when nothing plays.
+        quick = if (quick) life > .68 && slowSong(t) else life > .76 && slowSong(t); val pace = if (t.talk) .5 else if (quick) 2.0 else 1.0; go(s, 1.0, 1.0); val step = max(0.0, s.clock - beat) * pace; beat = s.clock; val before = way / long; way = way - speed * dt + (if (s.playing) step * long else 0.0); val at = way / long
         world.step(s, way, 9.0); if (floor(at) > floor(before)) { squash = 1.0; landed = floor(at).toLong(); if (s.parts.level > .7 && landed % 8 == 0L) spin = TAU }; squash = max(0.0, squash - dt * 5); spin = max(0.0, spin - dt * TAU * 1.7)
         val ahead = floor(at).toLong() + 6; while (from + stones.size <= ahead + 2) { stones += .16 + (if (s.tune.heard) s.tune.height.toDouble() else .25) * (.55 + .6 * t.energy) * (if (t.talk) .2 else 1.0); if (stones.size > 22) { stones.removeFirst(); from++ } }
         fun high(n: Long) = stones.getOrElse((n - from).toInt()) { .3 }
@@ -32,9 +32,11 @@ internal class RunnerTrip(stage: Stage) : Trip(stage) {
         if (t.voice != Voice.NONE) for ((i, p) in people.withIndex()) runner(s, p, i, false); radio(s, base, f, jump, false)
         horizon(w, h, vp, s); ribbon(s, v(.0, 1.28 + y, .0), v(-1.45, .06, -.22), 1.15, .09); if (squash > .5) kit.bits(26, v(0.0, high(n), 0.0), v(.7, .35, .6), v(0.0, 0.0, 0.0), v(.05, .05, 0.0), world.accent, .9, Kit.Shape.STAR, true, burst = (1 - squash) * 1.2); world.weather(s, eyeNow, lookNow, speed + 1.2); kit.end()
     }
+    private var quick = false
+    private fun slowSong(t: SongTraits) = (t.bpm ?: 120f) <= 90f
     /** The ones who sing run beside it. */
     private fun runner(s: Hearing, p: Person, i: Int, shadow: Boolean) {
-        val x = -.75 - i * .62; val z = -.92 + .10 * (i % 2); val ph = s.clock * PI * (if (life > .74) 2 else 1) + i * .7; val run = .25 + .75 * life; val up = abs(sin(ph)) * .07 * (.5 + run); val base = M.mul(M.move(x, up, z), M.rz(-.10 * run))
+        val x = -.75 - i * .62; val z = -.92 + .10 * (i % 2); val ph = s.clock * PI * (if (quick) 2 else 1) + i * .7; val run = .25 + .75 * life; val up = abs(sin(ph)) * .07 * (.5 + run); val base = M.mul(M.move(x, up, z), M.rz(-.10 * run))
         val feet = SIDES.map { o -> val q = ph + (if (o > 0) 0.0 else PI); v(cos(q) * .34 * run, max(0.0, -sin(q)) * .30 * run, o * .09) }; val hands = SIDES.map { o -> val q = ph + (if (o > 0) PI else 0.0); v(.10 + cos(q) * .22 * run, 1.08 + .10 * abs(cos(q)) + .35 * world.sings * (if (o > 0) 1 else 0), o * .24) }
         folk.draw(p, Folk.Pose(v(0.0, .90, 0.0), v(.04, 1.32, 0.0), v(.08, 1.58, 0.0), hands, feet, nod = .12 * world.sings, turn = -.5), base, mouth(s, i), shadow = shadow)
     }
@@ -120,7 +122,7 @@ internal class MotorcycleTrip(stage: Stage) : Trip(stage) {
         val (vp, _) = camera(w, h, s); val sun = world.sunFrom(); g.view(w, h); g.depthWrite(true); g.clear(); val glow = mix(world.tone.glow, world.accent, .5); kit.begin(world.light(vp, eyeNow, sun), v(2.6, .7, bend), v(1.0, .92, .75) * (.5 + 1.4 * world.tone.night) + glow * .2); land(s, sun)
         val people = singers(t).take(2); val m = M.mul(M.move(0.0, 0.0, bend), M.mul(M.ry(-lean * .35), M.rx(lean * .75))); for (p in listOf(true, false)) bike(s, m, people, p)
         horizon(w, h, vp, s); val back = v(-2.6, .10, -.10); ribbon(s, v(-.55, 1.35, bend), back, 1.25, .11); kit.glow(v(1.02, .84, bend + lean * .4), .55 + .25 * s.hit, v(1.0, .93, .75), .85); for (o in SIDES) kit.glow(v(-.98, .72, bend + o * .05), .16 + .10 * s.bass, hex(0xFF3A2A), .9)
-        if (life > .3) kit.bits((130 * life).toInt(), v(0.0, 1.3, 0.0), v(11.0, 2.6, 6.0), v(-speed * 1.7, 0.0, 0.0), v(.006, .35 * life, 0.0), mix(world.accent, v(1.0, 1.0, 1.0), .5), .40 * life, Kit.Shape.STREAK, true); world.weather(s, eyeNow, lookNow, speed); kit.end()
+        if (life > .3) kit.bits((130 * life).toInt(), v(0.0, 1.3, 0.0), v(11.0, 2.6, 6.0), v(-speed * 1.7, 0.0, 0.0), v(.006, .35 * life, 0.0), mix(world.accent, v(1.0, 1.0, 1.0), .5), .40 * life, Kit.Shape.STREAK, true, moved = v(-way * 1.7, 0.0, 0.0)); world.weather(s, eyeNow, lookNow, speed); kit.end()
     }
     private fun bike(s: Hearing, m: DoubleArray, people: List<Person>, shadow: Boolean) {
         val white = v(1.0, 1.0, 1.0); val frame = kit.mesh("moto") { val d = hex(0x26262E); val st = hex(0xC9CED8); ball(v(-.05, .46, 0.0), v(.27, .17, .15), d, soft = .5); for (o in SIDES) { for (i in 0..5) box(.02, .36 + i * .04, o * .13, .14, .010, .05, st); hose(listOf(v(.10, .34, o * .15), v(-.10, .27, o * .19), v(-.55, .28, o * .21), v(-1.0, .36, o * .21)), .038, st, wide = { 1 + .5 * it }); tube(v(.72, .33, o * .10), v(.44, .92, o * .10), .026, .022, st); tube(v(-.70, .33, o * .11), v(-.22, .46, o * .12), .030, .026, d); tube(v(-.62, .40, o * .13), v(-.50, .74, o * .13), .024, .024, hex(0xE8B23C)) }; hose(listOf(v(.40, .96, -.32), v(.46, 1.02, -.18), v(.46, 1.00, 0.0), v(.46, 1.02, .18), v(.40, .96, .32)), .016, d); for (o in SIDES) { tube(v(.40, .96, o * .32), v(.46, 1.0, o * .24), .024, .024, d, n = 8); tube(v(.44, 1.0, o * .28), v(.44, 1.13, o * .36), .007, .007, d, n = 5); ball(v(.43, 1.15, o * .37), v(.018, .045, .06), st) }; ball(v(-.34, .80, 0.0), v(.42, .065, .14), hex(0x1C1A20), soft = .7); ball(v(.55, .84, 0.0), v(.08, .10, .10), d); ball(v(.625, .84, 0.0), v(.02, .08, .08), hex(0xFFF2CC), 1.4); box(-.80, .68, 0.0, .02, .035, .075, hex(0xFF3A2A), 1.2); box(-.88, .52, 0.0, .012, .07, .09, white) }

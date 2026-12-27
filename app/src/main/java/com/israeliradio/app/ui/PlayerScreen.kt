@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -419,8 +420,8 @@ private fun StationButtons(vm: PlayerViewModel, player: PlayerUi, big: Dp, small
 
 /** (Said by the button itself to a screen reader; a tap on the name does the same.) */
 @Composable
-private fun StationName(name: String?, side: TextAlign, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.clip(RoundedCornerShape(10.dp)).clearAndSetSemantics {}.then(if (name != null && enabled) Modifier.pointerInput(onClick) { androidx.compose.foundation.gestures.detectTapGestures { onClick() } } else Modifier).heightIn(min = 44.dp).padding(horizontal = 2.dp), contentAlignment = if (side == TextAlign.Start) Alignment.CenterStart else Alignment.CenterEnd) {
-    Text(name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, textAlign = side, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun StationName(name: String?, side: TextAlign, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.clip(RoundedCornerShape(10.dp)).clearAndSetSemantics {}.then(if (name != null && enabled) Modifier.pointerInput(onClick) { detectTapGestures { onClick() } } else Modifier).heightIn(min = 44.dp).padding(horizontal = 2.dp), contentAlignment = if (side == TextAlign.Start) Alignment.CenterStart else Alignment.CenterEnd) {
+    Text(name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium.byContent(), textAlign = if (side == TextAlign.Start) TextAlign.Left else TextAlign.Right, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** The stations that Previous and Next go through; a press plays one. */

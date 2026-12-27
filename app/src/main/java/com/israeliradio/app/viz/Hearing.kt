@@ -93,11 +93,13 @@ class Hearing(val source: VizSource, private val wants: Set<Want> = emptySet()) 
     private var usualHigh = 0f; private var busy = 0f; private var usualLead = 0f; private var usualBass = 0f; private val face = FloatArray(20)
     /** Counts beats, at the song's tempo when that is known, and stays in step with the drums. */
     var clock = 0.0; private set
+    /** Where a bow is that moves faster the more there is to play. */
+    var bowed = 0.0; private set
     private var gap = .55f; private var sinceHit = 0f
 
     /** Once a picture. False: nothing is heard (everything sinks to rest). */
     fun next(seconds: Float): Boolean {
-        dt = seconds.coerceIn(0.001f, 0.1f); count++; struck = false
+        dt = seconds.coerceIn(0.001f, 0.1f); count++; struck = false; tune.begin(); bowed += dt * (1.7 + 2.2 * lead)
         playing = source.next(dt); if (!playing) { rest(); return false }
         source.copy(samples, Side.BOTH); fft.of(samples, mags); val rate = source.rate
         val top = min(16_000.0, rate / 2.0 * 0.95)

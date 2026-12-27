@@ -25,10 +25,12 @@ internal abstract class Trip(stage: Stage) : Scene(stage) {
     protected open val both = false; private var level = 0.0
     protected fun ground(y: Double) { level = y; kit.level = y }
     /** How fast it goes: with the song's energy, its tempo and how much is going on right now. */
-    protected fun go(s: Hearing, slow: Double, fast: Double) { val dt = s.dt.toDouble(); time += dt; val e = .45 * s.song.energy + .30 * (s.low * .6 + s.mid * .6) + .25 * s.parts.level; life += (min(1.0, e) - life) * min(1.0, dt * 1.2); speed += ((slow + (fast - slow) * life) * (if (s.playing) 1.0 else 0.0) - speed) * min(1.0, dt * 1.5); way += speed * dt }
+    protected fun go(s: Hearing, slow: Double, fast: Double) { val dt = s.dt.toDouble(); time += dt; kit.hills.fill(0f); val e = .45 * s.song.energy + .30 * (s.low * .6 + s.mid * .6) + .25 * s.parts.level; life += (min(1.0, e) - life) * min(1.0, dt * 1.2); speed += ((slow + (fast - slow) * life) * (if (s.playing) 1.0 else 0.0) - speed) * min(1.0, dt * 1.5); way += speed * dt; swayed += dt * (1.2 + life) }
+    /** (Added up picture by picture: time multiplied by something that changes would tremble more the longer it runs.) */
+    private var swayed = 0.0
 
     /** One singer, or two, or three: the same ones as long as the song plays. */
-    protected fun singers(t: SongTraits): List<Person> { val k = "${t.key} ${t.voice} ${t.singers}"; if (k != singerKey) { singerKey = k; val n = t.singers.coerceIn(1, 3); singer = List(n) { i -> val seed = Math.floorMod(t.key.hashCode(), 9973) + i * 37; val voice = if (n == 1 || t.voice == Voice.NONE) t.voice else if (i % 2 == 0) t.voice else if (t.voice == Voice.WOMAN) Voice.MAN else if (t.voice == Voice.MAN) Voice.WOMAN else Voice.SOMEONE; val c = Person.colors(seed, keyColor(t.tonic ?: (seed % 12))); Person(seed, voice, c.first, c.second) } }; return singer }
+    protected fun singers(t: SongTraits): List<Person> { val k = "${t.key} ${t.voice} ${t.singers}"; if (k != singerKey) { singerKey = k; val n = t.singers.coerceIn(1, 3); singer = List(n) { i -> val seed = Math.floorMod(t.key.hashCode(), 9973) + i * 37; /* (A clear man's or woman's voice all through: all are. Neither, and two of them: one of each.) */ val voice = if (n > 1 && t.voice == Voice.SOMEONE) (if (i % 2 == 0) Voice.WOMAN else Voice.MAN) else t.voice; val c = Person.colors(seed, keyColor(t.tonic ?: (seed % 12))); Person(seed, voice, c.first, c.second) } }; return singer }
     protected fun mouth(s: Hearing, i: Int = 0): Double = (world.sings * (.65 + .45 * sin(time * (if (s.song.rap) 17.0 else 9.0) + i * 1.9)) * (if (s.song.rap) 1.1 else 1.0 + .2 * s.tune.height)).coerceIn(0.0, 1.0)
 
     protected fun camera(w: Int, h: Int, s: Hearing, follow: Double = 0.0): Pair<DoubleArray, Boolean> {
@@ -49,7 +51,7 @@ internal abstract class Trip(stage: Stage) : Scene(stage) {
         val front = Kit.Far(-34.0, t.farHigh * .72, t.far, t.farTop, 3.0, way * .55, t.jag, t.town, t.flat, lift, mix(t.glow, world.accent, .3), t.snow); val back = Kit.Far(-58.0, t.farHigh * 1.9, mix(t.far, t.middle, .45), mix(t.farTop, t.horizon, .4), 11.0, way * .3, t.jag, t.town, t.flat, lift * .7, t.glow, t.snow)
         kit.far(back, world.spectrum, 125.0); if (t.sea < .5) kit.far(front, world.spectrum, 80.0)
         kit.ground(land(), 0.0, -20.0, 74.0, 40.0)
-        val hop = .10 * (world.plays[Tool.DRUMS] ?: 0.0) + .05 * s.hit; val sway = Wave(.035 + .03 * life + .05 * (world.plays[Tool.VIOLIN] ?: 0.0), 0.0, time * (1.2 + life), 3)
+        val hop = .10 * (world.plays[Tool.DRUMS] ?: 0.0) + .05 * s.hit; val sway = Wave(.035 + .03 * life + .05 * (world.plays[Tool.VIOLIN] ?: 0.0), 0.0, swayed, 3)
         fun row(step: Double, reach: Int, z: (Int) -> Double, kind: Int, scale: (Int) -> Double, share: Double, shade: Boolean) { val n0 = floor(way / step).toInt()
             for (i in -reach..reach) { val n = n0 + i; if (chance(n * 3 + kind * 71) > share) continue; val x = n * step - way + (chance(n + kind * 17) - .5) * step * .4; val zz = z(n); val l = world.lookAt(x + way); val v3 = (chance(n * 5 + kind * 31) * 3).toInt().coerceAtMost(2); val m = when (kind) { 0, 3 -> Pieces.small(kit, l, v3); 1, 4 -> Pieces.middle(kit, l, v3); else -> Pieces.large(kit, l, v3) }
                 if (!inSight(x, zz)) continue
@@ -105,7 +107,7 @@ internal class BikeTrip(stage: Stage) : Trip(stage) {
     }
     /** The land that comes along in front has the shape of the melody that was heard just now. */
     private fun hills(s: Hearing) {
-        val step = 32.0 / 23; soft += ((if (s.tune.heard) s.tune.height.toDouble() else .4) - soft) * min(1.0, s.dt * 2.2); val n = floor(way / step).toLong(); if (made == 0L) { made = n; repeat(26) { rise.addLast(0.0) } }
+        val step = 32.0 / 23; soft += ((if (s.tune.heard) s.tune.height.toDouble() else .4) - soft) * min(1.0, s.dt * 2.2); val n = floor(way / step).toLong(); if (rise.isEmpty()) { made = n; repeat(26) { rise.addLast(0.0) } }
         val high = (.55 + .75 * s.song.energy) * (if (s.song.talk) .2 else 1.0); while (made < n) { made++; rise.removeFirst(); rise.addLast((soft - .5) * 1.9 * high) }
         val f = way / step - n; for (i in 0 until 24) { val e = f * f * (3 - 2 * f); val edge = if (i > 20) (24 - i) / 4.0 else 1.0; kit.hills[i] = ((rise[i] * (1 - e) + rise[i + 1] * e) * edge).toFloat() }
     }
