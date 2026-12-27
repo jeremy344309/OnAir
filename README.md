@@ -18,9 +18,10 @@ stations. No ads, no accounts.
 - **Song info:** title, artist, album, year, writers and composers, with photos
   and ages from Wikipedia and Wikidata, in Hebrew or English. Songs without
   station data are recognised from the audio (Shazam). "Wrong song? Check again" re-checks it.
-- **Moving sound pictures:** fifteen of them, shown live before you choose: from simple bars, a needle meter and a
-  piano that shows the notes to a flight over mountains made of the music, a bicycle ride, a running radio, a plane
-  and a motorcycle at night. Press the one in the player for the whole screen, also on a TV.
+- **Moving sound pictures:** nineteen of them, under the cover, with an arrow and a small preview on each side. Nine know
+  the song: its style decides the place, its mood the weather, its melody the road and a ribbon of light; the instruments
+  that are heard play, whoever sings is seen singing, and signs show where the artist is from. The others follow the sound:
+  bars, a needle meter, a piano that shows the notes and more. Press the picture for the whole screen, also on a TV.
 - **Music insights** (Settings → Now playing; on by default): while music plays, the app
   listens on the phone itself and shows the instruments it hears, the style, mood, tempo and
   key, plus a "Music wheel" visualizer. Details from Deezer and MusicBrainz (genres, BPM,

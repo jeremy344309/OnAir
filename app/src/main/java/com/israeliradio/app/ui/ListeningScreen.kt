@@ -71,7 +71,7 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val he = isHebrew()
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.my_listening), onBack) {
-            if ((sum?.since ?: 0L) > 0) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.clear_history)) }
+            if ((sum?.since ?: 0L) > 0) androidx.compose.material3.IconButton(onClick = { confirm = true }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_delete), stringResource(R.string.clear_history)) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ListeningPeriod.entries.forEach { p ->

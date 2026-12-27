@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class PlayerUi(
@@ -533,7 +534,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setMusicInsights(on: Boolean) = viewModelScope.launch { c.user.setMusicInsights(on) }
     /** The music analysis' live state (style, instruments, mood…). */
     val music = c.music.state
-    fun setPlayerVisible(on: Boolean) = runCatching { c.music.setUiVisible(on) }
+    /** What the song is like, for the moving pictures; worked out only while one is shown. */
+    val songTraits: StateFlow<com.israeliradio.app.viz.SongTraits> by lazy { songTraits(c, this).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(4_000), com.israeliradio.app.viz.SongTraits()) }
+    private var watching = 0
+    /** The player or the list of moving pictures is on the screen: the instruments are followed closely. (Both can be there at once.) */
+    fun setPlayerVisible(on: Boolean) = runCatching { watching = (watching + if (on) 1 else -1).coerceAtLeast(0); c.music.setUiVisible(watching > 0) }
     fun retryMusic() = runCatching { c.music.resetSafety() }
     fun setAppLanguage(tag: String) = viewModelScope.launch { c.user.setAppLanguage(tag) }
     suspend fun albumTracks(song: com.israeliradio.app.songinfo.SongInfo) = runCatching { c.songs.albumTracks(song) }.getOrNull()

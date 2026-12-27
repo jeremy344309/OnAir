@@ -27,6 +27,7 @@ class LayoutsTest {
             show("${l}_searching", Show(l, 0, searching = true)); show("${l}_4_text13", Show(l, 4, text = 1.3f), false); show("${l}_4_text20", Show(l, 4, text = 2f), false); show("${l}_he2_text13", Show(l, 2, he = true, text = 1.3f), false)
             show("${l}_4_small", Show(l, 4, width = 360, height = 640), false); show("${l}_4_360", Show(l, 4, width = 360, height = 740)); show("${l}_4_412", Show(l, 4, width = 412, height = 915))
         }
+        for (l in PlayerLayout.entries) for (n in listOf(0, 2, 4)) show("${l}_band_$n", Show(l, n, width = 412, height = 915, moving = com.israeliradio.app.ui.VisualizerStyle.BAND), l == PlayerLayout.ROW || l == PlayerLayout.LARGE)
         for (look in listOf("DAY", "STUDIO", "RETRO", "NEON", "SEA", "BLOCKS")) show("look_$look", Show(PlayerLayout.ROW, 4, look = look))
         for (n in 1..2) { show("host_$n", Show(people = n, page = "host")); show("host_he_$n", Show(people = n, he = true, page = "host")) }
         show("host_small", Show(people = 2, page = "host", width = 360, height = 640)); show("choice", Show(page = "choice")); show("choice_he", Show(PlayerLayout.AROUND, he = true, page = "choice")); show("choice_text20", Show(PlayerLayout.TILES, text = 2f, page = "choice"))

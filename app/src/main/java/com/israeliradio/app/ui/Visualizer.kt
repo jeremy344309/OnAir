@@ -32,7 +32,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Settings → Visualizer. */
-enum class VisualizerStyle { OFF, BARS, RING, MUSIC_WHEEL, NEEDLES, PICTURE, SCOPE, PIANO, KALEIDOSCOPE, LIGHT, MOUNTAINS, TUNNEL, BICYCLE, RUNNER, PLANE, MOTORCYCLE }
+enum class VisualizerStyle { OFF, BARS, RING, MUSIC_WHEEL, NEEDLES, PICTURE, SCOPE, PIANO, KALEIDOSCOPE, LIGHT, MOUNTAINS, TUNNEL, BICYCLE, RUNNER, PLANE, MOTORCYCLE, BAND, CLOSE_UP, PARADE, PLANET }
 
 /**
  * Finds the beat: the lowest notes are clearly louder than they were over their own last half

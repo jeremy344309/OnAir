@@ -17,7 +17,8 @@ import com.israeliradio.app.songinfo.SongInfo
 import com.israeliradio.app.ui.VIZ_ORDER
 import com.israeliradio.app.ui.VisualizerStyle
 import com.israeliradio.app.ui.VizMarker
-import com.israeliradio.app.ui.isScene
+import com.israeliradio.app.ui.isLarge
+import com.israeliradio.app.ui.label
 import com.israeliradio.app.viz.Painter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,6 +48,10 @@ class Build260DeviceTest {
             diff += (ch(16) + ch(8) + ch(0)) / 3.0; n++; g += (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
         val m = g.average(); return diff / n to kotlin.math.sqrt(g.sumOf { (it - m) * (it - m) } / g.size) / 3
     }
+
+    /** Where the picture stands now (0..1 of the screen): found by its name. */
+    private fun placeOf(v: VisualizerStyle): FloatArray { val name = ctx.getString(v.label); fun look() = runCatching { s.fresh(); s.dev.findObjects(By.desc(name)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds }.getOrNull()
+        val b = look() ?: run { Thread.sleep(2_000); look() }; if (b == null) { s.problem("$v isn't in sight"); return floatArrayOf(.2f, .3f, .8f, .5f) }; val w = s.w.toFloat(); val h = s.h.toFloat(); return floatArrayOf((b.left + 12) / w, (b.top + 12) / h, (b.right - 12) / w, (b.bottom - 12) / h) }
 
     /** One map for radio and TV: flags, a country's channels, the filter, and the way back. */
     @Test fun map() = runBlocking {
@@ -96,18 +101,18 @@ class Build260DeviceTest {
             main { c.nowPlaying.value = NowPlaying(st.id, song = SongInfo("Noa Arbel", "Paper Boats", year = 2019, artworkUrl = "${server.base}/face/4", complete = true)) }; delay(1_500)
             if (single) s.step("in the player") {
                 if (box) { s.front(); scenario.onActivity { a -> androidx.lifecycle.ViewModelProvider(a)[com.israeliradio.app.ui.PlayerViewModel::class.java].showPlayer() }; s.must(s.find("Paper Boats", 5_000) != null, "the player is open") } else s.openPlayer(); delay(1_500)
-                for (v in VIZ_ORDER.filter { it.isScene }) {
+                for (v in VIZ_ORDER.filter { it.isLarge && it !in setOf(VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL) }) {
                     s.log("now $v"); c.user.setVisualizer(v); delay(if (v == VisualizerStyle.BICYCLE) 6_000 else 4_000); s.shot("10_${v.name.lowercase()}")
-                    val a = shotNow(); delay(700); val b = shotNow(); val (d, much) = if (box) compare(a, b, .1f, .15f, .4f, .55f) else compare(a, b, .2f, .14f, .8f, .3f); s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
+                    val a = shotNow(); delay(700); val r = placeOf(v); var (d, much) = compare(a, shotNow(), r[0], r[1], r[2], r[3]); for (again in 0..3) if (d <= .15) { delay(1_500); compare(a, shotNow(), r[0], r[1], r[2], r[3]).let { d = it.first; much = it.second } } /* (an emulator draws about one a second) */; s.log("$v moved ${"%.1f".format(d)}, has ${"%.1f".format(much)}; ${Painter.lately}"); s.must(much > 4, "$v shows something"); s.must(d > if (v == VisualizerStyle.SCOPE) .03 else .15, "$v moves"); s.must(v.name !in VizMarker.broken(ctx), "$v works here")
                 }
             }
             if (box && single) s.step("on the whole screen, by remote") {
-                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if ("Bicycle" in s.focused()) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must("Bicycle" in s.focused(), "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
+                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(1_500); for (k in listOf(UP, UP, UP, LEFT, LEFT, UP)) { if (s.focused().let { "Bicycle" in it && "·" !in it }) break; s.key(k) }; s.log("on: ${s.focused()}"); s.must(s.focused().let { "Bicycle" in it && "·" !in it }, "the remote reaches the picture (${s.focused()})"); s.shot("20_focus"); s.key(OK); delay(3_000); s.shot("20_full")
                 s.key(RIGHT); s.must(until(4_000) { c.user.visualizer.value == VisualizerStyle.RUNNER }, "right: the next one (${c.user.visualizer.value})"); delay(5_500); s.shot("21_runner"); s.key(RIGHT, 2); delay(5_500); s.shot("21_motorcycle"); s.key(LEFT); delay(500); s.must(c.user.visualizer.value == VisualizerStyle.PLANE, "left: the one before (${c.user.visualizer.value})"); s.key(BACK); delay(1_200); s.must(s.find("Paper Boats", 3_000) != null, "Back leads to the player"); s.log("on: ${s.focused()}"); s.key(BACK); delay(1_000)
             }
             if (!box && single) s.step("on the whole screen") {
-                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(2_000); s.dev.click(s.w / 2, (s.h * .22f).toInt()); delay(2_500); s.find("Got it", 1_500)?.click(); delay(1_500); s.shot("20_full_first"); s.seen("Bicycle ride")
-                for (v in listOf(VisualizerStyle.RUNNER, VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS, VisualizerStyle.TUNNEL, VisualizerStyle.KALEIDOSCOPE, VisualizerStyle.LIGHT)) { s.dev.swipe((s.w * .85f).toInt(), s.h / 2, (s.w * .12f).toInt(), s.h / 2, 12); s.must(until(4_000) { c.user.visualizer.value == v }, "a swipe brings $v (${c.user.visualizer.value})"); delay(6_500); s.shot("21_${v.name.lowercase()}") }
+                c.user.setVisualizer(VisualizerStyle.BICYCLE); delay(2_000); placeOf(VisualizerStyle.BICYCLE).let { r -> s.dev.click(((r[0] + r[2]) / 2 * s.w).toInt(), ((r[1] + r[3]) / 2 * s.h).toInt()) }; delay(2_500); s.find("Got it", 1_500)?.click(); delay(1_500); s.shot("20_full_first"); s.seen("Bicycle ride")
+                for (v in listOf(VisualizerStyle.RUNNER, VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS)) { s.dev.swipe((s.w * .85f).toInt(), s.h / 2, (s.w * .12f).toInt(), s.h / 2, 12); s.must(until(4_000) { c.user.visualizer.value == v }, "a swipe brings $v (${c.user.visualizer.value})"); delay(6_500); s.shot("21_${v.name.lowercase()}") }
                 for (v in listOf(VisualizerStyle.BARS, VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL, VisualizerStyle.NEEDLES, VisualizerStyle.PIANO, VisualizerStyle.PICTURE, VisualizerStyle.SCOPE)) { c.user.setVisualizer(v); delay(5_500); s.shot("22_${v.name.lowercase()}") }
                 s.dev.setOrientationLeft(); delay(3_500); for (v in listOf(VisualizerStyle.BICYCLE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.NEEDLES)) { c.user.setVisualizer(v); delay(4_500); s.shot("23_wide_${v.name.lowercase()}") }; s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation()
                 s.back(); delay(800); s.must(s.find("Options", 3_000) != null, "Back closes it")

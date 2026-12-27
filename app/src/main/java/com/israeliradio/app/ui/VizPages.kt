@@ -79,11 +79,14 @@ import com.israeliradio.app.viz.Cover
 import com.israeliradio.app.viz.TapSource
 import kotlinx.coroutines.delay
 
-/** The order in the list: the one most people want first, then what is alike together. */
+/** The order in the list and of the arrows: the one most people want first, then those that follow the song most. */
 val VIZ_ORDER = listOf(
-    VisualizerStyle.BARS, VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL, VisualizerStyle.NEEDLES, VisualizerStyle.PIANO, VisualizerStyle.PICTURE, VisualizerStyle.SCOPE, VisualizerStyle.BICYCLE, VisualizerStyle.RUNNER,
-    VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS, VisualizerStyle.TUNNEL, VisualizerStyle.KALEIDOSCOPE, VisualizerStyle.LIGHT, VisualizerStyle.OFF,
+    VisualizerStyle.BARS, VisualizerStyle.BAND, VisualizerStyle.CLOSE_UP, VisualizerStyle.PARADE, VisualizerStyle.PLANET, VisualizerStyle.BICYCLE, VisualizerStyle.RUNNER, VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS,
+    VisualizerStyle.PIANO, VisualizerStyle.NEEDLES, VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL, VisualizerStyle.PICTURE, VisualizerStyle.SCOPE, VisualizerStyle.TUNNEL, VisualizerStyle.KALEIDOSCOPE, VisualizerStyle.LIGHT, VisualizerStyle.OFF,
 )
+/** What the arrows go through: all that work here, without "off". */
+internal fun vizSteps(broken: Set<String>): List<VisualizerStyle> = VIZ_ORDER.filter { it != VisualizerStyle.OFF && it.name !in broken }
+internal fun vizStep(now: VisualizerStyle, by: Int, broken: Set<String>): VisualizerStyle { val all = vizSteps(broken); return all[(all.indexOf(now).coerceAtLeast(0) + by).mod(all.size)] }
 
 /** The cover (else the station's logo) in the pictures that use it, and beside the ones that don't. */
 @Composable
@@ -99,10 +102,10 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
     val ctx = LocalContext.current; val box = LocalBox.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val player by vm.ui.collectAsStateWithLifecycle(); val playing = player.playing
     val sample = if (playing) null else rememberSample(); val still = rememberStill(); val cover = rememberNowCover(vm); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val song = np?.takeIf { it.stationId == player.station?.id }?.song
     val engine = remember(sample, playing) { if (playing) vm.visualizerEngine else sample?.let { VisualizerEngine(vm.audioTap, com.israeliradio.app.viz.SampleSound.both.let { (l, r) -> com.israeliradio.app.viz.LoopSource(l, r, com.israeliradio.app.viz.SampleSound.RATE) }) } }
-    DisposableEffect(Unit) { vizListOpen++; onDispose { vizListOpen-- } }
+    DisposableEffect(Unit) { vizListOpen++; onDispose { vizListOpen-- } }; androidx.lifecycle.compose.LifecycleStartEffect(Unit) { vm.setPlayerVisible(true); onStopOrDispose { vm.setPlayerVisible(false) } }
     val broken = VizMarker.broken(ctx); var here by remember { mutableStateOf<VisualizerStyle?>(null) }; var ask by remember { mutableStateOf<VisualizerStyle?>(null) }
     ask?.let { s -> AskFirst(stringResource(R.string.viz_try_ask), stringResource(R.string.viz_try), { ask = null }) { VizMarker.setBroken(ctx, s, false); vm.setVisualizer(s) } }
-    LazyVerticalGrid(GridCells.Adaptive(if (box) 210.dp else 156.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FollowsSong(vm, sample = !playing) { LazyVerticalGrid(GridCells.Adaptive(if (box) 210.dp else 156.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 if (title) Text(stringResource(R.string.viz_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
@@ -128,7 +131,7 @@ fun VizChooser(vm: PlayerViewModel, modifier: Modifier = Modifier, title: Boolea
                 Text(stringResource(if (bad) R.string.viz_broken else s.whenTo), style = MaterialTheme.typography.bodySmall, color = if (on) c.onSecondaryContainer else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
             }
         }
-    }
+    } }
 }
 
 /** The whole screen is on. Kept outside the player: turning the phone lays the player out anew, and this stays. */
@@ -149,8 +152,7 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
     }
     // (Only while something moves.)
     LaunchedEffect(player.playing, still) { view.keepScreenOn = player.playing && !still }
-    val all = VIZ_ORDER.filter { it != VisualizerStyle.OFF && it.name !in VizMarker.broken(ctx) }
-    fun step(by: Int) { val i = all.indexOf(style); vm.setVisualizer(all[(i + by).mod(all.size)]) }
+        fun step(by: Int) { vm.setVisualizer(vizStep(style, by, VizMarker.broken(ctx))) }
     var shown by remember { mutableStateOf(true) }; var poke by remember { mutableIntStateOf(0) }; val reader = remember { ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
     LaunchedEffect(poke, style) { shown = true; delay(4_000); if (!reader) shown = false }
     var drag by remember { mutableFloatStateOf(0f) }; val focus = remember { androidx.compose.ui.focus.FocusRequester() }; LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -162,21 +164,29 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
             .pointerInput(style) { detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { if (kotlin.math.abs(drag) > size.width / 6f) step(if (drag < 0) 1 else -1) }) { _, d -> drag += d } },
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(style, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "viz") { s ->
-            VizAny(s, vm.visualizerEngine, { TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing, still, cover, Modifier.fillMaxSize().then(if (s.isScene) Modifier else Modifier.padding(24.dp)), pixels = if (box) 500_000 else 900_000, rate = if (box) 30 else 60, guarded = true, onFail = { VizMarker.setBroken(ctx, s); vm.setVisualizer(VisualizerStyle.BARS) }) { z -> SongArt(song, player.station, z, corner = z / 2) }
-        }
+        FollowsSong(vm) { AnimatedContent(style, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "viz") { s ->
+            VizAny(s, vm.visualizerEngine, { TapSource(vm.audioTap) { vm.ui.value.playing } }, player.playing, still, cover, Modifier.fillMaxSize().then(if (s.isLarge && s != VisualizerStyle.RING && s != VisualizerStyle.MUSIC_WHEEL) Modifier else Modifier.padding(24.dp)), pixels = if (box) 500_000 else 900_000, rate = if (box) 30 else 60, guarded = true, onFail = { VizMarker.setBroken(ctx, s); vm.setVisualizer(VisualizerStyle.BARS) }) { z -> SongArt(song, player.station, z, corner = z / 2) }
+        } }
+        // Everything stands at the edges, and only for a few seconds after a tap: the picture itself stays free.
         AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .55f), .22f to Color.Transparent, .72f to Color.Transparent, 1f to Color.Black.copy(alpha = .65f))).safeDrawingPadding().padding(16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .6f), Color.Transparent))).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(stringResource(style.label), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text(stringResource(if (box) R.string.viz_full_hint_box else R.string.viz_full_hint), color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall) }
                     if (!box) VizButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
                 }
-                Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(song?.displayTitle(he) ?: player.station?.displayName(he).orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (song != null) Text(song.displayArtist(he), color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!box) { Spacer(Modifier.height(12.dp)); androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Row(verticalAlignment = Alignment.CenterVertically) {
-                        VizButton(R.drawable.ic_chevron_right, stringResource(R.string.viz_before), turned = true) { step(-1); poke++ }; Spacer(Modifier.width(18.dp)); VizButton(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.wantsToPlay) R.string.pause else R.string.play), 60) { vm.togglePlay(); poke++ }; Spacer(Modifier.width(18.dp)); VizButton(R.drawable.ic_chevron_right, stringResource(R.string.viz_after)) { step(1); poke++ }
-                    } } }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    val broken = VizMarker.broken(ctx); if (!box) for (o in listOf(-1, 1)) { val to = vizStep(style, o, broken); val label2 = stringResource(if (o < 0) R.string.viz_before_fmt else R.string.viz_after_fmt, stringResource(to.label))
+                        Column(Modifier.align(if (o < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(6.dp).width(60.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .5f)).clickable(role = Role.Button, onClickLabel = label2) { step(o); poke++ }.semantics { contentDescription = label2 }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(28.dp).then(if (o < 0) Modifier.rotate(180f) else Modifier), tint = Color.White); androidx.compose.foundation.Image(painterResource(to.still), null, Modifier.size(52.dp, 42.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }
+                    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .62f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SongArt(song, player.station, 48.dp, corner = 10.dp); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(song?.displayTitle(he) ?: player.station?.displayName(he).orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (song != null) Text(song.displayArtist(he), color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val t by vm.songTraits.collectAsStateWithLifecycle(); if (style.knowsSong && !t.soundOnly) Text(listOfNotNull(styleWords(t), songWords(t).ifEmpty { null }).joinToString(" · "), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (!box) { Spacer(Modifier.width(8.dp)); VizButton(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.wantsToPlay) R.string.pause else R.string.play), 52) { vm.togglePlay(); poke++ } }
+                    }
                 }
             }
         }

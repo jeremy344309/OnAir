@@ -132,14 +132,16 @@ fun WatchPage(st: TvState, picture: @Composable (Modifier) -> Unit, onBack: () -
     val info by c.tv.info.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 720.dp || maxWidth > maxHeight * 1.2f
-        val pic: @Composable (Modifier) -> Unit = { m -> PictureBox(st, info, m, picture, onBack, onFull) }
-        val more: @Composable () -> Unit = { MoreFrom(ch, onPlay) }
+        var details by remember { mutableStateOf(false) }
+        val pic: @Composable (Modifier) -> Unit = { m -> PictureBox(st, info, m, picture, onBack, onFull) { details = true } }
+        val more: @Composable () -> Unit = { MoreFrom(ch, onPlay) }; val quality: @Composable () -> Unit = { QualityLine(st, info) { details = true } }
+        if (details) TvSheet({ details = false }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { details = false }; TvInfoPanel(info, st.soundOnly) } }
         if (wide) Row(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(Modifier.weight(.54f).verticalScroll(rememberScrollState())) { pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); OnNow(st, onMini, onOptions) }
+            Column(Modifier.weight(.54f).verticalScroll(rememberScrollState())) { pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality(); OnNow(st, onMini, onOptions) }
             Column(Modifier.weight(.46f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { ComingUp(ch, onGuide); more() }
         } else Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding())
-            pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality()
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) { OnNow(st, onMini, onOptions); ComingUp(ch, onGuide); more() }
         }
     }
@@ -147,7 +149,7 @@ fun WatchPage(st: TvState, picture: @Composable (Modifier) -> Unit, onBack: () -
 
 /** The picture with its controls: they fade while it plays and come back with a tap. */
 @Composable
-private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, picture: @Composable (Modifier) -> Unit, onBack: () -> Unit, onFull: () -> Unit) {
+private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, picture: @Composable (Modifier) -> Unit, onBack: () -> Unit, onFull: () -> Unit, onDetails: () -> Unit) {
     val tv = LocalContext.current.container.tv
     val reader = screenReaderOn()
     var shown by remember { mutableStateOf(true) }; var poke by remember { mutableIntStateOf(0) }
@@ -171,13 +173,23 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
                     val subtitles = st.subtitles.any { it.selected }
                     if (!st.gaveUp) Text(
                         streamTag(info, st.soundOnly), color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.align(if (subtitles) Alignment.TopEnd else Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.align(if (subtitles) Alignment.TopEnd else Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).padding(horizontal = 12.dp, vertical = 9.dp),
                     )
                     Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onFull), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.full_screen), Modifier.size(24.dp), tint = Color.White) }
                 }
             }
         }
     }
+}
+
+/** Right under the picture, always in sight: how good picture and sound are at this moment. A tap opens every detail. */
+@Composable
+private fun QualityLine(st: TvState, info: TvStreamInfo?, onDetails: () -> Unit) {
+    val c = MaterialTheme.colorScheme; val title = stringResource(R.string.tv_quality_line)
+    CappedText(1.4f) { Row(Modifier.fillMaxWidth().background(c.surfaceContainerHigh).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).semantics { contentDescription = title }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(qualityWords(info, st.soundOnly), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.tv_quality_open), style = MaterialTheme.typography.labelLarge, color = c.primary)
+    } }
 }
 
 /** What's on, how far it is, and the four buttons. */

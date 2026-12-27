@@ -42,50 +42,60 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.israeliradio.app.Diag
 import com.israeliradio.app.R
-import com.israeliradio.app.viz.BikeScene
 import com.israeliradio.app.viz.Cover
 import com.israeliradio.app.viz.FlatScene
 import com.israeliradio.app.viz.Hearing
 import com.israeliradio.app.viz.LoopSource
 import com.israeliradio.app.viz.MeterScene
-import com.israeliradio.app.viz.MotorcycleScene
 import com.israeliradio.app.viz.Painter
 import com.israeliradio.app.viz.PianoScene
-import com.israeliradio.app.viz.PlaneScene
-import com.israeliradio.app.viz.RunnerScene
 import com.israeliradio.app.viz.SampleSound
 import com.israeliradio.app.viz.Scene
+import com.israeliradio.app.viz.BandShow
+import com.israeliradio.app.viz.BikeTrip
+import com.israeliradio.app.viz.CloseShow
+import com.israeliradio.app.viz.MotorcycleTrip
+import com.israeliradio.app.viz.ParadeShow
+import com.israeliradio.app.viz.PeaksTrip
+import com.israeliradio.app.viz.PlaneTrip
+import com.israeliradio.app.viz.PlanetShow
+import com.israeliradio.app.viz.RunnerTrip
 import com.israeliradio.app.viz.ScopeScene
 import com.israeliradio.app.viz.ShaderScene
 import com.israeliradio.app.viz.Shaders
 import com.israeliradio.app.viz.SoundPictureScene
 import com.israeliradio.app.viz.Stage
-import com.israeliradio.app.viz.ValleyScene
 import com.israeliradio.app.viz.VizSource
 import com.israeliradio.app.viz.VizWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-/** Stands where the cover is (the bars stand under it; ring and wheel have the cover in them). */
-val VisualizerStyle.isScene: Boolean get() = this !in setOf(VisualizerStyle.OFF, VisualizerStyle.BARS, VisualizerStyle.RING, VisualizerStyle.MUSIC_WHEEL)
+/** Needs room to be seen well. (The bars are fine in a strip.) */
+val VisualizerStyle.isLarge: Boolean get() = this != VisualizerStyle.OFF && this != VisualizerStyle.BARS
+/** Follows what the song is like, not only its sound: style, mood, instruments, voice, language, place. */
+val VisualizerStyle.knowsSong: Boolean get() = this in setOf(VisualizerStyle.BAND, VisualizerStyle.CLOSE_UP, VisualizerStyle.PARADE, VisualizerStyle.PLANET, VisualizerStyle.BICYCLE, VisualizerStyle.RUNNER, VisualizerStyle.PLANE, VisualizerStyle.MOTORCYCLE, VisualizerStyle.MOUNTAINS)
 
 /** Its name, and when to choose it. */
 val VisualizerStyle.label: Int get() = when (this) {
     VisualizerStyle.OFF -> R.string.viz_off; VisualizerStyle.BARS -> R.string.viz_bars; VisualizerStyle.RING -> R.string.viz_ring; VisualizerStyle.MUSIC_WHEEL -> R.string.viz_music_wheel; VisualizerStyle.NEEDLES -> R.string.viz_needles; VisualizerStyle.PICTURE -> R.string.viz_picture
     VisualizerStyle.SCOPE -> R.string.viz_scope; VisualizerStyle.PIANO -> R.string.viz_piano; VisualizerStyle.KALEIDOSCOPE -> R.string.viz_kaleidoscope; VisualizerStyle.LIGHT -> R.string.viz_light; VisualizerStyle.MOUNTAINS -> R.string.viz_mountains; VisualizerStyle.BICYCLE -> R.string.viz_bicycle
     VisualizerStyle.RUNNER -> R.string.viz_runner; VisualizerStyle.PLANE -> R.string.viz_plane; VisualizerStyle.MOTORCYCLE -> R.string.viz_motorcycle; VisualizerStyle.TUNNEL -> R.string.viz_tunnel
+    VisualizerStyle.BAND -> R.string.viz_band; VisualizerStyle.CLOSE_UP -> R.string.viz_close; VisualizerStyle.PARADE -> R.string.viz_parade; VisualizerStyle.PLANET -> R.string.viz_planet
 }
 val VisualizerStyle.whenTo: Int get() = when (this) {
     VisualizerStyle.OFF -> R.string.viz_off_when; VisualizerStyle.BARS -> R.string.viz_bars_when; VisualizerStyle.RING -> R.string.viz_ring_when; VisualizerStyle.MUSIC_WHEEL -> R.string.viz_music_wheel_when; VisualizerStyle.NEEDLES -> R.string.viz_needles_when; VisualizerStyle.PICTURE -> R.string.viz_picture_when
     VisualizerStyle.SCOPE -> R.string.viz_scope_when; VisualizerStyle.PIANO -> R.string.viz_piano_when; VisualizerStyle.KALEIDOSCOPE -> R.string.viz_kaleidoscope_when; VisualizerStyle.LIGHT -> R.string.viz_light_when; VisualizerStyle.MOUNTAINS -> R.string.viz_mountains_when; VisualizerStyle.BICYCLE -> R.string.viz_bicycle_when
     VisualizerStyle.RUNNER -> R.string.viz_runner_when; VisualizerStyle.PLANE -> R.string.viz_plane_when; VisualizerStyle.MOTORCYCLE -> R.string.viz_motorcycle_when; VisualizerStyle.TUNNEL -> R.string.viz_tunnel_when
+    VisualizerStyle.BAND -> R.string.viz_band_when; VisualizerStyle.CLOSE_UP -> R.string.viz_close_when; VisualizerStyle.PARADE -> R.string.viz_parade_when; VisualizerStyle.PLANET -> R.string.viz_planet_when
 }
 
 /** Null: drawn like the rest of the screen, without the graphics chip's own programs. */
 private fun sceneOf(style: VisualizerStyle): ((Stage) -> Scene)? = when (style) {
     VisualizerStyle.SCOPE -> { s -> ScopeScene(s) }; VisualizerStyle.KALEIDOSCOPE -> { s -> ShaderScene(s, "kaleidoscope", Shaders.KALEIDOSCOPE) }; VisualizerStyle.LIGHT -> { s -> ShaderScene(s, "light", Shaders.FLOW) }; VisualizerStyle.TUNNEL -> { s -> ShaderScene(s, "tunnel", Shaders.TUNNEL) }
-    VisualizerStyle.MOUNTAINS -> { s -> ValleyScene(s) }; VisualizerStyle.BICYCLE -> { s -> BikeScene(s) }; VisualizerStyle.RUNNER -> { s -> RunnerScene(s) }; VisualizerStyle.PLANE -> { s -> PlaneScene(s) }; VisualizerStyle.MOTORCYCLE -> { s -> MotorcycleScene(s) }
+    VisualizerStyle.MOUNTAINS -> { s -> PeaksTrip(s) }; VisualizerStyle.BICYCLE -> { s -> BikeTrip(s) }; VisualizerStyle.RUNNER -> { s -> RunnerTrip(s) }; VisualizerStyle.PLANE -> { s -> PlaneTrip(s) }; VisualizerStyle.MOTORCYCLE -> { s -> MotorcycleTrip(s) }
+    VisualizerStyle.BAND -> { s -> BandShow(s) }; VisualizerStyle.CLOSE_UP -> { s -> CloseShow(s) }; VisualizerStyle.PARADE -> { s -> ParadeShow(s) }; VisualizerStyle.PLANET -> { s -> PlanetShow(s) }
     else -> null
 }
 
@@ -121,8 +131,8 @@ internal var vizListOpen by androidx.compose.runtime.mutableIntStateOf(0)
 /** Nothing moves: Android's "Remove animations" is on, or the battery saver. */
 @Composable
 fun rememberStill(): Boolean {
-    val ctx = LocalContext.current
-    val still by produceState(false) { val power = ctx.getSystemService(android.os.PowerManager::class.java); while (true) { value = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || power.isPowerSaveMode; delay(3_000) } }
+    val ctx = LocalContext.current; val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current // (Doesn't look while the app isn't on the screen.)
+    val still by produceState(false) { val power = ctx.getSystemService(android.os.PowerManager::class.java); while (true) { owner.lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }; value = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || power.isPowerSaveMode; delay(3_000) } }
     return still
 }
 
@@ -186,27 +196,38 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
     // Nothing is drawn while the app isn't on the screen, whatever still plays.
     val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     LaunchedEffect(here, on) { if (here) on?.let { it.renew = true; it.dirty = true; Painter.wake() } }
-    if (guarded) DisposableEffect(style) { VizMarker.trying(ctx.applicationContext, style); onDispose { VizMarker.fine(ctx.applicationContext, style) } }
-    if (guarded) LaunchedEffect(style) { delay(10_000); VizMarker.fine(ctx.applicationContext, style) }
+    val follow = LocalVizSong.current; val writing by rememberUpdatedState(follow?.writing)
+    LaunchedEffect(on, follow?.traits, here) {
+        val c = on ?: return@LaunchedEffect; if (!here) return@LaunchedEffect; var seen: Any? = null
+        // (One that rests is drawn again only for another song, not for every word played.)
+        follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place, it.voice, it.singers, it.talk) + it.cast.map { p -> p.tool }; if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now }
+    }
+    LaunchedEffect(on, follow?.writing) { on?.let { it.writing = follow?.writing; it.dirty = true; Painter.wake() } }
+    // (Whoever goes quickly through the pictures starts none of them on the way. Written down before it starts.)
+    var ready by remember(style) { mutableStateOf(!guarded) }
+    if (guarded) { LaunchedEffect(style) { delay(220); withContext(Dispatchers.IO) { VizMarker.trying(ctx.applicationContext, style) }; ready = true; delay(10_000); VizMarker.fine(ctx.applicationContext, style) }; DisposableEffect(style) { onDispose { VizMarker.fine(ctx.applicationContext, style) } } }
     val go = moving && here; val now by rememberUpdatedState(go)
     SideEffect { on?.let { if (it.cover !== cover) { it.cover = cover; it.dirty = true; Painter.wake() }; if (it.moving != go) { it.moving = go; Painter.wake() } } }
-    androidx.compose.runtime.key(style) {
-        AndroidView(
+    // (Until its first picture is there: what it looks like.)
+    var drawn by remember(style) { mutableStateOf(false) }
+    Box(modifier.fillMaxSize()) { androidx.compose.runtime.key(style) {
+        if (ready) AndroidView(
             factory = { c ->
                 TextureView(c).apply {
                     isOpaque = true; importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         private var mine: Painter.Canvas3D? = null
-                        override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.moving = now; on = it; Painter.add(it) } }
+                        override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.song = follow?.traits?.value ?: it.song; it.writing = writing; it.moving = now; on = it; Painter.add(it) } }
                         override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.renew = true; it.dirty = true; Painter.wake() } }
                         override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
-                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
+                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) { if (!drawn && mine?.begun == true) drawn = true }
                     }
                 }
             },
-            modifier = modifier.fillMaxSize().background(Color(0xFF0C0A1C)),
+            modifier = Modifier.fillMaxSize().background(Color(0xFF0C0A1C)),
         )
-    }
+        if (!drawn) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(style.still), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } }
 }
 
 /** Any style in any size, the bars and the round ones too: for the list of styles and for the whole screen. */

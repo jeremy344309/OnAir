@@ -16,7 +16,7 @@ internal class AndroidGl : Gl {
         return s
     }
     override fun program(vertex: String, fragment: String): Int {
-        val p = GLES20.glCreateProgram(); val v = shader(GLES20.GL_VERTEX_SHADER, vertex); val f = shader(GLES20.GL_FRAGMENT_SHADER, fragment); GLES20.glAttachShader(p, v); GLES20.glAttachShader(p, f); GLES20.glBindAttribLocation(p, 0, "v"); GLES20.glBindAttribLocation(p, 1, "n"); GLES20.glLinkProgram(p); GLES20.glDeleteShader(v); GLES20.glDeleteShader(f)
+        val p = GLES20.glCreateProgram(); val v = shader(GLES20.GL_VERTEX_SHADER, vertex); val f = shader(GLES20.GL_FRAGMENT_SHADER, fragment); GLES20.glAttachShader(p, v); GLES20.glAttachShader(p, f); GLES20.glBindAttribLocation(p, 0, "v"); GLES20.glBindAttribLocation(p, 1, "n"); GLES20.glBindAttribLocation(p, 2, "c"); GLES20.glLinkProgram(p); GLES20.glDeleteShader(v); GLES20.glDeleteShader(f)
         val ok = IntArray(1); GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0); if (ok[0] == 0) throw IllegalStateException("program: ${GLES20.glGetProgramInfoLog(p).take(300)}"); return p
     }
     override fun use(program: Int) = GLES20.glUseProgram(program)

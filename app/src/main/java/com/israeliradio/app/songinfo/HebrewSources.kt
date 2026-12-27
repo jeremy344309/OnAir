@@ -142,7 +142,8 @@ object TrackTables {
     private fun splitNames(cell: String): List<String> = cell.split(Regex("\\s*[,،/]\\s*|\\s+&\\s+"))
         .flatMap { WikiInfobox.splitHebrewAnd(it.trim()) }
         .map { it.trim().trim('-', '–', '"') }
-        .filter { it.length in 2..40 && it.any(Char::isLetter) && it != "—" }
+        .map { it.replace(WikiInfobox.HANGING_AND, "") }
+        .filter { it.length in 2..40 && it.any(Char::isLetter) && it != "—" && WikiInfobox.realName(it) }
         .distinctBy { normalizeName(it) }
 }
 

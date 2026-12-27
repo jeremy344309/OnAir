@@ -88,7 +88,7 @@ class Build230DeviceTest {
     private suspend fun pictures() {
         main { controller.setMediaItem(MediaItem.Builder().setMediaId(harbor.id).build()); controller.prepare(); controller.play() }; s.must(until(20_000) { main { controller.isPlaying } }, "the made-up station plays"); delay(2_000); open()
         plays(song("Paper Boats", "Noa Arbel", listOf("Noa Arbel", "Lior Katz", "Tom Galil"), listOf("Dan Peretz"))); s.must(until(8_000) { shown().size == 4 }, "four people under the title: ${shown()}"); s.must(shown() == listOf("Noa Arbel", "Lior Katz", "Dan Peretz", "Yael Stern"), "in their order, the host last: ${shown()}"); delay(800); s.shot("10_ROW")
-        s.seen("Other writers"); s.seen("Tom Galil"); s.seen("Wrong song? Check again")
+        s.seen("Other writers"); s.seen("Tom Galil"); s.reach("Wrong song? Check again"); s.seen("Wrong song? Check again"); repeat(2) { s.dev.swipe(s.w / 2, s.h * 45 / 100, s.w / 2, s.h * 80 / 100, 20) }; delay(700)
         for (l in PlayerLayout.entries.drop(1) + PlayerLayout.ROW) {
             s.tap("Options"); delay(700); s.tap("Pictures in the player"); delay(900); if (l == PlayerLayout.AROUND) s.shot("11_choice"); s.reach(ctx.getString(l.labelForTest())); s.tap(ctx.getString(l.labelForTest())); s.must(until(3_000) { c.user.playerLayout.value == l }, "$l chosen in the player"); s.back(); delay(4_500)
             s.must(shown().size == l.places, "$l shows ${l.places}: ${shown()}"); if (l != PlayerLayout.ROW) s.shot("12_$l")
