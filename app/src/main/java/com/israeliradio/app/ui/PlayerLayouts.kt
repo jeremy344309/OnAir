@@ -74,14 +74,14 @@ class RowSizes(val cover: Dp, val photo: Dp, val people: Dp, val moving: Dp = 0.
 internal fun share(rest: Dp, v: VisualizerStyle, text: Float, most: Dp): Pair<Dp, Dp> {
     if (v == VisualizerStyle.OFF) return rest.coerceIn(COVER_LEAST, maxOf(COVER_LEAST, most)) to 0.dp
     if (!v.isLarge) return (rest - STRIP - 10.dp).coerceIn(COVER_LEAST, maxOf(COVER_LEAST, most)) to STRIP
-    val both = rest - 10.dp - vizFoot(v, text); val cover = (both * .42f).coerceIn(COVER_LEAST, 190.dp); return cover to (both - cover).coerceIn(136.dp, 300.dp)
+    val both = rest - 10.dp - vizFoot(v, text); val cover = (both * .40f).coerceIn(COVER_LEAST, 190.dp); return cover to (both - cover).coerceIn(136.dp, 300.dp)
 }
 /** Sizes for the row under the title: everything down to the tabs stays in sight, except on small phones and with large text, where the people go down first. */
 fun rowSizes(room: PlayerRoom, n: Int, list: Boolean): RowSizes {
     val t = room.text; val large = room.moving.isLarge; var photo = if (large) 60.dp else if (n in 1..2) 96.dp else min(80.dp, (room.width - 42.dp) / 4 - 8.dp)
     // (The room kept for the people is the same for two and for four, so the cover never changes its size between songs.)
     val people = if (list) 16.dp + maxOf(72.dp, 44.dp * t) * (if (t <= 1.15f) 2 else 4) else 16.dp + (if (large) 60.dp else min(80.dp, (room.width - 42.dp) / 4 - 8.dp)) + 4.dp + 48.dp * t
-    val rest = room.height - 12.dp - 56.dp * t - 12.dp - people - 56.dp - (if (room.file) 96.dp else 0.dp) - 22.dp
+    val rest = room.height - 12.dp - 56.dp * t - 12.dp - people - 56.dp - (if (room.file) 96.dp else 0.dp) - 12.dp
     val (cover, moving) = share(rest, room.moving, t, min(room.width * .58f, room.width - 64.dp))
     if (!large && cover <= COVER_LEAST) photo = if (n in 1..2) 80.dp else if (!list) min(photo, 64.dp) else photo
     return RowSizes(cover, photo, people, moving)

@@ -294,7 +294,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
 
         /** "2.7.0" → 117, "2.6.0" → 116, "2.5.0" → 115, "2.4.0" → 114, "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */
         fun versionCodeOf(name: String): Int? {
-            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2|2\\.3|2\\.4|2\\.5|2\\.6)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
+            val m = Regex("^(1\\.0|2\\.0|2\\.1|2\\.2|2\\.3|2\\.4|2\\.5|2\\.6|2\\.7)\\.(\\d{1,6})$").matchEntire(name.trim()) ?: return null
             return m.groupValues[2].toInt() + when (m.groupValues[1]) { "2.7" -> 117; "2.6" -> 116; "2.5" -> 115; "2.4" -> 114; "2.3" -> 113; "2.2" -> 111; "2.1" -> 110; "2.0" -> 100; else -> 0 }
         }
 
