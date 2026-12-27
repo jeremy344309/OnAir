@@ -45,9 +45,9 @@ class Build280Test {
 
     @Test fun onAndOffInTheMiddle() {
         val rate = 44_100; val x = sound(rate, 2, 14.0); val c = KaraokeCore(); c.configure(rate, 2); var on = false
-        val y = play(c, x, 2, net { 1f }, 5) { at -> val want = (at / (rate * 2)) in 3..6 || at / (rate * 2) in 10..11; if (want != on) { on = want; c.turn(want) } }
+        val y = play(c, x, 2, net { 1f }, 5) { at -> val want = (at / (rate * 2)) in 3..6 || at / (rate * 2) in 10..12; if (want != on) { on = want; c.turn(want) } }
         fun rms(s: Double): Double { var q = 0.0; for (i in 0 until rate / 4) { val v = y[((s * rate).toInt() + i) * 2].toDouble(); q += v * v }; return kotlin.math.sqrt(q / (rate / 4)) }
-        assertTrue(rms(1.0) > 5000); assertTrue("${rms(5.0)}", rms(5.0) < 60); assertTrue(rms(9.4) > 5000); assertTrue("${rms(10.9)}", rms(10.9) < 60); assertTrue(rms(13.6) > 5000)
+        assertTrue(rms(1.0) > 5000); assertTrue("${rms(5.0)}", rms(5.0) < 60); assertTrue(rms(9.4) > 5000); assertTrue("${rms(11.0)}", rms(11.0) < 60); assertTrue(rms(13.7) > 5000)
         // No jump louder than the sound itself has: it changes softly.
         var most = 0; for (i in 1 until y.size / 2) most = maxOf(most, abs(y[i * 2] - y[i * 2 - 2])); var own = 0; for (i in 1 until x.size / 2) own = maxOf(own, abs(x[i * 2] - x[i * 2 - 2])); assertTrue("$most, $own", most <= own * 1.15)
     }

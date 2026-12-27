@@ -80,6 +80,10 @@ import kotlinx.coroutines.CancellationException
 /** The karaoke page is on the screen. Kept outside the player: turning the phone lays the player out anew, and this stays. */
 internal var karaokeOpen by androidx.compose.runtime.mutableStateOf(false)
 
+/** Pages on the screen (0 or 1, except while the phone is being turned). */
+private var pages = 0
+/** The phone was turned: if the page doesn't come back, karaoke doesn't stay on without it. */
+private fun onceGone(k: Karaoke) { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (pages <= 0) { karaokeOpen = false; k.close() } }, 4_000) }
 private val NIGHT = Color(0xFF0E0B20)
 
 /** Above the words: what karaoke does is said before it is pressed. */
@@ -100,7 +104,7 @@ internal fun KaraokeButton(onOpen: () -> Unit) = Row(
 @Composable
 internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val ctx = LocalContext.current; val k = ctx.container.karaoke; val view = LocalView.current; val box = LocalBox.current; val activity = androidx.activity.compose.LocalActivity.current
-    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { k.open(); onStopOrDispose { if (activity?.isChangingConfigurations != true || !karaokeOpen) k.close() } }
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { pages++; k.open(); onStopOrDispose { pages--; if (activity?.isChangingConfigurations != true || !karaokeOpen) k.close() else onceGone(k) } }
     DisposableEffect(player.playing) { view.keepScreenOn = player.playing; onDispose { view.keepScreenOn = false } }
     val art = rememberArtColors(song?.artworkUrl) { song?.artworkUrl }; val he = vm.songHebrew(song); val white = Color.White
     val head: @Composable () -> Unit = {

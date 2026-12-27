@@ -276,7 +276,8 @@ fun FullPlayer(
     val chosenViz by vm.visualizer.collectAsStateWithLifecycle(); val viz = VizMarker.working(LocalContext.current, chosenViz)
     if (vizFull) VizFullScreen(vm) { vizFull = false }
     if (karaokeOpen) KaraokePage(vm, player, station, song) { karaokeOpen = false }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vizFull = false; karaokeOpen = false } }
+    // (Turning the phone makes the screen anew: what fills it stays.)
+    val activity = androidx.activity.compose.LocalActivity.current; androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) { vizFull = false; karaokeOpen = false } } }
     val tabRow: @Composable () -> Unit = { PlayerTabs(tabs, tab, tag) { chosen = it } }
     val songTab: @Composable () -> Unit = { SongTab(vm, player, station, np, song, he, rows, refresh, found, layout) { viewerAt = it } }
 

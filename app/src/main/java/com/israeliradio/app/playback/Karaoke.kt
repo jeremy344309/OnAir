@@ -40,6 +40,8 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
     /** How long one piece (0.7 s of sound) took lately, for the report. */
     @Volatile var lately = 0L; private set
     @Volatile private var open = false; private var thread: Thread? = null; private val lock = Any()
+    /** (An emulator is slower than any phone: the tests let it be late.) */
+    internal var patient = false
     private val tried = File(context.noBackupFilesDir, "karaoke_try_${com.israeliradio.app.BuildConfig.VERSION_CODE}")
 
     init { scope.launch(Dispatchers.Default) { talk.distinctUntilChanged().collectLatest { t -> delay(if (t) 2_500 else 700); _talking.value = t; strength() } } }
@@ -54,7 +56,7 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
     /** Enough sound is there: from now on. */
     fun go() = synchronized(lock) { if (open && _phase.value == Phase.WAITING) { core.turn(true); _phase.value = Phase.ON; Diag.log("karaoke", "on, $lately ms a piece") } }
     /** It couldn't keep up. */
-    fun tooSlow() = synchronized(lock) { if (_phase.value != Phase.ON) return@synchronized; core.turn(false); _phase.value = Phase.SLOW; Diag.log("karaoke", "off: this device is too slow for it ($lately ms a piece)") }
+    fun tooSlow() = synchronized(lock) { if (_phase.value != Phase.ON || patient) return@synchronized; core.turn(false); _phase.value = Phase.SLOW; Diag.log("karaoke", "off: this device is too slow for it ($lately ms a piece)") }
 
     private fun run() {
         while (true) {
@@ -75,7 +77,7 @@ class Karaoke(private val context: Context, scope: CoroutineScope, talk: Flow<Bo
             val x = ByteBuffer.allocateDirect(n * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer(); val y = ByteBuffer.allocateDirect(n * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
             val times = LongArray(4) { val t = SystemClock.elapsedRealtime(); net.run(x.clear(), y.clear()); SystemClock.elapsedRealtime() - t }; lately = times.drop(1).sorted()[1]; tried.delete()
             Diag.log("karaoke", "ready, ${times.joinToString()} ms")
-            val quick = lately <= SLOWEST
+            val quick = lately <= SLOWEST || patient
             val timed = VoiceNet { loud: FloatBuffer, share: FloatBuffer -> val t = SystemClock.elapsedRealtime(); net.run(loud, share); lately = (lately * 3 + SystemClock.elapsedRealtime() - t) / 4 }
             while (open || core.busy) {
                 // (Opened again before the last sound had left: the network is still there.)
