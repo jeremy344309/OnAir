@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,7 +86,7 @@ class ShowcaseActivity : ComponentActivity() {
                 }
             }
             val cover: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, Boolean) -> Unit = { z, _ -> Box(Modifier.size(z).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF4A259))) }
-            val moving: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp) -> Unit = { h -> Column { Box(Modifier.width(maxWidth - 12.dp).height(h).clip(RoundedCornerShape(20.dp)).background(Color(0xFF14122B))); if (s.moving.isLarge) Spacer(Modifier.height(42.dp)) } }
+            val moving: @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp) -> Unit = { h -> Column { Box(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(h).clip(RoundedCornerShape(20.dp)).background(Color(0xFF14122B))); if (s.moving.isLarge) Spacer(Modifier.height(42.dp)) } }
             Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (s.page == "host") { HostPictures(faces, room, s.he) {}; Spacer(Modifier.height(10.dp)); moving(com.israeliradio.app.ui.hostSizes(room, faces.size).moving); Spacer(Modifier.height(8.dp)); title(); Spacer(Modifier.height(12.dp)) }
                 else CoverAndPeople(s.layout, room, faces, s.searching, s.he, cover = cover, moving = moving, title = title) {}
