@@ -50,7 +50,8 @@ class Build260DeviceTest {
     }
 
     /** Where the picture stands now (0..1 of the screen): found by its name. */
-    private fun placeOf(v: VisualizerStyle): FloatArray { val name = ctx.getString(v.label); fun look() = runCatching { s.fresh(); s.dev.findObjects(By.desc(name)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds }.getOrNull(); val b = look() ?: run { Thread.sleep(2_000); look() }; if (b == null) { s.problem("$v isn't in sight"); return floatArrayOf(.2f, .3f, .8f, .5f) }; val w = s.w.toFloat(); val h = s.h.toFloat(); return floatArrayOf((b.left + 12) / w, (b.top + 12) / h, (b.right - 12) / w, (b.bottom - 12) / h) }
+    private fun placeOf(v: VisualizerStyle): FloatArray { val name = ctx.getString(v.label); fun look() = runCatching { s.fresh(); s.dev.findObjects(By.desc(name)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds }.getOrNull()
+        val b = look() ?: run { Thread.sleep(2_000); look() }; if (b == null) { s.problem("$v isn't in sight"); return floatArrayOf(.2f, .3f, .8f, .5f) }; val w = s.w.toFloat(); val h = s.h.toFloat(); return floatArrayOf((b.left + 12) / w, (b.top + 12) / h, (b.right - 12) / w, (b.bottom - 12) / h) }
 
     /** One map for radio and TV: flags, a country's channels, the filter, and the way back. */
     @Test fun map() = runBlocking {
