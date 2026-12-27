@@ -21,6 +21,7 @@ internal object Painter {
         @Volatile var cover = Cover(null); @Volatile var moving = true
         /** The song that plays, and what is written in its pictures. */ @Volatile var song = SongTraits(); @Volatile var writing: Writing? = null; internal var pace = rate
         /** Draw once more although nothing moves: another cover or size. */ @Volatile var dirty = false
+        /** Its first picture is there. */ @Volatile var begun = false
         /** The app was away: its surface may have another size by now. */ @Volatile var renew = false
         internal var surface: EGLSurface? = null; internal var scene: Scene? = null; internal var hearing: Hearing? = null; internal var last = 0L; internal var due = 0L; internal var drawn = 0
         /** 1: as large as allowed; smaller when the chip can't keep up. */
@@ -91,7 +92,7 @@ internal object Painter {
         ear.song = c.song; stage.writing = c.writing; ear.next(dt); scene.draw(w, h, ear, c.cover)
         // (Waits until it is really drawn: only then is it known how hard the chip has to work.)
         android.opengl.GLES20.glFinish()
-        if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }
+        c.begun = true; if (!EGL14.eglSwapBuffers(display, s)) { if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) free(); return }
         c.drawn++; val took = System.nanoTime() - began; c.spent += took
         // Can't it keep up for a second: fewer pictures a second, then a smaller one. Ten good seconds: a little more again.
         val late = dt > 1.6f / c.pace || took > 900_000_000L / c.pace; if (late) { c.slow += if (took > 3_000_000_000L / c.pace) 12 else 1; c.good = 0 } else { c.good++; if (c.good > c.pace / 2) c.slow = 0 }

@@ -219,7 +219,7 @@ private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: 
                         override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.song = follow?.traits?.value ?: it.song; it.writing = writing; it.moving = now; on = it; Painter.add(it) } }
                         override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.renew = true; it.dirty = true; Painter.wake() } }
                         override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
-                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) { if (!drawn) drawn = true }
+                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) { if (!drawn && mine?.begun == true) drawn = true }
                     }
                 }
             },

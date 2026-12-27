@@ -137,7 +137,8 @@ fun qualityWords(i: TvStreamInfo?, soundOnly: Boolean): String {
         if (soundOnly) stringResource(R.string.sound_only) else i.height?.let { ltr("${it}p") }, if (soundOnly) null else i.fps?.takeIf { it > 1 }?.let { ltr("${Math.round(it)} fps") }, if (soundOnly) null else i.videoFormat?.let { ltr(it) }, i.colors?.takeIf { it != "SDR" && !soundOnly }?.let { ltr(it) },
         i.audioFormat?.let { ltr(it) }, i.audioChannels?.let { channelsName(it) }, i.bitrate?.let { mbps(it) }, healthWord(i.health).takeIf { i.health != TvStreamInfo.Health.STEADY },
     )
-    return parts.ifEmpty { listOf(healthWord(i.health)) }.joinToString(" · ")
+    // (A number and its unit stay on one line.)
+    return parts.ifEmpty { listOf(healthWord(i.health)) }.joinToString(" · ") { it.replace(' ', '\u00A0') }
 }
 
 /** One detail; a tap opens what it means under it. */
