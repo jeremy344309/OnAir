@@ -62,7 +62,7 @@ class Build270DeviceTest {
         SongTraits("t5", Look.KIDS, true, .9f, .6f, kids = 1f, bpm = 120f, tonic = 0, cast = cast(Tool.PIANO, Tool.CONGAS, Tool.FLUTE), voice = Voice.WOMAN, singers = 2, singing = .8f, language = "en", country = "NL", place = "Amsterdam", title = "Ten Red Boats", artist = "Tilly and Tom"),
         SongTraits("t6", Look.EASTERN, true, .4f, .65f, romantic = .3f, bpm = 96f, tonic = 2, minor = true, cast = cast(Tool.LUTE, Tool.CONGAS, Tool.VIOLIN, Tool.ACCORDION), voice = Voice.MAN, singing = .8f, language = "he", country = "IL", city = "Tel Aviv", place = "תל אביב", title = "לילה חם", artist = "דן פרץ"),
     )
-    private fun rect(desc: String, exact: Boolean = true): Rect? { s.fresh(); return s.dev.findObjects(if (exact) By.desc(desc) else By.descStartsWith(desc)).maxByOrNull { it.visibleBounds.let { r -> r.width() * r.height() } }?.visibleBounds }
+    private fun rect(desc: String, exact: Boolean = true): Rect? { repeat(4) { s.fresh(); try { return s.dev.findObjects(if (exact) By.desc(desc) else By.descStartsWith(desc)).map { it.visibleBounds }.maxByOrNull { it.width() * it.height() } } catch (_: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(500) } }; return null }
     /** The moving picture, its two arrows and the play buttons: none covers another. */
     private fun apart(v: VisualizerStyle, name: String, before: String = "Previous moving picture", after: String = "Next moving picture", pause: String = "Pause") {
         val pic = rect(ctx.getString(v.label)); val l = rect(before, false); val r = rect(after, false); val p = rect(pause)
