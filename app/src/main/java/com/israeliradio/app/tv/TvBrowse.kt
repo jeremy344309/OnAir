@@ -43,7 +43,7 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
     fun subs(country: String?, category: String?, sports: SportShows = SportShows.NONE): List<Place> = if (category == null) emptyList() else list(country, category).let { l ->
         // Sports: each sport, also when it is on a channel that isn't about sports; then the list's own words for anything else.
         val kinds = if (category != SPORTS) emptyList() else { val n = list(country, null).flatMap { sports.kindsOf(it) }.groupingBy { it }.eachCount(); Sports.KINDS.mapNotNull { k -> n[k]?.let { Place(k, it) } } }
-        kinds + l.filter { it.sub != null && (category != SPORTS || Sports.ofWord(it.sub, it.country) == null) }.groupBy { it.sub!! }.map { (k, v) -> Place(k, v.size) }.filter { it.count < l.size }
+        kinds + l.filter { it.sub != null && (category != SPORTS || Sports.ofWord(it.sub, it.country) == null && it.sub !in Sports.KINDS) }.groupBy { it.sub!! }.map { (k, v) -> Place(k, v.size) }.filter { it.count < l.size }
     }
 
     private fun countriesIn(l: List<TvChannel>) = l.groupBy { countryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(placeOrder)

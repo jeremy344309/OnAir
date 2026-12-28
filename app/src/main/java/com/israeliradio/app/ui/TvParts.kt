@@ -210,11 +210,11 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
  * @param badge the logo in the lower corner of the picture (until there is one: large, in the middle)
  */
 @Composable
-fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, quiet: Boolean = false, badge: Dp? = null) {
+fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, quiet: Boolean = false, badge: Dp? = null, /** on Home: renewed less often */ calm: Boolean = false) {
     val thumbs = LocalContext.current.container.tvThumbs
     val all by thumbs.pictures.collectAsStateWithLifecycle()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
+    androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id, calm); onStopOrDispose { thumbs.hide(c.id) } }
     val minute = rememberNow(60_000); val t = all[c.id]?.takeIf { minute - it.at < 3 * 60 * 60_000L } // (What was on hours ago says nothing.)
     Box(modifier.clip(RoundedCornerShape(corner)).background(tileColor(c.id)), contentAlignment = Alignment.Center) {
         if (t == null) { if (quiet) Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(20.dp), tint = Color.White.copy(alpha = .28f)) else ChannelLogo(c, 40.dp) }
@@ -280,10 +280,10 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
 /** A channel as a card: its picture, the programme, the channel. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, calm: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_options) else null, onLongClick = onMore, onClick = onClick)) {
         Box {
-            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, badge = 34.dp)
+            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, badge = 34.dp, calm = calm)
             if (p != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .35f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(p.progress(now)).background(MaterialTheme.colorScheme.primary)) }
         }
         val name = c.displayName(isHebrew())

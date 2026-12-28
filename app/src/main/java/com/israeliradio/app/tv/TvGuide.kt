@@ -63,10 +63,9 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             db.execSQL("CREATE TABLE names(g TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL)")
             db.execSQL("CREATE INDEX names_g ON names(g)")
         }
-        /** Programmes from before 2.9: nobody has looked yet what sport they are about ([TvGuide.readSports]). */
-        var unread = false
+        // ("?": a programme from before 2.9, nobody has looked yet what sport it is about: [TvGuide.readSports].)
         override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
-            if (from == 1) { db.execSQL("ALTER TABLE program ADD COLUMN k TEXT"); unread = true; return }
+            if (from == 1) { db.execSQL("ALTER TABLE program ADD COLUMN k TEXT"); db.execSQL("UPDATE program SET k = '?'"); return }
             for (t in listOf("program", "link", "guide", "names")) db.execSQL("DROP TABLE IF EXISTS $t")
             onCreate(db)
         }
@@ -150,6 +149,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         val channels = repo.stored(); val joined = repo.joined.value
         val picks = channels.mapNotNull { c -> repo.memory(c.id).guideId?.let { c.id to it } }.toMap()
         val matches = HashMap<String, Pair<String, Int>>() // channel → (guide's id, how sure)
+        val sporty = HashSet<String>() // (The guide's ids of channels about sports: only there a description is looked through as well.)
         val d = db.writableDatabase
         val job = kotlin.coroutines.coroutineContext[Job]
         val call = http.newCall(Request.Builder().url(link).build())
@@ -165,7 +165,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                         for (p in batch) {
                             st.bindString(1, key); st.bindLong(2, gen); st.bindString(3, p.channel); st.bindLong(4, p.start); st.bindLong(5, p.end); st.bindString(6, p.title)
                             if (p.text != null) st.bindString(7, p.text) else st.bindNull(7)
-                            val k = Sports.read(p.title, p.text, p.tags); if (k != null) st.bindString(8, k) else st.bindNull(8)
+                            val k = Sports.read(p.title, p.text?.takeIf { p.channel in sporty }, p.tags); if (k != null) st.bindString(8, k) else st.bindNull(8)
                             st.executeInsert()
                         }
                         d.setTransactionSuccessful()
@@ -180,6 +180,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                         for (c in channels) {
                             val picked = picks[c.id]?.takeIf { it.isEmpty() || it in guide }
                             val gid = M3uReader.matchGuide(c, picked, guide, byName, byId) ?: continue
+                            if (c.category == TvBrowse.SPORTS) sporty += gid
                             matches[c.id] = gid to when { picked != null -> 0; gid.equals(c.guideId, true) -> 1; else -> 2 }
                         }
                         matches.values.map { it.first }.toSet()
@@ -273,19 +274,22 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
 
     /** Looks once through the programmes that were here before the guide kept their sport. */
     private suspend fun readSports() = withContext(Dispatchers.IO) {
-        val d = db.writableDatabase; if (!db.unread) return@withContext
-        val found = ArrayList<Pair<Long, String>>()
-        d.rawQuery("SELECT rowid, t, d FROM program WHERE e > ?", arrayOf(System.currentTimeMillis().toString())).use { c -> while (c.moveToNext()) Sports.read(c.getString(1), c.getString(2))?.let { found += c.getLong(0) to it } }
+        val d = db.writableDatabase; val found = ArrayList<Pair<Long, String>>(); var any = false
+        val sporty = repo.stored().filterTo(HashSet()) { it.category == TvBrowse.SPORTS }.mapTo(HashSet()) { it.id }
+        val about = d.rawQuery("SELECT c, g, gid FROM link", null).use { c -> buildSet { while (c.moveToNext()) if (c.getString(0) in sporty) add(c.getString(1) to c.getString(2)) } }
+        d.rawQuery("SELECT rowid, t, d, g, ch FROM program WHERE k = '?'", null).use { c -> while (c.moveToNext()) { any = true; Sports.read(c.getString(1), c.getString(2)?.takeIf { (c.getString(3) to c.getString(4)) in about })?.let { found += c.getLong(0) to it } } }
+        if (!any) return@withContext
         for (part in found.chunked(400)) {
             d.beginTransactionNonExclusive()
             try { val st = d.compileStatement("UPDATE program SET k = ? WHERE rowid = ?"); for ((id, k) in part) { st.bindString(1, k); st.bindLong(2, id); st.executeUpdateDelete() }; d.setTransactionSuccessful() } finally { d.endTransaction() }
         }
-        db.unread = false; _version.value++
+        d.execSQL("UPDATE program SET k = NULL WHERE k = '?'"); _version.value++
     }
 
     /** The programmes about sports in the next day, by channel. */
     suspend fun sportShows(now: Long): SportShows = withContext(Dispatchers.IO) {
         val until = now + SportShows.HOURS * 3600_000L; val joined = repo.joined.value; val byId = repo.channels.value.associateBy { it.id }
+        byId.values.forEach { Sports.ofChannel(it) } // (Once for each name; every page finds them ready.)
         val kept = HashMap<String, HashMap<Pair<Long, String>, String>>()
         db.readableDatabase.rawQuery("SELECT l.c, p.s, p.t, p.k FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.k IS NOT NULL AND p.e > ? AND p.s < ?", arrayOf(now.toString(), until.toString()))
             .use { c -> while (c.moveToNext()) { val id = joined.shown(c.getString(0)); if (id in byId) kept.getOrPut(id) { HashMap() }[c.getLong(1) to c.getString(2)] = c.getString(3) } }

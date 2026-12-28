@@ -154,8 +154,9 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         scope.launch(Dispatchers.IO) {
             links.load()
             read(prefsFile, TvPrefs.serializer())?.let { _prefs.value = it }
-            val fresh = !listFile.exists()
-            (read(listFile, TvLists.serializer()) ?: if (fresh) readCopy() else null)?.let { was ->
+            // (Not there, or damaged. An empty list that was saved is no reason to look for the copy.)
+            val saved = read(listFile, TvLists.serializer()); val fresh = saved == null
+            (saved ?: readCopy())?.let { was ->
                 val now = if (was.version >= TvLists.NOW) was else runCatching { modern(was) }.onSuccess { runCatching { write(listFile, TvLists.serializer(), it) } }.getOrElse { Diag.log("tv", "couldn't bring the channel lists up to date: ${it.javaClass.simpleName}"); was }
                 setLists(now.lists)
                 if (fresh) runCatching { write(listFile, TvLists.serializer(), now) }.onSuccess { Diag.log("tv", "channel lists came back from Android's backup: ${now.lists.size}") }
@@ -181,7 +182,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     private fun saveCopy(l: List<TvList>) {
         runCatching {
             if (l.isEmpty()) { copyFile.delete(); return }
-            val text = json.encodeToString(TvLists.serializer(), TvLists(l, TvLists.NOW)); val tmp = File(copyFile.path + ".tmp")
+            // (Written where no backup looks: half a file is never found there.)
+            val text = json.encodeToString(TvLists.serializer(), TvLists(l, TvLists.NOW)); val tmp = File(dir, "copy.tmp")
             java.util.zip.GZIPOutputStream(tmp.outputStream()).use { it.write(text.toByteArray()) }
             // (Android's backup takes 25 MB in all; beyond that it would leave out everything else as well.)
             if (tmp.length() > 8_000_000) { tmp.delete(); copyFile.delete() } else copyFile.replaceWith(tmp)
@@ -400,7 +402,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun replace(p: TvPrefs?, l: TvLists?) {
         ready.await()
         lock.withLock {
-            val choices = p?.withoutBadCheck() ?: _prefs.value
+            // (Whether the lists may leave this device is answered on this device, not by a file.)
+            val choices = p?.withoutBadCheck()?.copy(keepLists = _prefs.value.keepLists, listCount = _prefs.value.listCount) ?: _prefs.value
             if (l != null) {
                 val now = if (l.version >= TvLists.NOW) l else withContext(Dispatchers.Default) { modern(l) }
                 val j = withContext(Dispatchers.Default) { Joined.of(now.lists, choices.channels) }

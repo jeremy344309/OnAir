@@ -27,10 +27,10 @@ object Sports {
 
     private val RULES = listOf(
         Rule("soccer", words("soccer|f[uú]tbol(?! americano)|futebol(?! americano)|calcio|fu(?:ß|ss)ball|voetbal|futsal|piłka nożna|fotbal|futbal|футбол", "", "כדורגל|كرة القدم|كرة قدم|ποδόσφαιρο"),
-            words("premier league|la ?liga|(?<!basketball )bundesliga|serie a|ligue [12]|eredivisie|europa league|conference league|uefa|fifa|copa (?:libertadores|am[eé]rica|del rey|sudamericana)|(?<!strongman )champions league|liga de campeones|coppa italia|golazo|real madrid tv|barça tv|milan tv|inter tv|benfica tv", "mls|epl|afcon|mutv|lfctv", "ליגת האלופות|פרמייר ליג|לה ליגה|לאליגה|בונדסליגה|סרייה א|ליגת העל|ליגה לאומית|ליגה אירופית|מונדיאל|גביע המדינה|גביע העולם|ליגת האומות")),
+            words("premier league|la ?liga|(?<!basketball )bundesliga|serie a(?!\\p{L})|ligue [12]|eredivisie|europa league|conference league|uefa|fifa|copa (?:libertadores|am[eé]rica|del rey|sudamericana)|(?<!strongman )champions league|liga de campeones|coppa italia|golazo|real madrid tv|barça tv|milan tv|inter tv|benfica tv", "mls|epl|afcon|mutv|lfctv", "ליגת האלופות|פרמייר ליג|לה ליגה|לאליגה|בונדסליגה|סרייה א|ליגת העל|ליגה לאומית|ליגה אירופית|מונדיאל|גביע המדינה|גביע העולם|ליגת האומות")),
         Rule("basketball", words("basketbal|baloncesto|basquete|basquet|pallacanestro|koszyków|baschet|баскетбол", "nba|wnba|euroleague|eurocup|b\\.?league", "כדורסל|كرة السلة|יורוליג|יורוקאפ|ליגת ווינר סל|(?<![A-Za-z])NBA(?![A-Za-z])"), null),
         Rule("american_football", words("american football|f[uú]tbol americano|futebol americano|college football|super ?bowl", "nfl|nfl network|cfb|xfl|ufl|cfl", "פוטבול|סופרבול|(?<![A-Za-z])NFL(?![A-Za-z])"), null),
-        Rule("baseball", words("baseball|b[eé]isbol|beisebol|softball|world series|бейсбол", "mlb|npb|kbo", "בייסבול|בייסבל|بيسبول"), null),
+        Rule("baseball", words("baseball|b[eé]isbol|beisebol|softball|world series(?! of)|бейсбол", "mlb|npb|kbo", "בייסבול|בייסבל|بيسبول"), null),
         Rule("hockey", words("(?:ice |field )?hockey|eishockey|hokej|stanley cup|хоккей", "nhl|khl|iihf", "$HE(?:הוקי)|هوكي|flohockey"), null),
         Rule("tennis", words("(?<!table )(?<!table-)tennis(?!tavolo)(?! de table)(?! de mesa)(?! da tavolo)|tenis(?! de mesa)(?! stołowy)|wimbledon|roland[ -]garros|davis cup|supertennis|теннис", "atp|wta|us open tennis|australian open", "טניס(?! שולחן)|ווימבלדון|רולאן גארוס|(?<!طاولة )تنس(?! الطاولة)"), words("grand slam")),
         Rule("table_tennis", words("table[ -]tennis|ping[ -]?pong|tischtennis|tennis de table|tenis de mesa|t[eê]nis de mesa|tennistavolo|tenis stołowy|настольный теннис", "ittf|wtt", "טניס שולחן|פינג[ -]?פונג|تنس الطاولة"), null),
@@ -38,11 +38,11 @@ object Sports {
         Rule("handball", words("handball|balonmano|pallamano|handebol|handbal|piłka ręczna|гандбол", "ehf", "כדוריד|كرة اليد"), null),
         Rule("wrestling", words("wrestling|wrestlemania|smackdown|lucha libre|ringen(?! um)|royal rumble|summerslam|борьба", "wwe|aew|tna|njpw", "היאבקות|مصارعة"), words("", "monday night raw|wwe raw")),
         Rule("fighting", words("boxing(?! day)|boxeo|kickboxing|kick[- ]boxing|muay thai|mixed martial arts|martial arts|judo|karate(?! kid)|taekwondo|boxkampf|pugilato|bare knuckle|бокс", "mma|ufc|pfl|bkfc|k-1|glory kickboxing", "איגרוף|אגרוף|קיקבוקס|ג'ודו|ג׳ודו|קרטה|טאקוונדו|אומנויות לחימה|אמנויות לחימה|ملاكمة|جودو"), null),
-        Rule("athletics", words("athletics|track (?:&|and|&amp;) field|track field|atletismo|atletica|leichtathletik|athl[eé]tisme|marathon (?:race|live|of)|diamond league|triathlon|ironman|decathlon|лёгкая атлетика|легкая атлетика", "", "אתלטיקה|ריצת מרתון|מרתון (?:ירושלים|תל אביב|לונדון|ברלין|ניו יורק|בוסטון|טבריה)|טריאתלון|ליגת היהלום|ألعاب القوى"), null),
+        Rule("athletics", words("(?<! at )(?<! vs )(?<! v )(?<!vs\\. )(?<!oakland )(?<!las vegas )athletics(?! (?:at|vs?\\.?|@) )|track (?:&|and|&amp;) field|track field|atletismo|atletica|leichtathletik|athl[eé]tisme|marathon (?:race|live|of)|diamond league|triathlon|ironman|decathlon|лёгкая атлетика|легкая атлетика", "", "אתלטיקה|ריצת מרתון|מרתון (?:ירושלים|תל אביב|לונדון|ברלין|ניו יורק|בוסטון|טבריה)|טריאתלון|ליגת היהלום|ألعاب القوى"), null),
         Rule("gymnastics", words("gymnasti(?:cs|que)|gimnasia|ginnastica|turnen|гимнастика", "", "התעמלות (?:אומנותית|אמנותית|מכשירים|קרקע)|אליפות .{0,20}התעמלות|جمباز"), null),
         Rule("swimming", words("swimming(?! pool)|nataci[oó]n|natation|nuoto|schwimmen|water ?polo|aquatics|diving (?:world|championship)|плавание", "", "שחייה|שחיה|כדורמים|سباحة"), null),
-        Rule("cycling", words("cycling|ciclismo|cyclisme|radsport|tour de france|giro d[’'` ]?italia|la vuelta|vuelta a espa|велоспорт", "uci", "מרוץ אופניים|אופניים|טור דה פראנס|ג'ירו ד|דו גלגלי"), null),
-        Rule("motorsport", words("motor ?sport|formula (?:1|one|2|3|e)|f[oó]rmula (?:1|e)|formel 1|formule 1|nascar|motogp|moto gp|superbike|supercross|motocross|indycar|grand prix|rally(?:cross| championship|e| tv)|monster jam|speedvision|floracing|racer (?:network|select|international)|drag racing|автоспорт", "f1|wrc|wec|dtm|nhra|imsa", "פורמולה|מוטו ג'י פי|מרוץ מכוניות|מרוצי מכוניות|$HE(?:ראלי)(?!\\p{L})|גרנד פרי|فورمولا"), null),
+        Rule("cycling", words("cycling|ciclismo|cyclisme|radsport|tour de france|giro d[’'` ]?italia|la vuelta(?! al)|vuelta a espa|велоспорт", "uci", "מרוץ אופניים|אופניים|טור דה פראנס|ג'ירו ד|דו גלגלי"), null),
+        Rule("motorsport", words("motor ?sport|formula (?:1|one|2|3|e)|f[oó]rmula (?:1|e)|formel 1|formule 1|nascar|motogp|moto gp|superbike|supercross|motocross|indycar|rally(?:cross| championship|e| tv)|monster jam|speedvision|floracing|racer (?:network|select|international)|drag racing|автоспорт", "f1|wrc|wec|dtm|nhra|imsa", "פורמולה|מוטו ג'י פי|מרוץ מכוניות|מרוצי מכוניות|$HE(?:ראלי)(?!\\p{L})|فورمولا"), words("grand prix", "", "גרנד פרי")),
         Rule("golf", words("", "golf|golf channel|pga|pga tour|lpga|liv golf|ryder cup|masters golf|гольф", "$HE(?:גולף)(?!\\p{L})|جولف"), null),
         Rule("rugby", words("rugby|six nations|регби", "nrl|afl", "רוגבי|رجبي"), null),
         Rule("cricket", words("cricket|t20|willow (?:sports|cricket|by)", "ipl|willow", "קריקט|كريكيت"), null),
@@ -68,7 +68,10 @@ object Sports {
     /** The sports a text is about: by their own names, else by their competitions. */
     private fun kinds(t: String): Set<String> {
         if (t.isBlank() || !ANY.containsMatchIn(t)) return emptySet()
-        return named(t).ifEmpty { RULES.filter { it.clues?.containsMatchIn(t) == true }.mapTo(LinkedHashSet()) { it.key } }
+        val n = named(t)
+        // ("Champions League Football": which football is said by the competition, not by the channel's country.)
+        if (n == setOf(FOOTBALL) && BY_KEY.getValue("soccer").clues!!.containsMatchIn(t)) return setOf("soccer")
+        return n.ifEmpty { RULES.filter { it.clues?.containsMatchIn(t) == true }.mapTo(LinkedHashSet()) { it.key } }
     }
     private fun decided(kinds: Set<String>, country: String?): Set<String> =
         if (FOOTBALL !in kinds) kinds else (kinds - FOOTBALL).let { k -> if ("soccer" in k) k else k + if (country in AMERICANS) "american_football" else "soccer" }
@@ -126,7 +129,8 @@ class SportShow(val kinds: Set<String>, val program: TvProgram)
 
 /** What the guides say about sports on each channel from [at] on, together with what the channels' names say. */
 class SportShows(val at: Long, private val shows: Map<String, List<SportShow>>) {
-    fun kindsOf(c: TvChannel): Set<String> = shows[c.id]?.let { l -> l.flatMapTo(LinkedHashSet(Sports.ofChannel(c))) { it.kinds } } ?: Sports.ofChannel(c)
+    // (Nothing until the guide was read: the names are looked through together with it, away from the screen's own work.)
+    fun kindsOf(c: TvChannel): Set<String> = if (at == 0L) emptySet() else shows[c.id]?.let { l -> l.flatMapTo(LinkedHashSet(Sports.ofChannel(c))) { it.kinds } } ?: Sports.ofChannel(c)
     /** The first programme about [kind] that isn't over; null: only the channel's name says so. */
     fun first(id: String, kind: String, now: Long): TvProgram? = shows[id]?.firstOrNull { kind in it.kinds && it.program.end > now }?.program
 

@@ -48,6 +48,8 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
 
     /** Channels in sight → how many places show them, the newest last. */
     private val wanted = LinkedHashMap<String, Int>()
+    /** Those only Home shows: renewed less often. */
+    private val calm = HashSet<String>()
     private val failedAt = HashMap<String, Long>(); private val busy = HashMap<String, Job>()
     /** Websites pictures are being fetched from, by channel; and those that said no, with how often. */
     private val busyAt = HashMap<String, String>(); private val refused = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
@@ -68,7 +70,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
     fun playsFrom(host: String) { if (playingSince > 0 && playingAt.add(TvGuide.siteOfHost(host))) { val s = TvGuide.siteOfHost(host); scope.launch(Dispatchers.Main.immediate) { busyAt.filterValues { it == s }.keys.toList().forEach { busyAt.remove(it); busy.remove(it)?.cancel() } } } }
 
     /** A channel came into sight (main thread). */
-    fun show(id: String) { wanted[id] = (wanted.remove(id) ?: 0) + 1; start() }
+    fun show(id: String, calm: Boolean = false) { if (calm) this.calm += id else this.calm -= id; wanted[id] = (wanted.remove(id) ?: 0) + 1; start() }
     fun hide(id: String) { val n = (wanted[id] ?: return) - 1; if (n <= 0) { wanted.remove(id); busyAt.remove(id); busy.remove(id)?.cancel() } else wanted[id] = n; if (wanted.isEmpty()) stop() }
 
     private fun stopWork() { scope.launch(Dispatchers.Main.immediate) { drop() } }
@@ -85,7 +87,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
             delay(300)
             while (true) {
                 val now = System.currentTimeMillis(); val t = SystemClock.elapsedRealtime()
-                val due = if (!repo.prefs.value.thumbnails) emptyList() else wanted.keys.filter { id -> id !in busy && (_pictures.value[id]?.at ?: 0) <= now - FRESH_MS && (failedAt[id] ?: Long.MIN_VALUE) <= t - LEAVE_ALONE_MS }
+                val due = if (!repo.prefs.value.thumbnails) emptyList() else wanted.keys.filter { id -> id !in busy && (_pictures.value[id]?.at ?: 0) <= now - (if (id in calm) CALM_MS else FRESH_MS) && (failedAt[id] ?: Long.MIN_VALUE) <= t - LEAVE_ALONE_MS }
                 // (Android is asked about the network only when there is something to do.)
                 if (due.isEmpty() && busy.isEmpty()) { delay(1_000); continue }
                 if (allowed()) {
@@ -105,7 +107,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                             } finally { if (busy[id] == coroutineContext[Job]) { busy.remove(id); busyAt.remove(id) } }
                         }
                     }
-                } else if (busy.isNotEmpty()) drop()
+                } else { if (busy.isNotEmpty()) drop(); delay(3_000) }
                 delay(250)
             }
         }
@@ -250,6 +252,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
         const val WIDTH = 320
         const val MAX_PIECE = 1_200_000
         const val FRESH_MS = 4 * 60_000L
+        const val CALM_MS = 15 * 60_000L
         const val LEAVE_ALONE_MS = 30 * 60_000L
     }
 }
