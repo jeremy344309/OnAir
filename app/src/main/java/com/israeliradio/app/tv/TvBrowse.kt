@@ -32,7 +32,7 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
     val oneCategory: Boolean get() = categories.size <= 1
 
     /** Channels of a country and a category; null means all of them. */
-    fun list(country: String?, category: String?, sub: String? = null): List<TvChannel> = when {
+    fun list(country: String?, category: String?, sub: String? = null, sports: SportShows = SportShows.NONE): List<TvChannel> = if (category == SPORTS && sub in Sports.KINDS) sports.list(list(country, null), sub!!) else when {
         country == null && category == null -> shown
         country == null -> byCategory[category].orEmpty()
         category == null -> byCountry[country].orEmpty()
@@ -40,14 +40,17 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
     }.let { l -> if (sub == null) l else l.filter { it.sub.equals(sub, true) } }
 
     /** Parts of a category that are worth a choice of their own ("Soccer" in Sports). */
-    fun subs(country: String?, category: String?): List<Place> = if (category == null) emptyList() else list(country, category).let { l ->
-        l.filter { it.sub != null }.groupBy { it.sub!! }.map { (k, v) -> Place(k, v.size) }.filter { it.count < l.size }
+    fun subs(country: String?, category: String?, sports: SportShows = SportShows.NONE): List<Place> = if (category == null) emptyList() else list(country, category).let { l ->
+        // Sports: each sport, also when it is on a channel that isn't about sports; then the list's own words for anything else.
+        val kinds = if (category != SPORTS) emptyList() else { val n = list(country, null).flatMap { sports.kindsOf(it) }.groupingBy { it }.eachCount(); Sports.KINDS.mapNotNull { k -> n[k]?.let { Place(k, it) } } }
+        kinds + l.filter { it.sub != null && (category != SPORTS || Sports.ofWord(it.sub, it.country) == null && it.sub !in Sports.KINDS) }.groupBy { it.sub!! }.map { (k, v) -> Place(k, v.size) }.filter { it.count < l.size }
     }
 
     private fun countriesIn(l: List<TvChannel>) = l.groupBy { countryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(placeOrder)
     private fun categoriesIn(l: List<TvChannel>) = l.groupBy { categoryOf(it) }.map { (k, v) -> Place(k, v.size) }.sortedWith(CATEGORY_ORDER)
 
     companion object {
+        const val SPORTS = "sports"
         /** "" stands for "no country said". */
         fun countryOf(c: TvChannel) = c.country.orEmpty()
         fun categoryOf(c: TvChannel) = c.category ?: TvPlaces.OTHER

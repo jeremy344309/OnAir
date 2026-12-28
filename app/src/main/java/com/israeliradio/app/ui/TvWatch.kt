@@ -712,6 +712,8 @@ internal fun NoChannelsYet(onSettings: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
+            val lost by LocalContext.current.container.tvChannels.lost.collectAsStateWithLifecycle()
+            if (lost) Text(stringResource(R.string.lists_lost), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 14.dp))
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             AddListButtons()

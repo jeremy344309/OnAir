@@ -65,6 +65,11 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** The same while a change is being saved: it counts only once the lists themselves are saved. */
     private val nextBefore = File(dir, "before.next")
     private val prefsFile = File(context.filesDir, "tv_prefs.json")
+    /** A copy of the lists where Android's backup finds it; only when you said so ([TvPrefs.keepLists]). */
+    private val copyFile = File(context.filesDir, "tv_lists_copy.gz")
+    private val _lost = MutableStateFlow(false)
+    /** The app was installed again: your choices came back with Android's backup, your lists didn't. */
+    val lost: StateFlow<Boolean> = _lost.asStateFlow()
     /** What the last check found out about each link. */
     val links = LinkBook(File(dir, "checked.json"))
     private val lock = Mutex()
@@ -149,15 +154,22 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         scope.launch(Dispatchers.IO) {
             links.load()
             read(prefsFile, TvPrefs.serializer())?.let { _prefs.value = it }
-            read(listFile, TvLists.serializer())?.let { was ->
+            // (Not there, or damaged. An empty list that was saved is no reason to look for the copy.)
+            val saved = read(listFile, TvLists.serializer()); val fresh = saved == null
+            (saved ?: readCopy())?.let { was ->
                 val now = if (was.version >= TvLists.NOW) was else runCatching { modern(was) }.onSuccess { runCatching { write(listFile, TvLists.serializer(), it) } }.getOrElse { Diag.log("tv", "couldn't bring the channel lists up to date: ${it.javaClass.simpleName}"); was }
                 setLists(now.lists)
+                if (fresh) runCatching { write(listFile, TvLists.serializer(), now) }.onSuccess { Diag.log("tv", "channel lists came back from Android's backup: ${now.lists.size}") }
             }
+            if (_lists.value.isEmpty() && fresh && _prefs.value.listCount > 0) { _lost.value = true; Diag.log("tv", "installed again: ${_prefs.value.listCount} channel lists aren't here (they weren't in Android's backup)") }
             // (Closed in the middle of a change: the way back leads to the lists as they were, whichever are there now.)
             if (nextBefore.exists()) runCatching { beforeFile.replaceWith(nextBefore) }
             if (beforeFile.exists()) _before.value = beforeFile.lastModified()
             _loaded.value = true
             ready.complete(Unit)
+            if (_lists.value.isNotEmpty()) edit { it.copy(listCount = _lists.value.size) }
+            // The copy follows the lists, and goes when it isn't wanted.
+            combine(_lists, _prefs.map { it.keepLists == true }.distinctUntilChanged()) { l, on -> if (on) l else emptyList() }.distinctUntilChanged().let { f -> scope.launch(Dispatchers.IO) { f.collect(::saveCopy) } }
             _prefs.value.let { p -> if (p.withoutBadCheck(_joined.value.view(p).silent.size) != p) { Diag.log("tv", "the last channel check said nothing (most links failed): forgotten"); edit { x -> x.withoutBadCheck(_joined.value.view(x).silent.size) } } }
         }
     }
@@ -166,6 +178,18 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
     /** A list that was read and waits for your word, by the place that asked for it: turning the phone doesn't lose it. */
     val looked = MutableStateFlow<Pair<String, ListPreview>?>(null)
+
+    private fun saveCopy(l: List<TvList>) {
+        runCatching {
+            if (l.isEmpty()) { copyFile.delete(); return }
+            // (Written where no backup looks: half a file is never found there.)
+            val text = json.encodeToString(TvLists.serializer(), TvLists(l, TvLists.NOW)); val tmp = File(dir, "copy.tmp")
+            java.util.zip.GZIPOutputStream(tmp.outputStream()).use { it.write(text.toByteArray()) }
+            // (Android's backup takes 25 MB in all; beyond that it would leave out everything else as well.)
+            if (tmp.length() > 8_000_000) { tmp.delete(); copyFile.delete() } else copyFile.replaceWith(tmp)
+        }.onFailure { Diag.log("tv", "copy of the lists not saved: ${it.javaClass.simpleName}") }
+    }
+    private fun readCopy(): TvLists? = if (!copyFile.exists()) null else runCatching { json.decodeFromString(TvLists.serializer(), java.util.zip.GZIPInputStream(copyFile.inputStream()).use { it.readBytes().decodeToString() }) }.onFailure { Diag.log("tv", "copy of the lists unreadable: ${it.javaClass.simpleName}") }.getOrNull()
 
     private fun <T> read(f: File, s: KSerializer<T>): T? {
         if (!f.exists()) return null
@@ -187,12 +211,12 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
      * Saves lists and choices that belong together, all or nothing. The choices go first: an id a
      * choice moves to is nearly always in the old lists as well, so being closed in between costs nothing.
      */
-    private suspend fun store(l: List<TvList>, p: TvPrefs, j: Joined? = null) {
-        val was = _prefs.value
+    private suspend fun store(l: List<TvList>, choices: TvPrefs, j: Joined? = null) {
+        val was = _prefs.value; val p = choices.copy(listCount = l.size)
         if (p != was) write(prefsFile, TvPrefs.serializer(), p)
         try { write(listFile, TvLists.serializer(), TvLists(l, TvLists.NOW)) }
         catch (e: Throwable) { if (p != was) withContext(kotlinx.coroutines.NonCancellable) { runCatching { write(prefsFile, TvPrefs.serializer(), was) } }; throw e }
-        _prefs.value = p; setLists(l, j)
+        _prefs.value = p; setLists(l, j); _lost.value = false
     }
 
     /** Lists from before 2.2: ids that stay, and where each channel belongs. */
@@ -378,7 +402,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun replace(p: TvPrefs?, l: TvLists?) {
         ready.await()
         lock.withLock {
-            val choices = p?.withoutBadCheck() ?: _prefs.value
+            // (Whether the lists may leave this device is answered on this device, not by a file.)
+            val choices = p?.withoutBadCheck()?.copy(keepLists = _prefs.value.keepLists, listCount = _prefs.value.listCount) ?: _prefs.value
             if (l != null) {
                 val now = if (l.version >= TvLists.NOW) l else withContext(Dispatchers.Default) { modern(l) }
                 val j = withContext(Dispatchers.Default) { Joined.of(now.lists, choices.channels) }

@@ -260,7 +260,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
                     val p = nowNext[ch.id]?.first
                     BoxCard({ c.tv.zapList = list.map { it.id }; onWatch(ch) }, Modifier.width(196.dp), onHold = { hold = ch }) { focused ->
                         Column(Modifier.padding(8.dp)) {
-                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fetch = false, badge = 36.dp)
+                            ChannelPicture(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f), badge = 36.dp, calm = true)
                             Text(p?.title ?: ch.displayName(hebrew), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(if (p != null) own(ch.displayName(hebrew)) + ", " + minutesLeft(p, now) else stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) ProgressLine(p.progress(now), Modifier.fillMaxWidth().padding(top = 5.dp), color = if (focused) androidx.compose.material3.LocalContentColor.current else MaterialTheme.colorScheme.primary)

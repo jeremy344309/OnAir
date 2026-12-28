@@ -50,7 +50,7 @@ object XmltvReader {
             var channel: String? = null
             var pid: String? = null; var start = 0L; var end = 0L
             var title: String? = null; var titleRank = -1; var desc: String? = null; var descRank = -1
-            var rank = 0; var collecting = false; var count = 0
+            var tags = ArrayList<String>(); var rank = 0; var collecting = false; var count = 0
 
             override fun startElement(uri: String?, local: String?, q: String?, a: Attributes) {
                 when (q?.ifEmpty { local } ?: local) {
@@ -65,12 +65,13 @@ object XmltvReader {
                             val s = time(a.getValue("start")); val e = time(a.getValue("stop"))
                             if (s != null) {
                                 start = s + shiftMs; end = if (e != null) e + shiftMs else 0L
-                                if (start < until && (end == 0L || end > from) && (end == 0L || end > start)) { pid = id; title = null; titleRank = -1; desc = null; descRank = -1 }
+                                if (start < until && (end == 0L || end > from) && (end == 0L || end > start)) { pid = id; title = null; titleRank = -1; desc = null; descRank = -1; tags = ArrayList(2) }
                             }
                         }
                     }
                     // Hebrew texts first, then the guide's own first one.
                     "title", "desc" -> if (pid != null) begin(when (a.getValue("lang")?.lowercase()?.take(2)) { "he", "iw" -> 2; else -> 1 })
+                    "category" -> if (pid != null) begin(0)
                 }
             }
 
@@ -83,7 +84,8 @@ object XmltvReader {
                     "channel" -> channel = null
                     "title" -> if (collecting) { collecting = false; if (rank > titleRank) clean(text)?.let { title = it; titleRank = rank } }
                     "desc" -> if (collecting) { collecting = false; if (rank > descRank) clean(text)?.let { desc = it.take(600); descRank = rank } }
-                    "programme" -> { pid?.let { id -> title?.let { t -> onProgram(TvProgram(id, start, end, t, desc?.takeIf { it != t })) } }; pid = null; collecting = false }
+                    "category" -> if (collecting) { collecting = false; if (tags.size < 6) clean(text)?.let { tags += it.take(60) } }
+                    "programme" -> { pid?.let { id -> title?.let { t -> onProgram(TvProgram(id, start, end, t, desc?.takeIf { it != t }, tags)) } }; pid = null; collecting = false }
                 }
             }
 

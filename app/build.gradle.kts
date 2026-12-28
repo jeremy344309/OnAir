@@ -7,6 +7,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// A file for each kind of processor (releases): current phones, older 32-bit ones, and Android emulators on a computer.
+val perChip = project.hasProperty("perChip")
 val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
 
 android {
@@ -19,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "2.8-dev"
+        versionName = System.getenv("VERSION_NAME") ?: "2.9-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The GitHub repository this build comes from ("owner/name"), set by GitHub Actions:
         // used for update checks and as the contact link that Wikipedia and MusicBrainz ask apps to send.
@@ -42,15 +44,24 @@ android {
     buildTypes {
         debug {
             // Debug builds also run on the test emulators (the TV one is 32-bit).
-            ndk { abiFilters += listOf("arm64-v8a", "x86_64", "x86") }
+            if (!perChip) ndk { abiFilters += listOf("arm64-v8a", "x86_64", "x86") }
         }
         release {
-            // Modern phones (most current models are 64-bit ARM only): keeps the map library's size down.
-            ndk { abiFilters += listOf("arm64-v8a") }
+            // Modern phones (most current models are 64-bit ARM only): keeps the file small.
+            if (!perChip) ndk { abiFilters += listOf("arm64-v8a") }
             // Kept unminified on purpose: easier to diagnose, and size is not a concern.
             isMinifyEnabled = false
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release")
             else signingConfigs.getByName("debug")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = perChip
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
         }
     }
 

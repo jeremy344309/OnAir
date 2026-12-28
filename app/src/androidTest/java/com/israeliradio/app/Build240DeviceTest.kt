@@ -44,7 +44,7 @@ class Build240DeviceTest {
         // The app "died" in the middle of a test before: the page says in which step.
         File(ctx.filesDir, "device_test").mkdirs(); File(ctx.filesDir, "device_test/run.json").writeText("""{"startedAt":1700000000000,"version":"2.4.0","full":false,"results":[{"title":"Internet","titleEn":"Internet","verdict":"OK"}],"now":"Radio guide","nowEn":"Radio guide"}""")
         val early = Screen.made == 1
-        c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }
+        c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true, keepLists = false) }
         c.user.setSongIdMode(SongIdMode.OFF); c.user.setSwitch("lyrics_lookup", false); c.user.setPeoplePhotos(false)
         c.tvChannels.add(server.list(), "My secret list", null)
         c.tvChannels.add("#EXTM3U\n#EXTINF:-1 tvg-chno=\"70\",Closed Door\n${server.base}/refused.m3u8?door=2\n#EXTINF:-1 tvg-chno=\"71\",After It\n${server.base}/deep/index.m3u8\n", "Second secret", null)

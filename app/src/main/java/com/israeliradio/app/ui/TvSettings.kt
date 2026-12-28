@@ -311,6 +311,7 @@ private fun WatchingPage(isBox: Boolean, onTerms: () -> Unit) {
     SettingsGroup(null) {
         SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails, best = true) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
         SettingsNote(stringResource(R.string.live_thumbnails_note))
+        SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, prefs.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
         SettingsSwitch(stringResource(R.string.start_on_last), stringResource(R.string.start_on_last_desc), R.drawable.ic_replay, prefs.startOnLast, best = if (isBox) null else false, tip = R.string.tip_start_last) { on -> repo.edit { it.copy(startOnLast = on) } }
         if (isBox) SettingsSwitch(stringResource(R.string.match_refresh), stringResource(R.string.match_refresh_desc), R.drawable.ic_tv, prefs.matchRefresh, best = false, tip = R.string.tip_refresh) { on -> repo.edit { it.copy(matchRefresh = on) } }
         else {

@@ -53,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,6 +188,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     val countries = remember(b, find, locale) { if (find.isBlank()) b.countries else b.countries.filter { p -> placeName(p.key, locale, intl, other).contains(find.trim(), true) || p.key.length == 2 && countryName(p.key, java.util.Locale.ENGLISH).contains(find.trim(), true) } }
     val many = rememberBrowse(false).countries.size > 2
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item(key = "keep") { KeepLists() }
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
             Column {
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp))
@@ -217,8 +219,8 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.channelRows(list: List<TvChannel>, current: String?, nowNext: Map<String, Pair<TvProgram?, TvProgram?>>, now: Long, favorites: List<String>, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel) -> Unit) =
-    items(list, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == current, nowNext[ch.id]?.first, now, ch.id in favorites, Modifier.padding(horizontal = 8.dp), onMore = { onMore(ch, false) }) { onPlay(ch) } }
+private fun androidx.compose.foundation.lazy.LazyListScope.channelRows(list: List<TvChannel>, current: String?, nowNext: Map<String, Pair<TvProgram?, TvProgram?>>, now: Long, favorites: List<String>, onMore: (TvChannel, Boolean) -> Unit, soon: (TvChannel) -> TvProgram? = { null }, onPlay: (TvChannel) -> Unit) =
+    items(list, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == current, nowNext[ch.id]?.first, now, ch.id in favorites, Modifier.padding(horizontal = 8.dp), soon = soon(ch), onMore = { onMore(ch, false) }) { onPlay(ch) } }
 
 @Composable
 fun TextTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
@@ -252,6 +254,22 @@ private fun NothingLeft(/** channels of which nobody knows how sharp they are */
     }
 }
 
+/** Asked once: whether your lists come back when the app is installed again. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeepLists() {
+    val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle(); val lists by repo.lists.collectAsStateWithLifecycle()
+    if (prefs.keepLists != null || lists.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.keep_lists_ask), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.keep_lists_short), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(colors = mainButton(), onClick = { repo.edit { it.copy(keepLists = true) } }) { Text(stringResource(R.string.keep_lists_yes)) }
+            TextButton(onClick = { repo.edit { it.copy(keepLists = false) } }) { Text(stringResource(R.string.keep_lists_no)) }
+        }
+    }
+}
+
 /** One country (its categories as choices) or one category (its countries as choices). */
 @Composable
 private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onSettings: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
@@ -264,8 +282,10 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
     val here = remember(b, place) { (if (isCountry) b.countries else b.categories).firstOrNull { it.key == key } }
     val choices = here?.inside.orEmpty(); val pick = chosen?.takeIf { x -> choices.any { it.key == x } }
     val country = if (isCountry) key else pick; val category = if (isCountry) pick else key
-    val subs = remember(b, country, category) { b.subs(country, category) }; val part = sub?.takeIf { x -> subs.any { it.key == x } }
-    val list = remember(b, country, category, part) { b.list(country, category, part) }
+    val sporty = category == TvBrowse.SPORTS; val sports = rememberSports(sporty)
+    val subs = remember(b, country, category, sports) { b.subs(country, category, sports) }; val part = sub?.takeIf { x -> subs.any { it.key == x } }
+    val list = remember(b, country, category, part, sports) { b.list(country, category, part, sports) }
+    val sport = part?.takeIf { sporty && it in com.israeliradio.app.tv.Sports.KINDS }
     val state = rememberLazyListState()
     // Another choice starts at its top; coming back from watching doesn't.
     var shownFor by rememberSaveable(place) { mutableStateOf("$pick|$part") }
@@ -277,11 +297,22 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
         }
         // What to show: the language first, then the categories (or countries), each with how many there are.
         ChipRow(if (choices.size > 1) listOf(null to stringResource(R.string.all) + " " + (here?.count ?: 0)) + choices.map { it.key to (if (isCountry) categoryName(it.key, own) else placeChip(it.key)) + " " + it.count } else emptyList(), pick, first = { FilterButton(onClick = onFilter) }) { chosen = it; sub = null }
-        if (subs.isNotEmpty()) ChipRow(listOf(null to stringResource(R.string.all_of_fmt, categoryName(category.orEmpty(), own))) + subs.map { it.key to subName(it.key) + " " + it.count }, part) { sub = it }
+        if (subs.isNotEmpty()) ChipRow(listOf(null to (if (sporty) stringResource(R.string.all_sports) else stringResource(R.string.all_of_fmt, categoryName(category.orEmpty(), own)))) + subs.map { it.key to subName(it.key) + " " + it.count }, part) { sub = it }
         if (list.isEmpty()) { NothingLeft(b.unknownPicture); return@Column }
         if (b.unknownPicture > 0) UnknownPicture(b.unknownPicture)
-        HoldHint()
+        if (sport == null) HoldHint()
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
+            // One sport: what is on now, what comes, and the channels of which only the name says it.
+            if (sport != null) {
+                item(key = "how") { Text(stringResource(R.string.sport_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                val shows = list.associate { it.id to sports.first(it.id, sport, now) }
+                val groups = list.groupBy { val p = shows[it.id]; if (p == null) R.string.sport_by_name else if (p.start <= now) R.string.sport_on_now else R.string.sport_next_day }
+                for (t in listOf(R.string.sport_on_now, R.string.sport_next_day, R.string.sport_by_name)) { val l = groups[t] ?: continue
+                    item(key = "h:$t", contentType = "head") { Text(stringResource(t), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp).semantics { heading() }) }
+                    channelRows(l, st.channel?.id, nowNext, now, prefs.favorites, onMore, soon = { ch -> shows[ch.id]?.takeIf { it.start > now } }) { onPlay(it, list) }
+                }
+                return@LazyColumn
+            }
             // A category lists its channels country by country.
             if (!isCountry && country == null && choices.size > 1) {
                 val groups = list.groupBy { TvBrowse.countryOf(it) }
@@ -376,14 +407,15 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
     val prefs by repo.prefs.collectAsStateWithLifecycle(); val channels by repo.channels.collectAsStateWithLifecycle(); val covered by c.tvGuide.covered.collectAsStateWithLifecycle()
     val f = prefs.filter; val first = if (isHebrew()) "he" else null
     fun set(x: TvFilter) = repo.edit { it.copy(filter = x) }
-    val every = rememberBrowse(false)
+    val every = rememberBrowse(false); val sports = rememberSports(!place && prefs.guideCategory == TvBrowse.SPORTS)
     val languages = remember(channels, first) { TvBrowse.languages(channels, first) }; var allLanguages by rememberSaveable { mutableStateOf(false) }
     val picture by repo.picture.collectAsStateWithLifecycle()
     // (Counted away from the screen's own work: a list can hold thousands. Until it is done, the last number stays.)
-    val count by produceState<Pair<Int, Int>?>(null, channels, f, covered, prefs.silent, prefs.guideCountry, prefs.guideCategory, place, picture) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val b = TvBrowse(channels, f, covered, prefs.silent, picture); (if (place) b.shown.size else b.list(prefs.guideCountry, prefs.guideCategory).size) to b.unknownPicture }
+    val count by produceState<Pair<Int, Int>?>(null, channels, f, covered, prefs.silent, prefs.guideCountry, prefs.guideCategory, prefs.guideSport, sports, place, picture) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val b = TvBrowse(channels, f, covered, prefs.silent, picture); (if (place) b.shown.size else b.list(prefs.guideCountry, prefs.guideCategory, prefs.guideSport, sports).size) to b.unknownPicture }
     }
     val n = count?.first ?: channels.size
+    val kinds = remember(every, sports, prefs.guideCountry, prefs.guideCategory) { if (prefs.guideCategory != TvBrowse.SPORTS) emptyList() else every.subs(prefs.guideCountry, TvBrowse.SPORTS, sports) }
     var asking by rememberSaveable { mutableStateOf(false) }
     // The button with the number stays in sight; the choices scroll above it.
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -399,8 +431,15 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
             }
             Heading(R.string.category_word)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.all_categories), prefs.guideCategory == null, min = 44.dp) { repo.edit { it.copy(guideCategory = null) } }
-                for (p in every.categories) Pill(categoryName(p.key, prefs.groupNames), prefs.guideCategory == p.key, min = 44.dp) { repo.edit { it.copy(guideCategory = p.key) } }
+                Pill(stringResource(R.string.all_categories), prefs.guideCategory == null, min = 44.dp) { repo.edit { it.copy(guideCategory = null, guideSport = null) } }
+                for (p in every.categories) Pill(categoryName(p.key, prefs.groupNames), prefs.guideCategory == p.key, min = 44.dp) { repo.edit { it.copy(guideCategory = p.key, guideSport = null) } }
+            }
+            if (kinds.isNotEmpty()) {
+                Heading(R.string.sport_word)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill(stringResource(R.string.all_sports), prefs.guideSport == null, min = 44.dp) { repo.edit { it.copy(guideSport = null) } }
+                    for (p in kinds) Pill(subName(p.key) + " " + p.count, prefs.guideSport == p.key, min = 44.dp) { repo.edit { it.copy(guideSport = p.key) } }
+                }
             }
         }
         // (Only where the two times differ.)
@@ -429,7 +468,7 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
         SwitchLine(stringResource(R.string.filter_answering), if (prefs.checkedAt > 0) stringResource(R.string.filter_answering_fmt, clockTime(prefs.checkedAt)) else stringResource(R.string.filter_not_checked), f.answering, prefs.checkedAt > 0) { set(f.copy(answering = it)) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = { repo.edit { it.copy(filter = TvFilter(), guideCountry = if (place) it.guideCountry else null, guideCategory = if (place) it.guideCategory else null) } }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(stringResource(R.string.show_all_channels), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            FilledTonalButton(onClick = { repo.edit { it.copy(filter = TvFilter(), guideCountry = if (place) it.guideCountry else null, guideCategory = if (place) it.guideCategory else null, guideSport = if (place) it.guideSport else null) } }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(stringResource(R.string.show_all_channels), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             Button(colors = mainButton(), onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(pluralStringResource(R.plurals.show_channels_n, n, n), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
     }
@@ -455,7 +494,7 @@ fun OnTvNow(onAll: () -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     if (channels.isEmpty()) return
     val list = remember(channels, prefs.favorites, prefs.recent) { homeChannels(channels, prefs.favorites, prefs.recent) }
     RowHeader(stringResource(R.string.on_tv_now), action = stringResource(R.string.all_channels), onAction = onAll)
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp, fetch = false) { onPlay(ch, list) } } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, 168.dp, calm = true) { onPlay(ch, list) } } }
 }
 
 /** Favorites, else what was watched lately, else the first ones. */

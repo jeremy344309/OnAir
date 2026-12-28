@@ -127,7 +127,7 @@ https://a.example/4.m3u8
         val b = TvBrowse(l)
         assertEquals(listOf("IL", "FR", "US", "INT", ""), b.countries.map { it.key }); assertEquals(3, b.countries[0].count)
         assertEquals(listOf("general", "news", "movies", "sports", "Boats", ""), b.categories.map { it.key }); assertEquals(listOf("general", "sports"), b.countries[0].inside.map { it.key })
-        assertEquals(listOf("c", "d"), b.list("IL", "sports").map { it.id }); assertEquals(listOf("c"), b.list(null, "sports", "soccer").map { it.id }); assertEquals(1, b.subs("IL", "sports").size); assertTrue(b.subs("IL", null).isEmpty())
+        assertEquals(listOf("c", "d"), b.list("IL", "sports").map { it.id }); assertEquals(listOf("c"), b.list(null, "sports", "soccer", com.israeliradio.app.tv.SportShows(1, emptyMap())).map { it.id }); assertEquals(listOf("soccer"), b.subs("IL", "sports", com.israeliradio.app.tv.SportShows(1, emptyMap())).map { it.key }); assertTrue(b.subs("IL", null).isEmpty())
         val f = TvBrowse(l, TvFilter(setOf("en", "fr")))
         assertEquals(listOf("a", "e", "h"), f.shown.map { it.id }); assertFalse(f.oneCountry)
         assertEquals(listOf("b"), TvBrowse(l, TvFilter(scheduled = true), scheduled = setOf("b")).shown.map { it.id })

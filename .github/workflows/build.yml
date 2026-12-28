@@ -43,7 +43,7 @@ jobs:
           if [ -n "$LAST" ] && [ "$CODE" -le "$LAST" ]; then CODE=$(( LAST + 1 )); fi
           echo "Latest published: ${LAST:-none}; this build: $CODE"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=2.8.$(( CODE - 118 ))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=2.9.$(( CODE - 119 ))" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -72,7 +72,7 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease -PperChip 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Save build log on failure
         if: failure()
@@ -95,21 +95,27 @@ jobs:
       - name: Check signing certificate
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          CERT=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -m1 "SHA-256 digest" | awk '{print $NF}')
-          echo "Signed with: $CERT"
-          # The file's own version code must be the one announced in the release notes.
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1 || true)
-          if [ -n "$AAPT" ]; then
-            APK_CODE=$("$AAPT" dump badging app/build/outputs/apk/release/app-release.apk 2>/dev/null | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+' || true)
-            echo "APK versionCode: ${APK_CODE:-unreadable}"
-            if [ -n "$APK_CODE" ] && [ "$APK_CODE" != "$VERSION_CODE" ]; then echo "::error::versionCode mismatch ($APK_CODE vs $VERSION_CODE)"; exit 1; fi
-          else
-            echo "::warning::aapt not found; versionCode not double-checked"
-          fi
-          if [ "$SIGNING" != "permanent" ] || [ "$CERT" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::Not signed with the permanent key; not publishing (it couldn't update the installed app)."
-            exit 1
-          fi
+          for CHIP in arm64-v8a armeabi-v7a x86_64; do
+            F="app/build/outputs/apk/release/app-$CHIP-release.apk"
+            CERT=$("$APKSIGNER" verify --print-certs "$F" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+            echo "$CHIP signed with: $CERT"
+            if [ "$SIGNING" != "permanent" ] || [ "$CERT" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::$CHIP: not signed with the permanent key; not publishing (it couldn't update the installed app)."
+              exit 1
+            fi
+            # Every native library is there for this processor, and for no other.
+            LIBS=$(unzip -Z1 "$F" 'lib/*'); echo "$LIBS"
+            if echo "$LIBS" | grep -qv "^lib/$CHIP/" || ! echo "$LIBS" | grep -q "libtensorflowlite_jni.so"; then echo "::error::$CHIP: wrong libraries"; exit 1; fi
+            # The file's own version code must be the one announced in the release notes.
+            if [ -n "$AAPT" ]; then
+              APK_CODE=$("$AAPT" dump badging "$F" 2>/dev/null | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+' || true)
+              echo "$CHIP versionCode: ${APK_CODE:-unreadable}"
+              if [ -n "$APK_CODE" ] && [ "$APK_CODE" != "$VERSION_CODE" ]; then echo "::error::versionCode mismatch ($APK_CODE vs $VERSION_CODE)"; exit 1; fi
+            else
+              echo "::warning::aapt not found; versionCode not double-checked"
+            fi
+          done
 
       - name: Lint report (doesn't stop the build)
         continue-on-error: true
@@ -129,9 +135,16 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           APK="OnAir-${VERSION_NAME}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          R=app/build/outputs/apk/release
+          cp $R/app-arm64-v8a-release.apk "$APK"
+          cp $R/app-armeabi-v7a-release.apk OnAir-32bit.apk
+          cp $R/app-x86_64-release.apk OnAir-emulator.apk
           {
             echo "Install: open this page on your phone, tap **OnAir.apk** below, then open the downloaded file."
+            echo
+            echo "- **OnAir.apk**: almost every phone, tablet and TV box."
+            echo "- **OnAir-32bit.apk**: only if Android says that OnAir.apk doesn't fit (older or simpler devices)."
+            echo "- **OnAir-emulator.apk**: for an Android emulator on a Windows computer."
             echo
             printf 'Changes: %s\n\n' "$COMMIT_MESSAGE"
             cat "$RUNNER_TEMP/streams.md" 2>/dev/null || echo "(stream check unavailable)"
@@ -143,4 +156,4 @@ jobs:
           cp "$APK" OnAir.apk
           # The station list goes with each release: the app reads it to update stream links.
           cp app/src/main/assets/stations.json stations.json
-          gh release create "v${VERSION_NAME}" "$APK" OnAir.apk stations.json --title "OnAir ${VERSION_NAME}" --notes-file notes.md --target "${GITHUB_SHA}"
+          gh release create "v${VERSION_NAME}" "$APK" OnAir.apk OnAir-32bit.apk OnAir-emulator.apk stations.json --title "OnAir ${VERSION_NAME}" --notes-file notes.md --target "${GITHUB_SHA}"

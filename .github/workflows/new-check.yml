@@ -40,6 +40,13 @@ jobs:
           G="./gradlew --no-daemon assembleDebug assembleDebugAndroidTest"
           $G > build.txt 2>&1 || { sleep 20; $G > build.txt 2>&1; } || { grep -E '^e: |went wrong' -A3 build.txt | head -40; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk apks/new.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/new-test.apk
+      # The files of a release, one for each kind of processor (signed with the test key here).
+      - name: Build the release files
+        if: contains(steps.which.outputs.devices, '"apk"')
+        run: |
+          ./gradlew --no-daemon assembleRelease -PperChip > rel.txt 2>&1 || { grep -E '^e: |went wrong' -A5 rel.txt | head -40; exit 1; }
+          for c in arm64-v8a armeabi-v7a x86_64; do cp app/build/outputs/apk/release/app-$c-release.apk apks/rel-$c.apk; ls -l apks/rel-$c.apk; unzip -Z1 apks/rel-$c.apk 'lib/*'; done
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "system-images;android-3[78]" | cut -c1-90 | sort -u || true
       - name: Build the older versions with the same test key
         if: steps.which.outputs.old != ''
         run: |
@@ -74,6 +81,16 @@ jobs:
           adb shell settings put global hide_error_dialogs 1
           adb shell wm size ${{ matrix.size }}; adb shell wm density ${{ matrix.density }}
           sleep 100
+          if [ -n "${{ matrix.apk }}" ]; then
+            # Only: does this file of a release install, start and stay up?
+            adb shell getprop ro.product.cpu.abilist > out/start.txt; adb logcat -c
+            adb install "apks/rel-${{ matrix.apk }}.apk" >> out/start.txt 2>&1
+            adb shell dumpsys package $P | grep -E "primaryCpuAbi|versionName" >> out/start.txt
+            for i in 1 2 3; do adb shell monkey -p $P 1 > /dev/null 2>&1; sleep 40; adb exec-out screencap -p > out/start_$i.png; adb shell pidof $P >> out/start.txt; adb shell input keyevent 3; sleep 3; done
+            adb logcat -d | grep -E "AndroidRuntime|FATAL|UnsatisfiedLink|dlopen" | tail -60 > out/logcat.txt
+            if [ "$(tail -1 out/start.txt | tr -dc 0-9)" != "" ] && ! grep -q "FATAL EXCEPTION" out/logcat.txt; then echo "OK (started)" > out/instrument.txt; else echo "did not start" > out/instrument.txt; fi
+            exit 0
+          fi
           if [ -f "apks/old-${{ matrix.on }}.apk" ]; then
             adb install -r "apks/old-${{ matrix.on }}.apk"; adb install -r "apks/old-${{ matrix.on }}-test.apk"
             adb shell am instrument -w -e class $P.SeedOldVersion $P.test/$R > out/instrument_seed.txt 2>&1

@@ -52,7 +52,10 @@ import com.israeliradio.app.tv.Place
 import com.israeliradio.app.tv.TvBrowse
 import com.israeliradio.app.tv.TvChannel
 import com.israeliradio.app.tv.TvProgram
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class BoxMode(val label: Int) { FAVORITES(R.string.tab_favorites), COUNTRY(R.string.by_country), CATEGORY(R.string.by_category), GUIDE(R.string.tab_guide) }
 
@@ -75,8 +78,8 @@ private const val PART = '\u001F'
 /** Every country, or every category. */
 private const val ALL = "\u0001*"
 /** Categories with their parts under them: "sports", then its "Soccer". */
-private fun withParts(b: TvBrowse, country: String?, places: List<Place>): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key).map { Place(p.key + PART + it.key, it.count) } }
-private fun listOf3(b: TvBrowse, country: String?, category: String?): List<TvChannel> = b.list(country, category?.substringBefore(PART), category?.substringAfter(PART, "")?.ifEmpty { null })
+private fun withParts(b: TvBrowse, country: String?, places: List<Place>, sports: com.israeliradio.app.tv.SportShows): List<Place> = places.flatMap { p -> listOf(p) + b.subs(country, p.key, sports).map { Place(p.key + PART + it.key, it.count) } }
+private fun listOf3(b: TvBrowse, country: String?, category: String?, sports: com.israeliradio.app.tv.SportShows): List<TvChannel> = b.list(country, category?.substringBefore(PART), category?.substringAfter(PART, "")?.ifEmpty { null }, sports)
 
 /** The TV section: how to list the channels on top, then country, category and channels beside each other (or the guide). */
 @Composable
@@ -89,6 +92,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
     if (all.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            val lost by repo.lost.collectAsStateWithLifecycle(); if (lost) Text(stringResource(R.string.lists_lost), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp))
             AddListButtons()
         }
@@ -117,20 +121,23 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
 internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, onHold: (TvChannel) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
-    val b = rememberBrowse(); val own = prefs.groupNames
+    val b = rememberBrowse(); val own = prefs.groupNames; val live = rememberSports(true)
+    // (Numbers and rows that change every other minute would move under the remote: they are renewed now and then.)
+    var sports by remember { mutableStateOf(live) }; if (live.at - sports.at > 10 * 60_000L) sports = live
     val watched = st.channel?.id ?: place.channel ?: prefs.last
     // Everything first, then each country (or category) by itself.
-    val firsts = remember(b, byCategory) { (if (byCategory) withParts(b, null, b.categories) else b.countries).let { l -> if (l.size > 1) listOf(Place(ALL, b.shown.size)) + l else l } }
+    val firsts = remember(b, byCategory, sports) { (if (byCategory) withParts(b, null, b.categories, sports) else b.countries).let { l -> if (l.size > 1) listOf(Place(ALL, b.shown.size)) + l else l } }
     // Opens where the channel being watched (or stood on last) is.
     val start = remember(b, byCategory) { b.shown.firstOrNull { it.id == watched }?.let { if (byCategory) TvBrowse.categoryOf(it) else TvBrowse.countryOf(it) } }
     val first = place.first?.takeIf { x -> firsts.any { it.key == x } } ?: start ?: firsts.firstOrNull()?.key
-    val inside = remember(b, first, byCategory) {
-        if (first == ALL) return@remember if (byCategory) b.countries else withParts(b, null, b.categories)
+    val inside = remember(b, first, byCategory, sports) {
+        if (first == ALL) return@remember if (byCategory) b.countries else withParts(b, null, b.categories, sports)
         val p = firsts.firstOrNull { it.key == first?.substringBefore(PART) } ?: return@remember emptyList<Place>()
-        if (byCategory) { val l = listOf3(b, null, first); if (PART in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside)
+        if (byCategory) { val l = listOf3(b, null, first, sports); if (PART in first!!) l.groupBy { TvBrowse.countryOf(it) }.map { (k, v) -> Place(k, v.size) } else p.inside } else withParts(b, first, p.inside, sports)
     }
     val second = place.second?.takeIf { x -> inside.any { it.key == x } }
-    val list = remember(b, first, second, byCategory) { val x = first?.takeIf { it != ALL }; if (byCategory) listOf3(b, second, x) else listOf3(b, x, second) }
+    val list = remember(b, first, second, byCategory, sports) { val x = first?.takeIf { it != ALL }; if (byCategory) listOf3(b, second, x, sports) else listOf3(b, x, second, sports) }
+    val sport = (if (byCategory) first else second)?.substringAfter(PART, "")?.takeIf { it in com.israeliradio.app.tv.Sports.KINDS }
     if (firsts.isEmpty()) { Column { MessageBox(stringResource(R.string.filter_nothing)); if (b.unknownPicture > 0) UnknownPicture(b.unknownPicture) }; return }
     val channelFocus = remember { FocusRequester() }; val listFocus = remember { FocusRequester() }; val placeFocus = remember { FocusRequester() }; val insideFocus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }
@@ -140,7 +147,8 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
     LaunchedEffect(Unit) { val there = list.any { it.id == watched }; repeat(10) { delay(70); if (runCatching { (if (there) channelFocus else placeFocus).requestFocus() }.getOrDefault(false)) { ready = true; return@LaunchedEffect } }; ready = true }
     // Hiding a channel takes its row away: the remote goes back to the list, not to nowhere.
     val count = list.size; var before by remember(first, second) { mutableIntStateOf(count) }
-    LaunchedEffect(count) { if (ready && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
+    val scope = rememberCoroutineScope(); var inChannels by remember { mutableStateOf(false) }
+    LaunchedEffect(count) { if (ready && inChannels && count < before) { delay(120); runCatching { listFocus.requestFocus() } }; before = count }
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.width(if (compact) 146.dp else 192.dp)) {
             ColumnTitle(if (byCategory) R.string.category_word else R.string.country_word)
@@ -155,9 +163,9 @@ internal fun BoxColumns(place: BoxPlace, byCategory: Boolean, modifier: Modifier
                 items(inside, key = { it.key }) { p -> BoxPlaceRow(p, !byCategory, own, p.key == second, if (p.key == second) Modifier.focusRequester(insideFocus) else Modifier, onFocus = { if (ready) place.second = p.key }) { runCatching { listFocus.requestFocus() } } }
             }
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) inChannels = true else scope.launch { delay(400); inChannels = false } }) {
             Row(Modifier.fillMaxWidth()) { ColumnTitle(R.string.channels_word); if (!compact) { Spacer(Modifier.weight(1f)); Text(stringResource(R.string.box_hint_list), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 8.dp)) } }
-            BoxChannelColumn(list, state, watched, channelFocus, Modifier.focusRequester(listFocus), pictures = !compact, onStand = { place.channel = it.id }, onHold = onHold) { ch -> place.channel = ch.id; if (place.first == null) place.first = first; onPlay(ch, list) }
+            BoxChannelColumn(list, state, watched, channelFocus, Modifier.focusRequester(listFocus), pictures = !compact, soon = { ch, now -> sport?.let { sports.first(ch.id, it, now) }?.takeIf { it.start > now } }, onStand = { place.channel = it.id }, onHold = onHold) { ch -> place.channel = ch.id; if (place.first == null) place.first = first; onPlay(ch, list) }
         }
     }
 }
@@ -179,7 +187,7 @@ private fun BoxPlaceRow(p: Place, category: Boolean, own: Map<String, String>, s
 
 /** The channels: one on each line, with its picture. The line with [target] is where the remote comes in. */
 @Composable
-internal fun BoxChannelColumn(list: List<TvChannel>, state: LazyListState, target: String?, targetFocus: FocusRequester, modifier: Modifier = Modifier, pictures: Boolean = true, onStand: (TvChannel) -> Unit, onHold: (TvChannel) -> Unit, onPlay: (TvChannel) -> Unit) {
+internal fun BoxChannelColumn(list: List<TvChannel>, state: LazyListState, target: String?, targetFocus: FocusRequester, modifier: Modifier = Modifier, pictures: Boolean = true, soon: (TvChannel, Long) -> TvProgram? = { _, _ -> null }, onStand: (TvChannel) -> Unit, onHold: (TvChannel) -> Unit, onPlay: (TvChannel) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val nowNext = rememberNowNext(); val now = rememberNow()
@@ -188,14 +196,14 @@ internal fun BoxChannelColumn(list: List<TvChannel>, state: LazyListState, targe
     LazyColumn(modifier.fillMaxHeight().focusRestorer(targetFocus).focusGroup(), state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list, key = { it.id }) { ch ->
             BoxCard({ onPlay(ch) }, Modifier.fillMaxWidth().then(if (ch.id == at) Modifier.focusRequester(targetFocus) else Modifier), onHold = { onHold(ch) }, selected = ch.id == st.channel?.id, plain = true, onFocus = { onStand(ch) }) { focused ->
-                BoxChannelLine(ch, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, focused, pictures)
+                BoxChannelLine(ch, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, focused, pictures, soon(ch, now))
             }
         }
     }
 }
 
 @Composable
-private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Boolean, focused: Boolean, picture: Boolean) {
+private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Boolean, focused: Boolean, picture: Boolean, soon: TvProgram? = null) {
     val fg = LocalContentColor.current; val name = ch.displayName(isHebrew())
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         ChannelLogo(ch, 46.dp); Spacer(Modifier.width(14.dp))
@@ -206,8 +214,8 @@ private fun BoxChannelLine(ch: TvChannel, p: TvProgram?, now: Long, favorite: Bo
                 QualityTag(ch.id, Modifier.padding(start = 7.dp), fg.copy(alpha = .85f))
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(14.dp))
             }
-            Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-            if (p != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(soon?.let { soonText(it) } ?: p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = if (p != null || soon != null) FontWeight.Medium else FontWeight.Normal, maxLines = if (soon != null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+            if (p != null && soon == null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProgressLine(p.progress(now), Modifier.weight(1f), color = if (focused) fg else MaterialTheme.colorScheme.primary, track = fg.copy(alpha = .25f)); Spacer(Modifier.width(10.dp))
                 Text(minutesLeft(p, now), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .85f), maxLines = 1)
             }
