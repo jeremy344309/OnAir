@@ -987,6 +987,8 @@ class PlaybackService : MediaLibraryService() {
                 ?: c.people.forSong(song, he, lookUp = false))
             val rows = com.israeliradio.app.ui.creditRows(song, people, he)
             val years = c.user.peopleYears.value
+            // (So that a band's last year is there too, when it comes quickly.)
+            if (years) kotlinx.coroutines.withTimeoutOrNull(3_000) { for (p in rows.flatMap { it.people }.distinctBy { it.name }) p.info?.takeIf { it.isGroup }?.let { c.people.wholeLife(it, p.mbid) } }
             val art = song.artworkUrl?.let { ArtworkProvider.tagUri(this, it) ?: ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
             // The song with its first year, then the album row, as list lines.
             val title = carTitle(song.displayTitle(he), song.year)

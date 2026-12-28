@@ -62,8 +62,11 @@ class Build280Test {
     }
 
     @Test fun yearsUnderThePhotos() {
-        val day = java.time.LocalDate.of(2026, 12, 27); fun y(born: String?, died: String? = null, group: Boolean = false, over: Boolean = false, he: Boolean = false) = com.israeliradio.app.songinfo.shortYears(com.israeliradio.app.songinfo.PersonInfo("x", found = true, born = born, died = died, isGroup = group, over = over), he, day)
-        assertEquals("age 67", y("1959-06-24")); assertEquals("age ~67", y("1959")); assertEquals("1946–2021", y("1946-01-01", "2021-05-05")); assertEquals("1960–1970", y("1960", "1970", true)); assertEquals("1995–", y("1995", null, true)); assertEquals("formed 1995", y("1995", null, true, true)); assertEquals("גיל 67", y("1959-06-24", he = true)); assertEquals(null, y(null)); assertEquals(null, com.israeliradio.app.songinfo.shortYears(null, false))
+        val day = java.time.LocalDate.of(2026, 12, 27); fun y(born: String?, died: String? = null, group: Boolean = false, active: Boolean = false, he: Boolean = false) = com.israeliradio.app.songinfo.shortYears(com.israeliradio.app.songinfo.PersonInfo("x", found = true, born = born, died = died, isGroup = group, active = active), he, day)
+        assertEquals("age 67", y("1959-06-24")); assertEquals("age ~67", y("1959")); assertEquals("1946–2021", y("1946-01-01", "2021-05-05")); assertEquals("1960–1970", y("1960", "1970", true)); assertEquals("1995–", y("1995", null, true, true)); assertEquals("formed 1995", y("1995", null, true)); assertEquals("גיל 67", y("1959-06-24", he = true)); assertEquals(null, y(null))
+        // What was found out later counts in every place; until then nothing is claimed.
+        val b = com.israeliradio.app.songinfo.PersonInfo("later", found = true, qid = "Qtest", isGroup = true, born = "1962"); assertEquals("(formed 1962)", com.israeliradio.app.ui.ageTag(b, false))
+        com.israeliradio.app.songinfo.Lives.put(b, b.copy(died = "1970")); assertEquals("(1962–1970)", com.israeliradio.app.ui.ageTag(b, false)); assertEquals("1962–1970", com.israeliradio.app.songinfo.shortYears(b, false)); assertEquals(null, com.israeliradio.app.songinfo.shortYears(null, false))
         // One more line under the photos, and everything down to the tabs still has its place.
         for (v in listOf(com.israeliradio.app.ui.VisualizerStyle.BAND, com.israeliradio.app.ui.VisualizerStyle.BARS)) { val a = com.israeliradio.app.ui.rowSizes(room(v, false), 4, false); val b = com.israeliradio.app.ui.rowSizes(room(v, true), 4, false); assertTrue("${a.people} ${b.people}", b.people > a.people); assertTrue(b.cover.value >= 116f && b.cover <= a.cover) }
     }

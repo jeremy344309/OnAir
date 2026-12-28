@@ -687,7 +687,7 @@ private fun ArtistsSheet(vm: PlayerViewModel, song: SongInfo, people: List<SongP
                 }
                 Column(Modifier.weight(1f)) {
                     Text(a.name(he), style = MaterialTheme.typography.titleMedium.byContent())
-                    if (years) rememberLife(p?.info)?.let { com.israeliradio.app.songinfo.yearsLine(it, isHebrew()) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (years) rememberLife(p?.info, p?.mbid)?.let { com.israeliradio.app.songinfo.yearsLine(it, isHebrew()) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 Spacer(Modifier.width(10.dp)); Box(Modifier.boxFirst(a === all.first())) { FollowButton(vm, a, he) }
             }

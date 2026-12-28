@@ -247,7 +247,7 @@ private fun RoleLine(f: Face, align: TextAlign, lines: Int) = Text(
 
 /** "age 66", "1946–2021", or a band's "1998–2008" and "1995–"; null when that isn't known or not wanted. */
 @Composable
-private fun faceYears(f: Face, he: Boolean, on: Boolean): String? = rememberLife(f.person?.info)?.takeIf { on }?.let { com.israeliradio.app.songinfo.shortYears(it, he) }
+private fun faceYears(f: Face, he: Boolean, on: Boolean): String? = rememberLife(f.person?.info?.takeIf { on }, f.person?.mbid)?.let { com.israeliradio.app.songinfo.shortYears(it, he) }
 
 @Composable
 private fun YearsLine(years: String?) { if (years != null) Text(years, style = MaterialTheme.typography.bodySmall.copy(lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.2f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center) }
@@ -269,7 +269,10 @@ private fun Tile(f: Face, size: Dp, he: Boolean, onOpen: (Face) -> Unit, showYea
         CappedText(1.15f) {
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = .66f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Text(f.name, style = MaterialTheme.typography.labelLarge.byContent(), fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(f.role.ifEmpty { null }, years).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = if (f.onAir) Color(0xFFFFD45C) else Color(0xFFE2E2EA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // (On a small one the years have a line of their own: side by side one of the two would be cut.)
+                val small = size < 150.dp; val tight = MaterialTheme.typography.labelMedium.copy(lineHeight = MaterialTheme.typography.labelMedium.fontSize * 1.2f)
+                if (years != null && small && f.role.isNotEmpty()) Text(f.role, style = tight, color = if (f.onAir) Color(0xFFFFD45C) else Color(0xFFE2E2EA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (years != null && small) years else listOfNotNull(f.role.ifEmpty { null }, years).joinToString(" · "), style = tight, color = if (f.onAir) Color(0xFFFFD45C) else Color(0xFFE2E2EA), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

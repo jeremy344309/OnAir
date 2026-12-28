@@ -39,7 +39,7 @@ class KaraokeCore {
     val fits: Boolean get() = channels in 1..2 && rate in 11_025..96_000
     /** The place in the sound has jumped. */
     fun flush() = synchronized(lock) { drop() }
-    private fun drop() { generation++; inAt = 0; doneAt = 0; outAt = 0; keptFrom = Long.MAX_VALUE; keptTo = Long.MAX_VALUE; on = false; leaving = false; ended = false; late = 0; lock.notifyAll() }
+    private fun drop() { generation++; inAt = 0; doneAt = 0; outAt = 0; keptFrom = Long.MAX_VALUE; keptTo = Long.MAX_VALUE; on = false; leaving = false; ended = false; late = 0; given = false; lock.notifyAll() }
 
     fun turn(on: Boolean) = synchronized(lock) { if (wanted && !on) offAt = System.nanoTime(); wanted = on; late = 0; lock.notifyAll() }
     private var offAt = 0L
@@ -56,20 +56,20 @@ class KaraokeCore {
 
     fun put(x: ShortArray, n: Int) = synchronized(lock) {
         if (orig.size < rate * channels * 5) { orig = ShortArray(rate * channels * 5); done = ShortArray(orig.size) }
-        if (!on && !leaving && wanted && fits && inAt == outAt) { on = true; keptFrom = inAt; keptTo = Long.MAX_VALUE; doneAt = inAt; generation++ }
+        if (!on && !leaving && wanted && fits && inAt == outAt) { on = true; given = false; keptFrom = inAt; keptTo = Long.MAX_VALUE; doneAt = inAt; generation++ }
         copyIn(orig, inAt, x, n); if (!on) { copyIn(done, inAt, x, n); doneAt = inAt + n }
         inAt += n; putAt = System.nanoTime(); lock.notifyAll()
     }
-    private var putAt = 0L
-    /** Sound is still coming in, though none goes out yet: it fills up. (Not when nothing comes any more.) */
-    fun filling(): Boolean = synchronized(lock) { on && !ended && inAt - outAt < hand() && System.nanoTime() - putAt < 300_000_000L }
+    private var putAt = 0L; private var given = false
+    /** Sound is still coming in, though none goes out yet: it fills up. (Only at the start, and not when nothing comes any more.) */
+    fun filling(): Boolean = synchronized(lock) { on && !ended && !given && inAt - outAt < hand() && System.nanoTime() - putAt < 300_000_000L }
     /** So much is kept in hand: with it the worker has most of a piece's own length for the next one. */
     private fun hand() = (FIRST + UNIT) * hop().toLong() * channels
     /** Up to [most] finished samples; 0: none yet, or first more has to come in. (A player that is given everything finished takes nothing in until it is short of sound.) */
     fun take(x: ShortArray, most: Int): Int = synchronized(lock) {
         if (on && !ended && inAt - outAt < hand()) return 0
         val n = minOf(most.toLong(), doneAt - outAt).toInt() / channels * channels; if (n <= 0) return 0
-        copyOut(done, outAt, x, n); outAt += n; if (!on && inAt == outAt) { leaving = false; keptTo = outAt }; n
+        copyOut(done, outAt, x, n); outAt += n; given = true; if (!on && inAt == outAt) { leaving = false; keptTo = outAt }; n
     }
     /** So much is held that the next piece must be finished first. */
     fun full(): Boolean = synchronized(lock) { on && doneAt <= outAt && inAt > outAt && (ended || inAt - outAt >= hand()) }

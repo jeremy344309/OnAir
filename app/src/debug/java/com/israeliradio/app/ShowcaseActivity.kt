@@ -107,7 +107,7 @@ class ShowcaseActivity : ComponentActivity() {
         @Volatile var below = 0f
         private val EN = listOf("Noa Arbel", "Kyrre Gørvell-Dahll", "Dan Peretz", "Lior Katz", "Tom Galil", "Eitan Barzilay", "Mia Holm", "Ada Quist", "Yael Stern")
         private val HE = listOf("נועה ארבל", "יונתן בן-אבו הולצמן", "דן פרץ", "ליאור כץ", "תום גליל", "איתן ברזילי", "מיה הולם", "עדה קוויסט", "יעל שטרן")
-        private val FACES = EN.mapIndexed { i, n -> SongPerson(n, performer = i == 0, words = i <= 1, music = i == 2 || i == 0, writer = i > 2, host = i == 8, info = com.israeliradio.app.songinfo.PersonInfo(n, found = true, isGroup = i == 0, born = listOf("1998", "1959-06-24", "1932-02-26")[i % 3], died = if (i == 2) "2003-09-12" else null)) }
+        private val FACES = EN.mapIndexed { i, n -> SongPerson(n, performer = i == 0, words = i <= 1, music = i == 2 || i == 0, writer = i > 2, host = i == 8, info = com.israeliradio.app.songinfo.PersonInfo(n, found = true, isGroup = i == 0, active = i == 0, born = listOf("1998", "1959-06-24", "1932-02-26")[i % 3], died = if (i == 2) "2003-09-12" else null)) }
         private val COLORS = intArrayOf(0xFFC75D7B.toInt(), 0xFF5A8F7B.toInt(), 0xFF3F7CB5.toInt(), 0xFF8E6BB0.toInt())
         private val drawn = HashMap<Int, Bitmap>()
         private fun face(i: Int): Bitmap = drawn.getOrPut(i) { Bitmap.createBitmap(300, 380, Bitmap.Config.ARGB_8888).also { b -> val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
