@@ -56,6 +56,16 @@ class Build280DeviceTest {
         net.run(x, y); val t = System.nanoTime(); repeat(5) { x.rewind(); y.rewind(); net.run(x, y) }; s.log("one run ${(System.nanoTime() - t) / 5_000_000} ms"); var all = 0.0; for (i in 0 until n) all += y.get(i); assertEquals(.0622, all / n, .012); assertEquals(.141f, y.get((100 * 1024 + 700) * 2), .05f); net.close()
     }
 
+    /** With the real encyclopedias: bands that are no more, and some that go on. (They may be busy: only what comes is judged.) */
+    @Test fun bandYears() = runBlocking {
+        for (n in listOf("The Beatles", "Queen", "The Beach Boys", "ABBA", "Coldplay", "U2", "Radiohead", "The Rolling Stones", "Genesis", "כוורת", "אתניקס", "משינה", "Elton John")) {
+            val p = runCatching { c.people.lookup(n, performer = true) }.getOrNull(); val w = p?.let { runCatching { c.people.wholeLife(it) }.getOrNull() }
+            s.log("years $n: ${p?.qid} mb=${p?.mb != null} group=${p?.isGroup} said ${p?.born}..${p?.died} | whole ${w?.born}..${w?.died} active=${w?.active} | ${com.israeliradio.app.songinfo.shortYears(w ?: p, false)} | ${com.israeliradio.app.songinfo.shortYears(w ?: p, true)}")
+            if (n == "The Beatles" && w?.isGroup == true) assertEquals("1970", w.died?.take(4))
+            if (n == "Coldplay" && w != null) assertEquals(null, w.died)
+        }
+    }
+
     private val words = Lyrics(lines = listOf(LyricLine(1.0, "Paper boats along the shore"), LyricLine(4.0, "Every light a little door"), LyricLine(7.0, "Fold the morning, let it go"), LyricLine(10.0, ""), LyricLine(16.0, "Down the river, soft and slow"), LyricLine(20.0, "All the names we used to know"), LyricLine(24.0, "Paper boats along the shore"), LyricLine(28.0, "Sail for me a little more"), LyricLine(34.0, "Sail for me")))
 
     @Test fun page() = runBlocking {
