@@ -104,7 +104,25 @@ fun categoryIcon(key: String): Int = when (key) {
 
 /** A part of a category ("Soccer") in the app's language when it is a common one. */
 @Composable
-fun subName(sub: String): String = when (TvPlaces.key(sub)) { "soccer", "football" -> stringResource(R.string.sub_soccer); "basketball" -> stringResource(R.string.sub_basketball); "tennis" -> stringResource(R.string.sub_tennis); else -> sub }
+fun subName(sub: String): String = when (TvPlaces.key(sub)) { "soccer", "football" -> stringResource(R.string.sub_soccer); "basketball" -> stringResource(R.string.sub_basketball); "tennis" -> stringResource(R.string.sub_tennis); else -> SPORT_NAMES[sub]?.let { stringResource(it) } ?: sub }
+
+private val SPORT_NAMES = mapOf(
+    "american_football" to R.string.sport_american_football, "baseball" to R.string.sport_baseball, "hockey" to R.string.sport_hockey, "table_tennis" to R.string.sport_table_tennis, "volleyball" to R.string.sport_volleyball,
+    "handball" to R.string.sport_handball, "wrestling" to R.string.sport_wrestling, "fighting" to R.string.sport_fighting, "athletics" to R.string.sport_athletics, "gymnastics" to R.string.sport_gymnastics,
+    "swimming" to R.string.sport_swimming, "cycling" to R.string.sport_cycling, "motorsport" to R.string.sport_motorsport, "golf" to R.string.sport_golf, "rugby" to R.string.sport_rugby, "cricket" to R.string.sport_cricket,
+    "winter" to R.string.sport_winter, "horses" to R.string.sport_horses, "table_games" to R.string.sport_table_games, "esports" to R.string.sport_esports,
+)
+
+/** What the guides say about sports; asked for only where [on]. */
+@Composable
+fun rememberSports(on: Boolean): com.israeliradio.app.tv.SportShows = if (on) LocalContext.current.container.tvGuide.sports.collectAsStateWithLifecycle().value else com.israeliradio.app.tv.SportShows.NONE
+
+/** "Today 21:00: Harbor against Metro", for a programme that hasn't begun. */
+@Composable
+fun soonText(p: TvProgram): String {
+    val day = java.time.Instant.ofEpochMilli(p.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    return stringResource(R.string.sport_from_fmt, if (day == java.time.LocalDate.now()) clockTime(p.start) else dayName(day) + " " + clockTime(p.start), own(p.title))
+}
 
 /** The channels as the TV pages show them: filtered, sorted into countries and categories once, for every page alike. */
 @Composable
@@ -192,12 +210,12 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
  * @param badge the logo in the lower corner of the picture (until there is one: large, in the middle)
  */
 @Composable
-fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, /** false (Home): shows a picture of the last hour when there is one, but fetches none */ fetch: Boolean = true, quiet: Boolean = false, badge: Dp? = null) {
+fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.dp, quiet: Boolean = false, badge: Dp? = null) {
     val thumbs = LocalContext.current.container.tvThumbs
     val all by thumbs.pictures.collectAsStateWithLifecycle()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    if (fetch) androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
-    val minute = rememberNow(60_000); val t = all[c.id]?.takeIf { fetch || minute - it.at < 60 * 60_000L }
+    androidx.lifecycle.compose.LifecycleStartEffect(c.id, lifecycleOwner = life) { thumbs.show(c.id); onStopOrDispose { thumbs.hide(c.id) } }
+    val minute = rememberNow(60_000); val t = all[c.id]?.takeIf { minute - it.at < 3 * 60 * 60_000L } // (What was on hours ago says nothing.)
     Box(modifier.clip(RoundedCornerShape(corner)).background(tileColor(c.id)), contentAlignment = Alignment.Center) {
         if (t == null) { if (quiet) Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(20.dp), tint = Color.White.copy(alpha = .28f)) else ChannelLogo(c, 40.dp) }
         else {
@@ -229,7 +247,7 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.
 /** A channel in a list: its logo, number and name, the programme and how much of it is left; what it shows at the end. Held: its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Boolean, modifier: Modifier = Modifier, dark: Boolean = false, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Boolean, modifier: Modifier = Modifier, dark: Boolean = false, /** what the page is about, when it only comes later */ soon: TvProgram? = null, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val fg = when { current -> cs.onPrimaryContainer; dark -> Color.White; else -> cs.onSurface }; val soft = fg.copy(alpha = .78f)
     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -247,8 +265,9 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
                 QualityTag(c.id, Modifier.padding(start = 7.dp), soft)
                 if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.in_favorites_station), Modifier.padding(start = 6.dp).size(15.dp), tint = soft)
             }
-            Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = if (p != null) FontWeight.Medium else null, color = if (p != null) fg else soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            if (p != null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (soon != null) Text(soonText(soon), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = FontWeight.Medium, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            else Text(p?.title ?: stringResource(R.string.no_schedule_short), style = MaterialTheme.typography.bodyLarge.byContent(), fontWeight = if (p != null) FontWeight.Medium else null, color = if (p != null) fg else soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (p != null && soon == null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProgressLine(p.progress(now), Modifier.weight(1f), color = if (dark) Color.White else cs.primary, track = fg.copy(alpha = .2f)); Spacer(Modifier.width(10.dp))
                 Text(minutesLeft(p, now), style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1)
             }
@@ -261,10 +280,10 @@ fun TvRow(c: TvChannel, current: Boolean, p: TvProgram?, now: Long, favorite: Bo
 /** A channel as a card: its picture, the programme, the channel. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, fetch: Boolean = true, onClick: () -> Unit) {
+fun TvCard(c: TvChannel, p: TvProgram?, now: Long, width: Dp, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(14.dp)).combinedClickable(onLongClickLabel = if (onMore != null) stringResource(R.string.more_options) else null, onLongClick = onMore, onClick = onClick)) {
         Box {
-            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, fetch, badge = 34.dp)
+            ChannelPicture(c, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 14.dp, badge = 34.dp)
             if (p != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .35f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(p.progress(now)).background(MaterialTheme.colorScheme.primary)) }
         }
         val name = c.displayName(isHebrew())

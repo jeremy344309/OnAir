@@ -243,10 +243,11 @@ fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvCh
     val c = LocalContext.current.container; val hebrew = isHebrew()
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
     val b = rememberBrowse()
-    val channels = remember(b, prefs.guideCountry, prefs.guideCategory) { b.list(prefs.guideCountry, prefs.guideCategory) }
+    val sports = rememberSports(prefs.guideSport != null)
+    val channels = remember(b, prefs.guideCountry, prefs.guideCategory, prefs.guideSport, sports) { b.list(prefs.guideCountry, prefs.guideCategory, prefs.guideSport, sports) }
     val byId = remember(channels) { channels.associateBy { it.id } }
     var detail by remember { mutableStateOf<GuideItem?>(null) }
-    val place = listOfNotNull(prefs.guideCountry?.let { placeName(it) }, prefs.guideCategory?.let { categoryName(it, prefs.groupNames) }, filterText(prefs.filter).takeIf { prefs.filter.active })
+    val place = listOfNotNull(prefs.guideCountry?.let { placeName(it) }, prefs.guideCategory?.let { k -> prefs.guideSport?.let { subName(it) } ?: categoryName(k, prefs.groupNames) }, filterText(prefs.filter).takeIf { prefs.filter.active })
     val chosen = place.isNotEmpty(); val all = stringResource(R.string.all_channels)
     Column(Modifier.fillMaxSize()) {
         val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter) }

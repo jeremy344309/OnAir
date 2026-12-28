@@ -82,7 +82,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
         loop = scope.launch(Dispatchers.Main) {
             readOld()
             // A quick look past a list costs nothing.
-            delay(700)
+            delay(300)
             while (true) {
                 val now = System.currentTimeMillis(); val t = SystemClock.elapsedRealtime()
                 val due = if (!repo.prefs.value.thumbnails) emptyList() else wanted.keys.filter { id -> id !in busy && (_pictures.value[id]?.at ?: 0) <= now - FRESH_MS && (failedAt[id] ?: Long.MIN_VALUE) <= t - LEAVE_ALONE_MS }
@@ -106,7 +106,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                         }
                     }
                 } else if (busy.isNotEmpty()) drop()
-                delay(500)
+                delay(250)
             }
         }
     }

@@ -53,17 +53,20 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
     /** A guide has never been downloaded and waits: this is mobile data, and updating there is off. */
     val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
 
-    private class Db(c: Context) : SQLiteOpenHelper(c, File(c.noBackupFilesDir, "tv_guide.db").path, null, 1) {
+    private class Db(c: Context) : SQLiteOpenHelper(c, File(c.noBackupFilesDir, "tv_guide.db").path, null, 2) {
         override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE program(g TEXT NOT NULL, gen INTEGER NOT NULL, ch TEXT NOT NULL, s INTEGER NOT NULL, e INTEGER NOT NULL, t TEXT NOT NULL, d TEXT)")
+            db.execSQL("CREATE TABLE program(g TEXT NOT NULL, gen INTEGER NOT NULL, ch TEXT NOT NULL, s INTEGER NOT NULL, e INTEGER NOT NULL, t TEXT NOT NULL, d TEXT, k TEXT)")
             db.execSQL("CREATE INDEX program_time ON program(g, ch, s)")
             db.execSQL("CREATE TABLE link(c TEXT NOT NULL, g TEXT NOT NULL, gid TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY(c, g))")
             db.execSQL("CREATE TABLE guide(g TEXT PRIMARY KEY, host TEXT, at INTEGER, until INTEGER, gen INTEGER, chans INTEGER, n INTEGER, shift INTEGER, problem TEXT)")
             db.execSQL("CREATE TABLE names(g TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL)")
             db.execSQL("CREATE INDEX names_g ON names(g)")
         }
+        /** Programmes from before 2.9: nobody has looked yet what sport they are about ([TvGuide.readSports]). */
+        var unread = false
         override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+            if (from == 1) { db.execSQL("ALTER TABLE program ADD COLUMN k TEXT"); unread = true; return }
             for (t in listOf("program", "link", "guide", "names")) db.execSQL("DROP TABLE IF EXISTS $t")
             onCreate(db)
         }
@@ -76,6 +79,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         job = scope.launch {
             repo.awaitLoaded()
             delay(4_000)
+            runCatching { readSports() }
             while (isActive) { runCatching { refresh(false) }; delay(30 * 60_000L) }
         }
     }
@@ -157,10 +161,11 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
                     if (batch.isEmpty()) return
                     d.beginTransactionNonExclusive()
                     try {
-                        val st = d.compileStatement("INSERT INTO program(g, gen, ch, s, e, t, d) VALUES(?, ?, ?, ?, ?, ?, ?)")
+                        val st = d.compileStatement("INSERT INTO program(g, gen, ch, s, e, t, d, k) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")
                         for (p in batch) {
                             st.bindString(1, key); st.bindLong(2, gen); st.bindString(3, p.channel); st.bindLong(4, p.start); st.bindLong(5, p.end); st.bindString(6, p.title)
                             if (p.text != null) st.bindString(7, p.text) else st.bindNull(7)
+                            val k = Sports.read(p.title, p.text, p.tags); if (k != null) st.bindString(8, k) else st.bindNull(8)
                             st.executeInsert()
                         }
                         d.setTransactionSuccessful()
@@ -265,6 +270,36 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         }
         rows.mapNotNull { (id, l) -> chooseGuide(l, at)?.let { id to it.programs } }.toMap()
     }
+
+    /** Looks once through the programmes that were here before the guide kept their sport. */
+    private suspend fun readSports() = withContext(Dispatchers.IO) {
+        val d = db.writableDatabase; if (!db.unread) return@withContext
+        val found = ArrayList<Pair<Long, String>>()
+        d.rawQuery("SELECT rowid, t, d FROM program WHERE e > ?", arrayOf(System.currentTimeMillis().toString())).use { c -> while (c.moveToNext()) Sports.read(c.getString(1), c.getString(2))?.let { found += c.getLong(0) to it } }
+        for (part in found.chunked(400)) {
+            d.beginTransactionNonExclusive()
+            try { val st = d.compileStatement("UPDATE program SET k = ? WHERE rowid = ?"); for ((id, k) in part) { st.bindString(1, k); st.bindLong(2, id); st.executeUpdateDelete() }; d.setTransactionSuccessful() } finally { d.endTransaction() }
+        }
+        db.unread = false; _version.value++
+    }
+
+    /** The programmes about sports in the next day, by channel. */
+    suspend fun sportShows(now: Long): SportShows = withContext(Dispatchers.IO) {
+        val until = now + SportShows.HOURS * 3600_000L; val joined = repo.joined.value; val byId = repo.channels.value.associateBy { it.id }
+        val kept = HashMap<String, HashMap<Pair<Long, String>, String>>()
+        db.readableDatabase.rawQuery("SELECT l.c, p.s, p.t, p.k FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.k IS NOT NULL AND p.e > ? AND p.s < ?", arrayOf(now.toString(), until.toString()))
+            .use { c -> while (c.moveToNext()) { val id = joined.shown(c.getString(0)); if (id in byId) kept.getOrPut(id) { HashMap() }[c.getLong(1) to c.getString(2)] = c.getString(3) } }
+        // (The same guide speaks here as on every other page.)
+        val shows = programs(now, until, kept.keys, texts = false).mapNotNull { (id, l) ->
+            val ch = byId[id] ?: return@mapNotNull null
+            l.mapNotNull { p -> kept.getValue(id)[p.start to p.title]?.let { k -> Sports.of(k, ch) }?.takeIf { it.isNotEmpty() }?.let { SportShow(it, p) } }.takeIf { it.isNotEmpty() }?.let { id to it }
+        }.toMap()
+        SportShows(now, shows)
+    }
+
+    /** [sportShows], kept fresh while a page shows it. */
+    val sports: StateFlow<SportShows> = combine(version, repo.channels) { _, _ -> }.transformLatest { while (true) { runCatching { sportShows(System.currentTimeMillis()) }.onSuccess { emit(it) }; delay(120_000) } }
+        .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), SportShows.NONE)
 
     /** What is on now and what comes next on every channel. */
     suspend fun nowNext(now: Long): Map<String, Pair<TvProgram?, TvProgram?>> = programs(now, now + 8 * 3600_000L, texts = false).mapValues { (_, l) ->

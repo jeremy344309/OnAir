@@ -20,6 +20,8 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
     /** The main link says "you may not" from now on, also in the middle of watching. */
     @Volatile var mainRefused = false
     @Volatile var guideBroken = false
+    /** Games in the guide: soccer on now on a general channel, later volleyball and tennis. */
+    @Volatile var games = false
     /** Radio: how long between two pieces (1000: just as fast as it is heard), and nothing at all comes for now. */
     @Volatile var pace = 350L
     @Volatile var silent = false
@@ -130,11 +132,14 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
         val f = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC); val now = System.currentTimeMillis() / 3600_000 * 3600_000
         val b = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>")
         val names = listOf("north.one" to listOf("North One", "צפון אחת"), "harbor" to listOf("Harbor TV"), "kite" to listOf("Kite Kids"), "goal" to listOf("Goal Line"), "metro" to listOf("Metro Desk 24"), "hall" to listOf("Sound Garden Hall"), "tide" to listOf("Morning Tide"), "other" to listOf("Someone else's channel"))
-        for ((id, l) in names) b.append("<channel id=\"$id\">").append(l.joinToString("") { "<display-name>${it.replace("'", "&apos;")}</display-name>" }).append("</channel>")
+        for ((id, l) in names + if (games) listOf("sea" to listOf("Prairie Weather"), "court" to listOf("Court and Field")) else emptyList()) b.append("<channel id=\"$id\">").append(l.joinToString("") { "<display-name>${it.replace("'", "&apos;")}</display-name>" }).append("</channel>")
         val shows = listOf("Morning on the Pier", "חדשות הצפון", "The Lighthouse Keepers", "מבט אל הים", "Weather and Tides", "סיפורים מהנמל")
         for ((id, _) in names) for (h in -3 until 60) {
             val a = now + h * 3600_000L; val t = shows[Math.floorMod(h + id.length, shows.size)]
             b.append("<programme start=\"${f.format(Instant.ofEpochMilli(a))} +0000\" stop=\"${f.format(Instant.ofEpochMilli(a + 3600_000))} +0000\" channel=\"$id\"><title>$t</title><desc>A made-up programme for tests.</desc></programme>")
+        }
+        if (games) for ((id, h, t) in listOf(Triple("sea", 0, "Football: Harbor v Meadow, live"), Triple("sea", 3, "Volleyball League: Harbor v Pine"), Triple("court", 5, "Tennis: Women's Final"), Triple("court", 0, "Studio Talk"))) {
+            val a = now + h * 3600_000L; b.append("<programme start=\"${f.format(Instant.ofEpochMilli(a))} +0000\" stop=\"${f.format(Instant.ofEpochMilli(a + 3600_000))} +0000\" channel=\"$id\"><title>$t</title></programme>")
         }
         return b.append("</tv>").toString()
     }

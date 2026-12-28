@@ -152,6 +152,8 @@ data class TvPrefs(
     /** What the guide shows (null: every country, every category). */
     val guideCountry: String? = null,
     val guideCategory: String? = null,
+    /** One sport ([Sports.KINDS]) when the category is sports. */
+    val guideSport: String? = null,
     /** The guide as a grid with time across, instead of a list of what is on and what comes next. */
     val guideTimeline: Boolean = false,
     /** Guides show Israel's time instead of the phone's. */
@@ -165,6 +167,10 @@ data class TvPrefs(
     val checkedCount: Int = 0,
     /** Hours to shift each guide's times by (guide link's hash → hours). */
     val guideShift: Map<String, Int> = emptyMap(),
+    /** The lists go into Android's own backup, so they are there again after a new installation. Null: never asked. */
+    val keepLists: Boolean? = null,
+    /** How many lists there were: Android's backup brings this back even when it hasn't the lists themselves. */
+    val listCount: Int = 0,
 ) {
     /** The order in use: an order made by hand before there was a choice stays. */
     val sorting: TvSort get() = sort ?: if (order.isNotEmpty()) TvSort.OWN else TvSort.NUMBER
@@ -174,7 +180,7 @@ data class TvPrefs(
 }
 
 /** One programme of the guide. Times in milliseconds since 1970. */
-data class TvProgram(val channel: String, val start: Long, val end: Long, val title: String, val text: String? = null) {
+data class TvProgram(val channel: String, val start: Long, val end: Long, val title: String, val text: String? = null, /** the guide's own words for what kind of programme it is */ val tags: List<String> = emptyList()) {
     fun on(now: Long) = now in start until end
     fun minutesLeft(now: Long): Int = ((end - now + 59_999) / 60_000).toInt().coerceAtLeast(0)
     fun progress(now: Long): Float = if (end <= start) 0f else ((now - start).toFloat() / (end - start)).coerceIn(0f, 1f)
