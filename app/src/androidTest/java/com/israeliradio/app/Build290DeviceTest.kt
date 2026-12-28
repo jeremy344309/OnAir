@@ -57,7 +57,7 @@ class Build290DeviceTest {
                 // (An American channel's "Football" is the American one.)
                 s.must(names("american_football") == listOf("Prairie Weather"), "football there: ${names("american_football")}"); s.must(names("soccer") == listOf("Goal Line"), "soccer: ${names("soccer")}"); s.must(names("tennis") == listOf("Court and Field"), "tennis: ${names("tennis")}")
             }
-            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("By category"); delay(1_500); s.shot("20_box"); s.reach("Volleyball"); s.tap("Volleyball"); delay(1_500); s.shot("21_box_volleyball"); s.must(s.find("Volleyball League", 3_000) != null, "says what comes and when") }
+            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("By category"); delay(1_500); s.shot("20_box"); s.tap("Tennis"); delay(2_000); s.shot("21_box_tennis"); s.must(s.find("Women's Final", 3_000) != null, "says what comes and when") }
             else {
                 s.step("lists after a new installation") {
                     s.front(); s.tap("TV"); delay(1_500); s.shot("11_ask"); s.tap("Yes (recommended)"); val copy = File(ctx.filesDir, "tv_lists_copy.gz"); s.must(until(5_000) { copy.exists() }, "a copy for Android's backup"); s.must(s.gone("Yes (recommended)"), "asked only once")

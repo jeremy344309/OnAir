@@ -117,12 +117,9 @@ private val SPORT_NAMES = mapOf(
 @Composable
 fun rememberSports(on: Boolean): com.israeliradio.app.tv.SportShows = if (on) LocalContext.current.container.tvGuide.sports.collectAsStateWithLifecycle().value else com.israeliradio.app.tv.SportShows.NONE
 
-/** "Today 21:00: Harbor against Metro", for a programme that hasn't begun. */
+/** "21:00, Harbor against Metro", for a programme that hasn't begun (within a day: the time alone says when). */
 @Composable
-fun soonText(p: TvProgram): String {
-    val day = java.time.Instant.ofEpochMilli(p.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-    return stringResource(R.string.sport_from_fmt, if (day == java.time.LocalDate.now()) clockTime(p.start) else dayName(day) + " " + clockTime(p.start), own(p.title))
-}
+fun soonText(p: TvProgram): String = stringResource(R.string.sport_from_fmt, clockTime(p.start), own(p.title))
 
 /** The channels as the TV pages show them: filtered, sorted into countries and categories once, for every page alike. */
 @Composable
