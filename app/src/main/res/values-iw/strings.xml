@@ -1599,10 +1599,11 @@
     <string name="sport_how">לפי לוחות השידורים ושמות הערוצים. ערוץ בלי לוח שידורים מופיע כאן רק אם הענף כתוב בשם שלו.</string>
     <string name="sport_from_fmt">%1$s, %2$s</string>
     <string name="keep_lists">להחזיר את רשימות הטלוויזיה אחרי התקנה חדשה</string>
-    <string name="keep_lists_ask">להחזיר את רשימות הטלוויזיה אם OnAir יותקן שוב?</string>
+    <string name="keep_lists_ask">לכלול את רשימות הטלוויזיה בגיבוי של אנדרואיד?</string>
     <string name="keep_lists_desc">אנדרואיד מגבה את שאר הבחירות לחשבון Google שלך, אבל לא את הרשימות, כי ייתכנו בהן קישורים פרטיים. באישור שלך גם הן יגובו שם.</string>
     <string name="keep_lists_tip">עדיף להשאיר כבוי אם הקישורים פרטיים ואסור שיעזבו את המכשיר.</string>
-    <string name="keep_lists_yes">להחזיר (מומלץ)</string>
-    <string name="keep_lists_no">לא, רק במכשיר הזה</string>
+    <string name="keep_lists_yes">כן (מומלץ)</string>
+    <string name="keep_lists_no">לא</string>
     <string name="lists_lost">OnAir הותקן מחדש, ורשימות הטלוויזיה לא היו בגיבוי של אנדרואיד. שאר הבחירות חזרו. יש להוסיף את הרשימות שוב, והמועדפים יחזרו איתן.</string>
+    <string name="keep_lists_short">כך הן יחזרו אם OnAir יותקן שוב. הגיבוי נמצא בחשבון Google שלך. אם הקישורים פרטיים, עדיף לסרב.</string>
 </resources>

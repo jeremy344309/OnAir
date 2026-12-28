@@ -260,9 +260,9 @@ private fun NothingLeft(/** channels of which nobody knows how sharp they are */
 private fun KeepLists() {
     val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle(); val lists by repo.lists.collectAsStateWithLifecycle()
     if (prefs.keepLists != null || lists.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.keep_lists_ask), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.keep_lists_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.keep_lists_short), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(colors = mainButton(), onClick = { repo.edit { it.copy(keepLists = true) } }) { Text(stringResource(R.string.keep_lists_yes)) }
             TextButton(onClick = { repo.edit { it.copy(keepLists = false) } }) { Text(stringResource(R.string.keep_lists_no)) }

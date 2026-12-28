@@ -55,7 +55,7 @@ class Build220DeviceTest {
     @Test fun phone() = runBlocking {
         server = TestTv(s.ins.context.assets.open("audio/one.mp3").use { it.readBytes() })
         until(120_000) { runCatching { java.net.InetAddress.getByName("devstreaming-cdn.apple.com") }.isSuccess }
-        s.noUpdates(ctx); c.user.setPeoplePhotos(false); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true) }; language("en"); c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
+        s.noUpdates(ctx); c.user.setPeoplePhotos(false); c.tvChannels.awaitLoaded(); for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs(guideOnMobile = true, keepLists = false) }; language("en"); c.user.setOpenPlayer(false); c.tvThumbs.anyNetwork = true
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         controller = main { MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync().await() }
         delay(3_000)

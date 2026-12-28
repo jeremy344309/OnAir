@@ -18,7 +18,7 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class Build290DeviceTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
-    private val s = Screen(ctx, "281")
+    private val s = Screen(ctx, "290")
 
     @Test fun installer() = runBlocking {
         val sdk = android.os.Build.VERSION.SDK_INT
@@ -57,15 +57,15 @@ class Build290DeviceTest {
                 // (An American channel's "Football" is the American one.)
                 s.must(names("american_football") == listOf("Prairie Weather"), "football there: ${names("american_football")}"); s.must(names("soccer") == listOf("Goal Line"), "soccer: ${names("soccer")}"); s.must(names("tennis") == listOf("Court and Field"), "tennis: ${names("tennis")}")
             }
-            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("Categories"); delay(1_500); s.shot("20_box"); s.reach("Volleyball"); s.tap("Volleyball"); delay(1_500); s.shot("21_box_volleyball"); s.must(s.find("Volleyball League", 3_000) != null, "says what comes and when") }
+            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("By category"); delay(1_500); s.shot("20_box"); s.reach("Volleyball"); s.tap("Volleyball"); delay(1_500); s.shot("21_box_volleyball"); s.must(s.find("Volleyball League", 3_000) != null, "says what comes and when") }
             else {
                 s.step("lists after a new installation") {
-                    s.front(); s.tap("TV"); delay(1_500); s.shot("11_ask"); s.tap("Bring them back (recommended)"); val copy = File(ctx.filesDir, "tv_lists_copy.gz"); s.must(until(5_000) { copy.exists() }, "a copy for Android's backup"); s.must(s.gone("Bring them back (recommended)"), "asked only once")
-                    val f = File(ctx.noBackupFilesDir, "tv/lists.json"); val was = f.readText(); f.delete(); val again = com.israeliradio.app.tv.TvRepository(ctx, c.http, c.appScope); again.awaitLoaded(); s.must(again.lists.value.map { it.channels.size } == tv.lists.value.map { it.channels.size }, "the lists are back: ${again.lists.value}")
+                    s.front(); s.tap("TV"); delay(1_500); s.shot("11_ask"); s.tap("Yes (recommended)"); val copy = File(ctx.filesDir, "tv_lists_copy.gz"); s.must(until(5_000) { copy.exists() }, "a copy for Android's backup"); s.must(s.gone("Yes (recommended)"), "asked only once")
+                    val f = File(ctx.noBackupFilesDir, "tv/lists.json"); val was = f.readText(); f.delete(); val again = com.israeliradio.app.tv.TvRepository(ctx, c.http, c.appScope); again.awaitLoaded(); s.must(again.lists.value.map { it.channels.size } == tv.lists.value.map { it.channels.size }, "the lists are back: ${again.lists.value}"); again.edit { it.copy(keepLists = false) }; delay(1_500)
                     tv.edit { it.copy(keepLists = false) }; s.must(until(5_000) { !copy.exists() }, "no copy when not wanted"); delay(500); f.delete(); val bare = com.israeliradio.app.tv.TvRepository(ctx, c.http, c.appScope); bare.awaitLoaded(); s.must(bare.lost.value, "without the copy it says that the lists are missing"); f.writeText(was)
                 }
                 s.step("one sport") {
-                    s.front(); s.reach("By category"); s.tap("By category"); delay(800); s.reach("Sports"); s.tap("Sports"); delay(2_000); s.shot("12_sports"); s.seen("All sports"); s.seen("Soccer 1"); s.seen("Volleyball 1"); s.tap("Volleyball 1"); delay(1_200); s.shot("13_volleyball"); s.seen("In the next 24 hours"); s.must(s.find("Volleyball League", 2_000) != null, "what comes and when")
+                    s.front(); s.reach("By category"); s.tap("By category"); delay(800); s.reach("Sports"); s.tap("Sports"); delay(2_000); s.shot("12_sports"); s.seen("All sports"); s.seen("Soccer 1"); val row = s.find("Soccer 1", 2_000)?.visibleBounds?.centerY() ?: 0; s.dev.swipe(s.w * 9 / 10, row, s.w / 10, row, 30); delay(800); s.shot("12_more"); s.seen("Volleyball 1"); s.tap("Volleyball 1"); delay(1_200); s.shot("13_volleyball"); s.seen("In the next 24 hours"); s.must(s.find("Volleyball League", 2_000) != null, "what comes and when")
                     s.tap("American football 1"); delay(1_200); s.shot("14_football"); s.seen("On now"); s.back()
                 }
                 s.step("in the guide") { s.tap("Guide"); delay(1_500); s.tap("All channels"); delay(1_000); s.reach("Sports"); s.tap("Sports"); delay(1_000); s.reach("Tennis 1"); s.shot("15_filter"); s.tap("Tennis 1"); delay(800); s.back(); delay(1_000); s.shot("16_guide"); s.must(s.find("Court and Field", 3_000) != null && s.gone("Goal Line"), "only tennis in the guide") }

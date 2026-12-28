@@ -26,7 +26,7 @@ class UpdatedAppTest {
         val from23 = ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "").orEmpty().let { !it.startsWith("2.2") && !it.startsWith("2.1") }; s.log("from ${ctx.getSharedPreferences("seed", Context.MODE_PRIVATE).getString("from", "")}")
         if (from23) {
             s.must(p.favorites.map(::name) == listOf("Kite Kids", "Metro Desk"), "favorites as they were: ${p.favorites.map(::name)}"); s.must(p.hidden.mapTo(HashSet(), ::name) == setOf("North One", "Old Hall"), "hidden as they were: ${p.hidden.map(::name)}"); s.must(c.positions.of("local:content://made.up/1")?.positionMs == 61_000L, "position in a file kept")
-            s.must(c.user.quality.value == Quality.DATA_SAVER, "sound quality choice kept"); s.must(c.user.state.value.myStreams.any { it.name == "My Own Stream" }, "own station kept"); s.tap("TV"); delay(2_500); s.shot("02_tv"); s.seen("Israel"); sc.close()
+            s.must(c.user.quality.value == Quality.DATA_SAVER, "sound quality choice kept"); s.must(c.user.state.value.myStreams.any { it.name == "My Own Stream" }, "own station kept"); s.tap("TV"); delay(2_500); s.shot("02_tv"); s.reach("Israel"); sc.close()
             s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty()); return@runBlocking
         }
         s.must(p.favorites.map(::name) == listOf("Kite Kids", "Metro Desk", "Harbor TV"), "favorites, each once: ${p.favorites.map(::name)}"); s.must(p.hidden.map(::name) == listOf("Old Hall"), "hidden in every list stays hidden, hidden in one doesn't hide it: ${p.hidden.map(::name)}"); s.must(name(p.last) == "Harbor TV", "last channel")

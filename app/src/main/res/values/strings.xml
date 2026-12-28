@@ -1562,10 +1562,11 @@
     <string name="sport_how">Found in the TV schedules and in channel names. A channel without a schedule shows here only if its name says the sport.</string>
     <string name="sport_from_fmt">%1$s, %2$s</string>
     <string name="keep_lists">Bring my TV lists back after a new installation</string>
-    <string name="keep_lists_ask">Bring your TV lists back if OnAir is ever installed again?</string>
+    <string name="keep_lists_ask">Include your TV lists in Android\'s backup?</string>
     <string name="keep_lists_desc">Android backs up your other choices to your own Google account, but not these lists, because they can hold private links. If you agree, they are backed up there too.</string>
     <string name="keep_lists_tip">Leave it off if your links are private and shouldn\'t leave this device.</string>
-    <string name="keep_lists_yes">Bring them back (recommended)</string>
-    <string name="keep_lists_no">No, keep them only here</string>
+    <string name="keep_lists_yes">Yes (recommended)</string>
+    <string name="keep_lists_no">No</string>
     <string name="lists_lost">OnAir was installed again, and your TV lists weren\'t in Android\'s backup. Your other choices are back. Please add the lists once more; your TV favorites return with them.</string>
+    <string name="keep_lists_short">Then they come back if OnAir is installed again. The backup is in your own Google account. Say no if the links are private.</string>
 </resources>
