@@ -115,7 +115,10 @@ data class SongPerson(
 )
 
 /** "1987–2010" for a band that is no more, "1996–" for one that still plays, "formed 1996" when only that is known. */
-fun bandYears(from: Int, to: Int?, over: Boolean, hebrew: Boolean): String = (if (to != null) "$from–$to" else if (!over) "$from–" else return if (hebrew) "הוקמה ב־$from" else "formed $from").let { if (hebrew) "\u2066$it\u2069" else it }
+fun bandYears(from: Int, to: Int?, over: Boolean, hebrew: Boolean): String {
+    if (to == null && over) return if (hebrew) "הוקמה ב־$from" else "formed $from"
+    val t = if (to != null) "$from–$to" else "$from–"; return if (hebrew) "\u2066$t\u2069" else t
+}
 
 /** For under a photo, short enough for its width: "age 66", "1946–2021", "1998–2008", "1995–". */
 fun shortYears(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
