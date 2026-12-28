@@ -132,7 +132,7 @@ class KaraokeSink(sink: AudioSink, private val karaoke: Karaoke) : ForwardingAud
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean = if (waits()) false else super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     override fun playToEndOfStream() { waits(); super.playToEndOfStream() }
     // (Only while the player waits for the worker. What is held back because nothing more comes in must not hide that the stream has stopped.)
-    override fun hasPendingData(): Boolean = super.hasPendingData() || core.full()
+    override fun hasPendingData(): Boolean = super.hasPendingData() || core.full() || core.filling()
     // (Asked again after ten thousandths of a second instead of half a buffer: the sound held here isn't on its way yet.)
     override fun getAudioTrackBufferSizeUs(): Long = if (core.busy) C.TIME_UNSET else super.getAudioTrackBufferSizeUs()
 

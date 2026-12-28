@@ -61,6 +61,14 @@ class Build280Test {
         val c = KaraokeCore(); c.configure(48_000, 6); c.turn(true); assertTrue(c.passes()); c.configure(44_100, 2); assertFalse(c.passes()); c.put(ShortArray(8_000), 8_000); assertTrue(c.holds); c.flush(); assertFalse(c.holds); assertFalse(c.full()); c.turn(false); assertTrue(c.passes())
     }
 
+    @Test fun yearsUnderThePhotos() {
+        val day = java.time.LocalDate.of(2026, 12, 27); fun y(born: String?, died: String? = null, group: Boolean = false, over: Boolean = false, he: Boolean = false) = com.israeliradio.app.songinfo.shortYears(com.israeliradio.app.songinfo.PersonInfo("x", found = true, born = born, died = died, isGroup = group, over = over), he, day)
+        assertEquals("age 67", y("1959-06-24")); assertEquals("age ~67", y("1959")); assertEquals("1946–2021", y("1946-01-01", "2021-05-05")); assertEquals("1960–1970", y("1960", "1970", true)); assertEquals("1995–", y("1995", null, true)); assertEquals("formed 1995", y("1995", null, true, true)); assertEquals("גיל 67", y("1959-06-24", he = true)); assertEquals(null, y(null)); assertEquals(null, com.israeliradio.app.songinfo.shortYears(null, false))
+        // One more line under the photos, and everything down to the tabs still has its place.
+        for (v in listOf(com.israeliradio.app.ui.VisualizerStyle.BAND, com.israeliradio.app.ui.VisualizerStyle.BARS)) { val a = com.israeliradio.app.ui.rowSizes(room(v, false), 4, false); val b = com.israeliradio.app.ui.rowSizes(room(v, true), 4, false); assertTrue("${a.people} ${b.people}", b.people > a.people); assertTrue(b.cover.value >= 116f && b.cover <= a.cover) }
+    }
+    private fun room(v: com.israeliradio.app.ui.VisualizerStyle, years: Boolean) = com.israeliradio.app.ui.PlayerRoom(androidx.compose.ui.unit.Dp(412f), androidx.compose.ui.unit.Dp(610f), 1f, v, false, years)
+
     /** With the singer out it is quieter; that must not turn the music up. */
     @Test fun levelerGoesByWhatWasSent() {
         val sent = ShortArray(44_100 * 2) { (sin(it * .05) * 6000).toInt().toShort() }; val a = Leveler(); val b = Leveler(); repeat(20) { a.process(sent.copyOf(), 2); b.process(ShortArray(sent.size) { (sent[it] / 4).toShort() }, 2, sent.size, sent) }; assertEquals(a.currentGainDb, b.currentGainDb, .01)

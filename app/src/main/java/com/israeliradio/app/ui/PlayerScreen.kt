@@ -240,7 +240,7 @@ fun FullPlayer(
     var chosen by rememberSaveable { mutableStateOf(PlayerTab.SONG) }
     val tab = chosen.takeIf { it in tabs } ?: PlayerTab.SONG
     var viewerAt by remember(song?.key) { mutableStateOf<String?>(null) }
-    val photosOn by vm.peoplePhotos.collectAsStateWithLifecycle()
+    val photosOn by vm.peoplePhotos.collectAsStateWithLifecycle(); val yearsOn by vm.peopleYears.collectAsStateWithLifecycle()
     val chosenLayout by vm.playerLayout.collectAsStateWithLifecycle()
     // Without photos there is nothing to arrange: the large cover.
     val layout = if (photosOn) chosenLayout else PlayerLayout.LARGE
@@ -309,15 +309,15 @@ fun FullPlayer(
                         if (tab == PlayerTab.SONG) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                             // (One item: people who come later would otherwise stand above what is in sight.)
                             item(key = "song") {
-                                if (found.faces.isNotEmpty()) { if (LocalBox.current) FaceList(found.faces, PlayerRoom(600.dp, 500.dp, 1f, viz, false), speaks, openFace, photo = 88.dp)
-                                else Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, 84.dp, minOf(this@BoxWithConstraints.maxWidth * .5f, 560.dp), speaks, openFace) } }
+                                if (found.faces.isNotEmpty()) { if (LocalBox.current) FaceList(found.faces, PlayerRoom(600.dp, 500.dp, 1f, viz, false, yearsOn), speaks, openFace, photo = 88.dp)
+                                else Box(Modifier.padding(bottom = 10.dp)) { FaceRow(found.faces, 84.dp, minOf(this@BoxWithConstraints.maxWidth * .5f, 560.dp), speaks, openFace, yearsOn) } }
                                 songTab()
                             }
                             under(vm, player, station, history, savedKeys, isFile) }
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)
                     }
                 } else if (tab == PlayerTab.SONG) {
-                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile)
+                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile, yearsOn)
                     val top = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
                         Modifier.widthIn(max = 640.dp).fillMaxSize().softTop { if (top.firstVisibleItemIndex == 0) top.firstVisibleItemScrollOffset else 0 }, top, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
@@ -687,7 +687,7 @@ private fun ArtistsSheet(vm: PlayerViewModel, song: SongInfo, people: List<SongP
                 }
                 Column(Modifier.weight(1f)) {
                     Text(a.name(he), style = MaterialTheme.typography.titleMedium.byContent())
-                    if (years) p?.info?.let { com.israeliradio.app.songinfo.yearsLine(it, isHebrew()) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (years) rememberLife(p?.info)?.let { com.israeliradio.app.songinfo.yearsLine(it, isHebrew()) }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 Spacer(Modifier.width(10.dp)); Box(Modifier.boxFirst(a === all.first())) { FollowButton(vm, a, he) }
             }

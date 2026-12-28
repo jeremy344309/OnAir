@@ -66,13 +66,13 @@ import kotlin.math.abs
 
 // ------------------------------------------------------------------ what the rows say
 
-/** "(27)" for a living person, "(1903–1967)" for one who has died, "(formed 1982)" for a band; null if unknown. */
+/** "(27)" for a living person, "(1903–1967)" for one who has died, "(1982–)" or "(1982–1991)" for a band; null if unknown. */
 fun ageTag(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
     p ?: return null
     val born = p.born ?: return null
     val by = born.take(4).toIntOrNull() ?: return null
     val dy = p.died?.take(4)?.toIntOrNull()
-    if (p.isGroup) return if (dy != null) "($by–$dy)" else if (hebrew) "(הוקמה ב־$by)" else "(formed $by)"
+    if (p.isGroup) return "(" + com.israeliradio.app.songinfo.bandYears(by, dy, p.over, hebrew) + ")"
     if (dy != null) return "($by–$dy)"
     // Exact age when the full birth date is known, otherwise from the year.
     val date = runCatching { LocalDate.parse(born.take(10)) }.getOrNull()
@@ -283,6 +283,14 @@ fun SongCredits(rows: List<CreditRow>, hebrew: Boolean, showPhotos: Boolean, sho
     }
 }
 
+/** What is known about someone, with a band's last year (which may have to be asked for: until then null). */
+@Composable
+internal fun rememberLife(p: PersonInfo?): PersonInfo? {
+    val open = p != null && p.isGroup && p.mb != null && p.died == null && !p.over; val people = androidx.compose.ui.platform.LocalContext.current.container.people
+    val whole by androidx.compose.runtime.produceState(if (open) null else p, p) { value = if (open) people.wholeLife(p!!) else p }
+    return whole
+}
+
 @Composable
 private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, showYears: Boolean, onOpen: (String) -> Unit) {
     val img = readablePhoto(p.info?.imageUrl)?.takeIf { showPhotos }; var opened by remember(p.name) { mutableStateOf(false) }
@@ -292,7 +300,7 @@ private fun CreditName(p: SongPerson, hebrew: Boolean, showPhotos: Boolean, show
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showPhotos) { PersonPicture(p.name, img, Modifier.size(34.dp).clip(CircleShape)); Spacer(Modifier.width(6.dp)) }
-        val age = if (showYears) ageTag(p.info, hebrew) else null
+        val life = rememberLife(p.info); val age = if (showYears) ageTag(life, hebrew) else null
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(p.name) }

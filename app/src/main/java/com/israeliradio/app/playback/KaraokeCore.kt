@@ -58,8 +58,11 @@ class KaraokeCore {
         if (orig.size < rate * channels * 5) { orig = ShortArray(rate * channels * 5); done = ShortArray(orig.size) }
         if (!on && !leaving && wanted && fits && inAt == outAt) { on = true; keptFrom = inAt; keptTo = Long.MAX_VALUE; doneAt = inAt; generation++ }
         copyIn(orig, inAt, x, n); if (!on) { copyIn(done, inAt, x, n); doneAt = inAt + n }
-        inAt += n; lock.notifyAll()
+        inAt += n; putAt = System.nanoTime(); lock.notifyAll()
     }
+    private var putAt = 0L
+    /** Sound is still coming in, though none goes out yet: it fills up. (Not when nothing comes any more.) */
+    fun filling(): Boolean = synchronized(lock) { on && !ended && inAt - outAt < hand() && System.nanoTime() - putAt < 300_000_000L }
     /** So much is kept in hand: with it the worker has most of a piece's own length for the next one. */
     private fun hand() = (FIRST + UNIT) * hop().toLong() * channels
     /** Up to [most] finished samples; 0: none yet, or first more has to come in. (A player that is given everything finished takes nothing in until it is short of sound.) */

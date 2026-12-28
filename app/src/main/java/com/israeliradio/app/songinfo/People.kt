@@ -75,6 +75,10 @@ data class PersonInfo(
     /** Where a performer is from: Wikidata's numbers of the country and the city. */
     val countryId: String? = null,
     val cityId: String? = null,
+    /** A band's number at MusicBrainz, where its last year is asked for when Wikidata has none. */
+    val mb: String? = null,
+    /** A band that is no more, but nobody says since when. */
+    val over: Boolean = false,
 )
 
 /** Where a performer is from: the country's two letters, and the city's name. */
@@ -110,12 +114,25 @@ data class SongPerson(
     val mbid: String? = null,
 )
 
-/** Short "years" line: "1930–2004", "b. 1947 · age 79", "formed 1996" (bands), "1987–2010". */
+/** "1987–2010" for a band that is no more, "1996–" for one that still plays, "formed 1996" when only that is known. */
+fun bandYears(from: Int, to: Int?, over: Boolean, hebrew: Boolean): String = (if (to != null) "$from–$to" else if (!over) "$from–" else return if (hebrew) "הוקמה ב־$from" else "formed $from").let { if (hebrew) "\u2066$it\u2069" else it }
+
+/** For under a photo, short enough for its width: "age 66", "1946–2021", "1998–2008", "1995–". */
+fun shortYears(p: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
+    val by = p?.born?.take(4)?.toIntOrNull() ?: return null; val dy = p.died?.take(4)?.toIntOrNull()
+    if (p.isGroup) return bandYears(by, dy, p.over, hebrew)
+    if (dy != null) return if (hebrew) "\u2066$by–$dy\u2069" else "$by–$dy"
+    val d = runCatching { LocalDate.parse(p.born.take(10)) }.getOrNull(); val years = if (d != null) java.time.Period.between(d, today).years else today.year - by
+    if (years !in 0..120) return null; val age = if (d != null) "$years" else "~$years"
+    return if (hebrew) "גיל $age" else "age $age"
+}
+
+/** Short "years" line: "1930–2004", "b. 1947 · age 79", "1996–" (a band that still plays), "1987–2010". */
 fun yearsLine(p: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
     val by = p.born?.take(4)?.toIntOrNull() ?: return null
     val dy = p.died?.take(4)?.toIntOrNull()
     if (p.isGroup) {
-        return if (dy != null) "$by–$dy" else if (hebrew) "הוקמה ב־$by" else "formed $by"
+        return bandYears(by, dy, p.over, hebrew)
     }
     if (dy != null) return "$by–$dy"
     // Only the birth year known: the age may be one less, so mark it as approximate.
@@ -135,7 +152,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(dir, "people_cache_v7.json") // new version: re-checks everyone (other names of a person must be whole ones; where performers are from)
+    private val file = File(dir, "people_cache_v8.json") // new version: re-checks everyone (bands: until when; other names of a person must be whole ones; where performers are from)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -519,7 +536,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             return PersonInfo(
                 query = original, found = true, qid = qid,
                 nameHe = e.label("he")?.let(::stripQualifier), nameEn = e.label("en")?.let(::stripQualifier), imageUrl = image, isGroup = group,
-                born = claims.date(if (human) "P569" else "P571"), died = claims.date(if (human) "P570" else "P576"),
+                born = claims.date(if (human) "P569" else "P571") ?: if (human) null else claims.date("P2031"), died = claims.date(if (human) "P570" else "P576") ?: if (human) null else claims.date("P2032"), mb = if (human) null else claims.strings("P434").firstOrNull(),
                 israeli = "Q801" in claims.ids("P27") || "Q801" in claims.ids("P495"),
                 countryId = (claims.lasting(if (human) "P27" else "P495") + claims.lasting("P495")).let { l -> l.firstOrNull { it == "Q801" } ?: l.firstOrNull { it in COUNTRIES } ?: l.firstOrNull() },
                 cityId = (claims.lasting("P740") + claims.lasting("P19")).firstOrNull(),
@@ -572,9 +589,15 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         return try {
             val o = Gates.musicBrainz.run { fetch("https://musicbrainz.org/ws/2/artist/$id?fmt=json".toHttpUrl()) }
             val life = o["life-span"] as? JsonObject; val born = life?.s("begin"); val died = life?.s("end")
-            val info = PersonInfo(query = "mb:$id", found = born != null || died != null, born = born, died = died, isGroup = o.s("type").let { it == "Group" || it == "Orchestra" || it == "Choir" }, checkedAt = System.currentTimeMillis())
+            val over = (life?.get("ended") as? JsonPrimitive)?.content == "true"; val info = PersonInfo(query = "mb:$id", found = born != null || died != null || over, born = born, died = died, over = died == null && over, isGroup = o.s("type").let { it == "Group" || it == "Orchestra" || it == "Choir" }, checkedAt = System.currentTimeMillis())
             cachePut("mb:$id", info); if (info.found) Dates.Known(info) else Dates.NotFound
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Dates.NotReached }
+    }
+
+    /** [p] with its last year, for a band of which Wikidata only says when it began. Kept with the person, so it's asked for once. */
+    suspend fun wholeLife(p: PersonInfo): PersonInfo {
+        val id = p.mb?.takeIf { p.isGroup && p.died == null && !p.over } ?: return p
+        return when (val d = dates(SongPerson(p.query, mbid = id))) { is Dates.Known -> p.copy(born = p.born ?: d.info.born, died = d.info.died, over = d.info.over); Dates.NotFound, Dates.NotReached -> p }
     }
 
     private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
