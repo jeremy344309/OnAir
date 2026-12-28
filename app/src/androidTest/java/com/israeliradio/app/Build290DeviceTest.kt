@@ -57,7 +57,10 @@ class Build290DeviceTest {
                 // (An American channel's "Football" is the American one.)
                 s.must(names("american_football") == listOf("Prairie Weather"), "football there: ${names("american_football")}"); s.must(names("soccer") == listOf("Goal Line"), "soccer: ${names("soccer")}"); s.must(names("tennis") == listOf("Court and Field"), "tennis: ${names("tennis")}")
             }
-            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("By category"); delay(1_500); s.shot("20_box"); s.tap("Tennis"); delay(2_000); s.shot("21_box_tennis"); s.must(s.find("Women's Final", 3_000) != null, "says what comes and when") }
+            if (box) s.step("TV box") { s.front(); s.tap("TV"); delay(1_500); s.tap("By category"); delay(1_500); s.shot("20_box"); val (up, down, left, right) = listOf(19, 20, 21, 22)
+                // With the remote: from the row of buttons down into the first column, and down to Tennis.
+                s.key(up, 9); s.key(down); for (i in 0 until 4) { if ("All categories" in s.focused()) break; s.key(if (s.inPage()) left else right) }; for (i in 0 until 16) { if ("Tennis" in s.focused()) break; s.key(down) }
+                s.must("Tennis" in s.focused(), "on Tennis: ${s.focused().take(80)}"); delay(1_500); s.shot("21_box_tennis"); s.must(s.find("Women's Final", 3_000) != null, "says what comes and when"); s.key(right, 2); delay(500); s.must("Court and Field" in s.focused(), "on its channel: ${s.focused().take(80)}") }
             else {
                 s.step("lists after a new installation") {
                     s.front(); s.tap("TV"); delay(1_500); s.shot("11_ask"); s.tap("Yes (recommended)"); val copy = File(ctx.filesDir, "tv_lists_copy.gz"); s.must(until(5_000) { copy.exists() }, "a copy for Android's backup"); s.must(s.gone("Yes (recommended)"), "asked only once")
