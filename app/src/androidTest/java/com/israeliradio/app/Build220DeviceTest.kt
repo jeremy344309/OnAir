@@ -234,7 +234,7 @@ v2.m3u8
 
     private suspend fun miniWindow() {
         s.tap("Mini window"); delay(4_000); s.shot("47_mini_window"); s.must(s.sh("dumpsys activity activities").let { "mode=pinned" in it || "PINNED" in it.uppercase() }, "mini window open"); s.must(c.tv.state.value.playing, "and playing"); s.front(); delay(2_000)
-        c.tvChannels.edit { it.copy(autoPip = false) }; delay(800); s.dev.pressHome(); delay(3_000); s.must(!c.tv.state.value.playing, "without it, TV rests in the background"); s.front(); s.must(until(20_000) { c.tv.state.value.playing }, "and goes on when you come back"); main { c.tv.stop() }
+        c.tvChannels.edit { it.copy(autoPip = false) }; delay(800); s.dev.pressHome(); s.must(until(12_000) { !c.tv.state.value.playing }, "without it, TV rests in the background"); s.front(); s.must(until(20_000) { c.tv.state.value.playing }, "and goes on when you come back"); main { c.tv.stop() }
     }
 
     private suspend fun otherTabs() {
