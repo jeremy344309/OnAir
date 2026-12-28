@@ -50,10 +50,11 @@ object WikidataParser {
                 .mapNotNull { it.o("mainsnak")?.o("datavalue")?.get("value") }
             fun ids(p: String) = values(p).mapNotNull { (it as? JsonObject)?.s("id") }
             fun label(lang: String) = e.o("labels")?.o(lang)?.s("value")
-            val aliases = listOf("he", "en").flatMap { l -> e.o("aliases")?.a(l).orEmpty().mapNotNull { (it as? JsonObject)?.s("value") } }
+            // (A name written the same in every language stands only under "mul".)
+            val aliases = listOf("he", "en", "mul").flatMap { l -> e.o("aliases")?.a(l).orEmpty().mapNotNull { (it as? JsonObject)?.s("value") } }
             qid to WikidataItem(
                 qid = qid,
-                labelHe = label("he"), labelEn = label("en"), aliases = aliases,
+                labelHe = label("he"), labelEn = label("en") ?: label("mul")?.takeIf { !hasHebrew(it) }, aliases = aliases,
                 types = ids("P31"), performers = ids("P175"), lyricists = ids("P676"), composers = ids("P86"),
                 albums = (ids("P13602") + ids("P361")).distinct(),
                 titles = values("P1476").mapNotNull { (it as? JsonObject)?.s("text") },

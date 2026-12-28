@@ -63,6 +63,8 @@ class HebrewSourcesTest {
 
     @Test fun wikidataItems() {
         val items = WikidataParser.items(res("wikidata_items.json"))
+        val everywhere = WikidataParser.items("""{"entities":{"Q1":{"labels":{"mul":{"language":"mul","value":"Paper Boats"}},"aliases":{"mul":[{"language":"mul","value":"Boats"}]},"claims":{}},"Q2":{"labels":{"mul":{"value":"All"},"en":{"value":"English"}},"claims":{}}}}""")
+        assertEquals("Paper Boats", everywhere.getValue("Q1").labelEn); assertEquals(listOf("Paper Boats", "Boats"), everywhere.getValue("Q1").names); assertEquals("English", everywhere.getValue("Q2").labelEn)
         val einav = items["Q97214224"]!!
         assertEquals(listOf("Q20502554"), einav.performers)
         assertEquals(listOf("Q64682743"), einav.lyricists)

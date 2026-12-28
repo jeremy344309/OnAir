@@ -20,6 +20,9 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
     /** The main link says "you may not" from now on, also in the middle of watching. */
     @Volatile var mainRefused = false
     @Volatile var guideBroken = false
+    /** Radio: how long between two pieces (1000: just as fast as it is heard), and nothing at all comes for now. */
+    @Volatile var pace = 350L
+    @Volatile var silent = false
     @Volatile var asked = 0
     /** Every address that was asked for, without what follows a question mark. */
     val paths: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
@@ -41,7 +44,7 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
             path == "/deep/live.m3u8" -> send(s, "application/vnd.apple.mpegurl", live().toByteArray())
             path == "/sounds.m3u8" -> send(s, "application/vnd.apple.mpegurl", sounds().toByteArray())
             path == "/refused.m3u8" -> s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-            path.endsWith(".mp3") && sound.isNotEmpty() -> { val o = s.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n".toByteArray()); while (true) { var i = 0; while (i < sound.size) { val n = minOf(16_000, sound.size - i); o.write(sound, i, n); o.flush(); i += n; Thread.sleep(350) } } }
+            path.endsWith(".mp3") && sound.isNotEmpty() -> { val o = s.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n".toByteArray()); while (true) { var i = 0; while (i < sound.size) { val n = minOf(16_000, sound.size - i); o.write(sound, i, n); o.flush(); i += n; Thread.sleep(pace); while (silent) Thread.sleep(50) } } }
             path.startsWith("/face/") -> send(s, "image/png", face(path.filter { it.isDigit() }.toIntOrNull() ?: 0))
             path == "/guide.xml.gz" && !guideBroken -> send(s, "application/gzip", java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(guide().toByteArray()) } }.toByteArray())
             path == "/list.m3u" -> send(s, "audio/x-mpegurl", list().toByteArray())

@@ -262,6 +262,8 @@ class AppContainer(context: Context) {
 
     /** What's on air for the playing station (published by the player service). */
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
+    /** Sing along: the singer turned down. (Somebody who talks must be heard: then the voice comes back by itself.) */
+    val karaoke by lazy { com.israeliradio.app.playback.Karaoke(context.applicationContext, appScope, kotlinx.coroutines.flow.combine(music.state, nowPlaying) { m, np -> m.kind == com.israeliradio.app.analysis.SoundKind.TALK || m.kind == com.israeliradio.app.analysis.SoundKind.TALK_OVER_MUSIC && np?.song == null }) }
 
     /** Set by the player service while it runs: re-check the current song now (tap on the song). */
     @Volatile var refreshNowPlaying: (() -> com.israeliradio.app.playback.RefreshStart)? = null

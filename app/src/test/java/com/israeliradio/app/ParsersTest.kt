@@ -434,13 +434,13 @@ class ParsersTest {
     fun peopleYearsAndNames() {
         val today = java.time.LocalDate.of(2026, 12, 13)
         fun info(born: String?, died: String? = null, group: Boolean = false) =
-            com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, born = born, died = died, isGroup = group)
+            com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, born = born, died = died, isGroup = group, active = group)
         val y = { p: com.israeliradio.app.songinfo.PersonInfo, he: Boolean -> com.israeliradio.app.songinfo.yearsLine(p, he, today) }
         assertEquals("1930–2004", y(info("1930-07-13", "2004-06-26"), false))
         assertEquals("b. 1947 · age 79", y(info("1947-02-06"), false))
         assertEquals("b. 1959 · age 67", y(info("1959-11-05"), false))
         assertEquals("נ. 1947 · גיל 79", y(info("1947-02-06"), true))
-        assertEquals("formed 1996", y(info("1996", group = true), false))
+        assertEquals("1996–", y(info("1996", group = true), false))
         assertEquals("1987–2010", y(info("1987", "2010", group = true), false))
         assertNull(y(info(null), false))
         val m = { a: String, b: String -> com.israeliradio.app.songinfo.PeopleLookup.nameMatches(a, b) }
@@ -640,8 +640,8 @@ class ParsersTest {
         assertEquals(listOf("אפי טריגר"), S.hostNames("אפי טריגר"))
         assertEquals(listOf("דנה ויס"), S.hostNames("דנה ויס"))
         assertEquals(listOf("Anna Smith", "Bob Lee"), S.hostNames("Hosted by Anna Smith and Bob Lee"))
-        val band = com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, isGroup = true, born = "1982-01-01")
-        assertEquals("formed 1982", com.israeliradio.app.songinfo.yearsLine(band, false))
+        val band = com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, isGroup = true, active = true, born = "1982-01-01")
+        assertEquals("1982–", com.israeliradio.app.songinfo.yearsLine(band, false)); assertEquals("formed 1982", com.israeliradio.app.songinfo.yearsLine(band.copy(active = false), false))
         // Hebrew צ matches Latin "tz"/"ts"; a hard "c" stays a k.
         val sk = { t: String -> com.israeliradio.app.songinfo.consonantSkeleton(t) }
         assertEquals(sk("צברי"), sk("Tsabari"))
@@ -678,12 +678,12 @@ class ParsersTest {
     fun onAirVersion() {
         val today = java.time.LocalDate.of(2026, 12, 14)
         fun info(born: String?, died: String? = null, group: Boolean = false) =
-            com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, born = born, died = died, isGroup = group)
+            com.israeliradio.app.songinfo.PersonInfo(query = "x", found = true, born = born, died = died, isGroup = group, active = group)
         // Ages and years
         assertEquals("(27)", com.israeliradio.app.ui.ageTag(info("1999-05-01"), false, today))
         assertEquals("(1903–1967)", com.israeliradio.app.ui.ageTag(info("1903", "1967"), false, today))
-        assertEquals("(formed 1982)", com.israeliradio.app.ui.ageTag(info("1982", group = true), false, today))
-        assertEquals("(הוקמה ב־1982)", com.israeliradio.app.ui.ageTag(info("1982", group = true), true, today))
+        assertEquals("(1982–)", com.israeliradio.app.ui.ageTag(info("1982", group = true), false, today))
+        assertEquals("(\u20661982–\u2069)", com.israeliradio.app.ui.ageTag(info("1982", group = true), true, today))
         assertEquals(null, com.israeliradio.app.ui.ageTag(info(null), false, today))
         // Rows: performer, "Lyrics & music" for both, separate lyrics/music, writers, album with its own year
         val song = com.israeliradio.app.songinfo.SongInfo(artist = "A", title = "Song", album = "Greatest Hits", year = 1968, albumYear = 2003)

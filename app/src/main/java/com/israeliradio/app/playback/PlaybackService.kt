@@ -176,6 +176,11 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { c.user.quality.collect { applyQuality(it) } }
         scope.launch { c.user.state.collect { updateCustomLayout() } }
         scope.launch { c.user.leveler.collect { applyFileGain() } }
+        // Karaoke needs some sound in hand: it begins when there is enough, so nothing stops.
+        scope.launch { c.karaoke.phase.collectLatest { p ->
+            if (p == Karaoke.Phase.WAITING || p == Karaoke.Phase.OFF) ignoreRebufferUntil = maxOf(ignoreRebufferUntil, System.currentTimeMillis() + 20_000L)
+            if (p == Karaoke.Phase.WAITING) { var n = 0; while (n++ < 60 && !(player.isPlaying && player.totalBufferedDuration >= 3_500)) kotlinx.coroutines.delay(250); c.karaoke.go() }
+        } }
         // The equalizer of the output in use (phone speaker, headphones, each Bluetooth device, the car).
         scope.launch {
             kotlinx.coroutines.flow.combine(c.outputs.output, c.user.eq, c.user.eqOutputs) { out, base, own -> out.kind to (own[out.key] ?: base) }
@@ -338,6 +343,7 @@ class PlaybackService : MediaLibraryService() {
 
     private val leveler = Leveler()
     private val audioTap get() = c.audioTap
+    private val karaoke get() = c.karaoke
     private val identifier by lazy {
         com.israeliradio.app.songid.SongIdentifier(audioTap, com.israeliradio.app.songid.ShazamClient(c.http, c.userAgent))
             .also { c.songIdentifier = it }
@@ -418,11 +424,11 @@ class PlaybackService : MediaLibraryService() {
         val loadControl = RadioLoadControl { isKanStream(currentUri) }
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf<AudioProcessor>(com.israeliradio.app.songid.AudioTapProcessor(audioTap), EqualizerAudioProcessor(eqEngine), LevelerAudioProcessor(leveler)))
+                KaraokeSink(DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf<AudioProcessor>(KaraokeProcessor(karaoke.core), com.israeliradio.app.songid.AudioTapProcessor(audioTap, karaoke.core), EqualizerAudioProcessor(eqEngine), LevelerAudioProcessor(leveler, karaoke.core)))
                     .setEnableFloatOutput(false)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
+                    .build(), karaoke)
         }
         return ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -981,6 +987,8 @@ class PlaybackService : MediaLibraryService() {
                 ?: c.people.forSong(song, he, lookUp = false))
             val rows = com.israeliradio.app.ui.creditRows(song, people, he)
             val years = c.user.peopleYears.value
+            // (So that a band's last year is there too, when it comes quickly.)
+            if (years) kotlinx.coroutines.withTimeoutOrNull(3_000) { for (p in rows.flatMap { it.people }.distinctBy { it.name }) p.info?.takeIf { it.isGroup }?.let { c.people.wholeLife(it, p.mbid) } }
             val art = song.artworkUrl?.let { ArtworkProvider.tagUri(this, it) ?: ArtworkProvider.remoteUri(this, it) } ?: ArtworkProvider.artworkUri(this, st)
             // The song with its first year, then the album row, as list lines.
             val title = carTitle(song.displayTitle(he), song.year)

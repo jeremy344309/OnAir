@@ -34,6 +34,9 @@ stations. No ads, no accounts.
   file itself (its lyrics tag, or an `.lrc` file beside it). On a station the place in the song comes
   from Shazam, only while the lyrics are open. Times are used only when they fit the recording's
   length; otherwise the words stand still.
+- **Karaoke:** the singer is turned down and the words stand on the whole screen, for any station and your own files. A
+  small network on the phone finds the voice in the finished sound ([Spleeter](https://github.com/deezer/spleeter) by Deezer,
+  MIT license); a little of the voice can stay. When somebody talks, the voice comes back by itself.
 - **My listening:** your top songs, artists, styles and moods by week or month, counted on the phone only.
 - **Artists you follow:** Home shows when one is playing on a favorite station, while the app is open.
 - **Albums:** tap an album name to see its songs.

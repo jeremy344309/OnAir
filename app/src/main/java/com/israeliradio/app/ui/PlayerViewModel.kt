@@ -418,6 +418,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The words of [song]: from your own file (or a .lrc next to it) first, then the open lyrics library. */
     suspend fun lyrics(song: SongInfo?, station: Station): com.israeliradio.app.lyrics.Lyrics? {
+        testWords?.let { return it }
         val isFile = station.kind == com.israeliradio.app.data.LocalFiles.KIND
         if (isFile) {
             val own = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -435,6 +436,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Seconds into the song that can be heard now; null when not known (a station, until Shazam has heard it). */
     fun songPosition(song: SongInfo?, station: Station): Double? {
+        testSongAt?.let { return it() }
         if (station.kind == com.israeliradio.app.data.LocalFiles.KIND) return controller?.takeIf { it.currentMediaItem?.mediaId == station.id }?.let { it.currentPosition / 1000.0 }
         val s = song ?: return null
         // Asked for every frame while the words move: the names are compared once per match and song.

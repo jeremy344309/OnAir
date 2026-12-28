@@ -23,7 +23,7 @@ class SeedOldVersion {
         add("Third", e("North One", 11, "Israel - General", "1.m3u8", "north.one"), e("Harbor TV", 14, "Israel - General", "2c.m3u8"), e("Kite Kids", 21, "Israel - Kids", "3c.m3u8"), e("Metro Desk", 30, "United States - News", "4c.m3u8"), e("Old Hall", 31, "Hall Shows", "5c.m3u8"), e("Morning Tide", 40, "Israel - News", "7.m3u8"))
         fun id(list: Int, n: String) = tv.lists.value[list].channels.first { it.name == n }.id
         // Favorites under different copies, one of them twice; one channel hidden in both its lists, another only where it was one too many.
-        tv.toggleFavorite(id(2, "Kite Kids")); tv.toggleFavorite(id(0, "Metro Desk")); tv.toggleFavorite(id(1, "Harbor TV")); tv.toggleFavorite(id(2, "Harbor TV"))
+        tv.toggleFavorite(id(2, "Kite Kids")); delay(300); tv.toggleFavorite(id(0, "Metro Desk")); delay(300); tv.toggleFavorite(id(1, "Harbor TV")); delay(300); tv.toggleFavorite(id(2, "Harbor TV"))
         tv.setHidden(id(0, "Old Hall"), true); tv.setHidden(id(2, "Old Hall"), true); tv.setHidden(id(2, "North One"), true); tv.watched(id(1, "Harbor TV"))
         c.user.setQuality(com.israeliradio.app.data.Quality.DATA_SAVER); c.user.addMyStreams(listOf(com.israeliradio.app.data.Station("custom:seed", "My Own Stream", streams = listOf("https://radio.example.com/a.mp3"))))
         c.positions.awaitLoaded(); c.positions.save("local:content://made.up/1", 61_000, 600_000)

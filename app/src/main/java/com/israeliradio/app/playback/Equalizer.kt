@@ -137,7 +137,6 @@ class EqualizerAudioProcessor(private val engine: EqualizerEngine) : BaseAudioPr
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
-        engine.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         return inputAudioFormat
     }
 
@@ -156,5 +155,6 @@ class EqualizerAudioProcessor(private val engine: EqualizerEngine) : BaseAudioPr
         if (inputBuffer.hasRemaining()) inputBuffer.position(inputBuffer.limit())
     }
 
-    override fun onFlush() { engine.reset() }
+    // (Now, not when the next sound is announced: what is still on its way is the old one.)
+    override fun onFlush() { if (inputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) engine.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount) else engine.reset() }
 }

@@ -75,6 +75,10 @@ data class PersonInfo(
     /** Where a performer is from: Wikidata's numbers of the country and the city. */
     val countryId: String? = null,
     val cityId: String? = null,
+    /** A band's number at MusicBrainz, where its last year is asked for when Wikidata has none. */
+    val mb: String? = null,
+    /** A band that is known to go on. (Without an end that is only "nobody wrote an end down".) */
+    val active: Boolean = false,
 )
 
 /** Where a performer is from: the country's two letters, and the city's name. */
@@ -110,12 +114,38 @@ data class SongPerson(
     val mbid: String? = null,
 )
 
-/** Short "years" line: "1930–2004", "b. 1947 · age 79", "formed 1996" (bands), "1987–2010". */
-fun yearsLine(p: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
-    val by = p.born?.take(4)?.toIntOrNull() ?: return null
+/** What was found out later about people's years, so that every place says the same. */
+object Lives {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, PersonInfo>()
+    private fun key(p: PersonInfo) = p.qid ?: p.query
+    /** Something is missing that MusicBrainz may know: a band's end, or everything. */
+    fun open(p: PersonInfo): Boolean = p.died == null && if (p.isGroup) !p.active else p.born == null
+    fun of(p: PersonInfo): PersonInfo = if (open(p)) known[key(p)]?.let { p.copy(born = p.born ?: it.born, died = it.died, active = it.active) } ?: p else p
+    fun put(p: PersonInfo, whole: PersonInfo) { known[key(p)] = whole }
+}
+
+/** "1987–2010" for a band that is no more, "1996–" for one that still plays, "formed 1996" when only that is known. */
+fun bandYears(from: Int, to: Int?, active: Boolean, hebrew: Boolean): String {
+    if (to == null && !active) return if (hebrew) "הוקמה ב־$from" else "formed $from"
+    val t = if (to != null) "$from–$to" else "$from–"; return if (hebrew) "\u2066$t\u2069" else t
+}
+
+/** For under a photo, short enough for its width: "age 66", "1946–2021", "1998–2008", "1995–". */
+fun shortYears(info: PersonInfo?, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
+    val p = info?.let(Lives::of); val by = p?.born?.take(4)?.toIntOrNull() ?: return null; val dy = p.died?.take(4)?.toIntOrNull()
+    if (p.isGroup) return bandYears(by, dy, p.active, hebrew)
+    if (dy != null) return if (hebrew) "\u2066$by–$dy\u2069" else "$by–$dy"
+    val d = runCatching { LocalDate.parse(p.born.take(10)) }.getOrNull(); val years = if (d != null) java.time.Period.between(d, today).years else today.year - by
+    if (years !in 0..120) return null; val age = if (d != null) "$years" else "~$years"
+    return if (hebrew) "גיל $age" else "age $age"
+}
+
+/** Short "years" line: "1930–2004", "b. 1947 · age 79", "1996–" (a band that still plays), "1987–2010". */
+fun yearsLine(info: PersonInfo, hebrew: Boolean, today: LocalDate = LocalDate.now()): String? {
+    val p = Lives.of(info); val by = p.born?.take(4)?.toIntOrNull() ?: return null
     val dy = p.died?.take(4)?.toIntOrNull()
     if (p.isGroup) {
-        return if (dy != null) "$by–$dy" else if (hebrew) "הוקמה ב־$by" else "formed $by"
+        return bandYears(by, dy, p.active, hebrew)
     }
     if (dy != null) return "$by–$dy"
     // Only the birth year known: the age may be one less, so mark it as approximate.
@@ -135,7 +165,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     constructor(context: Context, baseClient: OkHttpClient) : this(context.filesDir, baseClient)
     private val http = baseClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val file = File(dir, "people_cache_v7.json") // new version: re-checks everyone (other names of a person must be whole ones; where performers are from)
+    private val file = File(dir, "people_cache_v8.json") // new version: re-checks everyone (bands: until when; other names of a person must be whole ones; where performers are from)
     private val cache = LinkedHashMap<String, PersonInfo>(256, 0.75f, true)
     private val lock = Mutex()
     private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -484,7 +514,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         if (qids.isEmpty()) return null
         val ents = (get("https://www.wikidata.org/w/api.php", mapOf(
             "action" to "wbgetentities", "ids" to qids.joinToString("|"), "props" to "claims|labels|aliases|sitelinks",
-            "sitefilter" to "hewiki", "languages" to "he|en", "format" to "json",
+            "sitefilter" to "hewiki", "languages" to "he|en|mul", "format" to "json",
         ))["entities"] as? JsonObject) ?: return null
         for (qid in qids) {
             val e = ents[qid] as? JsonObject ?: continue
@@ -501,7 +531,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val fitting = if (oneWord && !hostOnly) jobs - weakJobs else jobs
             if (human && claims.ids("P106").none { it in fitting }) continue
             // (Someone's other names count only when they are the same whole name: a writer born "Ben Harper Lee" isn't the singer Ben Harper.)
-            val labels = listOfNotNull(e.label("he"), e.label("en")) + (e.aliases("he") + e.aliases("en")).filter { group || wholeAlias(q, it) || wholeAlias(original, it) }
+            val labels = listOfNotNull(e.label("he"), e.label("en")) + (e.aliases("he") + e.aliases("en") + e.aliases("mul")).filter { group || wholeAlias(q, it) || wholeAlias(original, it) }
             if (labels.none { nameMatches(q, it) || nameMatches(original, it) }) continue
             // A one-word name must be what the person is called, not one of many other names listed for them.
             if (oneWord && human && listOfNotNull(e.label("he"), e.label("en"), (e["sitelinks"] as? JsonObject)?.let { (it["hewiki"] as? JsonObject)?.s("title") })
@@ -516,10 +546,11 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val image = thumb ?: p18?.let {
                 "https://commons.wikimedia.org/wiki/Special:FilePath/" + java.net.URLEncoder.encode(it.replace(' ', '_'), "UTF-8").replace("+", "%20") + "?width=240"
             }
+            val band = if (human) null to null else claims.bandSpan()
             return PersonInfo(
                 query = original, found = true, qid = qid,
                 nameHe = e.label("he")?.let(::stripQualifier), nameEn = e.label("en")?.let(::stripQualifier), imageUrl = image, isGroup = group,
-                born = claims.date(if (human) "P569" else "P571"), died = claims.date(if (human) "P570" else "P576"),
+                born = if (human) claims.date("P569") else band.first, died = if (human) claims.date("P570") else band.second, mb = claims.strings("P434").firstOrNull(),
                 israeli = "Q801" in claims.ids("P27") || "Q801" in claims.ids("P495"),
                 countryId = (claims.lasting(if (human) "P27" else "P495") + claims.lasting("P495")).let { l -> l.firstOrNull { it == "Q801" } ?: l.firstOrNull { it in COUNTRIES } ?: l.firstOrNull() },
                 cityId = (claims.lasting("P740") + claims.lasting("P19")).firstOrNull(),
@@ -553,7 +584,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val iso = p.countryId?.let { COUNTRIES[it] ?: claim(it, "P297").firstOrNull { c -> c.length == 2 } }?.takeIf { it in ISO } // (Not a country that is no more.)
             // The city only when it lies in that country: born somewhere else says little about the music.
             val city = p.cityId?.takeIf { val lies = claim(it, "P17"); p.countryId == null || p.countryId in lies || iso == "GB" && "Q145" in lies }
-            val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
+            val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en|mul", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
             PersonInfo(query = key, found = true, qid = iso, nameHe = names?.label("he")?.let(::stripQualifier), nameEn = names?.label("en")?.let(::stripQualifier), checkedAt = System.currentTimeMillis()).also { cachePut(key, it) }
         }
         return Home(at.qid, at.nameHe, at.nameEn, p.isGroup)
@@ -568,13 +599,22 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
      */
     suspend fun dates(p: SongPerson): Dates {
         val id = p.mbid ?: return Dates.NotFound
-        cacheGet("mb:$id")?.let { return if (it.found) Dates.Known(it) else Dates.NotFound }
+        cacheGet("mb:$id")?.takeIf { System.currentTimeMillis() - it.checkedAt < (if (it.found) 120 else 30) * 24 * 3600_000L }?.let { return if (it.found) Dates.Known(it) else Dates.NotFound }
         return try {
             val o = Gates.musicBrainz.run { fetch("https://musicbrainz.org/ws/2/artist/$id?fmt=json".toHttpUrl()) }
             val life = o["life-span"] as? JsonObject; val born = life?.s("begin"); val died = life?.s("end")
-            val info = PersonInfo(query = "mb:$id", found = born != null || died != null, born = born, died = died, isGroup = o.s("type").let { it == "Group" || it == "Orchestra" || it == "Choir" }, checkedAt = System.currentTimeMillis())
+            val over = (life?.get("ended") as? JsonPrimitive)?.content == "true"; val info = PersonInfo(query = "mb:$id", found = born != null || died != null, born = born, died = died, active = born != null && died == null && !over, isGroup = o.s("type").let { it == "Group" || it == "Orchestra" || it == "Choir" }, checkedAt = System.currentTimeMillis())
             cachePut("mb:$id", info); if (info.found) Dates.Known(info) else Dates.NotFound
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Dates.NotReached }
+    }
+
+    /** [p] with what Wikidata doesn't say: when a band ended or that it goes on, or somebody's years. Null: MusicBrainz couldn't be asked now. */
+    suspend fun wholeLife(p: PersonInfo, mbid: String? = null): PersonInfo? {
+        val id = p.mb ?: mbid; val now = Lives.of(p); if (id == null || !Lives.open(now)) return now
+        return when (val d = dates(SongPerson(p.query, mbid = id))) {
+            is Dates.Known -> p.copy(born = p.born ?: d.info.born, died = d.info.died, active = p.isGroup && d.info.active).also { Lives.put(p, it) }
+            Dates.NotFound -> p; Dates.NotReached -> null
+        }
     }
 
     private suspend fun fetch(u: okhttp3.HttpUrl): JsonObject = withContext(Dispatchers.IO) {
@@ -609,7 +649,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             if (file.exists()) {
                 val text = runCatching { file.readText() }.getOrElse { return@withContext } // try again next time
                 runCatching { json.decodeFromString(ListSerializer(PersonInfo.serializer()), text) }
-                    .onSuccess { list -> list.forEach { cache[if (it.query.startsWith("host:")) it.query else normalizeName(it.query)] = it } }
+                    .onSuccess { list -> list.forEach { cache[if (it.query.startsWith("host:") || it.query.startsWith("mb:") || it.query.startsWith("home:")) it.query else normalizeName(it.query)] = it } }
                     // Unreadable: set it aside rather than failing on every lookup.
                     .onFailure { runCatching { file.renameTo(File(file.parentFile, file.name + ".bad")) } }
             }
@@ -630,7 +670,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     companion object {
         private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-        private fun JsonObject.label(lang: String): String? = ((this["labels"] as? JsonObject)?.get(lang) as? JsonObject)?.s("value")
+        /** (A name written the same in every language stands only under "mul" there.) */
+        private fun JsonObject.label(lang: String): String? = ((this["labels"] as? JsonObject)?.get(lang) as? JsonObject)?.s("value") ?: if (lang == "en") label("mul")?.takeIf { !hasHebrew(it) } else null
 
         private fun JsonObject.aliases(lang: String): List<String> =
             ((this["aliases"] as? JsonObject)?.get(lang) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("value") }.orEmpty()
@@ -650,8 +691,18 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         private fun JsonObject.strings(pid: String): List<String> = values(pid).mapNotNull { (it["value"] as? JsonPrimitive)?.content }
 
         /** Wikidata time "+1947-02-06T00:00:00Z" with precision 11 (day) / 9 (year) → "1947-02-06" / "1947". */
-        private fun JsonObject.date(pid: String): String? {
-            val v = values(pid).firstOrNull()?.get("value") as? JsonObject ?: return null
+        private fun JsonObject.date(pid: String): String? = dates(pid).firstOrNull()
+
+        /** From when to when a band was there. One that came together again after its last end has no end. */
+        private fun JsonObject.bandSpan(): Pair<String?, String?> {
+            val begins = dates("P2031"); val ends = dates("P2032"); val last = ends.maxByOrNull { it.take(4) }
+            return (dates("P571") + begins).minByOrNull { it.take(4) } to (date("P576") ?: last?.takeIf { l -> begins.none { it.take(4) > l.take(4) } && ends.size >= begins.size })
+        }
+
+        private fun JsonObject.dates(pid: String): List<String> = values(pid).mapNotNull(::day)
+
+        private fun day(value: JsonObject): String? {
+            val v = value["value"] as? JsonObject ?: return null
             val time = v.s("time") ?: return null
             val precision = (v["precision"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 9
             // "20th century" or "the 1950s" is not a year.
