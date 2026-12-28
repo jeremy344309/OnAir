@@ -113,7 +113,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         // The build writes the exact versionCode into the release notes; older releases are read from their name.
         val code = codeFromNotes(notes) ?: versionCodeOf(name) ?: throw IOException("the latest release has no version number")
         val asset = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            .firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == "OnAir.apk" }
+            .firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == apkName(Build.SUPPORTED_ABIS.orEmpty().toList()) }
             ?: if (code > BuildConfig.VERSION_CODE) throw IOException("the new version's app file isn't ready yet; try later") else return@withContext null
         Release(
             versionName = name,
@@ -254,14 +254,21 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     /** Set by the screen: Android only lets the app open the installer while it is on screen. */
     @Volatile var foreground = false
 
-    private fun openInstaller(file: File) {
+    /**
+     * Whether the setting "install other apps" has to be opened first. Not from Android 17 on: there the
+     * installer asks by itself ("only this time" or "always"), and somebody who chose "ask every time"
+     * would be sent back to that setting for ever.
+     */
+    private fun settingFirst() = Build.VERSION.SDK_INT in 26..36 && !context.packageManager.canRequestPackageInstalls()
+
+    internal fun openInstaller(file: File) {
         if (!foreground) {
             // Finished in the background: open the installer when the app comes back.
             waitingForPermission = true
             return
         }
         try {
-            if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            if (settingFirst()) {
                 // Coming back from that setting continues the install (see [resumeIfWaiting]).
                 waitingForPermission = true
                 context.startActivity(
@@ -284,12 +291,19 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     /** Called when the app comes back to the screen: continue an install that waited for permission. */
     fun resumeIfWaiting() {
         if (!waitingForPermission) return
-        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) return
+        if (settingFirst()) return
         waitingForPermission = false
         (_state.value as? State.Ready)?.let { install(it.file, it.release) }
     }
 
     companion object {
+        /** Each release has a file for each kind of processor; [abis] is what the device runs, best first. */
+        fun apkName(abis: List<String>): String = when (abis.firstOrNull()) {
+            "armeabi-v7a", "armeabi" -> "OnAir-32bit.apk"
+            "x86_64" -> "OnAir-emulator.apk"
+            else -> "OnAir.apk"
+        }
+
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
         /** "2.8.0" → 118, "2.7.0" → 117, "2.6.0" → 116, "2.5.0" → 115, "2.4.0" → 114, "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */

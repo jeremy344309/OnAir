@@ -26,5 +26,9 @@
   {"on": "newtv", "api": 34, "tests": "com.israeliradio.app.Build270DeviceTest#quality", "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "size": "1080x2424", "density": 420, "gpu": "swangle_indirect", "limit": 1500},
   {"on": "newkar16", "api": 36, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build280DeviceTest", "size": "1080x2424", "density": 420, "limit": 1500},
   {"on": "newkar14", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build280DeviceTest", "size": "1080x2424", "density": 420, "limit": 1500},
-  {"on": "newkarbox", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.Build280DeviceTest", "size": "1920x1080", "density": 320, "limit": 1200}
+  {"on": "newkarbox", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.Build280DeviceTest", "size": "1920x1080", "density": 320, "limit": 1200},
+  {"on": "newrel32", "apk": "armeabi-v7a", "api": 30, "target": "google_apis", "arch": "x86", "profile": "pixel_7", "size": "1080x2424", "density": 420},
+  {"on": "newrelpc", "apk": "x86_64", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "size": "1080x2424", "density": 420},
+  {"on": "newinst16", "api": 36, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build281DeviceTest", "size": "1080x2424", "density": 420, "limit": 600},
+  {"on": "newinst17", "api": "37.0", "target": "google_apis_ps16k", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.Build281DeviceTest", "size": "1080x2424", "density": 420, "limit": 600}
 ]

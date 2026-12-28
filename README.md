@@ -103,7 +103,8 @@ Diagnostic reports stay on the phone unless you share one yourself.
 ## Install
 
 Open the [latest release](../../releases/latest) on your phone, tap
-`OnAir.apk`, then open the downloaded file. Android asks once to allow
+`OnAir.apk` (`OnAir-32bit.apk` only if Android says that the first one doesn't fit;
+`OnAir-emulator.apk` for an Android emulator on a Windows computer), then open the downloaded file. Android asks once to allow
 installing apps from your browser.
 
 To see the app in Android Auto, turn on Android Auto's developer settings and
