@@ -56,11 +56,21 @@ class Build280DeviceTest {
         net.run(x, y); val t = System.nanoTime(); repeat(5) { x.rewind(); y.rewind(); net.run(x, y) }; s.log("one run ${(System.nanoTime() - t) / 5_000_000} ms"); var all = 0.0; for (i in 0 until n) all += y.get(i); assertEquals(.0622, all / n, .012); assertEquals(.141f, y.get((100 * 1024 + 700) * 2), .05f); net.close()
     }
 
+    private fun page(u: String) = runCatching { c.http.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { it.code.toString() to (it.body?.string() ?: "") } }.getOrElse { it.toString() to "" }
+    private fun raw(n: String, qid: String?, mb: String?) {
+        val q = java.net.URLEncoder.encode(n, "UTF-8"); if (qid == null) { val (code, t) = page("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$q&srlimit=4&format=json"); s.log("  search $code " + Regex("\"title\":\"([^\"]*)").findAll(t).joinToString { it.groupValues[1] }) }
+        val (_, f) = page("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$q&language=en&limit=5&format=json"); val ids = qid?.let { listOf(it) } ?: Regex("\"id\":\"(Q\\d+)").findAll(f).map { it.groupValues[1] }.toList()
+        for (id in ids.take(3)) { val (code, t) = page("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=$id&props=claims|labels&languages=en&format=json"); val cl = runCatching { org.json.JSONObject(t).getJSONObject("entities").getJSONObject(id) }.getOrNull()
+            s.log("  $id $code ${t.length} ${cl?.optJSONObject("labels")}"); for (pid in listOf("P31", "P571", "P2031", "P576", "P2032", "P434")) cl?.optJSONObject("claims")?.optJSONArray(pid)?.let { a -> s.log("    $pid " + (0 until a.length()).joinToString { i -> val o = a.getJSONObject(i); val v = o.getJSONObject("mainsnak").optJSONObject("datavalue")?.get("value"); (if (v is org.json.JSONObject) v.optString("id") + v.optString("time") + "/" + v.optString("precision") else v.toString()) + " " + o.optString("rank") }) } }
+        if (mb != null) { Thread.sleep(1_500); val (code, t) = page("https://musicbrainz.org/ws/2/artist/$mb?fmt=json"); s.log("  mb $mb $code " + runCatching { org.json.JSONObject(t).let { it.optString("name") + " " + it.optJSONObject("life-span") } }.getOrElse { t.take(200) }) }
+    }
+
     /** With the real encyclopedias: bands that are no more, and some that go on. (They may be busy: only what comes is judged.) */
     @Test fun bandYears() = runBlocking {
         for (n in listOf("The Beatles", "Queen", "The Beach Boys", "ABBA", "Coldplay", "U2", "Radiohead", "The Rolling Stones", "Genesis", "כוורת", "אתניקס", "משינה", "Elton John")) {
             val p = runCatching { c.people.lookup(n, performer = true) }.getOrNull(); val w = p?.let { runCatching { c.people.wholeLife(it) }.getOrNull() }
             s.log("years $n: ${p?.qid} mb=${p?.mb != null} group=${p?.isGroup} said ${p?.born}..${p?.died} | whole ${w?.born}..${w?.died} active=${w?.active} | ${com.israeliradio.app.songinfo.shortYears(w ?: p, false)} | ${com.israeliradio.app.songinfo.shortYears(w ?: p, true)}")
+            if (System.getProperty("raw") == null) raw(n, p?.qid, p?.mb)
             if (n == "The Beatles" && w?.isGroup == true) assertEquals("1970", w.died?.take(4))
             if (n == "Coldplay" && w != null) assertEquals(null, w.died)
         }
