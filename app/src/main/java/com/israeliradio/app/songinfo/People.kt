@@ -514,7 +514,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         if (qids.isEmpty()) return null
         val ents = (get("https://www.wikidata.org/w/api.php", mapOf(
             "action" to "wbgetentities", "ids" to qids.joinToString("|"), "props" to "claims|labels|aliases|sitelinks",
-            "sitefilter" to "hewiki", "languages" to "he|en", "format" to "json",
+            "sitefilter" to "hewiki", "languages" to "he|en|mul", "format" to "json",
         ))["entities"] as? JsonObject) ?: return null
         for (qid in qids) {
             val e = ents[qid] as? JsonObject ?: continue
@@ -531,7 +531,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val fitting = if (oneWord && !hostOnly) jobs - weakJobs else jobs
             if (human && claims.ids("P106").none { it in fitting }) continue
             // (Someone's other names count only when they are the same whole name: a writer born "Ben Harper Lee" isn't the singer Ben Harper.)
-            val labels = listOfNotNull(e.label("he"), e.label("en")) + (e.aliases("he") + e.aliases("en")).filter { group || wholeAlias(q, it) || wholeAlias(original, it) }
+            val labels = listOfNotNull(e.label("he"), e.label("en")) + (e.aliases("he") + e.aliases("en") + e.aliases("mul")).filter { group || wholeAlias(q, it) || wholeAlias(original, it) }
             if (labels.none { nameMatches(q, it) || nameMatches(original, it) }) continue
             // A one-word name must be what the person is called, not one of many other names listed for them.
             if (oneWord && human && listOfNotNull(e.label("he"), e.label("en"), (e["sitelinks"] as? JsonObject)?.let { (it["hewiki"] as? JsonObject)?.s("title") })
@@ -584,7 +584,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
             val iso = p.countryId?.let { COUNTRIES[it] ?: claim(it, "P297").firstOrNull { c -> c.length == 2 } }?.takeIf { it in ISO } // (Not a country that is no more.)
             // The city only when it lies in that country: born somewhere else says little about the music.
             val city = p.cityId?.takeIf { val lies = claim(it, "P17"); p.countryId == null || p.countryId in lies || iso == "GB" && "Q145" in lies }
-            val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
+            val names = city?.let { ((get("https://www.wikidata.org/w/api.php", mapOf("action" to "wbgetentities", "ids" to it, "props" to "labels", "languages" to "he|en|mul", "format" to "json"))["entities"] as? JsonObject)?.get(it) as? JsonObject) }
             PersonInfo(query = key, found = true, qid = iso, nameHe = names?.label("he")?.let(::stripQualifier), nameEn = names?.label("en")?.let(::stripQualifier), checkedAt = System.currentTimeMillis()).also { cachePut(key, it) }
         }
         return Home(at.qid, at.nameHe, at.nameEn, p.isGroup)
@@ -670,7 +670,8 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
     companion object {
         private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-        private fun JsonObject.label(lang: String): String? = ((this["labels"] as? JsonObject)?.get(lang) as? JsonObject)?.s("value")
+        /** (A name written the same in every language stands only under "mul" there.) */
+        private fun JsonObject.label(lang: String): String? = ((this["labels"] as? JsonObject)?.get(lang) as? JsonObject)?.s("value") ?: if (lang == "en") label("mul")?.takeIf { !hasHebrew(it) } else null
 
         private fun JsonObject.aliases(lang: String): List<String> =
             ((this["aliases"] as? JsonObject)?.get(lang) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("value") }.orEmpty()
@@ -695,7 +696,7 @@ class PeopleLookup(dir: File, baseClient: OkHttpClient) {
         /** From when to when a band was there. One that came together again after its last end has no end. */
         private fun JsonObject.bandSpan(): Pair<String?, String?> {
             val begins = dates("P2031"); val ends = dates("P2032"); val last = ends.maxByOrNull { it.take(4) }
-            return (date("P571") ?: begins.minByOrNull { it.take(4) }) to (date("P576") ?: last?.takeIf { l -> begins.none { it.take(4) > l.take(4) } && ends.size >= begins.size })
+            return (dates("P571") + begins).minByOrNull { it.take(4) } to (date("P576") ?: last?.takeIf { l -> begins.none { it.take(4) > l.take(4) } && ends.size >= begins.size })
         }
 
         private fun JsonObject.dates(pid: String): List<String> = values(pid).mapNotNull(::day)

@@ -692,7 +692,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         val cands = pages.entries.filter { (t, _) -> titlesMatch(t.substringBefore(" ("), title) }.take(4)
         if (cands.isEmpty()) return null
         val items = cands.mapNotNull { it.value }.takeIf { it.isNotEmpty() }?.let {
-            WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to it.joinToString("|"), "props" to "labels|claims|sitelinks", "languages" to "he|en", "sitefilter" to "hewiki"))
+            WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to it.joinToString("|"), "props" to "labels|claims|sitelinks", "languages" to "he|en|mul", "sitefilter" to "hewiki"))
         }.orEmpty()
         // Pages whose item names this performer first.
         for ((page, qid) in cands.sortedByDescending { c -> items[c.value]?.performers?.any { it in qids } == true }.take(2)) {
@@ -717,7 +717,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
     private suspend fun wikidataCredits(item: WikidataItem): Credits? {
         val ids = (item.lyricists + item.composers).distinct()
         if (ids.isEmpty()) return null
-        val people = WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.take(20).joinToString("|"), "props" to "labels", "languages" to "he|en"))
+        val people = WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.take(20).joinToString("|"), "props" to "labels", "languages" to "he|en|mul"))
         fun person(id: String) = people[id]?.let { p -> Person(he = p.labelHe?.substringBefore(" ("), en = p.labelEn?.substringBefore(" (")) }
             ?.takeIf { it.he != null || it.en != null }
         return Credits(lyricists = item.lyricists.mapNotNull(::person), composers = item.composers.mapNotNull(::person), year = item.year)
@@ -729,7 +729,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
         for (qid in qids.take(2)) {
             val ids = WikidataParser.searchIds(wikidata("action" to "query", "list" to "search", "srnamespace" to "0", "srlimit" to "5", "srsearch" to "$title haswbstatement:P175=$qid"))
             if (ids.isEmpty()) continue
-            val items = WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels|aliases|claims", "languages" to "he|en"))
+            val items = WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels|aliases|claims", "languages" to "he|en|mul"))
             val hits = items.values.filter { it.performers.contains(qid) && it.names.any { n -> titlesMatch(n.substringBefore(" ("), title) } }
             val item = hits.singleOrNull() ?: continue
             facts.qid = item.qid
@@ -973,7 +973,7 @@ class SongEnricher(dir: File, baseClient: OkHttpClient, private val userAgent: S
             val ids = claims.orEmpty().mapNotNull { c ->
                 (((((c as? JsonObject)?.get("mainsnak") as? JsonObject)?.get("datavalue") as? JsonObject)?.get("value") as? JsonObject)?.get("id") as? JsonPrimitive)?.content
             }.take(4)
-            if (ids.isEmpty()) emptyList() else WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels", "languages" to "he|en"))
+            if (ids.isEmpty()) emptyList() else WikidataParser.items(wikidata("action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "labels", "languages" to "he|en|mul"))
                 .values.mapNotNull { if (song.isHebrewSong) it.labelHe ?: it.labelEn else it.labelEn ?: it.labelHe }
         }.noted().getOrElse { emptyList() }
         val facts = MusicFacts(bpm = bpm, genres = (listOfNotNull(song.genre) + wikiGenres).distinctBy { normalizeName(it) }, players = players)
