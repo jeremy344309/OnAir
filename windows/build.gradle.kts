@@ -70,6 +70,7 @@ sourceSets { main {
 val testSite by tasks.registering(Sync::class) { from("../app/src/androidTest/java") { include("**/TestTv.kt") }; into(layout.buildDirectory.dir("testsite")) }
 val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", testSite); compileClasspath += sourceSets.main.get().output; runtimeClasspath += sourceSets.main.get().output }
 configurations["checkImplementation"].extendsFrom(configurations["implementation"]); configurations["checkRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
+kotlin.target.compilations.getByName("check").associateWith(kotlin.target.compilations.getByName("main"))
 tasks.register<JavaExec>("tryOut") {
     // (The tests make their sounds with the FFmpeg program, which needs its libraries beside it.)
     classpath = check.runtimeClasspath.filter { !it.name.startsWith("libraries") } + configurations["heavy"]; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
