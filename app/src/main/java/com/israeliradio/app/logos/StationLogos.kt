@@ -8,11 +8,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import androidx.core.graphics.toColorInt
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.israeliradio.app.data.Station
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -61,20 +56,14 @@ class StationLogos(private val context: Context) {
     }
 
     private suspend fun render(st: Station): File? {
-        val request = ImageRequest.Builder(context)
-            .data(st.logo)
-            .size(SIZE)
-            .allowHardware(false)
-            .build()
-        val result = SingletonImageLoader.get(context).execute(request)
-        if (result !is SuccessResult) {
-            val err = (result as? coil3.request.ErrorResult)?.throwable
+        var err: Throwable? = null
+        val src = com.israeliradio.app.ui.pictureBitmap(context, st.logo, SIZE) { err = it }
+        if (src == null) {
             lastError[st.id] = (err?.let { it::class.java.simpleName + ": " + it.message } ?: "unknown")
             // (The kind of trouble only: a logo's address, or a message with it, stays out of Android's log.)
             android.util.Log.w("StationLogos", "Logo failed for ${st.id}: ${err?.let { it::class.java.simpleName } ?: "unknown"}")
             return null
         }
-        val src = result.image.toBitmap()
         return withContext(Dispatchers.IO) {
             val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)

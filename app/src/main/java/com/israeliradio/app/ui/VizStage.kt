@@ -1,11 +1,8 @@
 package com.israeliradio.app.ui
 
 import android.content.Context
-import android.graphics.SurfaceTexture
-import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,13 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,9 +30,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.viewinterop.AndroidView
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.israeliradio.app.Diag
 import com.israeliradio.app.R
 import com.israeliradio.app.viz.Cover
@@ -47,7 +37,6 @@ import com.israeliradio.app.viz.FlatScene
 import com.israeliradio.app.viz.Hearing
 import com.israeliradio.app.viz.LoopSource
 import com.israeliradio.app.viz.MeterScene
-import com.israeliradio.app.viz.Painter
 import com.israeliradio.app.viz.PianoScene
 import com.israeliradio.app.viz.SampleSound
 import com.israeliradio.app.viz.Scene
@@ -147,7 +136,7 @@ fun rememberVizCover(key: String?, colors: ArtColors?, model: () -> Any?): Cover
     val pixels by produceState(LastCover.of(key), key) {
         value = LastCover.of(key) ?: withContext(Dispatchers.IO) { runCatching {
             val data = model() ?: return@runCatching null; val n = Cover.SIZE
-            val b = (coil3.SingletonImageLoader.get(ctx).execute(coil3.request.ImageRequest.Builder(ctx).data(data).size(n).allowHardware(false).build()) as? coil3.request.SuccessResult)?.image?.toBitmap() ?: return@runCatching null
+            val b = pictureBitmap(ctx, data, n) ?: return@runCatching null
             val s = minOf(b.width, b.height); val sq = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(sq); c.drawColor(android.graphics.Color.WHITE)
             c.drawBitmap(b, android.graphics.Rect((b.width - s) / 2, (b.height - s) / 2, (b.width + s) / 2, (b.height + s) / 2), android.graphics.Rect(0, 0, n, n), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); IntArray(n * n).also { sq.getPixels(it, 0, n, 0, 0, n, n) }
         }.getOrNull() }?.also { LastCover.keep(key, it) }
@@ -187,47 +176,6 @@ private fun FlatPicture(style: VisualizerStyle, source: () -> VizSource, moving:
     val ear = remember(scene) { Hearing(source(), scene.wants) }; val frame = remember { mutableLongStateOf(0L) }; val go by rememberUpdatedState(moving)
     LaunchedEffect(scene, moving) { var last = 0L; var n = 0; while (go || n < 40) withFrameNanos { t -> if (last != 0L && t - last < 1_000_000_000L / rate - 4_000_000L) return@withFrameNanos; ear.next(if (last == 0L) 1f / 60 else (t - last) / 1e9f); last = t; n++; frame.longValue = t } }
     Canvas(modifier.fillMaxSize().clipToBounds()) { frame.longValue; drawIntoCanvas { c -> c.nativeCanvas.let { n -> scene.draw(n, size.width, size.height, ear) } } }
-}
-
-@Composable
-private fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source: () -> VizSource, moving: Boolean, cover: Cover, modifier: Modifier, pixels: Int, rate: Int, guarded: Boolean, onFail: () -> Unit) {
-    val ctx = LocalContext.current; val fail by rememberUpdatedState(onFail); val art by rememberUpdatedState(cover)
-    var on by remember(style) { mutableStateOf<Painter.Canvas3D?>(null) }
-    // Nothing is drawn while the app isn't on the screen, whatever still plays.
-    val life by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState(); val here = life.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-    LaunchedEffect(here, on) { if (here) on?.let { it.renew = true; it.dirty = true; Painter.wake() } }
-    val follow = LocalVizSong.current; val writing by rememberUpdatedState(follow?.writing)
-    LaunchedEffect(on, follow?.traits, here) {
-        val c = on ?: return@LaunchedEffect; if (!here) return@LaunchedEffect; var seen: Any? = null
-        // (One that rests is drawn again only for another song, not for every word played.)
-        follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place, it.voice, it.singers, it.talk) + it.cast.map { p -> p.tool }; if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now }
-    }
-    LaunchedEffect(on, follow?.writing) { on?.let { it.writing = follow?.writing; it.dirty = true; Painter.wake() } }
-    // (Whoever goes quickly through the pictures starts none of them on the way. Written down before it starts.)
-    var ready by remember(style) { mutableStateOf(!guarded) }
-    if (guarded) { LaunchedEffect(style) { delay(220); withContext(Dispatchers.IO) { VizMarker.trying(ctx.applicationContext, style) }; ready = true; delay(10_000); VizMarker.fine(ctx.applicationContext, style) }; DisposableEffect(style) { onDispose { VizMarker.fine(ctx.applicationContext, style) } } }
-    val go = moving && here; val now by rememberUpdatedState(go)
-    SideEffect { on?.let { if (it.cover !== cover) { it.cover = cover; it.dirty = true; Painter.wake() }; if (it.moving != go) { it.moving = go; Painter.wake() } } }
-    // (Until its first picture is there: what it looks like.)
-    var drawn by remember(style) { mutableStateOf(false) }
-    Box(modifier.fillMaxSize()) { androidx.compose.runtime.key(style) {
-        if (ready) AndroidView(
-            factory = { c ->
-                TextureView(c).apply {
-                    isOpaque = true; importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        private var mine: Painter.Canvas3D? = null
-                        override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { mine = Painter.Canvas3D(t, w, h, make, source(), pixels, rate) { why -> post { Diag.log("viz", "$style doesn't work here: $why"); fail() } }.also { it.cover = art; it.song = follow?.traits?.value ?: it.song; it.writing = writing; it.moving = now; on = it; Painter.add(it) } }
-                        override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) { mine?.let { it.w = w; it.h = h; it.renew = true; it.dirty = true; Painter.wake() } }
-                        override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { val m = mine ?: return true; mine = null; on = null; Painter.remove(m); return false }
-                        override fun onSurfaceTextureUpdated(t: SurfaceTexture) { if (!drawn && mine?.begun == true) drawn = true }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxSize().background(Color(0xFF0C0A1C)),
-        )
-        if (!drawn) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(style.still), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-    } }
 }
 
 /** Any style in any size, the bars and the round ones too: for the list of styles and for the whole screen. */

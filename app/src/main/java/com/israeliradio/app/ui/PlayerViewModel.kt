@@ -254,10 +254,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts station pictures in the picture cache, so their cards appear complete. */
     private fun preloadLogos(stations: List<Station>) {
         val ctx = getApplication<Application>()
-        val loader = coil3.SingletonImageLoader.get(ctx)
-        stations.mapNotNull { it.logo }.distinct().take(40).forEach { url ->
-            loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).size(256).build())
-        }
+        stations.mapNotNull { it.logo }.distinct().take(40).forEach { url -> pictureAhead(ctx, url, 256) }
     }
 
     /** Tries the stations at the front of a country's rows; returns the page without the ones that don't answer (null = all fine). */

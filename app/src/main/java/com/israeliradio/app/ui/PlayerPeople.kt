@@ -8,9 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
 import com.israeliradio.app.songinfo.PeopleLookup
 import com.israeliradio.app.songinfo.SongInfo
 import com.israeliradio.app.songinfo.SongPerson
@@ -145,7 +142,7 @@ fun rememberPlayerPeople(vm: PlayerViewModel, song: SongInfo?, host: String?, st
     // (Another host in the middle of a song: only that picture changes.)
     LaunchedEffect(now, places, photos, host) {
         if (!photos || places == 0) { shown = emptyList(); searching = false; return@LaunchedEffect }
-        suspend fun opens(url: String) = runCatching { SingletonImageLoader.get(ctx).execute(ImageRequest.Builder(ctx).data(url).build()) is SuccessResult }.getOrDefault(false)
+        suspend fun opens(url: String) = runCatching { pictureOpens(ctx, url) }.getOrDefault(false)
         /** Only photos that really open; the larger version where there is one. */
         suspend fun ready(limit: Long): List<SongPerson> = coroutineScope {
             val all = (ownNow() + speakingNow()).mapNotNull { readablePhoto(it.info?.imageUrl) }.distinct().filter { it !in loaded }

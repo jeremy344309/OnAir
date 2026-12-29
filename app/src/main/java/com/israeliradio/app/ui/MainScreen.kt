@@ -7,7 +7,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,17 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -38,13 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -222,41 +212,6 @@ private fun MiniPlayer(vm: PlayerViewModel, player: PlayerUi, song: com.israelir
                 }
             }
             PlayButton(player, size = 48, onToggle = onToggle)
-        }
-    }
-}
-
-@Composable
-fun PlayButton(player: PlayerUi, size: Int, onToggle: () -> Unit) {
-    // Always the same size, so nothing moves while it connects.
-    Box(Modifier.size((size + 8).dp), contentAlignment = Alignment.Center) {
-        FilledIconButton(
-            onClick = onToggle,
-            modifier = Modifier.size(size.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(),
-        ) {
-            Icon(
-                painterResource(if (player.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = stringResource(if (player.wantsToPlay) R.string.pause else R.string.play),
-                modifier = Modifier.size((size * 0.55f).dp),
-            )
-        }
-        if (player.buffering) CircularProgressIndicator(Modifier.size((size + 8).dp), strokeWidth = 3.dp)
-    }
-}
-
-/** Says how a recording ended: where it is, that nothing was recorded, or why it failed. One message, after the file is closed. */
-@Composable
-fun RecordingEnds(vm: PlayerViewModel) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) {
-        vm.recordingEnds.collect { e ->
-            val text = when (e) {
-                is com.israeliradio.app.playback.RecordingEnd.Saved -> ctx.getString(R.string.recording_saved_fmt, e.fileName)
-                is com.israeliradio.app.playback.RecordingEnd.Nothing -> ctx.getString(R.string.recording_nothing)
-                is com.israeliradio.app.playback.RecordingEnd.Failed -> ctx.getString(R.string.recording_failed_fmt, ctx.getString(plainReason(e.why)))
-            }
-            android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 }

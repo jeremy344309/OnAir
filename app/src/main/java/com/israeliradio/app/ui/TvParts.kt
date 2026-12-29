@@ -23,13 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.Place
@@ -189,8 +184,8 @@ fun ChannelLogo(c: TvChannel, size: Dp, modifier: Modifier = Modifier, corner: D
     Box(modifier.size(size).clip(RoundedCornerShape(corner)).background(if (seen) (if (lightLogos[link] == true) Color(0xFF23262E) else Color(0xFFF3F4F8)) else tileColor(c.id)), contentAlignment = Alignment.Center) {
         if (!seen) Text(remember(name) { initials(name) }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * .42f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, lineHeight = (size.value * .5f / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
         if (link != null) AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(link).size(160).allowHardware(false).build(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(size * .08f),
-            onSuccess = { r -> if (!lightLogos.containsKey(link)) lightLogos[link] = runCatching { mostlyLight(r.result.image.toBitmap()) }.getOrDefault(false); seen = true },
+            model = pictureRequest(LocalContext.current, link, 160, readable = true), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(size * .08f),
+            onSuccess = { r -> if (!lightLogos.containsKey(link)) lightLogos[link] = runCatching { mostlyLight(r.result.image.pixels()) }.getOrDefault(false); seen = true },
             onError = { r ->
                 // Gone or no picture: never asked again. No internet just now: only passed over this time.
                 val e = r.result.throwable
@@ -216,7 +211,7 @@ fun ChannelPicture(c: TvChannel, modifier: Modifier = Modifier, corner: Dp = 10.
     Box(modifier.clip(RoundedCornerShape(corner)).background(tileColor(c.id)), contentAlignment = Alignment.Center) {
         if (t == null) { if (quiet) Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(20.dp), tint = Color.White.copy(alpha = .28f)) else ChannelLogo(c, 40.dp) }
         else {
-            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(t.file).memoryCacheKey(t.file.name + t.at).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = pictureRequest(LocalContext.current, t.file, key = t.file.name + t.at), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val old = ((minute - t.at) / 60_000).toInt()
             if (old > 15) CappedText(1f) { Text(stringResource(R.string.min_ago_fmt, old), color = Color.White, fontSize = 10.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .62f)).padding(horizontal = 5.dp, vertical = 1.dp)) }
             if (badge != null) ChannelLogo(c, badge, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 9.dp).clip(RoundedCornerShape(badge * .27f + 2.dp)).background(MaterialTheme.colorScheme.surface).padding(2.dp))
