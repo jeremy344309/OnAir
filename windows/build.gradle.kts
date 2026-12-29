@@ -112,7 +112,7 @@ dependencies {
 
 compose.desktop { application {
     mainClass = "com.israeliradio.app.win.MainKt"
-    jvmArgs += listOf("-Xmx1500m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Xshare:auto", "-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/start.jsa")
+    jvmArgs += listOf("-Xmx1500m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/start.jsa")
     buildTypes.release.proguard { isEnabled = false }
     nativeDistributions {
         targetFormats(TargetFormat.AppImage); packageName = "OnAir"; packageVersion = versionName; description = "OnAir"; vendor = "OnAir"

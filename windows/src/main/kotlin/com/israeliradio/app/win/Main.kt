@@ -60,27 +60,26 @@ import java.util.Locale
 fun startApp(speaker: Speaker = LineSpeaker()): RadioApp {
     val dir = System.getProperty("onair.dir")?.let(::File) ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "OnAir"); dir.mkdirs()
     val beside = File(System.getProperty("compose.application.resources.dir") ?: System.getProperty("onair.beside") ?: ".")
-    coil3.SingletonImageLoader.setSafe { c -> coil3.ImageLoader.Builder(c).components { add(OwnDrawingFetcher.Factory()); add(OwnDrawingFetcher.Key()); add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { app!!.container.http })); add(coil3.svg.SvgDecoder.Factory()) }.memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(120L shl 20).build() }.diskCache { coil3.disk.DiskCache.Builder().directory(okio.Path.Companion.run { File(dir, "cache/pictures").absolutePath.let { p -> okio.Path.Companion.run { p.toPath() } } }).maxSizeBytes(300L shl 20).build() }.build() }
+    coil3.SingletonImageLoader.setSafe { c -> coil3.ImageLoader.Builder(c).components { add(OwnDrawingFetcher.Factory()); add(OwnDrawingFetcher.Key()); add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { app!!.container.http })); add(coil3.svg.SvgDecoder.Factory()) }.memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(120L shl 20).build() }.diskCache { coil3.disk.DiskCache.Builder().directory(okio.Path.Companion.run { File(app!!.cacheDir, "pictures").absolutePath.toPath() }).maxSizeBytes(300L shl 20).build() }.build() }
     return RadioApp(DesktopContext(dir, File(beside, "models")), speaker).also { app = it; it.onCreate() }
 }
 private var app: RadioApp? = null
 
 fun main(args: Array<String>) {
     System.setProperty("skiko.rendering.windows.direct3DSynchronousLiveResize", "true"); System.setProperty("nucleus.app.aumid", "OnAir.Player")
-    val dir = File(System.getProperty("onair.dir") ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "OnAir").path).apply { mkdirs() }; val opened = MutableStateFlow(emptyList<File>()); val called = MutableStateFlow(0)
+    val dir = File(System.getProperty("onair.dir") ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "OnAir").path).apply { mkdirs() }; val opened = kotlinx.coroutines.channels.Channel<List<File>>(8, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST); val called = MutableStateFlow(0)
     fun files(l: List<String>) = l.filter { !it.startsWith("--") }.map(::File).filter { it.exists() }
     if (WinCom.reader) System.setProperty("javax.accessibility.assistive_technologies", "com.sun.java.accessibility.AccessBridge")
     val args = WinCom.arguments() ?: args.toList(); WinCom.letForward()
-    if (!OnlyOne(dir).first(args) { l -> opened.value = files(l); called.value++ }) return
-    WinCom.sign(); opened.value = files(args); val a = startApp()
+    if (!OnlyOne(dir).first(args) { l -> files(l).let { if (it.isNotEmpty()) opened.trySend(it) }; called.value++ }) return
+    WinCom.sign(); files(args).let { if (it.isNotEmpty()) opened.trySend(it) }; val a = startApp(); Runtime.getRuntime().addShutdownHook(Thread { if (ended.compareAndSet(false, true)) runCatching { a.keep() } })
     application { OnAirWindow(a, onClose = { a.end(); exitApplication() }, quiet = "--quiet" in args, opened = opened, called = called) }
 }
 /** What was going on is brought to its end: a recording is whole, every place and setting is on the disk. */
-fun RadioApp.end() {
-    player.end(); container.tv.stop()
-    kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000) { runCatching { container.recorder.finish() }; delay(250) } }
-    DesktopContext.root?.flush(); Diag.flush()
-}
+fun RadioApp.end() { if (!ended.compareAndSet(false, true)) return; closing = true; player.end(); container.tv.stop(); keep() }
+private val ended = java.util.concurrent.atomic.AtomicBoolean()
+/** (Also when Windows shuts down and ends the program itself.) */
+internal fun RadioApp.keep() { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000) { runCatching { container.recorder.finish() }; delay(250) } }; DesktopContext.root?.flush(); Diag.flush() }
 
 /** The app's words, direction, colors and size for everything inside. */
 @Composable
@@ -95,7 +94,7 @@ fun FrameWindowScope.Inside(a: RadioApp, vm: PlayerViewModel, state: WindowState
 }
 
 @Composable
-fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolean = false, opened: StateFlow<List<File>> = MutableStateFlow(emptyList()), called: StateFlow<Int> = MutableStateFlow(0), onReady: (java.awt.Window, WindowActs, PlayerViewModel) -> Unit = { _, _, _ -> }) {
+fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolean = false, opened: kotlinx.coroutines.channels.Channel<List<File>> = kotlinx.coroutines.channels.Channel(), called: StateFlow<Int> = MutableStateFlow(0), onReady: (java.awt.Window, WindowActs, PlayerViewModel) -> Unit = { _, _, _ -> }) {
     val vm = remember { PlayerViewModel(a) }; val prefs = remember { a.getSharedPreferences("window", 0) }; val place = remember { mutableStateOf(Place.HOME) }; val scope = rememberCoroutineScope()
     var full by remember { mutableStateOf(false) }; var mini by remember { mutableStateOf(false) }; var away by remember { mutableStateOf(false) }; var asking by remember { mutableStateOf(false) }; val stack = remember { BackStack() }
     val screen = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.let { it.bounds.width to it.bounds.height } }
@@ -108,10 +107,10 @@ fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolea
     val name = (if (tv.channel != null && !ui.wantsToPlay) tv.channel?.displayName(com.israeliradio.app.playback.isHebrewUi(a)) else ui.takeIf { it.wantsToPlay }?.title)?.let { "$it – OnAir" } ?: "OnAir"
     // Closing: what plays goes on beside the clock, if that is what you chose.
     val plays = ui.wantsToPlay || tv.channel != null && tv.wantsToPlay; val rec by vm.recordingState.collectAsState()
-    val closing = { full = false; if (!plays && rec == null || tray == false && rec == null) onClose() else if (tray == true) away = true else asking = true }
+    val closing = { full = false; if (!plays && rec == null || tray == false && rec == null) onClose() else if (tray == true) away = true else { state.isMinimized = false; asking = true } }
     val back = { away = false; mini = false; state.isMinimized = false }
     val open = remember { mutableStateOf<java.awt.Window?>(null) }; val front = { back(); scope.launch { delay(80); open.value?.let { w -> w.toFront(); w.requestFocus() } } }
-    LaunchedEffect(Unit) { called.collect { if (it > 0) front() } }; LaunchedEffect(Unit) { opened.collect { if (it.isNotEmpty()) dropped(a, acts, it) } }
+    LaunchedEffect(Unit) { called.collect { if (it > 0) front() } }; LaunchedEffect(Unit) { for (l in opened) dropped(a, acts, l) }
     remember { NowKeys(a.container, vm, a.player, scope) }; remember { Windows.watch({ scope.launch { a.player.retryNow(); a.container.tv.connectionBack() } }, { scope.launch { a.player.wokeUp(); a.container.tv.wokeUp() } }) }
     Window(onCloseRequest = closing, state = state, visible = !mini && !away, title = name, icon = icon, onPreviewKeyEvent = { e -> keys(e, a, vm, acts) }, onKeyEvent = { e -> plainKeys(e, a, vm, acts, stack) }) {
         LaunchedEffect(Unit) { open.value = window; window.minimumSize = Dimension(760, 560); a.container.wake(); vm.onForeground(); FileDialogs.show = { k, n, done -> choose(window, k, n, done) }; a.container.updates.close = onClose; onReady(window, acts, vm) }

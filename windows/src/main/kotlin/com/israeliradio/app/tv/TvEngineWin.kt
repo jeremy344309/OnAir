@@ -88,9 +88,11 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     private fun player(): Mpv? = mpv ?: try { Mpv(mapOf("volume" to (if (muted) 0f else volume * 100).toString(), "user-agent" to AGENT)).also { p -> mpv = p; wire(p) } } catch (e: Throwable) { Diag.log("error", "TV player: ${e.message}"); null }
+    private var loadedFor = -1; /** which opening the player was told last */ @Volatile private var asked = -1
     private fun wire(p: Mpv) {
-        p.picture = { f -> if (f != null) _frame.come(p, f) { p === mpv && !_state.value.soundOnly } }
-        p.onLoaded = { scope.launch(Dispatchers.Main) { if (p === mpv) { readTracks(p) } } }
+        p.picture = { f -> if (f != null) _frame.come(p, f) { p === mpv && loadedFor == opens && !_state.value.soundOnly } }
+        // (Pictures of the channel before may still be on their way: only after the new one has opened are they its own.)
+        p.onLoaded = { val n = asked; scope.launch(Dispatchers.Main) { if (p === mpv) { loadedFor = n; readTracks(p) } } }
         p.onRestart = { scope.launch(Dispatchers.Main) { if (p === mpv) { wasReady = true; bufferingSince = 0; _state.update { it.copy(buffering = false, playing = it.wantsToPlay) }; keepPicked(); readTracks(p) } } }
         p.onEnd = { why -> scope.launch(Dispatchers.Main) { if (p === mpv) { if (why == null) trouble(Trouble.ENDED) else failed(why, p.lastError) } } }
     }
@@ -110,7 +112,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val mem = repo.memory(c.id); val sound = _state.value.soundOnly; bufferingSince = now(); _state.update { it.copy(buffering = true, playing = false, heights = emptyList(), audio = emptyList(), subtitles = emptyList()) }
         p.later {
             set("vid", if (sound) "no" else "auto"); set("aid", "auto"); set("alang", mem.audio.orEmpty()); set("slang", mem.subtitles.orEmpty().takeIf { it != "und" }.orEmpty()); set("sid", if (mem.subtitles.isNullOrEmpty()) "no" else "auto")
-            set("user-agent", if (web) AGENT else s.userAgent ?: AGENT); set("referrer", s.referrer?.takeIf { !web }.orEmpty()); set("pause", "no"); command("loadfile", link, "replace"); before?.close()
+            set("user-agent", if (web) AGENT else s.userAgent ?: AGENT); set("referrer", s.referrer?.takeIf { !web }.orEmpty()); set("pause", "no"); asked = n; command("loadfile", link, "replace"); before?.close()
         }
         return true
     }

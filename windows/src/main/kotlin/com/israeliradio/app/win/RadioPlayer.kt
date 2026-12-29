@@ -112,7 +112,7 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
             if (!sounding) { sounding = true; if (f === feed) ready(f) }
             f.take { x, r, k, at ->
                 if (f !== feed || !going) return@take
-                if (r != rate || k != ch) { chain.begin(r, k, soft = rate == 0); rate = r; ch = k; tempo = null }
+                if (r != rate || k != ch) { if (rate != 0) { chain.end(); speaker.finish() }; chain.begin(r, k, soft = rate == 0); rate = r; ch = k; tempo = null }
                 if (speed != 1f) { if (tempo == null || tempoAt != speed) { tempo = Tempo(r, k, speed); tempoAt = speed }; val y = tempo!!.put(x, x.size); place = at; if (y.isNotEmpty()) chain.put(y) }
                 else { var i = 0; val step = r / 50 * k; while (i < x.size && f === feed && going) { val n = minOf(step, x.size - i); place = at + i * 1000L / (r * k); chain.put(if (i == 0 && n == x.size) x else x.copyOfRange(i, i + n)); i += n } }
             }
@@ -193,7 +193,7 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
     }
     private var askSeq = 0
     private fun queue(l: List<MediaItem>, i: Int, at: Long) { items = l; index = i; order = if (shuffleModeEnabled) listOf(i) + (l.indices - i).shuffled() else l.indices.toList(); wake("played"); changedItem(); open(at); if (wants) going = true }
-    override fun seekTo(ms: Long) { val f = feed ?: return; if (currentStation()?.isOnDemand != true) return; val to = ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE); toldEnd = null; after?.second?.close(); after = null; state = STATE_BUFFERING; f.seek(to); place = to; dropNow = true; sounding = false; tell() }
+    override fun seekTo(ms: Long) { val f = feed ?: return; if (currentStation()?.isOnDemand != true) return; val to = ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE); if (f.error != null) { open(to); return }; toldEnd = null; forgetNext(); state = STATE_BUFFERING; f.seek(to); place = to; dropNow = true; sounding = false; tell() }
     override fun seekTo(i: Int, ms: Long) { if (i !in items.indices) return; if (i == index && ms != C.TIME_UNSET && feed != null) { seekTo(ms); return }; index = i; changedItem(); scope.launch { open(if (ms == C.TIME_UNSET) 0 else ms) } }
     override fun seekToNextMediaItem() { val n = nextMediaItemIndex; if (n != C.INDEX_UNSET && n != index) seekTo(n, 0) }
     override fun seekToPreviousMediaItem() { val st = currentStation(); if (st?.isOnDemand == true && currentPosition > 4_000) { seekTo(0); return }; val p = previousMediaItemIndex; if (p != C.INDEX_UNSET && p != index) seekTo(p, 0) }
@@ -273,10 +273,11 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
         if (ready != null && ready.error == null) { index = n; changedItem(); startAt = 0; place = 0; feed?.close(); joined = true; feed = ready; toldEnd = null; after = null; state = STATE_BUFFERING; currentUri = currentStation()?.streams?.firstOrNull(); onFeed(ready); tell() } else seekTo(n, 0)
     }
     private fun followed(old: Feed, nx: Pair<Int, Feed>) {
-        if (feed !== nx.second) { old.close(); return }; currentStation()?.let { st -> val d = old.durationMs; c.appScope.launch { c.positions.save(st.id, d, d) } }; lastOnDemand = null
-        index = nx.first; changedItem(); startAt = 0; old.close(); toldEnd = null; after = null; currentUri = currentStation()?.streams?.firstOrNull(); onFeed(nx.second); tell()
+        if (feed !== nx.second || index == nx.first) { old.close(); return }; currentStation()?.let { st -> val d = old.durationMs; c.appScope.launch { c.positions.save(st.id, d, d) } }; lastOnDemand = null
+        index = nx.first; changedItem(); startAt = 0; old.close(); toldEnd = null; after = null; currentUri = currentStation()?.streams?.firstOrNull(); onFeed(nx.second); runCatching { c.music.setPlaying(isPlaying) }; tell()
     }
-    private fun forgetNext() { after?.second?.close(); after = null }
+    /** (Unless it plays already, and the screen just hasn't heard of it.) */
+    private fun forgetNext() { val n = after ?: return; if (n.second === feed) return; n.second.close(); after = null }
     /** The file after this one is opened shortly before its turn: albums play through without a gap. */
     private fun lookAhead() {
         val f = feed ?: return; if (!wants || state != STATE_READY || currentStation()?.kind != LocalFiles.KIND || repeatMode == REPEAT_MODE_ONE) return
