@@ -76,7 +76,7 @@ tasks.register<JavaExec>("tryOut") {
     classpath = check.runtimeClasspath.filter { !it.name.startsWith("libraries") } + configurations["heavy"]; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
     jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}", "-Donair.moves=1")
     // (Only what the installed program has. The tests' own small server needs nothing more.)
-    if (onWindows) jvmArgs("--limit-modules", parts.joinToString(","))
+    if (onWindows) jvmArgs("--limit-modules", (parts + "jdk.management").joinToString(","))
 }
 tasks.named("compileKotlin") { dependsOn(shared, words) }; tasks.named("compileJava") { dependsOn(shared, words) }; tasks.named<ProcessResources>("processResources") { dependsOn(words, data); duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
 
