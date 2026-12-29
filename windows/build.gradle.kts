@@ -110,7 +110,8 @@ compose.desktop { application {
     buildTypes.release.proguard { isEnabled = false }
     nativeDistributions {
         targetFormats(TargetFormat.AppImage); packageName = "OnAir"; packageVersion = versionName; description = "OnAir"; vendor = "OnAir"
-        includeAllModules = true; appResourcesRootDir = project.layout.projectDirectory.dir("beside")
+        // (What the app and its libraries use; more languages of letters and dates; reading aloud for blind people.)
+        modules("java.base", "java.desktop", "java.sql", "java.naming", "java.management", "java.net.http", "java.instrument", "java.prefs", "java.logging", "java.xml", "java.datatransfer", "java.security.jgss", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.charsets", "jdk.localedata", "jdk.accessibility", "jdk.zipfs", "jdk.net", "jdk.security.auth"); appResourcesRootDir = project.layout.projectDirectory.dir("beside")
         windows { iconFile = file("src/main/icons/onair.ico"); menu = true }
     }
 } }
