@@ -4,7 +4,6 @@ import org.lwjgl.egl.EGL
 import org.lwjgl.egl.EGL10
 import org.lwjgl.egl.EGL14
 import org.lwjgl.egl.EGL15
-import org.lwjgl.egl.EXTPlatformBase
 import org.lwjgl.opengles.GLES
 import org.lwjgl.opengles.GLES20
 import org.lwjgl.opengles.GLES30
@@ -45,7 +44,8 @@ internal class Chip private constructor(private val display: Long, private val c
         private const val HARDWARE = 0x320A; private const val SOFTWARE = 0x320B
         private fun start(kind: Int): Chip = MemoryStack.stackPush().use { s ->
             // (Direct3D 11; the chip, or else Windows' own drawing program, which needs none.)
-            val d = EXTPlatformBase.eglGetPlatformDisplayEXT(0x3202, 0L, s.ints(0x3203, 0x3208, 0x3209, kind, EGL10.EGL_NONE)); check(d != EGL10.EGL_NO_DISPLAY) { "no display" }
+            val get = EGL10.eglGetProcAddress(s.ASCII("eglGetPlatformDisplayEXT")); check(get != 0L) { "no Direct3D" }
+            val d = org.lwjgl.system.JNI.callPPP(0x3202, 0L, MemoryUtil.memAddress(s.ints(0x3203, 0x3208, 0x3209, kind, EGL10.EGL_NONE)), get); check(d != EGL10.EGL_NO_DISPLAY) { "no display" }
             val a = s.mallocInt(1); val b = s.mallocInt(1); check(EGL10.eglInitialize(d, a, b)) { "display: ${EGL10.eglGetError()}" }; EGL.createDisplayCapabilities(d, a[0], b[0])
             val c = s.mallocPointer(1); val n = s.mallocInt(1); check(EGL10.eglChooseConfig(d, s.ints(EGL10.EGL_SURFACE_TYPE, EGL10.EGL_PBUFFER_BIT, EGL14.EGL_RENDERABLE_TYPE, EGL15.EGL_OPENGL_ES3_BIT, EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_NONE), c, n) && n[0] > 0) { "no way to draw" }
             val x = EGL10.eglCreateContext(d, c[0], EGL10.EGL_NO_CONTEXT, s.ints(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE)); check(x != EGL10.EGL_NO_CONTEXT) { "no context" }; val p = EGL10.eglCreatePbufferSurface(d, c[0], s.ints(EGL10.EGL_WIDTH, 4, EGL10.EGL_HEIGHT, 4, EGL10.EGL_NONE)); check(EGL10.eglMakeCurrent(d, p, p, x)) { "context unusable" }
