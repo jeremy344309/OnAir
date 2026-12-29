@@ -66,6 +66,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { ref: windows-tools, path: beside-src }
