@@ -78,6 +78,13 @@ kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_21 } }
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
 
 val cmp = "1.13.0"; val onWindows = System.getProperty("os.name").startsWith("Windows"); val os = if (onWindows) "windows" else "linux"
+// Three libraries carry copies for every kind of computer; only the one for this kind goes along.
+val heavy by configurations.creating { isTransitive = false }
+val slim by tasks.registering(Jar::class) {
+    archiveBaseName = "libraries"; destinationDirectory = layout.buildDirectory.dir("slim"); duplicatesStrategy = DuplicatesStrategy.EXCLUDE; from(provider { heavy.map { zipTree(it) } })
+    val here = if (os == "windows") Triple("win-x64", "Windows/x86_64", "x") else Triple("linux-x64", "Linux/x86_64", "x")
+    exclude { d -> val p = d.path; p.startsWith("ai/onnxruntime/native/") && p.count { it == '/' } > 3 && !p.startsWith("ai/onnxruntime/native/${here.first}/") || p.startsWith("org/sqlite/native/") && !d.isDirectory && !p.startsWith("org/sqlite/native/${here.second}/") || p.startsWith("org/bytedeco/") && p.endsWith(".exe") || p.startsWith("META-INF/") && (p.endsWith(".SF") || p.endsWith(".RSA")) || p.endsWith("module-info.class") }
+}
 dependencies {
     implementation("org.jetbrains.compose.desktop:desktop-jvm-$os-x64:$cmp")
     implementation("org.jetbrains.compose.foundation:foundation:$cmp"); implementation("org.jetbrains.compose.ui:ui:$cmp"); implementation("org.jetbrains.compose.animation:animation:$cmp")
@@ -87,10 +94,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2"); implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("io.coil-kt.coil3:coil-compose:3.4.0"); implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0"); implementation("io.coil-kt.coil3:coil-svg:3.4.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0"); implementation("org.jsoup:jsoup:1.22.1")
-    implementation("org.xerial:sqlite-jdbc:3.50.3.0"); implementation("net.java.dev.jna:jna:5.17.0"); implementation("net.java.dev.jna:jna-platform:5.17.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime:1.22.0")
+    heavy("org.xerial:sqlite-jdbc:3.50.3.0"); compileOnly("org.xerial:sqlite-jdbc:3.50.3.0"); implementation("net.java.dev.jna:jna:5.17.0"); implementation("net.java.dev.jna:jna-platform:5.17.0")
+    heavy("com.microsoft.onnxruntime:onnxruntime:1.22.0"); compileOnly("com.microsoft.onnxruntime:onnxruntime:1.22.0"); runtimeOnly(files(slim))
     implementation("org.bytedeco:javacpp:1.5.12"); implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12")
-    runtimeOnly("org.bytedeco:javacpp:1.5.12:$os-x86_64"); runtimeOnly("org.bytedeco:ffmpeg:7.1.1-1.5.12:$os-x86_64")
+    runtimeOnly("org.bytedeco:javacpp:1.5.12:$os-x86_64"); heavy("org.bytedeco:ffmpeg:7.1.1-1.5.12:$os-x86_64"); "checkRuntimeOnly"("org.bytedeco:ffmpeg:7.1.1-1.5.12:$os-x86_64"); testImplementation("org.xerial:sqlite-jdbc:3.50.3.0")
     implementation("dev.nucleusframework:nucleus.media-control:3.0.9")
     val gl = "3.3.6"; implementation("org.lwjgl:lwjgl:$gl"); implementation("org.lwjgl:lwjgl-egl:$gl"); implementation("org.lwjgl:lwjgl-opengles:$gl")
     for (m in listOf("lwjgl", "lwjgl-opengles")) runtimeOnly("org.lwjgl:$m:$gl:natives-$os")
@@ -99,10 +106,10 @@ dependencies {
 
 compose.desktop { application {
     mainClass = "com.israeliradio.app.win.MainKt"
-    jvmArgs += listOf("-Xmx1500m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8")
+    jvmArgs += listOf("-Xmx1500m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Xshare:auto", "-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/start.jsa")
     buildTypes.release.proguard { isEnabled = false }
     nativeDistributions {
-        targetFormats(TargetFormat.Exe); packageName = "OnAir"; packageVersion = versionName; description = "OnAir"; vendor = "OnAir"
+        targetFormats(TargetFormat.AppImage); packageName = "OnAir"; packageVersion = versionName; description = "OnAir"; vendor = "OnAir"
         includeAllModules = true; appResourcesRootDir = project.layout.projectDirectory.dir("beside")
         windows { iconFile = file("src/main/icons/onair.ico"); menu = true }
     }
