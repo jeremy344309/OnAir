@@ -62,7 +62,7 @@ val data by tasks.registering(Sync::class) { from(phone.resolve("assets")) { exc
 
 sourceSets { main {
     java.srcDirs("src/compat/java", shared); kotlin.srcDirs("src/compat/kotlin", "src/main/kotlin", shared, words.map { layout.buildDirectory.dir("words/code") })
-    resources.srcDirs("src/main/resources", words.map { layout.buildDirectory.dir("words/data") }, data)
+    resources.srcDirs(words.map { layout.buildDirectory.dir("words/data") }, data)
 } }
 // Tries the whole app out on a real desktop (never part of the app).
 val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", files("../app/src/androidTest/java/com/israeliradio/app/TestTv.kt")); compileClasspath += sourceSets.main.get().output; runtimeClasspath += sourceSets.main.get().output }
@@ -71,7 +71,7 @@ tasks.register<JavaExec>("tryOut") {
     classpath = check.runtimeClasspath; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
     jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}")
 }
-tasks.named("compileKotlin") { dependsOn(shared, words) }; tasks.named("compileJava") { dependsOn(shared, words) }; tasks.named("processResources") { dependsOn(words, data) }
+tasks.named("compileKotlin") { dependsOn(shared, words) }; tasks.named("compileJava") { dependsOn(shared, words) }; tasks.named<ProcessResources>("processResources") { dependsOn(words, data); duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
 
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_21 } }
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
