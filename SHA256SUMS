@@ -2,5 +2,9 @@
 a6de1cebbfea89f166acb9accfda90dca826d5925c968561e16d879abff40889  ./models/heads.bin
 3e74deaafcba3448664dd690a633637b585641bcbfa932e57ce7b82fb5fc28a5  ./models/voice.onnx
 d7dba057490f8104c75b8525f1aba532a0cc39c445585bf99b1e6b8765f8da03  ./models/yamnet.onnx
+bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a  ./native/ANGLE-LICENSE.txt
+8c0d7eafdcd1b3d93e40454ecdd744026eb84c9a74672a8f53651b0e664c9ee6  ./native/SOURCE-angle.txt
 53d56eeed6b369c91445c0511f463377283819a888650fac574e9bdbe8333194  ./native/SOURCE.txt
+293808c97f2b5482f876a55dc533c7f2fb5ff0a6462c59e50b880d0df3556d8c  ./native/libEGL.dll
+be35bfef1e527ec3fda08f5c1fd8d88cdacfc5074c044742e7d70b5134581af8  ./native/libGLESv2.dll
 6d98235c7dd161ec8224438334ec73228cf515bd6ff27f4455c8effd7c47990a  ./native/libmpv-2.dll
