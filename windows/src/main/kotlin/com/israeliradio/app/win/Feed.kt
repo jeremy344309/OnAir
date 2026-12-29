@@ -45,7 +45,7 @@ class Feed(val link: String, private val live: Boolean, private val options: Map
     fun seek(ms: Long) { synchronized(lock) { seekTo = ms; q.clear(); heldMs = 0.0; ended = false; begun = false; lock.notifyAll() } }
     val aheadMs: Int get() = synchronized(lock) { heldMs.toInt() }
     /** Enough to begin with. Once begun, it goes on until nothing is left. */
-    fun enough(): Boolean = synchronized(lock) { seekTo < 0 && (ended && (q.isNotEmpty() || begun) || begun && q.isNotEmpty() || heldMs >= (if (again) againMs else firstMs)) }
+    fun enough(): Boolean = synchronized(lock) { seekTo < 0 && ((ended || begun) && q.isNotEmpty() || heldMs >= (if (again) againMs else firstMs)) }
     private var again = false
     /** It ran dry: more has to be there before it goes on. */
     fun dry() = synchronized(lock) { begun = false; again = true }

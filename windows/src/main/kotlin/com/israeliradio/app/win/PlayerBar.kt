@@ -168,7 +168,7 @@ private fun RadioTools(vm: PlayerViewModel, acts: WindowActs, player: PlayerUi, 
     var level by remember(player) { mutableStateOf(p.volume to p.muted) }
     Volume(level.first, level.second, { p.volume = it; level = p.volume to p.muted }, { p.muted = !p.muted; level = p.volume to p.muted }, wide)
     Tool(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = acts.mini)
-    if (st != null) Tool(R.drawable.ic_media, stringResource(R.string.open_player), on = sideShown, onClick = onSide)
+    if (st != null) Tool(R.drawable.sym_side_panel, stringResource(R.string.open_player), on = sideShown, onClick = onSide)
 }
 @Composable
 private fun TvNow(st: TvState, onOpen: () -> Unit) {

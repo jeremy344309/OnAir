@@ -135,7 +135,7 @@ fun PlayerHeader(vm: PlayerViewModel, player: PlayerUi, onMore: () -> Unit) {
     }
     // (Large text grows only so far up here, where there is one line of room.)
     CappedText(1.4f) {
-        Row(Modifier.fillMaxWidth().padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = if (com.israeliradio.app.Here.COMPUTER) 0.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
             val label = stringResource(R.string.info_title)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).then(if (isFile) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button) { showInfo = true }).padding(vertical = 4.dp),
@@ -317,7 +317,7 @@ fun FullPlayer(
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)
                     }
                 } else if (tab == PlayerTab.SONG) {
-                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile, yearsOn)
+                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile && !com.israeliradio.app.Here.COMPUTER, yearsOn)
                     val top = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
                         Modifier.widthIn(max = 640.dp).fillMaxSize().softTop { if (top.firstVisibleItemIndex == 0) top.firstVisibleItemScrollOffset else 0 }, top, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),

@@ -108,7 +108,9 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     }
     val watching = tvOn && place == Place.TV && nav.watching.value && tvState.channel != null
     // The guide has a place of its own in the bar at the side.
-    LaunchedEffect(nav.guide.value, nav.watching.value, place) { if (place == Place.TV && nav.guide.value && !nav.watching.value) place = Place.GUIDE else if (place == Place.GUIDE && nav.watching.value && tvState.channel != null) place = Place.TV else if (place == Place.GUIDE && !nav.guide.value && tvOn) { nav.guide.value = true } }
+    LaunchedEffect(place) { if (place == Place.TV) { if (!nav.watching.value) nav.guide.value = false } else if (place == Place.GUIDE) { nav.guide.value = true; nav.place.value = ""; nav.searching.value = false } }
+    LaunchedEffect(nav.guide.value) { if (nav.guide.value && place == Place.TV && !nav.watching.value) place = Place.GUIDE else if (!nav.guide.value && place == Place.GUIDE) nav.guide.value = true }
+    LaunchedEffect(nav.watching.value) { if (nav.watching.value && place == Place.GUIDE) { nav.back = { place = Place.GUIDE }; nav.guide.value = false; place = Place.TV } }
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current; val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background).then(style.backdrop?.let { Modifier.background(it) } ?: Modifier)) {
         val w = maxWidth; val h = maxHeight; val full = false; val tvPlays = tvState.channel != null && !player.wantsToPlay; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !watching && !large && !tvPlays && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
