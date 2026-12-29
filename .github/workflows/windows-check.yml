@@ -158,7 +158,12 @@ jobs:
             if ($round -lt 3) { Get-Process OnAir | ForEach-Object { $_.CloseMainWindow() | Out-Null }; $c = [Diagnostics.Stopwatch]::StartNew(); while ((Get-Process OnAir -ErrorAction SilentlyContinue) -and $c.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }; Say ("  closed after {0:n1} s" -f $c.Elapsed.TotalSeconds) }
           }
           # The update way: the installer over the running app, which must close it, replace it and open it again.
-          $before = (Get-Process OnAir | Select-Object -First 1).Id; $u = Start-Process -PassThru windows\build\OnAir-Setup.exe '/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /OPEN=1'; $u.WaitForExit(90000) | Out-Null; Start-Sleep 14; $now = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          # First a song with a Hebrew name, opened as Windows' "Open with" does while the app runs.
+          python -c "import wave,math,struct,os; d=os.path.join(os.environ['USERPROFILE'],'\u05e9\u05d9\u05e8\u05d9\u05dd'); os.makedirs(d,exist_ok=True); w=wave.open(os.path.join(d,'\u05e9\u05d9\u05e8 \u05d1\u05d3\u05d9\u05e7\u05d4.wav'),'wb'); w.setparams((1,2,44100,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(i/16))) for i in range(44100*30)))"
+          $song = Get-ChildItem $env:USERPROFILE -Recurse -Depth 1 -Filter *.wav | Select-Object -First 1; Start-Process $exe ('"' + $song.FullName + '"'); Start-Sleep 6; Shot "song"
+          Say ("a song by Open with: " + ((Select-String -Path "$env:APPDATA\OnAir\files\diag*.log" -Pattern 'a file of yours|files were dropped' | Select-Object -Last 3 | ForEach-Object { $_.Line }) -join ' / '))
+          $a = Get-Process OnAir | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; $before = $a.Id
+          $u = Start-Process -PassThru windows\build\OnAir-Setup.exe "/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTART /OPEN=1 /WAITPID=$before"; Start-Sleep 1; Say ("  asked to close: " + $a.CloseMainWindow()); Start-Sleep 3; Shot "closing"; if (-not $a.HasExited) { $a.Kill() }; $u.WaitForExit(90000) | Out-Null; Start-Sleep 14; $now = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
           Say ("updated over itself: runs again {0}, a new one {1}" -f [bool]$now, ($now.Id -ne $before)); Shot "updated"
           Get-Process OnAir -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           Get-ChildItem "$env:APPDATA\OnAir" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Say $_.FullName }
