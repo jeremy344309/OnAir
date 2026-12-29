@@ -8,7 +8,9 @@ import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.Guid
 import com.sun.jna.platform.win32.Kernel32
+import com.sun.jna.platform.win32.KnownFolders
 import com.sun.jna.platform.win32.Ole32
+import com.sun.jna.platform.win32.Shell32Util
 import com.sun.jna.platform.win32.WinReg
 import com.sun.jna.ptr.PointerByReference
 import java.util.concurrent.ConcurrentHashMap
@@ -63,7 +65,7 @@ object Windows {
     } }, "watch").apply { isDaemon = true; start() } }
 
     /** "Music", "Downloads": where they really are (they can be moved, to another disk or into OneDrive). */
-    fun folder(name: String): java.io.File { val id = when (name) { "Music" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Music; else -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Downloads }; return runCatching { if (here) java.io.File(com.sun.jna.platform.win32.Shell32Util.getKnownFolderPath(id)) else null }.getOrNull() ?: java.io.File(System.getProperty("user.home"), name) }
+    fun folder(name: String): java.io.File { val id = when (name) { "Music" -> KnownFolders.FOLDERID_Music; else -> KnownFolders.FOLDERID_Downloads }; return runCatching { if (here) java.io.File(Shell32Util.getKnownFolderPath(id)) else null }.getOrNull() ?: java.io.File(System.getProperty("user.home"), name) }
     fun open(link: String) { runCatching { if (here) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", link).start() else java.awt.Desktop.getDesktop().browse(java.net.URI(link)) }.onFailure { Diag.log("app", "couldn't open a link: ${it.javaClass.simpleName}") } }
     fun showFile(f: java.io.File) { runCatching { if (here) ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() else java.awt.Desktop.getDesktop().open(f.parentFile) } }
 }

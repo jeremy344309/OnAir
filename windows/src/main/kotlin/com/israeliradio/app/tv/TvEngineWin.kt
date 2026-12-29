@@ -46,10 +46,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** The picture of this moment. */
     /** What is shown now. Set, read and closed on the screen's thread alone; only the newest one waits for it. */
     val frame: Shown get() = _frame
-    class Shown { var value by androidx.compose.runtime.mutableStateOf<Frame?>(null, androidx.compose.runtime.neverEqualPolicy()); internal set
+    class Shown { private val now = androidx.compose.runtime.mutableStateOf<Frame?>(null, androidx.compose.runtime.neverEqualPolicy()); val value: Frame? get() = now.value
         private val next = java.util.concurrent.atomic.AtomicReference<Pair<Mpv, Frame>?>()
         fun come(p: Mpv, f: Frame, still: () -> Boolean) { val before = next.getAndSet(p to f); if (before != null) { before.second.close(); return }; java.awt.EventQueue.invokeLater { val n = next.getAndSet(null) ?: return@invokeLater; if (still()) show(n.second) else n.second.close() } }
-        internal fun show(f: Frame?) { val was = value; value = f; was?.close() }
+        internal fun show(f: Frame?) { val was = now.value; now.value = f; was?.close() }
     }
     var pauseRadio: () -> Unit = {}; var zapList: List<String> = emptyList(); var opening: (TvChannel, Int) -> Unit = { _, _ -> }; var loadedFrom: (String) -> Unit = {}; var guideNote: suspend (String) -> String? = { null }
 

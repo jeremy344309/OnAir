@@ -151,8 +151,8 @@ private fun SeekLine(vm: PlayerViewModel) {
 @Composable
 fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier, name: String = "", /** how far one press of an arrow key goes */ step: Float = .05f) {
     val c = MaterialTheme.colorScheme; val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val src = remember { MutableInteractionSource() }; val over by src.collectIsHoveredAsState(); var held by remember { mutableStateOf(false) }
-    val knob by animateFloatAsState(if (held || chosen) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
-    val value by rememberUpdatedState(v); var chosen by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(false) }; val knob by animateFloatAsState(if (held || chosen) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
+    val value by rememberUpdatedState(v)
     Canvas(modifier.height(24.dp).hoverable(src).onFocusChanged { chosen = it.isFocused }.onKeyEvent { e -> val by = if (e.key == Key.DirectionRight || e.key == Key.DirectionUp) step else if (e.key == Key.DirectionLeft || e.key == Key.DirectionDown) -step else return@onKeyEvent false; if (e.isCtrlPressed) false else { if (e.type == KeyEventType.KeyDown) { now((value + if (rtl && (e.key == Key.DirectionRight || e.key == Key.DirectionLeft)) -by else by).coerceIn(0f, 1f)); end() }; true } }.focusable().semantics { if (name.isNotEmpty()) contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
         fun at(x: Float): Float { val m = 8.dp.toPx(); val f = ((x - m) / (size.width - 2 * m).coerceAtLeast(1f)).coerceIn(0f, 1f); return if (rtl) 1 - f else f }
         awaitEachGesture { val d = awaitFirstDown(); d.consume(); held = true; now(at(d.position.x)); try { while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; e.consume(); if (!e.pressed) break; now(at(e.position.x)) } } finally { held = false; end() } }
