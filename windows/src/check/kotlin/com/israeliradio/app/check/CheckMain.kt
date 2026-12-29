@@ -56,7 +56,7 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
 
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
 fun main(args: Array<String>) {
-    val out = File(args[0]).apply { mkdirs() }; val only = args.getOrNull(1)?.split(',')?.toSet().orEmpty(); val speaker = ListeningSpeaker(); Diag.echo = { println(it) }
+    val out = File(args[0]).apply { mkdirs() }; val only = args.getOrNull(1)?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(); val speaker = ListeningSpeaker(); Diag.echo = { println(it) }
     Thread.setDefaultUncaughtExceptionHandler { t, e -> File(out, "report.txt").appendText("PROBLEM  crash on ${t.name}: ${e.stackTraceToString().take(3_000)}\n") }
     val sound = Media.radio(); val site = TestTv(sound); val app = startApp(speaker); var now: WindowActs? = null; var begun = false
     application { OnAirWindow(app, onClose = { exitApplication() }, onReady = { w, a, vm -> now = a; if (!begun) { begun = true; thread(name = "tester") { val t = Tester(app, w as ComposeWindow, { now!! }, vm, out); runCatching { Script(t, app, site, speaker, only).run() }.onFailure { t.say("PROBLEM  the test stopped: ${it.stackTraceToString().take(2_000)}"); t.bad++ }; t.say("${t.bad} problems"); File(out, "log.txt").writeText(Diag.stored()); exitProcess(0) } } }) }

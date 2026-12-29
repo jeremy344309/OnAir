@@ -27,6 +27,6 @@ private val vectors = ConcurrentHashMap<Int, ImageVector>(); private val picture
 @Composable
 fun painterResource(id: Int): Painter {
     val name = remember(id) { Resources.fileName(id) ?: error("no drawing $id") }
-    return if (name.endsWith(".xml")) { val d = LocalDensity.current; rememberVectorPainter(vectors.getOrPut(id) { Resources.bytes(id).decodeToImageVector(d) }) }
+    return if (name.endsWith(".xml")) { val d = LocalDensity.current; rememberVectorPainter(vectors.getOrPut(id) { Resources.bytes(id).decodeToString().replace("@android:color/white", "#FFFFFFFF").encodeToByteArray().decodeToImageVector(d) }) }
     else pictures.getOrPut(id) { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(Resources.bytes(id)).toComposeImageBitmap()) }
 }
