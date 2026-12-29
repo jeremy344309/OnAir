@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Where the sound comes out. [key] is what its equalizer settings are saved under; [name] the device's own name. */
 data class AudioOutput(val key: String, val kind: Kind, val name: String? = null) {
     enum class Kind { SPEAKER, WIRED, BLUETOOTH, CAR }
-    companion object { val SPEAKER = AudioOutput("speaker", Kind.SPEAKER) }
+    companion object { val SPEAKER = AudioOutput("speaker", Kind.SPEAKER)
+        /** The ones to show settings for; [saved]: the marks of those that have their own. */
+        fun known(saved: Collection<String>) = listOf(SPEAKER) + saved.filter { it != "speaker" && it != "wired" && it != "car" && ':' in it }.map { AudioOutput(it, if (it.startsWith("bt:")) Kind.BLUETOOTH else Kind.WIRED, it.substringAfter(':')) }
+    }
 }
 /** Follows which speaker or headphones Windows plays to, by their names. (Asked every few seconds: Windows tells nobody by itself.) */
 class OutputWatcher(context: Context) {
@@ -25,5 +28,7 @@ class OutputWatcher(context: Context) {
 }
 /** Keeps the computer from going to sleep while something plays or is recorded. */
 class WakeHold(context: Context, private val tag: String) { fun hold(ms: Long) = Windows.awake("hold:$tag", true, ms); fun expire() {}; fun release() = Windows.awake("hold:$tag", false); val held: Boolean get() = false }
+/** (Named by the shared code only.) */
+class PlaybackService
 object RecordingService { fun start(c: Context) {} }
 object PlaybackNotifications { fun describe(c: Context) = "Windows" }

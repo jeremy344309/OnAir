@@ -32,7 +32,7 @@ class Palette private constructor(val swatches: List<Swatch>) {
             fun span(l: List<Int>) = (0..2).map { i -> l.maxOf { ch(it, i) } - l.minOf { ch(it, i) } }
             val boxes = ArrayList<List<Int>>().apply { add(keys) }
             while (boxes.size < most) { val b = boxes.filter { it.size > 1 }.maxByOrNull { l -> span(l).fold(1) { a, s -> a * (s + 1) } } ?: break; val s = span(b); val i = s.indexOf(s.max()); val o = b.sortedBy { ch(it, i) }; val half = o.sumOf { hist[it]!! } / 2; var n = 0; var at = 0; while (at < o.size - 1) { n += hist[o[at]]!!; at++; if (n >= half) break }; boxes -= b; boxes += o.subList(0, at.coerceIn(1, o.size - 1)); boxes += o.subList(at.coerceIn(1, o.size - 1), o.size) }
-            return boxes.map { l -> val n = l.sumOf { hist[it]!! }; fun mean(sh: Int) = l.sumOf { (rgb(it) shr sh and 255).toLong() * hist[it]!! } / n; Swatch(0xFF shl 24 or (mean(16).toInt() shl 16) or (mean(8).toInt() shl 8) or mean(0).toInt(), n) }
+            return boxes.map { l -> val n = l.sumOf { hist[it]!! }; val mean = { sh: Int -> l.sumOf { k -> ((rgb(k) shr sh) and 255).toLong() * hist[k]!! } / n }; Swatch(0xFF shl 24 or (mean(16).toInt() shl 16) or (mean(8).toInt() shl 8) or mean(0).toInt(), n) }
         }
     }
 }

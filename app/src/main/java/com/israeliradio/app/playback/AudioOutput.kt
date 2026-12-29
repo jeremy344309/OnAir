@@ -21,6 +21,8 @@ data class AudioOutput(val key: String, val kind: Kind, val name: String? = null
         val CAR = AudioOutput("car", Kind.CAR)
         /** A car's own Bluetooth can't be told from headphones, so each Bluetooth device is remembered by itself. */
         fun bluetooth(name: String) = AudioOutput("bt:$name", Kind.BLUETOOTH, name)
+        /** The ones to show settings for; [saved]: the marks of those that have their own. */
+        fun known(saved: Collection<String>) = listOf(SPEAKER, WIRED, CAR) + saved.filter { it.startsWith("bt:") }.map { bluetooth(it.removePrefix("bt:")) }
     }
 }
 

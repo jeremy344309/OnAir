@@ -94,7 +94,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
         }
         // Each output keeps its own settings.
         val known = remember(own.keys, now) {
-            (listOf(now, AudioOutput.SPEAKER, AudioOutput.WIRED, AudioOutput.CAR) + own.keys.filter { it.startsWith("bt:") }.map { AudioOutput.bluetooth(it.removePrefix("bt:")) }).distinctBy { it.key }
+            (listOf(now) + AudioOutput.known(own.keys)).distinctBy { it.key }
         }
         Text(
             stringResource(R.string.eq_output_now_fmt, outputName(now)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,

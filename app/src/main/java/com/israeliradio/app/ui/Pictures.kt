@@ -26,3 +26,6 @@ fun coil3.Image.pixels(): Bitmap = toBitmap()
 
 /** The screen's canvas in the form the flat pictures draw on. */
 fun pen(c: androidx.compose.ui.graphics.Canvas): android.graphics.Canvas = c.nativeCanvas
+
+/** A page of its own over everything, to the edges of the screen. */
+fun wholeWindow() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)

@@ -41,15 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 
-enum class Tab(val label: Int, val icon: Int) {
-    FAVORITES(R.string.tab_home, R.drawable.ic_home),
-    BROWSE(R.string.tab_radio, R.drawable.ic_radio),
-    TV(R.string.tab_tv, R.drawable.ic_tv),
-    /** Not a tab any more (the guides are inside Radio and TV). The name stays: a screen Android saved before the update can still hold it. */
-    GUIDE(R.string.tab_guide, R.drawable.ic_guide),
-    LIBRARY(R.string.tab_media, R.drawable.ic_media),
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: PlayerViewModel) {

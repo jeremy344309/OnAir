@@ -133,7 +133,8 @@ class Relay(base: OkHttpClient) {
     /** The pieces have the same numbers and lengths, and are of the kind that can follow each other. */
     private fun fits(a: String, b: String): Boolean {
         if (HlsText.isMaster(b) || a.contains("#EXT-X-MAP") || b.contains("#EXT-X-MAP") || a.contains("#EXT-X-ENDLIST") || a.contains("#EXT-X-BYTERANGE")) return false
-        fun num(t: String, k: String) = Regex("#$k:(\\d+)").find(t)?.groupValues?.get(1)?.toLong(); fun len(t: String) = Regex("#EXTINF:([\\d.]+)").findAll(t).map { it.groupValues[1].toDouble() }.toList()
+        fun num(t: String, k: String) = Regex("#$k:(\\d+)").find(t)?.groupValues?.get(1)?.toLong()
+        fun len(t: String) = Regex("#EXTINF:([\\d.]+)").findAll(t).map { it.groupValues[1].toDouble() }.toList()
         val x = len(a); val y = len(b); val m = num(a, "EXT-X-MEDIA-SEQUENCE") ?: 0; val k = num(b, "EXT-X-MEDIA-SEQUENCE") ?: 0
         if (x.isEmpty() || y.isEmpty() || num(a, "EXT-X-TARGETDURATION") != num(b, "EXT-X-TARGETDURATION") || kotlin.math.abs(m - k) > 1) return false
         val o = (k - m).toInt(); return y.indices.all { i -> x.getOrNull(i + o)?.let { kotlin.math.abs(it - y[i]) < .35 } ?: true } && a.contains("DISCONTINUITY") == b.contains("DISCONTINUITY")

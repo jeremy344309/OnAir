@@ -31,7 +31,7 @@ jobs:
       - name: Save the result
         if: always()
         run: |
-          mkdir -p /tmp/res; { grep -E "^e: |error:" build.log | sed "s#file://$GITHUB_WORKSPACE/windows/##" | cut -c1-420 | head -700; echo ---; grep -E "What went wrong|BUILD |> Task .*FAILED|Could not|FAILURE" -A6 build.log | cut -c1-400 | head -60; echo ---; tail -25 build.log | cut -c1-300; } > /tmp/res/compile.txt || true
+          mkdir -p /tmp/res; { grep -E -A9 "^e: |error:" build.log | grep -vE "^(> Task|w: )" | sed "s#file://$GITHUB_WORKSPACE/windows/##" | cut -c1-420 | head -700; echo ---; grep -E "What went wrong|BUILD |> Task .*FAILED|Could not|FAILURE" -A6 build.log | cut -c1-400 | head -60; echo ---; tail -25 build.log | cut -c1-300; } > /tmp/res/compile.txt || true
           echo "$GITHUB_SHA" > /tmp/res/SOURCE.txt
           git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
           git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add SOURCE.txt compile.txt && git commit -qm "Windows compile ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results

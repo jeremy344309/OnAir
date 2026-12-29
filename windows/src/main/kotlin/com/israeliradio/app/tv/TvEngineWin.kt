@@ -164,7 +164,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     // ------------------------------------------------------------ what the channel offers
     private class Track(val type: String, val id: Int, val lang: String?, val title: String?, val codec: String?, val selected: Boolean, val default: Boolean, val channels: Int?, val rate: Int?, val fps: Float?, val height: Int?, val width: Int?, val bitrate: Int?, val picture: Boolean)
     private fun readTracks(p: Mpv) { p.later { val t = get("track-list") ?: return@later; val l = runCatching { Json.parseToJsonElement(t).jsonArray.map { it.jsonObject }.map(::track) }.getOrDefault(emptyList()); scope.launch(Dispatchers.Main) { if (p === mpv) tracks(p, l.filter { !it.picture }) } } }
-    private fun track(o: JsonObject): Track { fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull; fun i(k: String) = o[k]?.jsonPrimitive?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }; fun b(k: String) = o[k]?.jsonPrimitive?.booleanOrNull == true
+    private fun track(o: JsonObject): Track { 
+        fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull
+        fun i(k: String) = o[k]?.jsonPrimitive?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+        fun b(k: String) = o[k]?.jsonPrimitive?.booleanOrNull == true
         return Track(s("type").orEmpty(), i("id") ?: 0, s("lang"), s("title"), s("codec"), b("selected"), b("default"), i("demux-channel-count") ?: i("audio-channels"), i("demux-samplerate"), o["demux-fps"]?.jsonPrimitive?.doubleOrNull?.toFloat(), i("demux-h"), i("demux-w"), i("hls-bitrate") ?: i("demux-bitrate"), b("image") || b("albumart")) }
     private var offered = ""
     private fun tracks(p: Mpv, l: List<Track>) {

@@ -241,7 +241,7 @@ class RadioPlayer(private val context: Context, private val c: AppContainer, pri
             val long = pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000L; pausedAt = 0
             if (st != null && followSongs(st)) trackSongs(st)
             if (items.isNotEmpty() && (error != null || feed == null && opening?.isActive != true || long && st?.isOnDemand != true)) open(if (st?.isOnDemand == true) currentPosition else 0)
-            else if (qualityWaits != null && st?.id == qualityWaits) retune(st)
+            else if (st != null && qualityWaits != null && st.id == qualityWaits) retune(st)
             qualityWaits = null; Diag.event(context, "playing ${st?.id?.let { if (Positions.isOwn(it)) "a file of yours" else it } ?: ""}")
             runCatching { c.music.setPlaying(isPlaying && (st?.kind == null || st.kind == LocalFiles.KIND)) }
         } else {

@@ -30,3 +30,5 @@ class OwnDrawingFetcher(private val d: OwnDrawing) : coil3.fetch.Fetcher {
 }
 
 fun pen(c: androidx.compose.ui.graphics.Canvas): android.graphics.Canvas = android.graphics.Canvas(c.nativeCanvas)
+
+fun wholeWindow() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)

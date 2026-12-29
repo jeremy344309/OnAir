@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,14 +66,6 @@ import com.israeliradio.app.tv.TvProgram
 import com.israeliradio.app.tv.TvRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** The remote's keys, before anything on the screen sees them; the newest screen is asked first. */
-class BoxKeys {
-    private val handlers = ArrayList<(KeyEvent) -> Boolean>()
-    fun push(h: (KeyEvent) -> Boolean) { handlers += h }
-    fun pop(h: (KeyEvent) -> Boolean) { handlers -= h }
-    fun dispatch(e: KeyEvent): Boolean = handlers.lastOrNull()?.invoke(e) == true
-}
 
 private enum class BoxSection(val label: Int, val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_home), RADIO(R.string.tab_radio, R.drawable.ic_radio), TV(R.string.tab_tv, R.drawable.ic_tv),

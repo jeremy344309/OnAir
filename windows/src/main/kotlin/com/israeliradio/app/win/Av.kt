@@ -23,7 +23,7 @@ import java.io.IOException
 /** What went wrong with a stream or a file. [http] is the server's answer, when that was the trouble. */
 class AvException(message: String, val code: Int, val http: Int? = null) : IOException(message) {
     val ended: Boolean get() = code == avutil.AVERROR_EOF
-    val noConnection: Boolean get() = http == null && (code == avutil.AVERROR_EIO() || code == avutil.AVERROR_ETIMEDOUT() || CONNECTION.any { it in message.orEmpty().lowercase() })
+    val noConnection: Boolean get() = http == null && (code == avutil.AVERROR_EIO() || code == -110 || code == -138 || code == -10060 || CONNECTION.any { it in message.orEmpty().lowercase() })
     /** The server says no; asking again wouldn't be right. */
     val refused: Boolean get() = http == 401 || http == 403 || http == 451
     private companion object { val CONNECTION = listOf("connection", "network", "unreachable", "host", "timed out", "resolve", "i/o error", "10060", "10061") }
@@ -161,7 +161,7 @@ class AvInput(val link: String, private val options: Map<String, String> = empty
                 val r = avcodec.avcodec_receive_frame(x, frame)
                 if (r == 0) {
                     // (A picture that begins in the middle is broken: the next whole one.)
-                    if (frame.flags() and avutil.AV_FRAME_FLAG_CORRUPT != 0 && tries < 400) { avutil.av_frame_unref(frame); continue }
+                    if (frame.flags() and 1 != 0 && tries < 400) { avutil.av_frame_unref(frame); continue }
                     try { return dots(w) } finally { avutil.av_frame_unref(frame) }
                 }
                 if (r == avutil.AVERROR_EOF || end && r < 0) return null

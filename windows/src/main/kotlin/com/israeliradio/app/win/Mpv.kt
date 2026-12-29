@@ -65,7 +65,6 @@ class Mpv(private val options: Map<String, String>) {
         val api = text("sw"); val p = params(1L to api); val r = PointerByReference(); val c = lib.mpv_render_context_create(r, h, p); check(c >= 0) { "no picture: ${lib.mpv_error_string(c)}" }; ctx = r.value
         lib.mpv_render_context_set_update_callback(r.value, update, null)
         Thread({ events() }, "tv-events").apply { isDaemon = true; start() }
-        painter.start()
     }
     private fun text(s: String) = Memory(s.length + 1L).apply { setString(0, s, "UTF-8") }
     /** (Pairs of a number and an address, ended by zeros, as the library wants them.) */
@@ -116,6 +115,7 @@ class Mpv(private val options: Map<String, String>) {
         picture(null); ctx?.let { lib.mpv_render_context_free(it) }; ctx = null; gone.release()
     }, "tv-picture").apply { isDaemon = true; priority = 7 }
     private val gone = Semaphore(0)
+    init { painter.start() }
 
     fun close() {
         if (over) return; onEnd = {}; onLoaded = {}; onRestart = {}

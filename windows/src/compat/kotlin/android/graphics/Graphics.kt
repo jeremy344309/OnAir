@@ -2,7 +2,6 @@ package android.graphics
 
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PaintStrokeJoin
@@ -86,11 +85,11 @@ object BitmapFactory {
     }.getOrNull()
 }
 
-open class Shader internal constructor(internal val sk: org.jetbrains.skia.Shader) { enum class TileMode(internal val sk: FilterTileMode) { CLAMP(FilterTileMode.CLAMP), REPEAT(FilterTileMode.REPEAT), MIRROR(FilterTileMode.MIRROR) } }
-class LinearGradient(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(org.jetbrains.skia.Shader.makeLinearGradient(x0, y0, x1, y1, colors, at, org.jetbrains.skia.GradientStyle.DEFAULT.withTileMode(tile.sk))) {
+open class Shader internal constructor(internal val sk: org.jetbrains.skia.Shader) { enum class TileMode(internal val sk: androidx.compose.ui.graphics.TileMode) { CLAMP(androidx.compose.ui.graphics.TileMode.Clamp), REPEAT(androidx.compose.ui.graphics.TileMode.Repeated), MIRROR(androidx.compose.ui.graphics.TileMode.Mirror) } }
+class LinearGradient(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(androidx.compose.ui.graphics.LinearGradientShader(androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), colors.map { androidx.compose.ui.graphics.Color(it) }, at?.toList(), tile.sk)) {
     constructor(x0: Float, y0: Float, x1: Float, y1: Float, a: Int, b: Int, tile: TileMode) : this(x0, y0, x1, y1, intArrayOf(a, b), null, tile)
 }
-class RadialGradient(x: Float, y: Float, r: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(org.jetbrains.skia.Shader.makeRadialGradient(x, y, r, colors, at, org.jetbrains.skia.GradientStyle.DEFAULT.withTileMode(tile.sk)))
+class RadialGradient(x: Float, y: Float, r: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(androidx.compose.ui.graphics.RadialGradientShader(androidx.compose.ui.geometry.Offset(x, y), r, colors.map { androidx.compose.ui.graphics.Color(it) }, at?.toList(), tile.sk))
 
 class Typeface internal constructor(internal val sk: org.jetbrains.skia.Typeface?, internal val bold: Boolean = false) {
     companion object {

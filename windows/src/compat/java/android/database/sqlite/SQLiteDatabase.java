@@ -20,6 +20,7 @@ public class SQLiteDatabase implements java.io.Closeable {
     }
     private Connection open() { try { Class.forName("org.sqlite.JDBC"); Connection c = DriverManager.getConnection("jdbc:sqlite:" + file.getAbsolutePath()); try (Statement s = c.createStatement()) { s.execute("PRAGMA busy_timeout=8000"); } return c; } catch (Exception e) { throw new android.database.SQLException(String.valueOf(e.getMessage()), e); } }
     void writing(Runnable r) { lock.lock(); try { r.run(); } finally { lock.unlock(); } }
+    public boolean enableWriteAheadLogging() { return true; }
     public int getVersion() { return (int) one("PRAGMA user_version"); }
     private long one(String q) { long[] v = { 0 }; writing(() -> run(() -> { try (Statement s = write.createStatement(); ResultSet r = s.executeQuery(q)) { if (r.next()) v[0] = r.getLong(1); } })); return v[0]; }
     public void setVersion(int v) { execSQL("PRAGMA user_version = " + v); }

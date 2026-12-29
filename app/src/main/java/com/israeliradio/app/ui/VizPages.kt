@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -67,11 +66,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.container
@@ -142,7 +139,7 @@ internal var vizFull by androidx.compose.runtime.mutableStateOf(false)
  * tap shows the buttons, Back closes it. The screen stays on meanwhile.
  */
 @Composable
-fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, wholeWindow()) {
     val ctx = LocalContext.current; val box = LocalBox.current; val view = LocalView.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val style = VizMarker.working(ctx, chosen); val player by vm.ui.collectAsStateWithLifecycle(); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val still = rememberStill(); val cover = rememberNowCover(vm); val he = isHebrew()
     val song = np?.takeIf { it.stationId == player.station?.id }?.song
     DisposableEffect(Unit) {
