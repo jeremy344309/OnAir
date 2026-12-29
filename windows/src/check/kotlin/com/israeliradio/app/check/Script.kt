@@ -11,7 +11,7 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
     private val c = app.container
     private fun part(name: String, f: () -> Unit) { if (only.isNotEmpty() && name !in only) return; t.say("== $name"); runCatching(f).onFailure { t.bad++; t.say("PROBLEM  $name stopped: ${it.stackTraceToString().take(1_500)}") } }
     fun run() {
-        Thread.sleep(3_000); t.shot("home"); part("radio", ::radio); part("pages", ::pages); part("files", ::files); part("tv", ::tv); part("hebrew", ::hebrew); part("looks", ::looks)
+        Thread.sleep(3_000); t.shot("home"); part("radio", ::radio); part("pages", ::pages); part("files", ::files); part("map", ::map); part("tv", ::tv); part("hebrew", ::hebrew); part("looks", ::looks)
         val m = Runtime.getRuntime().let { r -> System.gc(); Thread.sleep(500); (r.totalMemory() - r.freeMemory()) shr 20 }; t.say("memory in use by the program: $m MB")
     }
     private fun radio() {
@@ -24,6 +24,10 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
     }
     private fun pages() {
         for (p in listOf(Place.RADIO, Place.MEDIA, Place.SEARCH, Place.SETTINGS, Place.GUIDE, Place.TV)) { t.go(p); Thread.sleep(900); t.shot("page-${p.name.lowercase()}") }
+    }
+    private fun map() {
+        t.go(Place.RADIO); t.press("Radio map"); Thread.sleep(12_000); t.shot("map"); t.say("map: ${t.ui { com.israeliradio.app.ui.MapEyes.now }}")
+        for ((n, l) in listOf("israel" to Triple(34.9, 31.8, 7.2), "town" to Triple(34.78, 32.08, 12.6), "europe" to Triple(9.0, 48.0, 4.6))) { t.ui { com.israeliradio.app.ui.MapEyes.look?.invoke(l.first, l.second, l.third) }; Thread.sleep(6_000); t.shot("map-$n"); t.say("map $n: ${t.ui { com.israeliradio.app.ui.MapEyes.now }}") }
     }
     private fun files() {
         val dir = File(System.getProperty("java.io.tmpdir"), "onair-songs/Harbor Songs").apply { mkdirs() }; Media.song(File(dir, "01 - Low Tide.mp3"), "Low Tide", "The Made Ups"); Media.song(File(dir, "02 - High Tide.flac"), "High Tide", "The Made Ups"); File(dir, "01 - Low Tide.lrc").writeText("[00:01.00]First words of a test\n[00:06.00]Second words of a test\n[00:12.00]Third words of a test\n")

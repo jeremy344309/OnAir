@@ -57,6 +57,7 @@ class Bitmap internal constructor(internal val sk: org.jetbrains.skia.Bitmap) {
         val img = org.jetbrains.skia.Image.makeRaster(plain(w, h), b.array(), w * 4); try { org.jetbrains.skia.Canvas(sk).use { c -> org.jetbrains.skia.Paint().use { p -> p.blendMode = org.jetbrains.skia.BlendMode.SRC; c.drawImage(img, x.toFloat(), y.toFloat(), p) } } } finally { img.close() }
     }
     fun eraseColor(c: Int) { sk.erase(c) }
+    fun image(): org.jetbrains.skia.Image = org.jetbrains.skia.Image.makeFromBitmap(sk)
     private var gone = false; val isRecycled: Boolean get() = gone
     /** (Its memory goes by itself: something may still be drawing it.) */
     fun recycle() { gone = true }

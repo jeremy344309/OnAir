@@ -57,4 +57,7 @@
     <string name="close_ask_text">OnAir can stay next to the clock and go on playing. You can change this later in Settings, This computer.</string>
     <string name="close_keep">Keep playing (recommended)</string>
     <string name="close_quit">Close and stop</string>
+    <string name="map_nearer">Closer</string>
+    <string name="map_farther">Farther away</string>
+    <string name="map_whole">The whole world</string>
 </resources>

@@ -57,4 +57,7 @@
     <string name="close_ask_text">OnAir יכול להישאר ליד השעון ולהמשיך לנגן. אפשר לשנות אחר כך בהגדרות, המחשב הזה.</string>
     <string name="close_keep">להמשיך לנגן (מומלץ)</string>
     <string name="close_quit">לסגור ולעצור</string>
+    <string name="map_nearer">להתקרב</string>
+    <string name="map_farther">להתרחק</string>
+    <string name="map_whole">כל העולם</string>
 </resources>
