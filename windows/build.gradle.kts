@@ -71,7 +71,8 @@ val testSite by tasks.registering(Sync::class) { from("../app/src/androidTest/ja
 val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", testSite); compileClasspath += sourceSets.main.get().output; runtimeClasspath += sourceSets.main.get().output }
 configurations["checkImplementation"].extendsFrom(configurations["implementation"]); configurations["checkRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
 tasks.register<JavaExec>("tryOut") {
-    classpath = check.runtimeClasspath; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
+    // (The tests make their sounds with the FFmpeg program, which needs its libraries beside it.)
+    classpath = check.runtimeClasspath.filter { !it.name.startsWith("libraries") } + configurations["heavy"]; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
     jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}", "-Donair.moves=1")
     // (Only what the installed program has. The tests' own small server needs nothing more.)
     if (onWindows) jvmArgs("--limit-modules", parts.joinToString(","))
