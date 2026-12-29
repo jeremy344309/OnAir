@@ -20,7 +20,7 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
         val s0 = speaker.samples; Thread.sleep(6_000); val s1 = speaker.samples; t.check("sound comes out as fast as it is heard", (s1 - s0) / 44_100.0 in 5.2..6.9, "${(s1 - s0) / 44_100.0} s in 6 s"); t.check("it can be heard", speaker.loud > 300, "loudness ${speaker.loud.toInt()}"); t.check("without gaps", speaker.gaps == 0, "${speaker.gaps} gaps, ${speaker.jumps} clicks")
         t.go(Place.HOME); t.shot("home-playing"); t.say("stream: ${t.ui { t.vm.streamInfo.value }}")
         t.ui { t.vm.togglePlay() }; Thread.sleep(600); t.check("pause is silence", speaker.held); t.ui { t.vm.togglePlay() }; Thread.sleep(800); t.check("and it goes on", !speaker.held && t.ui { t.vm.ui.value.playing })
-        t.check("the music is looked at", t.until(40.0) { t.vm.music.value.summary != null || t.vm.music.value.kind != com.israeliradio.app.analysis.SoundKind.UNKNOWN }, t.ui { t.vm.music.value.toString().take(300) })
+        t.check("the music is looked at", t.until(40.0) { t.vm.music.value.kind == com.israeliradio.app.analysis.SoundKind.MUSIC }, t.ui { t.vm.music.value.toString().take(300) })
         t.ui { c.karaoke.open() }; t.check("karaoke begins", t.until(30.0) { c.karaoke.phase.value == com.israeliradio.app.playback.Karaoke.Phase.ON }, "${c.karaoke.phase.value}, ${c.karaoke.lately} ms a piece"); val g = speaker.gaps; Thread.sleep(5_000); t.check("karaoke without gaps", speaker.gaps - g <= 1, "${speaker.gaps - g}"); t.ui { c.karaoke.close() }
     }
     private fun pages() {
