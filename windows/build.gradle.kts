@@ -92,8 +92,8 @@ dependencies {
     implementation("org.bytedeco:javacpp:1.5.12"); implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12")
     runtimeOnly("org.bytedeco:javacpp:1.5.12:$os-x86_64"); runtimeOnly("org.bytedeco:ffmpeg:7.1.1-1.5.12:$os-x86_64")
     implementation("dev.nucleusframework:nucleus.media-control:3.0.9")
-    val gl = "3.3.6"; implementation("org.lwjgl:lwjgl:$gl"); implementation("org.lwjgl:lwjgl-glfw:$gl"); implementation("org.lwjgl:lwjgl-opengl:$gl")
-    for (m in listOf("lwjgl", "lwjgl-glfw", "lwjgl-opengl")) runtimeOnly("org.lwjgl:$m:$gl:natives-$os")
+    val gl = "3.3.6"; implementation("org.lwjgl:lwjgl:$gl"); implementation("org.lwjgl:lwjgl-egl:$gl"); implementation("org.lwjgl:lwjgl-opengles:$gl")
+    for (m in listOf("lwjgl", "lwjgl-opengles")) runtimeOnly("org.lwjgl:$m:$gl:natives-$os")
     testImplementation("junit:junit:4.13.2"); testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
 
