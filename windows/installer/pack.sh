@@ -7,8 +7,11 @@ app=build/compose/binaries/main/app/OnAir; test -f $app/OnAir.exe
 # Java's own classes, ready to use: the app starts faster, and after its first closing (start.jsa) faster still.
 cp "$JAVA_HOME/bin/java.exe" $app/runtime/bin/; $app/runtime/bin/java -Xshare:dump | tail -2; rm $app/runtime/bin/java.exe; ls -la $app/runtime/bin/server/
 # Started and closed once here, so that also the first start at home is a quick one.
-APPDATA="$(cygpath -w "$(mktemp -d)")" LOCALAPPDATA="$(cygpath -w "$(mktemp -d)")" $app/OnAir.exe & sleep 25; taskkill //IM OnAir.exe | head -3 || true; for i in $(seq 40); do tasklist | grep -qi "^OnAir.exe" || break; sleep 1; done; taskkill //F //IM OnAir.exe 2>/dev/null || true; ls -la $app/app/start.jsa || echo "no start.jsa"
- mkdir -p "$app/licenses" && cp installer/licenses/* "$app/licenses/"; cp beside/common/native/ANGLE-LICENSE.txt "$app/licenses/ANGLE.txt"
+export ONAIR_EXE="$(cygpath -wa $app/OnAir.exe)"; APPDATA="$(cygpath -w "$(mktemp -d)")" LOCALAPPDATA="$(cygpath -w "$(mktemp -d)")" powershell -NoProfile -Command '
+  Start-Process $env:ONAIR_EXE; for ($i = 0; $i -lt 90; $i++) { Start-Sleep 1; $p = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }; if ($p) { break } }
+  Start-Sleep 20; $p.CloseMainWindow(); $p.WaitForExit(90000); Start-Sleep 2; Get-Process OnAir -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0'
+ls -la $app/app/start.jsa || echo "no start.jsa"
+mkdir -p "$app/licenses" && cp installer/licenses/* "$app/licenses/"; cp beside/common/native/ANGLE-LICENSE.txt "$app/licenses/ANGLE.txt"
 iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; [ -f "$iscc" ] || choco install innosetup -y --no-progress | tail -3
 "$iscc" //Qp "//DVersion=$VERSION_NAME" "//DSource=$(cygpath -wa $app)" "//DOut=$(cygpath -wa build)" installer/OnAir.iss
 ls -la build/OnAir-Setup.exe; du -sm $app/* ; ls -laS $app/app | head -30
