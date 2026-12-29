@@ -126,7 +126,7 @@ open class Paint(flags: Int = 0) {
     private fun <T> font(what: (org.jetbrains.skia.Font) -> T): T { val f = org.jetbrains.skia.Font((typeface ?: Typeface.DEFAULT).sk, textSize); try { return what(f) } finally { f.close() } }
     fun ascent(): Float = font { it.metrics.ascent }
     fun descent(): Float = font { it.metrics.descent }
-    fun hasGlyph(s: String): Boolean = font { f -> f.getStringGlyphs(s).none { it.toInt() == 0 } } || s.codePoints().allMatch { cp -> org.jetbrains.skia.FontMgr.default.matchFamilyStyleCharacter(null, org.jetbrains.skia.FontStyle.NORMAL, null, cp) != null } && s.codePoints().noneMatch { it in 0x1F1E6..0x1F1FF }
+    fun hasGlyph(s: String): Boolean = font { f -> f.getStringGlyphs(s).none { it.toInt() == 0 } } || s.codePoints().allMatch { cp -> org.jetbrains.skia.FontMgr.default.matchFamilyStyleCharacter(null, org.jetbrains.skia.FontStyle.NORMAL, null, cp) != null } && s.codePoints().noneMatch { it in 0x1F1E6..0x1F1FF } || com.israeliradio.app.desk.Flags.find(s)?.let { com.israeliradio.app.desk.Flags.at(it.second) >= 0 } == true
     /** The words laid out: right-to-left letters, signs from other typefaces. */
     internal fun laid(t: String): Paragraph {
         val face = typeface ?: Typeface.DEFAULT; val ts = TextStyle().apply { fontSize = textSize; foreground = sk(); face.sk?.let { fontFamilies = arrayOf(Typeface.name(it)) }; if (face.bold) fontStyle = org.jetbrains.skia.FontStyle.BOLD }
@@ -167,5 +167,12 @@ class Canvas(private val c: org.jetbrains.skia.Canvas) {
     fun drawBitmap(b: Bitmap, x: Float, y: Float, p: Paint?) = put(b, org.jetbrains.skia.Rect.makeWH(b.width.toFloat(), b.height.toFloat()), org.jetbrains.skia.Rect.makeXYWH(x, y, b.width.toFloat(), b.height.toFloat()), p)
     fun drawBitmap(b: Bitmap, s: Rect?, d: RectF, p: Paint?) = put(b, s?.let { org.jetbrains.skia.Rect.makeLTRB(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) } ?: org.jetbrains.skia.Rect.makeWH(b.width.toFloat(), b.height.toFloat()), org.jetbrains.skia.Rect.makeLTRB(d.left, d.top, d.right, d.bottom), p)
     fun drawBitmap(b: Bitmap, s: Rect?, d: Rect, p: Paint?) = drawBitmap(b, s, RectF(d.left.toFloat(), d.top.toFloat(), d.right.toFloat(), d.bottom.toFloat()), p)
-    fun drawText(t: String, x: Float, y: Float, p: Paint) { if (t.isEmpty()) return; val l = p.laid(t); try { val w = l.maxIntrinsicWidth; val left = when (p.textAlign) { Paint.Align.LEFT -> x; Paint.Align.CENTER -> x - w / 2; Paint.Align.RIGHT -> x - w }; l.layout(w + 2f); l.paint(c, left, y - l.alphabeticBaseline) } finally { l.close() } }
+    /** (Windows' letters have no flags of countries: those are pictures.) */
+    private fun flagged(t: String, x: Float, y: Float, p: Paint): Boolean {
+        val f = com.israeliradio.app.desk.Flags; val (at, land) = f.find(t) ?: return false; val i = f.at(land); if (i < 0) return false; val before = t.substring(0, at).trimEnd(); val after = t.substring(at + 4).trimStart(); val h = p.textSize * .92f; val fw = h * 4 / 3; val gap = p.textSize * .35f
+        fun wide(s: String): Float { if (s.isEmpty()) return 0f; val l = p.laid(s); try { return l.maxIntrinsicWidth } finally { l.close() } }
+        val a = wide(before); val b = wide(after); val w = a + (if (a > 0) gap else 0f) + fw + (if (b > 0) gap else 0f) + b; val left = when (p.textAlign) { Paint.Align.LEFT -> x; Paint.Align.CENTER -> x - w / 2; Paint.Align.RIGHT -> x - w }; val was = p.textAlign; p.textAlign = Paint.Align.LEFT
+        if (a > 0) drawText(before, left, y, p); val fx = left + a + if (a > 0) gap else 0f; c.drawImageRect(f.sheet, f.box(i), org.jetbrains.skia.Rect.makeXYWH(fx, y - h * .84f, fw, h), org.jetbrains.skia.SamplingMode.LINEAR, null, true); if (b > 0) drawText(after, fx + fw + gap, y, p); p.textAlign = was; return true
+    }
+    fun drawText(t: String, x: Float, y: Float, p: Paint) { if (t.isEmpty() || '\uD83C' in t && flagged(t, x, y, p)) return; val l = p.laid(t); try { val w = l.maxIntrinsicWidth; val left = when (p.textAlign) { Paint.Align.LEFT -> x; Paint.Align.CENTER -> x - w / 2; Paint.Align.RIGHT -> x - w }; l.layout(w + 2f); l.paint(c, left, y - l.alphabeticBaseline) } finally { l.close() } }
 }

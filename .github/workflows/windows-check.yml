@@ -141,13 +141,14 @@ jobs:
           mkdir -p res; set -o pipefail; bash windows/installer/pack.sh 2>&1 | tee res/pack.txt
       - name: Install it, start it, update it, remove it
         shell: pwsh
+        timeout-minutes: 8
         run: |
           $ErrorActionPreference = 'Continue'; Set-DisplayResolution -Width 1600 -Height 900 -Force
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           function Shot($n) { $b = New-Object Drawing.Bitmap 1600,900; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd\res\$n.png"); $g.Dispose() }
           function Say($t) { Write-Host $t; Add-Content res\report.txt $t }
           $exe = "$env:LOCALAPPDATA\Programs\OnAir\OnAir.exe"
-          $t = Measure-Command { Start-Process -Wait windows\build\OnAir-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }; Say ("installed in {0:n0} s, there: {1}, {2:n0} MB" -f $t.TotalSeconds, (Test-Path $exe), ((Get-ChildItem (Split-Path $exe) -Recurse | Measure-Object Length -Sum).Sum/1MB))
+          $t = Measure-Command { (Start-Process -PassThru windows\build\OnAir-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART').WaitForExit(120000) }; Say ("installed in {0:n0} s, there: {1}, {2:n0} MB" -f $t.TotalSeconds, (Test-Path $exe), ((Get-ChildItem (Split-Path $exe) -Recurse | Measure-Object Length -Sum).Sum/1MB))
           foreach ($round in 1..3) {
             $w = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; $seen = $false
             while ($w.Elapsed.TotalSeconds -lt 60) { $q = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }; if ($q) { $seen = $true; break }; Start-Sleep -Milliseconds 100 }
@@ -157,12 +158,12 @@ jobs:
             if ($round -lt 3) { Get-Process OnAir | ForEach-Object { $_.CloseMainWindow() | Out-Null }; $c = [Diagnostics.Stopwatch]::StartNew(); while ((Get-Process OnAir -ErrorAction SilentlyContinue) -and $c.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }; Say ("  closed after {0:n1} s" -f $c.Elapsed.TotalSeconds) }
           }
           # The update way: the installer over the running app, which must close it, replace it and open it again.
-          $before = (Get-Process OnAir | Select-Object -First 1).Id; Start-Process -Wait windows\build\OnAir-Setup.exe '/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /OPEN=1'; Start-Sleep 14; $now = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          $before = (Get-Process OnAir | Select-Object -First 1).Id; $u = Start-Process -PassThru windows\build\OnAir-Setup.exe '/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /OPEN=1'; $u.WaitForExit(90000) | Out-Null; Start-Sleep 14; $now = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
           Say ("updated over itself: runs again {0}, a new one {1}" -f [bool]$now, ($now.Id -ne $before)); Shot "updated"
           Get-Process OnAir -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           Get-ChildItem "$env:APPDATA\OnAir" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Say $_.FullName }
           Get-ChildItem "$env:APPDATA\OnAir" -Recurse -Depth 2 | Select-Object -First 40 | ForEach-Object { Say ("  " + $_.FullName.Replace($env:APPDATA,'')) }
-          Start-Process -Wait "$env:LOCALAPPDATA\Programs\OnAir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES'; Start-Sleep 3; Say ("removed: {0}; your data stays: {1}" -f (-not (Test-Path $exe)), (Test-Path "$env:APPDATA\OnAir"))
+          $u = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\OnAir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES'; $u.WaitForExit(60000) | Out-Null; Start-Sleep 5; Say ("removed: {0}; your data stays: {1}" -f (-not (Test-Path $exe)), (Test-Path "$env:APPDATA\OnAir"))
           exit 0
       - name: Save the result
         if: always()

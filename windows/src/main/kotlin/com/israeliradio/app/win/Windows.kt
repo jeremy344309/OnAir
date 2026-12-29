@@ -45,7 +45,7 @@ object Windows {
     /** The accent color as 0xRRGGBB. */
     fun accent(): Int? = number(WinReg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\DWM", "AccentColor")?.let { v -> (v and 0xFF shl 16) or (v and 0xFF00) or (v shr 16 and 0xFF) }
     /** Settings → Accessibility → "Animation effects" is off. */
-    fun still(): Boolean = if (!here) false else runCatching { val m = Memory(4); m.setInt(0, 1); Function.getFunction("user32", "SystemParametersInfoW").invokeInt(arrayOf<Any?>(0x1042, 0, m, 0)); m.getInt(0) == 0 }.getOrDefault(false)
+    fun still(): Boolean = if (!here || System.getProperty("onair.moves") != null) false else runCatching { val m = Memory(4); m.setInt(0, 1); Function.getFunction("user32", "SystemParametersInfoW").invokeInt(arrayOf<Any?>(0x1042, 0, m, 0)); m.getInt(0) == 0 }.getOrDefault(false)
     fun saving(): Boolean = if (!here) false else runCatching { val s = Memory(12); Function.getFunction("kernel32", "GetSystemPowerStatus").invokeInt(arrayOf<Any?>(s)); s.getByte(4).toInt() == 1 }.getOrDefault(false)
     /** The title bar takes the app's color (Windows 11) or at least its darkness (Windows 10). */
     fun titleBar(w: java.awt.Window, dark: Boolean, color: Int) { if (!here) return; runCatching {

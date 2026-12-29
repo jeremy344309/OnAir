@@ -35,7 +35,7 @@ class AppContainer(context: Context) {
     suspend fun orSay(work: suspend () -> Unit) { try { work() } catch (e: java.io.IOException) { com.israeliradio.app.data.SaveTrouble.say(app, "TV settings", e) } }
     private val ScheduleBrowserUa = com.israeliradio.app.schedule.ScheduleRepository.BROWSER_UA
     /** For stream servers and stations' sites. */
-    val userAgent = "OnAir/${BuildConfig.VERSION_NAME} (Android)"
+    val userAgent = "OnAir/${BuildConfig.VERSION_NAME} (${if (Here.COMPUTER) "Windows" else "Android"})"
     /** For databases that ask apps to say who they are and how to reach them (MusicBrainz's form). */
     val contactAgent = "OnAir/${BuildConfig.VERSION_NAME} ( ${BuildConfig.PROJECT_URL} )"
     /** Set by the playback service; exposed for diagnostics. */

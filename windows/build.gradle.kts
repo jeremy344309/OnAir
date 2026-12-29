@@ -70,7 +70,7 @@ val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", testSite);
 configurations["checkImplementation"].extendsFrom(configurations["implementation"]); configurations["checkRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
 tasks.register<JavaExec>("tryOut") {
     classpath = check.runtimeClasspath; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
-    jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}")
+    jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}", "-Donair.moves=1")
 }
 tasks.named("compileKotlin") { dependsOn(shared, words) }; tasks.named("compileJava") { dependsOn(shared, words) }; tasks.named<ProcessResources>("processResources") { dependsOn(words, data); duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
 

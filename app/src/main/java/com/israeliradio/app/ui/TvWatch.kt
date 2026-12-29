@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -249,6 +250,7 @@ private fun MoreFrom(ch: TvChannel, onPlay: (TvChannel, List<TvChannel>) -> Unit
     val list = remember(same, i) { (same.drop(i + 1) + same.take(i.coerceAtLeast(0))).filter { it.id != ch.id }.take(24) }
     if (list.isEmpty()) return
     Text(if (ch.country != null) stringResource(R.string.more_from_fmt, placeName(ch.country)) else stringResource(R.string.more_channels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp))
+    if (Here.COMPUTER) { for (x in list.take(14)) key(x.id) { TvRow(x, false, nowNext[x.id]?.first, now, false, Modifier.padding(horizontal = 8.dp)) { onPlay(x, same) } }; return }
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list, key = { it.id }) { x -> TvCard(x, nowNext[x.id]?.first, now, 136.dp) { onPlay(x, same) } } }
 }
 
