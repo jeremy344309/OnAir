@@ -89,6 +89,7 @@ open class Shader internal constructor(internal val sk: org.jetbrains.skia.Shade
 class LinearGradient(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(androidx.compose.ui.graphics.LinearGradientShader(androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), colors.map { androidx.compose.ui.graphics.Color(it) }, at?.toList(), tile.sk)) {
     constructor(x0: Float, y0: Float, x1: Float, y1: Float, a: Int, b: Int, tile: TileMode) : this(x0, y0, x1, y1, intArrayOf(a, b), null, tile)
 }
+private fun look() { org.jetbrains.skia.Shader.makeLinearGradient(1); androidx.compose.ui.graphics.LinearGradientShader(androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Zero, emptyList(), null).skiaShader }
 class RadialGradient(x: Float, y: Float, r: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(androidx.compose.ui.graphics.RadialGradientShader(androidx.compose.ui.geometry.Offset(x, y), r, colors.map { androidx.compose.ui.graphics.Color(it) }, at?.toList(), tile.sk))
 
 class Typeface internal constructor(internal val sk: org.jetbrains.skia.Typeface?, internal val bold: Boolean = false) {

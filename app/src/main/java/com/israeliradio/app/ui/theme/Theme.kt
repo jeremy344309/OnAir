@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
@@ -103,21 +102,21 @@ val LocalOnAirStyle = staticCompositionLocalOf { styleFor(Look.WALLPAPER, false)
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun variable(res: Int, vararg weights: Int) = FontFamily(
-    weights.map { w -> Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
+    weights.map { w -> appFont(res, FontWeight(w), FontVariation.Settings(FontVariation.weight(w))) },
 )
 private val Rubik by lazy { variable(R.font.rubik_variable, 400, 500, 600, 700, 800) }
 private val Assistant by lazy { variable(R.font.assistant_variable, 400, 600, 700, 800) }
 private val PlexHebrew by lazy {
     FontFamily(
-        Font(R.font.plex_hebrew_regular, FontWeight.Normal),
-        Font(R.font.plex_hebrew_medium, FontWeight.Medium),
-        Font(R.font.plex_hebrew_medium, FontWeight.SemiBold),
-        Font(R.font.plex_hebrew_bold, FontWeight.Bold),
+        appFont(R.font.plex_hebrew_regular, FontWeight.Normal),
+        appFont(R.font.plex_hebrew_medium, FontWeight.Medium),
+        appFont(R.font.plex_hebrew_medium, FontWeight.SemiBold),
+        appFont(R.font.plex_hebrew_bold, FontWeight.Bold),
     )
 }
-private val PlexMono by lazy { FontFamily(Font(R.font.plex_mono_medium, FontWeight.Medium)) }
-private val SecularOne by lazy { FontFamily(Font(R.font.secular_one, FontWeight.Normal), Font(R.font.secular_one, FontWeight.Bold)) }
-private val VarelaRound by lazy { FontFamily(Font(R.font.varela_round, FontWeight.Normal), Font(R.font.varela_round, FontWeight.Bold)) }
+private val PlexMono by lazy { FontFamily(appFont(R.font.plex_mono_medium, FontWeight.Medium)) }
+private val SecularOne by lazy { FontFamily(appFont(R.font.secular_one, FontWeight.Normal), appFont(R.font.secular_one, FontWeight.Bold)) }
+private val VarelaRound by lazy { FontFamily(appFont(R.font.varela_round, FontWeight.Normal), appFont(R.font.varela_round, FontWeight.Bold)) }
 
 // ---------------------------------------------------------------- colours
 
