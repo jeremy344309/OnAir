@@ -71,8 +71,10 @@ jobs:
       # OpenGL ES on Direct3D (Google's ANGLE, BSD licence), as Electron ships it: works also where the graphics driver has no good OpenGL.
       - name: ANGLE
         run: |
-          v=45.8.2; f=electron-v$v-win32-x64.zip; b=https://github.com/electron/electron/releases/download/v$v
-          mkdir /tmp/e && cd /tmp/e && curl -fsSLO $b/$f && curl -fsSLO $b/SHASUMS256.txt && grep "[ *]$f\$" SHASUMS256.txt | sha256sum -c && unzip -q $f libEGL.dll libGLESv2.dll LICENSES.chromium.html
+          mkdir /tmp/e && cd /tmp/e; for v in 44.13.3 43.10.1 42.11.18 41.10.7 40.10.6 39.8.10 38.8.6 37.10.3 36.9.5; do
+            f=electron-v$v-win32-x64.zip; b=https://github.com/electron/electron/releases/download/v$v
+            curl -fsSLo $f $b/$f && curl -fsSLo SUMS $b/SHASUMS256.txt && grep "[ *]$f\$" SUMS | sha256sum -c
+            if unzip -l $f | grep -q ' libGLESv2.dll'; then unzip -q $f libEGL.dll libGLESv2.dll LICENSES.chromium.html; break; fi; rm $f; done; test -f libGLESv2.dll
           python3 - <<'PY'
           import re,html
           t=open('LICENSES.chromium.html',encoding='utf8').read(); i=t.index('>ANGLE<'); m=re.search(r'<pre>(.*?)</pre>',t[i:],re.S); open('ANGLE-LICENSE.txt','w').write(html.unescape(m.group(1)))
