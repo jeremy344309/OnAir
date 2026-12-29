@@ -1,6 +1,5 @@
 package android.graphics
 
-import androidx.compose.ui.graphics.asFrameworkPaint
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
@@ -91,6 +90,7 @@ class LinearGradient(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArra
     constructor(x0: Float, y0: Float, x1: Float, y1: Float, a: Int, b: Int, tile: TileMode) : this(x0, y0, x1, y1, intArrayOf(a, b), null, tile)
 }
 /** (Made by the screen's own library, taken in the form Skia knows.) */
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
 private fun raw(s: androidx.compose.ui.graphics.Shader): org.jetbrains.skia.Shader = androidx.compose.ui.graphics.Paint().apply { shader = s }.asFrameworkPaint().shader!!
 class RadialGradient(x: Float, y: Float, r: Float, colors: IntArray, at: FloatArray?, tile: TileMode) : Shader(raw(androidx.compose.ui.graphics.RadialGradientShader(androidx.compose.ui.geometry.Offset(x, y), r, colors.map { androidx.compose.ui.graphics.Color(it) }, at?.toList(), tile.sk)))
 
