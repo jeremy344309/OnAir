@@ -16,5 +16,5 @@ fun ComputerPage() {
         SettingsSwitch(stringResource(R.string.win_keys), stringResource(R.string.win_keys_desc), R.drawable.ic_skip_next, keys, best = true, tip = R.string.win_keys_tip) { WinPrefs.setMediaKeys(it) }
         SettingsSwitch(stringResource(R.string.win_start), stringResource(R.string.win_start_desc), R.drawable.ic_replay, start, best = false, tip = R.string.win_start_tip) { WinPrefs.setAtStart(it) }
     }
-    SettingsGroup(stringResource(R.string.win_shortcuts)) { for (l in stringResource(R.string.win_shortcuts_list).split('\n')) { val (k, t) = l.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }; SettingsRow(t, k, null) } }
+    SettingsGroup(stringResource(R.string.win_shortcuts)) { for (l in stringResource(R.string.win_shortcuts_list).split('\n')) { val (k, t) = l.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }; SettingsRow(t, k, null) {} } }
 }

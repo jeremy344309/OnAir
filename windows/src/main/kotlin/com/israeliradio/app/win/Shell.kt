@@ -97,6 +97,7 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     val nav = rememberTvNav(); var tvSettings by rememberSaveable { mutableStateOf(false) }; var visit by rememberSaveable { mutableStateOf(0) }; val library = rememberSaveable { mutableStateOf<LibraryPage?>(null) }; val radioGuide = rememberSaveable { mutableStateOf(false) }; val onMap = remember { mutableStateOf(false) }
     var side by rememberSaveable { mutableStateOf(true) }; var more by remember { mutableStateOf(false) }; val favorites = remember(user.favorites) { user.favorites.map { it.id }.toSet() }; val saved = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     val holder = rememberSaveableStateHolder(); RecordingEnds(vm)
+    var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
     val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.back = null; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { nav.watching.value = true; place = Place.TV } }
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
@@ -108,7 +109,6 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     val watching = tvOn && place == Place.TV && nav.watching.value && tvState.channel != null
     // The guide has a place of its own in the bar at the side.
     LaunchedEffect(nav.guide.value, nav.watching.value, place) { if (place == Place.TV && nav.guide.value && !nav.watching.value) place = Place.GUIDE else if (place == Place.GUIDE && nav.watching.value && tvState.channel != null) place = Place.TV else if (place == Place.GUIDE && !nav.guide.value && tvOn) { nav.guide.value = true } }
-    var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current; val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background).then(style.backdrop?.let { Modifier.background(it) } ?: Modifier)) {
         val w = maxWidth; val h = maxHeight; val full = false; val tvPlays = tvState.channel != null && !player.wantsToPlay; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !watching && !large && !tvPlays && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
