@@ -153,6 +153,7 @@ class Canvas(private val c: org.jetbrains.skia.Canvas) {
     fun drawColor(col: Int) { org.jetbrains.skia.Paint().use { p -> p.color = col; c.drawPaint(p) } }
     private fun box(l: Float, t: Float, r: Float, b: Float) = org.jetbrains.skia.Rect.makeLTRB(minOf(l, r), minOf(t, b), maxOf(l, r), maxOf(t, b))
     fun drawRect(l: Float, t: Float, r: Float, b: Float, p: Paint) { c.drawRect(box(l, t, r, b), p.sk()) }
+    fun drawOval(l: Float, t: Float, r: Float, b: Float, p: Paint) { c.drawOval(box(l, t, r, b), p.sk()) }
     fun drawRoundRect(l: Float, t: Float, r: Float, b: Float, rx: Float, ry: Float, p: Paint) { c.drawRRect(RRect.makeLTRB(minOf(l, r), minOf(t, b), maxOf(l, r), maxOf(t, b), rx, ry), p.sk()) }
     fun drawRoundRect(q: RectF, rx: Float, ry: Float, p: Paint) = drawRoundRect(q.left, q.top, q.right, q.bottom, rx, ry, p)
     fun drawCircle(x: Float, y: Float, r: Float, p: Paint) { c.drawCircle(x, y, r, p.sk()) }

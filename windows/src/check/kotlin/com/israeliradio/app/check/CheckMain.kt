@@ -36,7 +36,7 @@ class ListeningSpeaker : Speaker {
     override val behind: Long get() = 160; override fun hold() { held = true; due = 0 }; override fun go() { held = false; due = 0 }; override fun drop() { due = 0 }; override fun finish() {}; override fun close() {}
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
 class Tester(private val app: RadioApp, private val w: ComposeWindow, private val acts: () -> WindowActs, val vm: PlayerViewModel, private val out: File) {
     private val notes = File(out, "report.txt"); var bad = 0; private var n = 0
     fun say(t: String) { println(t); notes.appendText("$t\n") }
@@ -54,7 +54,7 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
     fun other(): java.awt.Window? = java.awt.Window.getWindows().firstOrNull { it !== w && it.isVisible && it is ComposeWindow }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
 fun main(args: Array<String>) {
     val out = File(args[0]).apply { mkdirs() }; val only = args.getOrNull(1)?.split(',')?.toSet().orEmpty(); val speaker = ListeningSpeaker(); Diag.echo = { println(it) }
     Thread.setDefaultUncaughtExceptionHandler { t, e -> File(out, "report.txt").appendText("PROBLEM  crash on ${t.name}: ${e.stackTraceToString().take(3_000)}\n") }
