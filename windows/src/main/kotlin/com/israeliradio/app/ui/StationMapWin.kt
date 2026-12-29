@@ -157,7 +157,8 @@ internal fun StationMap(stations: List<Station>, flags: List<MapFlag>, hebrew: B
                     g.restore(); names += t.places
                 }
                 // ---- names, flags and stations: nothing lies on anything else, the important first
-                val taken = ArrayList<Rect>(); fun free(r: Rect) = taken.none { it.left < r.right && r.left < it.right && it.top < r.bottom && r.top < it.bottom }; val now = ArrayList<Hit>()
+                val taken = ArrayList<Rect>(); fun free(r: Rect) = taken.none { it.left < r.right && r.left < it.right && it.top < r.bottom && r.top < it.bottom }
+        val now = ArrayList<Hit>()
                 fun across(x: Double, f: (Float) -> Unit) { var k = floor(left / s - x).toInt(); while (true) { val at = ((k + x) * s - left).toFloat(); if (at > w + 60 * d) break; if (at > -60 * d) f(at); k++ } }
                 val shown = bunches; class Spot(val b: Bunch, val x: Float, val y: Float); val spots = ArrayList<Spot>(); for (b in shown) { val y = (b.y * s - top).toFloat(); if (y < -40 * d || y > h + 40 * d) continue; across(b.x) { x -> spots += Spot(b, x, y) } }
                 for (f in flags.sortedByDescending { it.count }) { val y = (Mercator.y(f.lat) * s - top).toFloat(); if (y < -40 * d || y > h + 60 * d) continue; val t = words.of("%,d".format(f.count), 12.5f * d, if (dark) -1 else 0xFF1D2433.toInt(), bold = true); val i = Flags.at(f.country); val fw = 25 * d; val pw = (if (i >= 0) fw + 6 * d else 0f) + t.width + 16 * d; val ph = 27 * d

@@ -12,7 +12,8 @@ object Bunches {
     /** [dots] at zoom [z]: whoever is within [radius] of another goes with it, the most popular first. */
     fun at(dots: List<Dot>, z: Int, radius: Double = 44.0): List<Bunch> {
         if (z >= LAST) return dots.map { Bunch(it.x, it.y, listOf(it)) }
-        val r = radius / (512.0 * (1L shl z)); val cells = HashMap<Long, ArrayList<Int>>(dots.size); fun cell(v: Double) = floor(v / r).toLong(); fun key(a: Long, b: Long) = a * 4_000_037L + b
+        val r = radius / (512.0 * (1L shl z)); val cells = HashMap<Long, ArrayList<Int>>(dots.size); fun cell(v: Double) = floor(v / r).toLong()
+        fun key(a: Long, b: Long) = a * 4_000_037L + b
         for ((i, d) in dots.withIndex()) cells.getOrPut(key(cell(d.x), cell(d.y))) { ArrayList(2) } += i
         val taken = BooleanArray(dots.size); val out = ArrayList<Bunch>()
         for ((i, d) in dots.withIndex()) { if (taken[i]) continue; val l = ArrayList<Dot>(); val cx = cell(d.x); val cy = cell(d.y)
