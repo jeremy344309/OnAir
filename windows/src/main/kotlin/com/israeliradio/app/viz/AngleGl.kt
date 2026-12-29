@@ -38,7 +38,9 @@ internal class Chip private constructor(private val display: Long, private val c
         const val LOST = 0x0507; private var loaded = false
         @Synchronized private fun load() {
             if (loaded) return; val dir = File(System.getProperty("onair.native") ?: File(System.getProperty("compose.application.resources.dir") ?: ".", "native").path)
-            Configuration.EGL_EXPLICIT_INIT.set(true); Configuration.OPENGLES_EXPLICIT_INIT.set(true); GLES.create(File(dir, "libGLESv2.dll").absolutePath); EGL.create(File(dir, "libEGL.dll").absolutePath); loaded = true
+            Configuration.EGL_EXPLICIT_INIT.set(true); Configuration.OPENGLES_EXPLICIT_INIT.set(true); EGL.create(File(dir, "libEGL.dll").absolutePath)
+            // (Every function through this one door: the other library of the pair is opened by the first.)
+            GLES.create(object : org.lwjgl.system.FunctionProvider { override fun getFunctionAddress(name: java.nio.ByteBuffer): Long = EGL10.eglGetProcAddress(name) }); loaded = true
         }
         fun open(): Chip { load(); var why: Throwable? = null; for (kind in listOf(HARDWARE, SOFTWARE)) try { return start(kind) } catch (e: Throwable) { why = e }; throw why!! }
         private const val HARDWARE = 0x320A; private const val SOFTWARE = 0x320B
@@ -49,7 +51,6 @@ internal class Chip private constructor(private val display: Long, private val c
             val a = s.mallocInt(1); val b = s.mallocInt(1); check(EGL10.eglInitialize(d, a, b)) { "display: ${EGL10.eglGetError()}" }; EGL.createDisplayCapabilities(d, a[0], b[0])
             val c = s.mallocPointer(1); val n = s.mallocInt(1); check(EGL10.eglChooseConfig(d, s.ints(EGL10.EGL_SURFACE_TYPE, EGL10.EGL_PBUFFER_BIT, EGL14.EGL_RENDERABLE_TYPE, EGL15.EGL_OPENGL_ES3_BIT, EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_NONE), c, n) && n[0] > 0) { "no way to draw" }
             val x = EGL10.eglCreateContext(d, c[0], EGL10.EGL_NO_CONTEXT, s.ints(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE)); check(x != EGL10.EGL_NO_CONTEXT) { "no context" }; val p = EGL10.eglCreatePbufferSurface(d, c[0], s.ints(EGL10.EGL_WIDTH, 4, EGL10.EGL_HEIGHT, 4, EGL10.EGL_NONE)); check(EGL10.eglMakeCurrent(d, p, p, x)) { "context unusable" }
-            runCatching { val fp = GLES.getFunctionProvider()!!; val viaLib = fp.getFunctionAddress(s.ASCII("glGetString")); val viaEgl = EGL10.eglGetProcAddress(s.ASCII("glGetString")); val err = fp.getFunctionAddress(s.ASCII("glGetError")); com.israeliradio.app.Diag.log("viz", "try kind ${kind.toString(16)}: egl ${a[0]}.${b[0]} ctx ${EGL14.eglGetCurrentContext() == x} err ${org.lwjgl.system.JNI.callI(err).toString(16)} lib ${viaLib != 0L} same ${viaLib == viaEgl} v1 ${org.lwjgl.system.JNI.callP(0x1F02, viaLib) != 0L} v2 ${org.lwjgl.system.JNI.callP(0x1F02, viaEgl) != 0L} err ${org.lwjgl.system.JNI.callI(err).toString(16)}") }.onFailure { com.israeliradio.app.Diag.log("viz", "try: $it") }
             GLES.createCapabilities(); Chip(d, x, p, GLES20.glGetString(GLES20.GL_RENDERER).orEmpty().removePrefix("ANGLE (").take(120))
         }
     }
