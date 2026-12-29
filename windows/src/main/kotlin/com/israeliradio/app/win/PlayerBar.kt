@@ -1,5 +1,20 @@
 package com.israeliradio.app.win
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -127,11 +139,18 @@ private fun SeekLine(vm: PlayerViewModel) {
         ThinSlider(drag ?: (at.first.toFloat() / at.second).coerceIn(0f, 1f), { drag = it }, { drag?.let { vm.seekTo((it * at.second).toLong()) }; drag = null }, Modifier.weight(1f)); Text(clock(at.second), style = MaterialTheme.typography.labelSmall, color = ink, modifier = Modifier.padding(start = 8.dp).width(44.dp))
     }
 }
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** A thin line with a knob that grows under the mouse: press or drag anywhere on it. In Hebrew it runs from the right. */
 @Composable
 fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier) {
-    val c = MaterialTheme.colorScheme; val colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = c.onSurface.copy(alpha = .18f))
-    Slider(value = v, onValueChange = set, modifier = modifier.height(22.dp), onValueChangeFinished = done, colors = colors, thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(c.primary)) }, track = { s -> SliderDefaults.Track(s, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) })
+    val c = MaterialTheme.colorScheme; val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val src = remember { MutableInteractionSource() }; val over by src.collectIsHoveredAsState(); var held by remember { mutableStateOf(false) }
+    val knob by animateFloatAsState(if (held) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
+    Canvas(modifier.height(24.dp).hoverable(src).pointerHoverIcon(PointerIcon.Hand).semantics { progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
+        fun at(x: Float): Float { val m = 8.dp.toPx(); val f = ((x - m) / (size.width - 2 * m).coerceAtLeast(1f)).coerceIn(0f, 1f); return if (rtl) 1 - f else f }
+        awaitEachGesture { val d = awaitFirstDown(); d.consume(); held = true; now(at(d.position.x)); try { while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; e.consume(); if (!e.pressed) break; now(at(e.position.x)) } } finally { held = false; end() } }
+    }) {
+        val m = 8.dp.toPx(); val w = size.width - 2 * m; val y = size.height / 2; val f = v.coerceIn(0f, 1f); val x = m + w * (if (rtl) 1 - f else f); val line = 4.dp.toPx()
+        drawLine(c.onSurface.copy(alpha = .18f), Offset(m, y), Offset(m + w, y), line, StrokeCap.Round); if (f > 0f) drawLine(c.primary, Offset(if (rtl) m + w else m, y), Offset(x, y), line, StrokeCap.Round); drawCircle(c.primary, knob.dp.toPx(), Offset(x, y))
+    }
 }
 /** How loud: the slider, the wheel over it, a click on the speaker for silence. */
 @OptIn(ExperimentalComposeUiApi::class)
