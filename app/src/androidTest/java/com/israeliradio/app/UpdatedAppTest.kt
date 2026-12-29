@@ -33,7 +33,7 @@ class UpdatedAppTest {
         s.must(all.first { it.name == "Harbor TV" }.let { it.number == 14 && it.sources.size == 3 }, "the newest list's number, every list's link"); s.must("OLDPRIVATENAME" !in Diag.stored(), "old log lines are gone"); s.must(c.positions.of("local:content://made.up/1")?.positionMs == 61_000L, "position in a file kept")
         c.tvChannels.toggleFavorite(p.favorites[2]); delay(600); s.must(c.tvChannels.prefs.value.favorites.size == 2, "a favorite stored twice goes off with one press"); c.tvChannels.toggleFavorite(p.favorites[2]); delay(600)
         s.must(c.user.quality.value == Quality.DATA_SAVER, "sound quality choice kept"); s.must(c.user.state.value.myStreams.any { it.name == "My Own Stream" }, "own station kept")
-        s.tap("TV"); delay(2_500); s.shot("02_tv"); s.seen("Favorites"); s.seen("Israel"); s.tap("My media"); delay(1_000); s.shot("03_media"); sc.close()
+        s.tap("TV"); delay(2_500); s.shot("02_tv"); s.seen("Favorites"); s.reach("Israel"); s.tap("My media"); delay(1_000); s.shot("03_media"); sc.close()
         s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
 }
