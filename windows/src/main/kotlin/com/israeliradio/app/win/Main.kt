@@ -45,7 +45,7 @@ import com.israeliradio.app.R
 import com.israeliradio.app.RadioApp
 import com.israeliradio.app.ui.OwnDrawingFetcher
 import com.israeliradio.app.ui.PlayerViewModel
-import com.israeliradio.app.ui.theme.RadioTheme
+import com.israeliradio.app.ui.theme.OnAirTheme
 import kotlinx.coroutines.delay
 import java.awt.Dimension
 import java.io.File
@@ -74,7 +74,7 @@ fun FrameWindowScope.Inside(a: RadioApp, vm: PlayerViewModel, state: WindowState
     val ctx = remember(a, locale) { a.createConfigurationContext(android.content.res.Configuration().apply { setLocale(locale) }) }; LaunchedEffect(rtl) { a.container.tvChannels.shownIn(rtl) }
     val theme by vm.theme.collectAsState(); val look by vm.look.collectAsState()
     CompositionLocalProvider(LocalContext provides ctx, LocalConfiguration provides conf, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        RadioTheme(theme, look) { val bar = MaterialTheme.colorScheme.background.toArgb(); val dark = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.dark; LaunchedEffect(bar, dark) { repeat(3) { Windows.titleBar(window, dark, bar and 0xFFFFFF); delay(300) } }; content() }
+        OnAirTheme(theme, look) { val bar = MaterialTheme.colorScheme.background.toArgb(); val dark = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.dark; LaunchedEffect(bar, dark) { repeat(3) { Windows.titleBar(window, dark, bar and 0xFFFFFF); delay(300) } }; content() }
     }
 }
 

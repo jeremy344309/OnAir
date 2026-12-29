@@ -181,6 +181,7 @@ private fun SideItem(p: Place, on: Boolean, wide: Boolean, go: () -> Unit) {
 
 /** The name of a button, a moment after the mouse came to rest on it. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = { Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelMedium) } }, delayMillis = 450, content = content)
 
 /** The channel's picture in the corner while you are elsewhere in the app. */

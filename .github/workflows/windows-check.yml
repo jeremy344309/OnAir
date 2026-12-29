@@ -61,3 +61,41 @@ jobs:
           cd /tmp/out && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS && ls -la models native
           cd "$GITHUB_WORKSPACE"; git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
           git checkout -q --orphan tools && git rm -rfq . && git clean -fdxq && cp -r /tmp/out/* . && git add models native SHA256SUMS && git commit -qm "Libraries and networks for the Windows app" && git push -qf origin tools:windows-tools
+  try:
+    if: contains(github.event.head_commit.message, '[win]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: windows-tools, path: beside-src }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Libraries beside the app
+        shell: bash
+        run: |
+          (cd beside-src && sha256sum -c SHA256SUMS && diff SHA256SUMS ../windows/libraries.sha256)
+          mkdir -p windows/beside/common && cp -r beside-src/models beside-src/native windows/beside/common/
+      - name: Build and try out
+        shell: bash
+        working-directory: windows
+        run: |
+          powershell -Command "Set-DisplayResolution -Width 1600 -Height 900 -Force" || true
+          only=$(echo "$MSG" | grep -o 'only=[a-z,]*' | cut -d= -f2 || true)
+          set -o pipefail; ./gradlew --no-daemon tryOut -Ponly="$only" 2>&1 | tee ../build.log
+        env: { MSG: "${{ github.event.head_commit.message }}" }
+      - name: Save the result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res; cp windows/build/tried/* res/ 2>/dev/null || true; python -m pip -q install pillow; python - <<'PY'
+          import glob; from PIL import Image
+          for p in glob.glob('res/*.png'):
+              Image.open(p).convert('RGB').save(p[:-3]+'jpg',quality=86)
+          PY
+          rm -f res/*.png; { grep -E -A6 "^e: " build.log | cut -c1-300 | head -120; tail -400 build.log | cut -c1-400; } > res/build.txt || true
+          echo "$GITHUB_SHA" > res/SOURCE.txt; mv res /tmp/res
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add *.txt; git add *.jpg || true; git commit -qm "Windows try-out ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results

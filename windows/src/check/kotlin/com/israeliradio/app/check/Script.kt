@@ -1,0 +1,42 @@
+package com.israeliradio.app.check
+
+import com.israeliradio.app.RadioApp
+import com.israeliradio.app.TestTv
+import com.israeliradio.app.container
+import com.israeliradio.app.win.Place
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+class Script(private val t: Tester, private val app: RadioApp, private val site: TestTv, private val speaker: ListeningSpeaker, private val only: Set<String>) {
+    private val c = app.container
+    private fun part(name: String, f: () -> Unit) { if (only.isNotEmpty() && name !in only) return; t.say("== $name"); runCatching(f).onFailure { t.bad++; t.say("PROBLEM  $name stopped: ${it.stackTraceToString().take(1_500)}") } }
+    fun run() {
+        Thread.sleep(3_000); t.shot("home"); part("radio", ::radio); part("pages", ::pages); part("files", ::files); part("tv", ::tv); part("hebrew", ::hebrew); part("looks", ::looks)
+        val m = Runtime.getRuntime().let { r -> System.gc(); Thread.sleep(500); (r.totalMemory() - r.freeMemory()) shr 20 }; t.say("memory in use by the program: $m MB")
+    }
+    private fun radio() {
+        t.ui { t.vm.addStream("Pier Radio", "${site.base}/pier.mp3") }; t.check("a station plays", t.until(20.0) { t.vm.ui.value.playing }, t.ui { t.vm.ui.value.let { "${it.title} ${it.error ?: ""}" } })
+        val s0 = speaker.samples; Thread.sleep(6_000); val s1 = speaker.samples; t.check("sound comes out as fast as it is heard", (s1 - s0) / 44_100.0 in 5.2..6.9, "${(s1 - s0) / 44_100.0} s in 6 s"); t.check("it can be heard", speaker.loud > 300, "loudness ${speaker.loud.toInt()}"); t.check("without gaps", speaker.gaps == 0, "${speaker.gaps} gaps, ${speaker.jumps} clicks")
+        t.go(Place.HOME); t.shot("home-playing"); t.say("stream: ${t.ui { t.vm.streamInfo.value }}")
+        t.ui { t.vm.togglePlay() }; Thread.sleep(600); t.check("pause is silence", speaker.held); t.ui { t.vm.togglePlay() }; Thread.sleep(800); t.check("and it goes on", !speaker.held && t.ui { t.vm.ui.value.playing })
+        t.check("the music is looked at", t.until(40.0) { t.vm.music.value.summary != null || t.vm.music.value.kind != com.israeliradio.app.analysis.SoundKind.UNKNOWN }, t.ui { t.vm.music.value.toString().take(300) })
+        t.ui { c.karaoke.open() }; t.check("karaoke begins", t.until(30.0) { c.karaoke.phase.value == com.israeliradio.app.playback.Karaoke.Phase.ON }, "${c.karaoke.phase.value}, ${c.karaoke.lately} ms a piece"); val g = speaker.gaps; Thread.sleep(5_000); t.check("karaoke without gaps", speaker.gaps - g <= 1, "${speaker.gaps - g}"); t.ui { c.karaoke.close() }
+    }
+    private fun pages() {
+        for (p in listOf(Place.RADIO, Place.MEDIA, Place.SEARCH, Place.SETTINGS, Place.GUIDE, Place.TV)) { t.go(p); Thread.sleep(900); t.shot("page-${p.name.lowercase()}") }
+    }
+    private fun files() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "onair-songs/Harbor Songs").apply { mkdirs() }; Media.song(File(dir, "01 - Low Tide.mp3"), "Low Tide", "The Made Ups"); Media.song(File(dir, "02 - High Tide.flac"), "High Tide", "The Made Ups"); File(dir, "01 - Low Tide.lrc").writeText("[00:01.00]First words of a test\n[00:06.00]Second words of a test\n[00:12.00]Third words of a test\n")
+        runBlocking { c.localFiles.addFolder(android.provider.DocumentsContract.treeOf(dir.parentFile)) }; val l = c.localFiles.files.value; t.check("songs in a folder are found", l.size == 2, l.joinToString { it.name })
+        t.go(Place.MEDIA); t.shot("media"); t.ui { t.vm.playFiles(l) }; t.check("a song of yours plays", t.until(15.0) { t.vm.ui.value.playing }, t.ui { t.vm.ui.value.toString().take(200) }); t.check("its name is read", t.until(10.0) { t.vm.ui.value.title == "Low Tide" }, t.ui { t.vm.ui.value.title.orEmpty() }); Thread.sleep(1_500); t.shot("song")
+        t.ui { t.vm.seekTo(17_000) }; t.check("a place in it can be chosen", t.until(5.0) { t.vm.position().first in 16_500..19_500 }, "${t.ui { t.vm.position() }}"); val g = speaker.gaps; t.check("the next one follows", t.until(15.0) { t.vm.ui.value.title == "High Tide" && t.vm.ui.value.playing }, t.ui { t.vm.ui.value.title.orEmpty() }); t.say("gaps between two songs: ${speaker.gaps - g}"); t.ui { t.vm.togglePlay() }
+    }
+    private fun tv() {
+        runBlocking { c.tvChannels.add(site.list(), "Test list", null) }; t.go(Place.TV); t.check("channels are there", t.until(10.0) { c.tvChannels.channels.value.size > 5 }, "${c.tvChannels.channels.value.size}"); Thread.sleep(2_500); t.shot("tv"); t.go(Place.GUIDE); Thread.sleep(2_500); t.shot("guide"); t.go(Place.TV)
+        val ch = c.tvChannels.channels.value.first { "Harbor" in it.names.first() }; t.ui { c.tv.zapList = c.tvChannels.channels.value.map { it.id }; t.vm.openTv(); c.tv.play(ch) }; val ok = t.until(30.0) { c.tv.state.value.picture && c.tv.state.value.playing }; t.check("a channel has a picture", ok, t.ui { c.tv.state.value.let { "step ${it.step}, ${it.videoWidth}×${it.videoHeight}" } }); Thread.sleep(6_000); t.shot("watching"); t.say("channel: ${t.ui { c.tv.info.value }}")
+        val f0 = c.tv.frame.value?.number ?: 0; Thread.sleep(5_000); val f1 = c.tv.frame.value?.number ?: 0; t.check("the picture moves", f1 - f0 > 60, "${(f1 - f0) / 5.0} pictures a second"); t.full(true); Thread.sleep(1_500); t.shot("full"); t.full(false); t.mini(); t.other()?.let { t.shot("mini", it) } ?: t.check("the small window opens", false); t.other()?.let { w -> t.ui { w.dispatchEvent(java.awt.event.WindowEvent(w, java.awt.event.WindowEvent.WINDOW_CLOSING)) } }; Thread.sleep(1_000)
+        t.go(Place.HOME); Thread.sleep(1_000); t.shot("home-with-tv"); val no = c.tvChannels.channels.value.first { "Members" in it.names.first() }; val asked = site.asked; t.ui { c.tv.play(no) }; t.check("a refusal is taken for one", t.until(15.0) { c.tv.state.value.refused }, t.ui { "${c.tv.state.value.step}" }); Thread.sleep(3_000); t.check("and not asked again", site.paths.count { it == "/refused.m3u8" } == 1, "${site.paths.count { it == "/refused.m3u8" }} times"); t.ui { c.tv.stop() }
+    }
+    private fun hebrew() { t.ui { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("iw")) }; Thread.sleep(1_200); for (p in listOf(Place.HOME, Place.RADIO, Place.TV, Place.SETTINGS)) { t.go(p); Thread.sleep(700); t.shot("he-${p.name.lowercase()}") }; t.ui { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) } }
+    private fun looks() { t.go(Place.HOME); for (l in listOf("DAY", "WALLPAPER", "SEA")) { t.ui { t.vm.setLook(l) }; Thread.sleep(1_200); t.shot("look-${l.lowercase()}") }; t.ui { t.vm.setLook("NIGHT") } }
+}

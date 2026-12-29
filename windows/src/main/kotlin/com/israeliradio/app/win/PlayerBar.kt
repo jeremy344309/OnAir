@@ -131,7 +131,7 @@ private fun SeekLine(vm: PlayerViewModel) {
 @Composable
 fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme; val colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = c.onSurface.copy(alpha = .18f))
-    Slider(v, set, modifier.height(22.dp), onValueChangeFinished = done, colors = colors, thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(c.primary)) }, track = { s -> SliderDefaults.Track(s, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) })
+    Slider(value = v, onValueChange = set, modifier = modifier.height(22.dp), onValueChangeFinished = done, colors = colors, thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(c.primary)) }, track = { s -> SliderDefaults.Track(s, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) })
 }
 /** How loud: the slider, the wheel over it, a click on the speaker for silence. */
 @OptIn(ExperimentalComposeUiApi::class)

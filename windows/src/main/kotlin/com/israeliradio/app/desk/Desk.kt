@@ -106,6 +106,7 @@ private fun Arrow(on: Boolean, forward: Boolean, modifier: Modifier, go: () -> U
 }
 
 /** A panel in the middle of the window, over everything; a click beside it or Esc closes it. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, sheetState: SheetState? = null, shape: Shape = RoundedCornerShape(24.dp), containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow, dragHandle: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
