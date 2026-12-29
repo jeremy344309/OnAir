@@ -95,32 +95,8 @@ class StreamMonitor : TransferListener {
             }
         }
 
-        /** Bitrate the server announces: "icy-br: 128", "128Kbps", "ice-audio-info: ice-bitrate=64;…". */
-        fun announcedKbps(h: Map<String, String>): Int? {
-            h["icy-br"]?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }?.takeIf { it in 8..1500 }?.let { return it }
-            val info = h["ice-audio-info"] ?: h["icy-audio-info"] ?: return null
-            return Regex("(?:ice-)?bitrate=(\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 8..1500 }
-        }
-
-        fun announcedInt(h: Map<String, String>, key: String): Int? {
-            val info = h["ice-audio-info"] ?: h["icy-audio-info"] ?: return null
-            return Regex("(?:ice-)?$key=(\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()
-        }
-
-        /** Friendly name of the streaming software. */
-        fun serverName(h: Map<String, String>): String? {
-            val s = h["server"]?.lowercase() ?: return if (h.keys.any { it.startsWith("icy-") }) "Icecast/SHOUTcast" else null
-            return when {
-                "icecast" in s -> "Icecast"
-                "shoutcast" in s -> "SHOUTcast"
-                "nimble" in s -> "Nimble Streamer"
-                "mediagateway" in s -> "Triton Digital"
-                "wowza" in s -> "Wowza"
-                "nginx" in s -> "nginx"
-                "apache" in s -> "Apache"
-                "cloudflare" in s -> "Cloudflare"
-                else -> h["server"]?.substringBefore('/')?.take(24)
-            }
-        }
+        fun announcedKbps(h: Map<String, String>): Int? = ServerSays.announcedKbps(h)
+        fun announcedInt(h: Map<String, String>, key: String): Int? = ServerSays.announcedInt(h, key)
+        fun serverName(h: Map<String, String>): String? = ServerSays.serverName(h)
     }
 }

@@ -2,6 +2,7 @@ package com.israeliradio.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -22,3 +23,6 @@ suspend fun pictureOpens(ctx: Context, data: Any?): Boolean = SingletonImageLoad
 fun pictureAhead(ctx: Context, data: Any?, size: Int) { SingletonImageLoader.get(ctx).enqueue(pictureRequest(ctx, data, size)) }
 
 fun coil3.Image.pixels(): Bitmap = toBitmap()
+
+/** The screen's canvas in the form the flat pictures draw on. */
+fun pen(c: androidx.compose.ui.graphics.Canvas): android.graphics.Canvas = c.nativeCanvas

@@ -1,0 +1,63 @@
+name: Windows app check
+# Builds the Windows app and tries it out on a computer of GitHub's, with made-up channels. Publishes nothing.
+# In the commit's message: [win compile] only compiles it, [win tools] fetches its libraries, [win] builds, starts and photographs it.
+on:
+  push:
+    branches: [map-check]
+
+permissions:
+  contents: write # saves the results to the "windows-check-results" branch, and the libraries to "windows-tools"
+
+concurrency:
+  group: windows-check
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: contains(github.event.head_commit.message, '[win compile]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Compile
+        working-directory: windows
+        run: |
+          chmod +x gradlew; set -o pipefail
+          ./gradlew --no-daemon --stacktrace compileKotlin compileJava 2>&1 | tee ../build.log
+      - name: Save the result
+        if: always()
+        run: |
+          mkdir -p /tmp/res; { grep -E "^e: |error:" build.log | sed "s#file://$GITHUB_WORKSPACE/windows/##" | cut -c1-420 | head -700; echo ---; grep -E "What went wrong|BUILD |> Task .*FAILED|Could not|FAILURE" -A6 build.log | cut -c1-400 | head -60; echo ---; tail -25 build.log | cut -c1-300; } > /tmp/res/compile.txt || true
+          echo "$GITHUB_SHA" > /tmp/res/SOURCE.txt
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add SOURCE.txt compile.txt && git commit -qm "Windows compile ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results
+  tools:
+    if: contains(github.event.head_commit.message, '[win tools]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: The networks, in the form the computer's library reads
+        run: |
+          pip -q install "numpy<2.3" "tensorflow-cpu==2.19.*" tf2onnx onnx onnxruntime
+          mkdir -p /tmp/out/models /tmp/out/native
+          for m in effnet yamnet voice; do python -m tf2onnx.convert --opset 17 --tflite app/src/main/assets/models/$m.tflite --output /tmp/out/models/$m.onnx; done
+          cp app/src/main/assets/models/heads.bin /tmp/out/models/
+      - name: The TV player's library (mpv, LGPL build)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view -R zhongfly/mpv-winbuild --json tagName,assets --jq '.tagName, .assets[].name' | tee /tmp/assets.txt
+          f=$(grep -E '^mpv-dev-lgpl-x86_64-[0-9]' /tmp/assets.txt | head -1); test -n "$f"
+          gh release download -R zhongfly/mpv-winbuild -p "$f" -D /tmp/dl; sudo apt-get -qq install -y p7zip-full >/dev/null; 7z x -y -o/tmp/dl/x "/tmp/dl/$f" >/dev/null; find /tmp/dl/x -type f | head -20
+          cp "$(find /tmp/dl/x -name 'libmpv-2.dll')" /tmp/out/native/; echo "$f from github.com/zhongfly/mpv-winbuild, $(head -1 /tmp/assets.txt)" > /tmp/out/native/SOURCE.txt
+      - name: Save them
+        run: |
+          cd /tmp/out && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS && ls -la models native
+          cd "$GITHUB_WORKSPACE"; git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan tools && git rm -rfq . && git clean -fdxq && cp -r /tmp/out/* . && git add models native SHA256SUMS && git commit -qm "Libraries and networks for the Windows app" && git push -qf origin tools:windows-tools

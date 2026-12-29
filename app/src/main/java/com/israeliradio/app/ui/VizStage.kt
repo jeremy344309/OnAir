@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -175,7 +174,7 @@ private fun FlatPicture(style: VisualizerStyle, source: () -> VizSource, moving:
     val scene: FlatScene = remember(style, words) { when (style) { VisualizerStyle.PICTURE -> SoundPictureScene(words); VisualizerStyle.PIANO -> PianoScene(words); else -> MeterScene(words) } }
     val ear = remember(scene) { Hearing(source(), scene.wants) }; val frame = remember { mutableLongStateOf(0L) }; val go by rememberUpdatedState(moving)
     LaunchedEffect(scene, moving) { var last = 0L; var n = 0; while (go || n < 40) withFrameNanos { t -> if (last != 0L && t - last < 1_000_000_000L / rate - 4_000_000L) return@withFrameNanos; ear.next(if (last == 0L) 1f / 60 else (t - last) / 1e9f); last = t; n++; frame.longValue = t } }
-    Canvas(modifier.fillMaxSize().clipToBounds()) { frame.longValue; drawIntoCanvas { c -> c.nativeCanvas.let { n -> scene.draw(n, size.width, size.height, ear) } } }
+    Canvas(modifier.fillMaxSize().clipToBounds()) { frame.longValue; drawIntoCanvas { c -> scene.draw(pen(c), size.width, size.height, ear) } }
 }
 
 /** Any style in any size, the bars and the round ones too: for the list of styles and for the whole screen. */
