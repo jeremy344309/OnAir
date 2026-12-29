@@ -55,11 +55,15 @@ object Windows {
 
     // ------------------------------------------------------------ the connection
     /** Watches whether there is a connection, and whether the computer was asleep (the clock jumped). */
-    fun watch(back: () -> Unit, woke: () -> Unit) { Thread({ var last = System.currentTimeMillis(); var n = 0; while (true) { Thread.sleep(3_000); val t = System.currentTimeMillis(); if (t - last > 25_000) { Diag.log("life", "the computer was asleep for ${(t - last) / 1000} s"); woke() }; last = t
+    fun watch(back: () -> Unit, woke: () -> Unit) { Thread({ var last = System.currentTimeMillis(); var n = 0; var seen: Boolean? = null; while (true) { Thread.sleep(3_000); val t = System.currentTimeMillis(); if (t - last > 25_000) { Diag.log("life", "the computer was asleep for ${(t - last) / 1000} s"); woke() }; last = t
         runCatching { val on = java.net.NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.interfaceAddresses.any { a -> a.address is java.net.Inet4Address && !a.address.isLinkLocalAddress || a.address is java.net.Inet6Address && !a.address.isLinkLocalAddress && !a.address.isLoopbackAddress } }; if (on != android.net.ConnectivityManager.online) { android.net.ConnectivityManager.online = on; Diag.log("life", if (on) "connected" else "no connection"); if (on) back() } }
-        if (++n % 10 == 1) android.os.PowerManager.saving = saving()
+        if (++n % 10 == 1) { android.os.PowerManager.saving = saving(); WinCom.metered()?.let { if (it != android.net.ConnectivityManager.metered) { android.net.ConnectivityManager.metered = it; Diag.log("life", if (it) "the connection is counted" else "the connection isn't counted") } } }
+        // (Computers with virtual networks always seem connected: what Windows says of the internet counts when it comes back.)
+        val net = WinCom.internet(); if (net == true && seen == false) { Diag.log("life", "the internet is back"); back() }; if (net != null) seen = net
     } }, "watch").apply { isDaemon = true; start() } }
 
+    /** "Music", "Downloads": where they really are (they can be moved, to another disk or into OneDrive). */
+    fun folder(name: String): java.io.File { val id = when (name) { "Music" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Music; else -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Downloads }; return runCatching { if (here) java.io.File(com.sun.jna.platform.win32.Shell32Util.getKnownFolderPath(id)) else null }.getOrNull() ?: java.io.File(System.getProperty("user.home"), name) }
     fun open(link: String) { runCatching { if (here) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", link).start() else java.awt.Desktop.getDesktop().browse(java.net.URI(link)) }.onFailure { Diag.log("app", "couldn't open a link: ${it.javaClass.simpleName}") } }
     fun showFile(f: java.io.File) { runCatching { if (here) ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() else java.awt.Desktop.getDesktop().open(f.parentFile) } }
 }

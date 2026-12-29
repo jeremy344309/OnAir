@@ -35,7 +35,13 @@ class LineSpeaker : Speaker {
     override fun play(x: ByteArray, n: Int) {
         val l = line
         if (l == null) { Thread.sleep((n * 1000L / (rate * channels * 2).coerceAtLeast(1))); given += n; if (System.currentTimeMillis() - looked > 3_000) { looked = System.currentTimeMillis(); val r = rate; val c = channels; rate = 0; open(r, c) }; return }
-        var at = 0; while (at < n) { val k = l.write(x, at, n - at); if (k <= 0) { if (!l.isOpen) { line = null; return }; break }; at += k }
+        // (Never more than fits: a device that is suddenly gone would hold this thread for ever. After a second without movement it is opened anew.)
+        var at = 0; var since = System.nanoTime(); while (at < n) {
+            val k = if (l.isOpen) minOf(l.available() / (channels * 2) * (channels * 2), n - at) else -1
+            if (k > 0) { val w = l.write(x, at, k); if (w > 0) { at += w; since = System.nanoTime(); continue } }
+            if (k < 0 || System.nanoTime() - since > 1_200_000_000L) { Diag.log("sound", "the speaker is gone: opened again"); val r = rate; val c = channels; close(); open(r, c); return }
+            Thread.sleep(4)
+        }
         given += n
     }
     private var looked = 0L
@@ -43,7 +49,7 @@ class LineSpeaker : Speaker {
     override fun hold() { line?.stop() }
     override fun go() { line?.start() }
     override fun drop() { line?.flush() }
-    override fun finish() { line?.drain() }
+    override fun finish() { val l = line ?: return; val t = System.nanoTime(); while (l.isOpen && l.bufferSize - l.available() > 0 && System.nanoTime() - t < 600_000_000L) Thread.sleep(5) }
     override fun close() { line?.let { runCatching { it.stop(); it.flush(); it.close() } }; line = null; rate = 0 }
     private companion object { const val BUFFER_MS = 160 }
 }

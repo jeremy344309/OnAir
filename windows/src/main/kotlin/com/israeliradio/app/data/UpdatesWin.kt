@@ -50,14 +50,20 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     private suspend fun download(r: Release): File = withContext(Dispatchers.IO) {
         dir.mkdirs(); dir.listFiles()?.forEach { it.delete() }; val part = File(dir, "download.part"); val sign = http.newCall(Request.Builder().url(r.signUrl ?: throw IOException("the release isn't signed")).build()).execute().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); it.body!!.bytes() }
         http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { x -> if (!x.isSuccessful) throw IOException("HTTP ${x.code}"); val total = x.body!!.contentLength().takeIf { it > 0 } ?: r.sizeBytes; if (total > MAX) throw IOException("file too big"); x.body!!.byteStream().use { i -> part.outputStream().use { o -> val b = ByteArray(1 shl 16); var n = 0L; var s = 0f; while (true) { val k = i.read(b); if (k < 0) break; n += k; if (n > MAX) throw IOException("file too big"); o.write(b, 0, k); val q = if (total > 0) (n.toFloat() / total).coerceIn(0f, 1f) else 0f; if (q - s >= .02f) { s = q; _state.value = State.Downloading(r, q) } } } } }
-        if (r.sizeBytes > 0 && part.length() != r.sizeBytes) throw IOException("incomplete download"); if (!Signature.good(part, sign)) throw IOException("signed with a different key")
-        val out = File(dir, FILE); if (!part.renameTo(out)) throw IOException("couldn't save the download"); out
+        if (r.sizeBytes > 0 && part.length() != r.sizeBytes) throw IOException("incomplete download"); if (!Signature.good(part, sign, r.versionCode)) throw IOException("signed with a different key")
+        val out = File(dir, FILE); if (!part.renameTo(out)) throw IOException("couldn't save the download"); File(out.path + ".sig").writeBytes(sign); out
     }
     /** Starts the installer, which waits for the app to close and opens it again afterwards. */
-    fun install(file: File, r: Release) { if (!file.exists()) { _state.value = State.Failed("the download is gone; check again"); return }; runCatching { ProcessBuilder(file.absolutePath, "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/OPEN=1").start() }.onSuccess { close() }.onFailure { Diag.log("update", "installer: ${it.message}"); _state.value = State.Failed(it.message ?: "couldn't open the installer") } }
+    fun install(file: File, r: Release) { val sign = runCatching { File(file.path + ".sig").readBytes() }.getOrNull(); if (!file.exists() || sign == null || !Signature.good(file, sign, r.versionCode)) { _state.value = State.Failed("the download is gone; check again"); return }; runCatching { ProcessBuilder(file.absolutePath, "/SILENT", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/NORESTART", "/OPEN=1", "/WAITPID=${ProcessHandle.current().pid()}").start() }.onSuccess { close() }.onFailure { Diag.log("update", "installer: ${it.message}"); _state.value = State.Failed(it.message ?: "couldn't open the installer") } }
     companion object { const val FILE = "OnAir-Setup.exe"; private const val MAX = 500L * 1024 * 1024 }
 }
-/** The app's own signature on a file. */
+/** The app's own signature on an installer: a text of two lines, the version's number and the signature on "OnAir-Setup", that number and the file's SHA-256. So an old one can't be passed off as new. */
 object Signature {
-    fun good(f: File, sign: ByteArray): Boolean = runCatching { val cert = java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(Signature::class.java.getResourceAsStream("/signing.cer")); val s = java.security.Signature.getInstance(if (cert.publicKey.algorithm == "EC") "SHA256withECDSA" else "SHA256withRSA"); s.initVerify(cert.publicKey); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; s.update(b, 0, n) } }; s.verify(sign) }.getOrDefault(false)
+    fun text(code: Int, sha: String) = "OnAir-Setup\n$code\n$sha\n"
+    fun sha(f: File): String { val d = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }; return d.digest().joinToString("") { "%02x".format(it) } }
+    fun good(f: File, sign: ByteArray, code: Int, cert: java.security.cert.Certificate = own): Boolean = runCatching {
+        val l = sign.decodeToString().trim().lines(); if (l.size < 2 || l[0].trim().toInt() != code || code <= BuildConfig.VERSION_CODE) return false
+        val s = java.security.Signature.getInstance("SHA256withRSA"); s.initVerify(cert.publicKey); s.update(text(code, sha(f)).toByteArray()); s.verify(java.util.Base64.getMimeDecoder().decode(l.drop(1).joinToString("")))
+    }.getOrDefault(false)
+    private val own by lazy { java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(Signature::class.java.getResourceAsStream("/signing.cer")) }
 }

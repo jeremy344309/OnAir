@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What came of adding or updating a list, in words. */
-private fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
+internal fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
     ListProblem.Kind.NOT_A_LIST -> R.string.list_not_a_list; ListProblem.Kind.ONE_STREAM -> R.string.list_one_stream; ListProblem.Kind.NO_CHANNELS -> R.string.list_no_channels; ListProblem.Kind.REFUSED -> R.string.list_refused
     ListProblem.Kind.TOO_BIG -> R.string.list_too_big; else -> R.string.list_not_reached
 }
@@ -386,7 +386,7 @@ private fun GuideGroup() {
         if (updating) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         SettingsButtons { OutlinedButton(enabled = !updating && guides?.isNotEmpty() == true, onClick = { c.tvGuide.refreshNow() }) { Text(stringResource(if (updating) R.string.updating else R.string.update_now)) } }
         // (A TV box hangs on the home network.)
-        if (!LocalBox.current && !Here.COMPUTER) SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile, best = false, tip = R.string.tip_guide_mobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) }; if (on) c.tvGuide.refreshNow(force = false, byHand = false) }
+        if (!LocalBox.current) SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile, best = false, tip = R.string.tip_guide_mobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) }; if (on) c.tvGuide.refreshNow(force = false, byHand = false) }
     }
     shifting?.let { g ->
         ChoiceDialog(stringResource(R.string.guide_shift), (-12..12).sortedBy { kotlin.math.abs(it) * 2 + if (it < 0) 1 else 0 }.map { ChoiceOption(it, if (it == 0) stringResource(R.string.no_shift) else kotlin.math.abs(it).let { h -> pluralStringResource(if (it > 0) R.plurals.shift_later else R.plurals.shift_earlier, h, h) }, best = if (it == 0) stringResource(R.string.shift_best) else null) }, prefs.guideShift[g.key] ?: 0, { shifting = null }, stringResource(R.string.shift_note)) { c.tvGuide.setShift(g.key, it) }

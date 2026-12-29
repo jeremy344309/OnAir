@@ -76,7 +76,7 @@ object Diag {
     // Links written the way they go inside another link.
     private val packedLink = Regex("(?i)\\b(?:https?|rtsps?|rtmps?|content|file)(?:%3A%2F%2F|:\\\\/\\\\/)\\S+")
     // Android's own error texts name files by their folder ("primary:Music/…", "/storage/…"), and a name can hold anything: to the end of the line.
-    private val filePath = Regex("(?i)(?:/storage/|/sdcard/|/mnt/media_rw/|\\b(?:primary|raw|msf|[0-9a-f]{4}-[0-9a-f]{4})(?::|%3A)(?=\\S)).*")
+    private val filePath = Regex("(?i)(?:/storage/|/sdcard/|/mnt/media_rw/|\\b(?:primary|raw|msf|[0-9a-f]{4}-[0-9a-f]{4})(?::|%3A)(?=\\S)|\\bfile:/|\\b[a-z]:[\\\\/]|\\\\\\\\\\w).*")
     /** The rule for everything that is kept or shared: no file of yours by name, and of a link only its website. */
     fun clean(text: String): String = filePath.replace(packedLink.replace(hostsOnly(scrubAll(text)), "(a link)"), "(a file)")
 
@@ -289,6 +289,7 @@ object Diag {
 
     /** Copies the report to Downloads (Android 10+). Returns where it went. */
     suspend fun saveToDownloads(context: Context, report: File): Uri? = withContext(Dispatchers.IO) {
+        if (Here.COMPUTER) return@withContext runCatching { val to = File(context.getExternalFilesDir("Download"), report.name); report.copyTo(to, overwrite = true); Uri.fromFile(to) }.getOrNull()
         if (Build.VERSION.SDK_INT < 29) return@withContext null
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, report.name)

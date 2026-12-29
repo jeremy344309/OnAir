@@ -15,7 +15,7 @@ class OnlyOne(dir: File) {
     /** false: another one runs already, and was asked to show itself. */
     fun first(args: List<String>, onOther: (List<String>) -> Unit): Boolean {
         lock = runCatching { RandomAccessFile(file, "rw").channel.tryLock() }.getOrNull()
-        if (lock == null) { runCatching { val (p, word) = port.readText().split(' '); Socket(InetAddress.getLoopbackAddress(), p.toInt()).use { s -> s.getOutputStream().write((word + "\n" + args.joinToString("\n") + "\n\n").toByteArray()); s.getOutputStream().flush() } }; return false }
+        if (lock == null) {  runCatching { val (p, word) = port.readText().split(' '); Socket(InetAddress.getLoopbackAddress(), p.toInt()).use { s -> s.getOutputStream().write((word + "\n" + args.joinToString("\n") + "\n\n").toByteArray()); s.getOutputStream().flush() } }; return false }
         val word = java.util.UUID.randomUUID().toString()
         runCatching { val s = ServerSocket(0, 4, InetAddress.getLoopbackAddress()); port.writeText("${s.localPort} $word")
             thread(isDaemon = true, name = "one") { while (true) { runCatching { s.accept().use { x -> x.soTimeout = 3_000; val r = x.getInputStream().bufferedReader(); if (r.readLine() == word) { val l = ArrayList<String>(); while (l.size < 200) { val t = r.readLine(); if (t.isNullOrEmpty()) break; l += t }; onOther(l) } } } } } }.onFailure { Diag.log("app", "one at a time: ${it.javaClass.simpleName}") }

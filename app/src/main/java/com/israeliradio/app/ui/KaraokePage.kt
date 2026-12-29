@@ -66,7 +66,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.container
@@ -102,7 +101,7 @@ internal fun KaraokeButton(onOpen: () -> Unit) = Row(
  * All of it only while this page is open: closed, or left for another app, the station sounds as usual.
  */
 @Composable
-internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, onClose: () -> Unit) = Dialog(onClose, wholeWindow()) {
+internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, onClose: () -> Unit) = WholeScreen(onClose) {
     val ctx = LocalContext.current; val k = ctx.container.karaoke; val view = LocalView.current; val box = LocalBox.current; val activity = androidx.activity.compose.LocalActivity.current
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) { pages++; k.open(); onStopOrDispose { pages--; if (activity?.isChangingConfigurations != true || !karaokeOpen) k.close() else onceGone(k) } }
     DisposableEffect(player.playing) { view.keepScreenOn = player.playing; onDispose { view.keepScreenOn = false } }

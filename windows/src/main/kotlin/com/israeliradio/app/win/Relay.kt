@@ -29,7 +29,7 @@ class Relay(base: OkHttpClient) {
     class Sound(val group: String, val name: String?, val language: String?, val default: Boolean, val channels: String?, val url: String?)
 
     inner class Session internal constructor(val id: String, val source: TvSource, private val agent: String, /** the most lines worth having */ private val screen: Int, @Volatile var height: Int?, @Volatile var limit: Int?, /** bits a second, from before */ start: Long?) {
-        internal val links = ConcurrentHashMap<String, String>(); @Volatile var closed = false
+        /** The addresses behind the links; what wasn't asked for longest goes first (a list that is read again and again stays). */ internal val links: MutableMap<String, String> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>(512, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>) = size > 40_000 }); @Volatile var closed = false
         @Volatile var refused: Int? = null; @Volatile var missing: Int? = null; @Volatile var waitMs = 0L
         @Volatile var versions: List<Version> = emptyList(); @Volatile var sounds: List<Sound> = emptyList(); @Volatile var now: Version? = null; @Volatile var isHls = false; /** the link the player knows the picture by, whichever is loaded behind it */ @Volatile internal var base: String? = null; internal val unfit: MutableSet<String> = ConcurrentHashMap.newKeySet()
         /** What the connection gives, in bits a second. */
@@ -40,7 +40,7 @@ class Relay(base: OkHttpClient) {
         val pieces = java.util.ArrayDeque<Pair<Long, Double>>(); private val calls = java.util.Collections.synchronizedSet(HashSet<okhttp3.Call>())
         val link: String get() = local(source.url, "play" + ext(source.url, ".ts"))
         internal val port get() = server.address.port
-        fun local(url: String, name: String): String { val k = Integer.toHexString(url.hashCode()) + Integer.toHexString(url.reversed().hashCode()); if (links.size > 6_000) links.clear(); links[k] = url; return "http://127.0.0.1:$port/$key/$id/$k/$name" }
+        fun local(url: String, name: String): String { val k = Integer.toHexString(url.hashCode()) + Integer.toHexString(url.reversed().hashCode()); links[k] = url; return "http://127.0.0.1:$port/$key/$id/$k/$name" }
 
         fun ask(url: String, range: String?, use: (okhttp3.Response) -> Unit) {
             refused?.let { throw Refusal(it) }; if (closed) throw IOException("closed")

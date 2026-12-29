@@ -38,7 +38,7 @@ class Feed(val link: String, private val live: Boolean, private val options: Map
                 val now = System.currentTimeMillis(); if (a.read != last) synchronized(speed) { speed.addLast(now / 1000 to a.read - last); last = a.read; while (speed.isNotEmpty() && now / 1000 - speed.first().first > 90) speed.removeFirst() }
                 if (!was && enough()) changed()
             }
-        } catch (e: Exception) { if (!closed) { error = e; changed() } } catch (e: Error) { if (!closed) { error = java.io.IOException("the sound library doesn't work here: $e"); changed() } }
+        } catch (e: Exception) { if (!closed) { error = e; ended = true; changed() } } catch (e: Error) { if (!closed) { error = java.io.IOException("the sound library doesn't work here: $e"); ended = true; changed() } }
         finally { synchronized(lock) { input?.close(); input = null; lock.notifyAll() } }
     }
     private fun ms(p: Piece) = p.x.size * 1000.0 / (p.rate * p.ch)

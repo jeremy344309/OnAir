@@ -7,3 +7,11 @@ app=build/compose/binaries/main/app/OnAir; test -f $app/OnAir.exe; mkdir -p "$ap
 iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; [ -f "$iscc" ] || choco install innosetup -y --no-progress | tail -3
 "$iscc" //Qp "//DVersion=$VERSION_NAME" "//DSource=$(cygpath -wa $app)" "//DOut=$(cygpath -wa build)" installer/OnAir.iss
 ls -la build/OnAir-Setup.exe; du -sm $app/* ; ls -laS $app/app | head -30
+# The app's own signature, which an installed OnAir asks for before it takes an update: made with the same key as the phone's file.
+if [ -n "$KEYSTORE_FILE" ]; then
+  sha=$(sha256sum build/OnAir-Setup.exe | cut -c1-64); printf 'OnAir-Setup\n%s\n%s\n' "$VERSION_CODE" "$sha" > build/say.txt; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  keytool -importkeystore -noprompt -srckeystore "$(cygpath -w "$KEYSTORE_FILE")" -srcstorepass:env KEYSTORE_PASSWORD -srcalias "$KEY_ALIAS" -srckeypass:env KEY_PASSWORD -destkeystore "$(cygpath -w "$t/k.p12")" -deststoretype PKCS12 -deststorepass:env KEYSTORE_PASSWORD -destkeypass:env KEYSTORE_PASSWORD >/dev/null 2>&1
+  openssl pkcs12 -in "$t/k.p12" -passin env:KEYSTORE_PASSWORD -nodes -nocerts -out "$t/k.pem" 2>/dev/null; { echo "$VERSION_CODE"; openssl dgst -sha256 -sign "$t/k.pem" build/say.txt | base64 -w0; echo; } > build/OnAir-Setup.exe.sig
+  # Checked right here with the certificate inside the app.
+  openssl x509 -inform der -in src/main/resources/signing.cer -pubkey -noout > "$t/pub.pem"; tail -1 build/OnAir-Setup.exe.sig | base64 -d > "$t/s"; openssl dgst -sha256 -verify "$t/pub.pem" -signature "$t/s" build/say.txt
+fi

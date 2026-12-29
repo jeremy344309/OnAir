@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
+import kotlinx.coroutines.launch
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.TvChannel
 import com.israeliradio.app.ui.BrowseScreen
@@ -80,7 +81,7 @@ import com.israeliradio.app.ui.rememberTvNav
 enum class Place(val label: Int, val icon: Int) { HOME(R.string.tab_home, R.drawable.ic_home), RADIO(R.string.tab_radio, R.drawable.ic_radio), TV(R.string.tab_tv, R.drawable.ic_tv), GUIDE(R.string.tab_guide, R.drawable.ic_guide), MEDIA(R.string.tab_media, R.drawable.ic_media), SEARCH(R.string.search_word, R.drawable.ic_search), SETTINGS(R.string.tab_settings, R.drawable.ic_settings) }
 
 /** What the window itself is asked for from inside. */
-class WindowActs(val full: Boolean, val setFull: (Boolean) -> Unit, val mini: () -> Unit, /** the place shown, so that keys and tests can change it */ val place: androidx.compose.runtime.MutableState<Place>)
+class WindowActs(val full: Boolean, val setFull: (Boolean) -> Unit, val mini: () -> Unit, /** the place shown, so that keys and tests can change it */ val place: androidx.compose.runtime.MutableState<Place>, /** goes somewhere, as a click in the bar at the side would */ val go: (Place) -> Unit, internal val asked: kotlinx.coroutines.flow.SharedFlow<Place>)
 
 /** Tells the pages inside how much room they have, as a phone would. */
 @Composable
@@ -101,11 +102,15 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.back = null; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { nav.watching.value = true; place = Place.TV } }
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
-    val go: (Place) -> Unit = { p ->
+    val go: (Place) -> Unit = go@{ p ->
+        if (p == Place.TV && !tvOn) return@go
         if (p == Place.SETTINGS) visit++; if (p == Place.MEDIA && place == p) library.value = null
         if (p == Place.TV) { tvSettings = false; if (place == p) nav.home(); nav.guide.value = false } else if (p == Place.GUIDE) { nav.home(); nav.guide.value = true; nav.watching.value = false; tvSettings = false }
         nav.back = null; large = false; place = p
     }
+    val goes by androidx.compose.runtime.rememberUpdatedState(go); LaunchedEffect(Unit) { acts.asked.collect { goes(it) } }
+    val looked by c.tvChannels.looked.collectAsStateWithLifecycle(); val notSaved = stringResource(R.string.list_not_saved); val added = stringResource(R.string.list_added); val updated = stringResource(R.string.list_updated)
+    looked?.takeIf { it.first == "drop" }?.second?.let { p -> com.israeliradio.app.ui.PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; android.widget.Toast.makeText(ctx, if (!r.isSuccess) notSaved else if (update) updated else added, android.widget.Toast.LENGTH_LONG).show() } } }
     val watching = tvOn && place == Place.TV && nav.watching.value && tvState.channel != null
     // The guide has a place of its own in the bar at the side.
     LaunchedEffect(place) { if (place == Place.TV) { if (!nav.watching.value) nav.guide.value = false } else if (place == Place.GUIDE) { nav.guide.value = true; nav.place.value = ""; nav.searching.value = false } }
@@ -129,13 +134,13 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
                         Place.SETTINGS -> androidx.compose.runtime.key(visit) { SettingsPage(vm, { visit++; tvSettings = true; place = Place.TV }) { place = Place.HOME } }
                     } } } }
                     // A channel that plays while another page is open: its picture stays in sight.
-                    if (!watching && tvState.channel != null && place != Place.TV || !watching && tvState.channel != null && !nav.watching.value) SmallPicture(Modifier.align(Alignment.BottomEnd).padding(18.dp), tvState, { nav.back = null; tvSettings = false; nav.watching.value = true; place = Place.TV }, { tv.stop() })
+                    if (!watching && tvState.channel != null && place != Place.TV || !watching && tvState.channel != null && !nav.watching.value) SmallPicture(Modifier.align(Alignment.BottomEnd).padding(18.dp), tvState, { nav.back = null; tvSettings = false; large = false; nav.watching.value = true; place = Place.TV }, { tv.stop() })
                 }
                 AnimatedVisibility(showsPlayer, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                     Row { VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); Box(Modifier.width(panel).fillMaxHeight()) { InPane(panel, h - 88.dp) { NowPanel(vm, player, now, saved, favorites, more, { more = it }, large = false, onLarge = { large = true }) { side = false } } } }
                 }
             }
-            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (large) large = false else if (w >= 1020.dp && !watching) side = !side else large = true }, onTv = { nav.back = null; nav.watching.value = true; tvSettings = false; place = Place.TV }) }
+            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (large) large = false else if (w >= 1020.dp && !watching) side = !side else large = true }, onTv = { nav.back = null; nav.watching.value = true; tvSettings = false; large = false; place = Place.TV }) }
         }
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp)); Notes(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp))
     }

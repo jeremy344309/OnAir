@@ -28,4 +28,7 @@ fun coil3.Image.pixels(): Bitmap = toBitmap()
 fun pen(c: androidx.compose.ui.graphics.Canvas): android.graphics.Canvas = c.nativeCanvas
 
 /** A page of its own over everything, to the edges of the screen. */
+/** Something that takes the whole screen for itself. */
+@androidx.compose.runtime.Composable
+fun WholeScreen(onClose: () -> Unit, content: @androidx.compose.runtime.Composable () -> Unit) = androidx.compose.ui.window.Dialog(onClose, wholeWindow(), content)
 fun wholeWindow() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)

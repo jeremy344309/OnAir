@@ -23,7 +23,7 @@ import java.io.IOException
 /** What went wrong with a stream or a file. [http] is the server's answer, when that was the trouble. */
 class AvException(message: String, val code: Int, val http: Int? = null) : IOException(message) {
     val ended: Boolean get() = code == avutil.AVERROR_EOF
-    val noConnection: Boolean get() = http == null && (code == avutil.AVERROR_EIO() || code == -110 || code == -138 || code == -10060 || CONNECTION.any { it in message.orEmpty().lowercase() })
+    val noConnection: Boolean get() = http == null && (code == avutil.AVERROR_EIO() || code == -110 || code == -138 || code in setOf(-10060, -10061, -10050, -10051, -10064, -10065) || CONNECTION.any { it in message.orEmpty().lowercase() })
     /** The server says no; asking again wouldn't be right. */
     val refused: Boolean get() = http == 401 || http == 403 || http == 451
     private companion object { val CONNECTION = listOf("connection", "network", "unreachable", "host", "timed out", "resolve", "i/o error", "10060", "10061") }
@@ -59,7 +59,7 @@ class AvInput(val link: String, private val options: Map<String, String> = empty
         val d = AVDictionary(null as Pointer?)
         for ((k, v) in options) avutil.av_dict_set(d, k, v, 0)
         val r = avformat.avformat_open_input(c, link, null, d); avutil.av_dict_free(d)
-        if (r < 0) { close(); throw failure(r) }
+        if (r < 0) { val e = failure(r); close(); throw e }
         f = c; busy(); avformat.avformat_find_stream_info(c, null as AVDictionary?).let { if (it < 0) { val e = failure(it); close(); throw e } }
         seconds = c.duration().let { if (it == avutil.AV_NOPTS_VALUE || it <= 0) 0.0 else it / 1e6 }
         return this
@@ -75,10 +75,10 @@ class AvInput(val link: String, private val options: Map<String, String> = empty
         val par = c.streams(i).codecpar(); val dec = avcodec.avcodec_find_decoder(par.codec_id()) ?: throw AvException("unknown kind of sound", -1)
         val x = avcodec.avcodec_alloc_context3(dec); codec = x; avcodec.avcodec_parameters_to_context(x, par); x.pkt_timebase(c.streams(i).time_base()); x.thread_count(1); avcodec.avcodec_open2(x, dec, null as AVDictionary?).let { if (it < 0) throw failure(it) }
         for (k in 0 until c.nb_streams()) if (k != i) c.streams(k).discard(if (c.streams(k).codecpar().codec_type() == avutil.AVMEDIA_TYPE_DATA) avcodec.AVDISCARD_DEFAULT else avcodec.AVDISCARD_ALL)
-        audio = i; wantRate = to; wantCh = ch; drained = false
+        val most = if (to == 0 && par.sample_rate() > 192_000) 96_000 else to; audio = i; wantRate = most; wantCh = ch; drained = false
         val name = avcodec.avcodec_get_name(par.codec_id())?.string; val prof = avcodec.avcodec_profile_name(par.codec_id(), par.profile())?.string
         facts = SoundFacts(name, prof, par.sample_rate(), par.ch_layout().nb_channels(), par.bit_rate().takeIf { it > 0 } ?: c.bit_rate(), par.bits_per_raw_sample().takeIf { it > 0 } ?: par.bits_per_coded_sample())
-        rate = if (to > 0) to else par.sample_rate(); channels = if (ch > 0) ch else par.ch_layout().nb_channels().coerceIn(1, 2)
+        rate = if (most > 0) most else par.sample_rate(); channels = if (ch > 0) ch else par.ch_layout().nb_channels().coerceIn(1, 2)
         return this
     }
     private var wantRate = 0; private var wantCh = 0; private var inRate = 0; private var inFmt = -1; private var inCh = 0

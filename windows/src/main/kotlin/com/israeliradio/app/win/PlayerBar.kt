@@ -1,5 +1,15 @@
 package com.israeliradio.app.win
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -76,9 +86,9 @@ import kotlinx.coroutines.delay
 
 /** A small round button with its name under the mouse. */
 @Composable
-fun Tool(icon: Int, name: String, modifier: Modifier = Modifier, on: Boolean = false, size: Dp = 38.dp, tint: Color? = null, back: Color = Color.Transparent, enabled: Boolean = true, onClick: () -> Unit) {
+fun Tool(icon: Int, name: String, modifier: Modifier = Modifier, on: Boolean = false, /** it says whether it is on */ switch: Boolean = false, size: Dp = 38.dp, tint: Color? = null, back: Color = Color.Transparent, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Tip(name) { Box(modifier.size(size).clip(CircleShape).background(if (on) c.secondaryContainer else back).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(painterResource(icon), name, Modifier.size(size * .56f), tint = (tint ?: if (on) c.primary else c.onSurface).copy(alpha = if (enabled) 1f else .35f)) } }
+    Tip(name) { Box(modifier.size(size).clip(CircleShape).background(if (on) c.secondaryContainer else back).then(if (switch) Modifier.toggleable(on, enabled = enabled, role = Role.Switch) { onClick() } else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)), contentAlignment = Alignment.Center) { Icon(painterResource(icon), name, Modifier.size(size * .56f), tint = (tint ?: if (on) c.primary else c.onSurface).copy(alpha = if (enabled) 1f else .35f)) } }
 }
 @Composable
 private fun BigPlay(plays: Boolean, waits: Boolean, onClick: () -> Unit) {
@@ -110,7 +120,7 @@ private fun RadioNow(vm: PlayerViewModel, player: PlayerUi, now: NowPlaying?, us
             val sub = player.error ?: if (player.buffering) stringResource(R.string.buffering) else listOfNotNull(player.subtitle, st.displayName(isHebrew()).takeIf { it != player.subtitle && it != player.title }).joinToString(" · ")
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall.byContent(), color = if (player.error != null) c.error else c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (!st.isOnDemand) Tool(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_border, stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), tint = if (fav) c.primary else null) { vm.toggleFavorite(st) }
+        if (!st.isOnDemand) Tool(if (fav) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), tint = if (fav) c.primary else null) { vm.toggleFavorite(st) }
     }
 }
 @Composable
@@ -118,11 +128,11 @@ private fun RadioKeys(vm: PlayerViewModel, player: PlayerUi) {
     val file = player.station?.isOnDemand == true; val he = isHebrew(); val local = player.station?.kind == LocalFiles.KIND
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (local) Tool(R.drawable.sym_shuffle, stringResource(R.string.shuffle), on = player.shuffle) { vm.toggleShuffle() } else if (file) Tool(R.drawable.ic_replay, stringResource(R.string.back_15)) { vm.seekBy(-15_000) }
+            if (local) Tool(R.drawable.sym_shuffle, stringResource(R.string.shuffle), on = player.shuffle, switch = true) { vm.toggleShuffle() } else if (file) Tool(R.drawable.ic_replay, stringResource(R.string.back_15)) { vm.seekBy(-15_000) }
             Tool(R.drawable.ic_skip_previous, stringResource(R.string.previous) + (player.previousStation?.let { ": ${it.displayName(he)}" } ?: ""), size = 42.dp, enabled = player.hasPrevious) { vm.previous() }
             BigPlay(player.wantsToPlay, player.buffering) { vm.togglePlay() }
             Tool(R.drawable.ic_skip_next, stringResource(R.string.next) + (player.nextStation?.let { ": ${it.displayName(he)}" } ?: ""), size = 42.dp, enabled = player.hasNext) { vm.next() }
-            if (local) Tool(if (player.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat, stringResource(R.string.repeat), on = player.repeat != androidx.media3.common.Player.REPEAT_MODE_OFF) { vm.cycleRepeat() } else if (file) Tool(R.drawable.ic_forward, stringResource(R.string.forward_30)) { vm.seekBy(30_000) }
+            if (local) Tool(if (player.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat, stringResource(R.string.repeat), on = player.repeat != androidx.media3.common.Player.REPEAT_MODE_OFF, switch = true) { vm.cycleRepeat() } else if (file) Tool(R.drawable.ic_forward, stringResource(R.string.forward_30)) { vm.seekBy(30_000) }
         }
         if (file) SeekLine(vm)
     }
@@ -134,15 +144,16 @@ private fun SeekLine(vm: PlayerViewModel) {
     val at by produceState(0L to 0L) { while (true) { value = vm.position(); delay(250) } }; var drag by remember { mutableStateOf<Float?>(null) }; if (at.second <= 0) return
     Row(Modifier.width(460.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
         val ink = MaterialTheme.colorScheme.onSurfaceVariant; Text(clock(drag?.let { (it * at.second).toLong() } ?: at.first), style = MaterialTheme.typography.labelSmall, color = ink, modifier = Modifier.width(44.dp))
-        ThinSlider(drag ?: (at.first.toFloat() / at.second).coerceIn(0f, 1f), { drag = it }, { drag?.let { vm.seekTo((it * at.second).toLong()) }; drag = null }, Modifier.weight(1f)); Text(clock(at.second), style = MaterialTheme.typography.labelSmall, color = ink, modifier = Modifier.padding(start = 8.dp).width(44.dp))
+        ThinSlider(drag ?: (at.first.toFloat() / at.second).coerceIn(0f, 1f), { drag = it }, { drag?.let { vm.seekTo((it * at.second).toLong()) }; drag = null }, name = stringResource(R.string.place_in_song), step = 5_000f / at.second.coerceAtLeast(5_000), modifier = Modifier.weight(1f)); Text(clock(at.second), style = MaterialTheme.typography.labelSmall, color = ink, modifier = Modifier.padding(start = 8.dp).width(44.dp))
     }
 }
 /** A thin line with a knob that grows under the mouse: press or drag anywhere on it. In Hebrew it runs from the right. */
 @Composable
-fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier, name: String = "", /** how far one press of an arrow key goes */ step: Float = .05f) {
     val c = MaterialTheme.colorScheme; val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val src = remember { MutableInteractionSource() }; val over by src.collectIsHoveredAsState(); var held by remember { mutableStateOf(false) }
-    val knob by animateFloatAsState(if (held) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
-    Canvas(modifier.height(24.dp).hoverable(src).semantics { progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
+    val knob by animateFloatAsState(if (held || chosen) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
+    val value by rememberUpdatedState(v); var chosen by remember { mutableStateOf(false) }
+    Canvas(modifier.height(24.dp).hoverable(src).onFocusChanged { chosen = it.isFocused }.onKeyEvent { e -> val by = if (e.key == Key.DirectionRight || e.key == Key.DirectionUp) step else if (e.key == Key.DirectionLeft || e.key == Key.DirectionDown) -step else return@onKeyEvent false; if (e.isCtrlPressed) false else { if (e.type == KeyEventType.KeyDown) { now((value + if (rtl && (e.key == Key.DirectionRight || e.key == Key.DirectionLeft)) -by else by).coerceIn(0f, 1f)); end() }; true } }.focusable().semantics { if (name.isNotEmpty()) contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
         fun at(x: Float): Float { val m = 8.dp.toPx(); val f = ((x - m) / (size.width - 2 * m).coerceAtLeast(1f)).coerceIn(0f, 1f); return if (rtl) 1 - f else f }
         awaitEachGesture { val d = awaitFirstDown(); d.consume(); held = true; now(at(d.position.x)); try { while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; e.consume(); if (!e.pressed) break; now(at(e.position.x)) } } finally { held = false; end() } }
     }) {
@@ -156,7 +167,7 @@ fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: 
 private fun Volume(v: Float, muted: Boolean, set: (Float) -> Unit, mute: () -> Unit, wide: Boolean) {
     Row(Modifier.onPointerEvent(PointerEventType.Scroll) { e -> val d = e.changes.first().scrollDelta.y; if (d != 0f) set((v - d * .04f).coerceIn(0f, 1f)) }, verticalAlignment = Alignment.CenterVertically) {
         Tool(if (muted || v == 0f) R.drawable.sym_volume_off else R.drawable.sym_volume_up, stringResource(if (muted) R.string.unmute else R.string.mute), onClick = mute)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { ThinSlider(if (muted) 0f else v, set, modifier = Modifier.width(if (wide) 110.dp else 76.dp)) }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { ThinSlider(if (muted) 0f else v, set, name = stringResource(R.string.volume_word), modifier = Modifier.width(if (wide) 110.dp else 76.dp)) }
     }
 }
 @Composable
@@ -168,7 +179,7 @@ private fun RadioTools(vm: PlayerViewModel, acts: WindowActs, player: PlayerUi, 
     var level by remember(player) { mutableStateOf(p.volume to p.muted) }
     Volume(level.first, level.second, { p.volume = it; level = p.volume to p.muted }, { p.muted = !p.muted; level = p.volume to p.muted }, wide)
     Tool(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = acts.mini)
-    if (st != null) Tool(R.drawable.sym_side_panel, stringResource(R.string.open_player), on = sideShown, onClick = onSide)
+    if (st != null) Tool(R.drawable.sym_side_panel, stringResource(R.string.open_player), on = sideShown, switch = true, onClick = onSide)
 }
 @Composable
 private fun TvNow(st: TvState, onOpen: () -> Unit) {
@@ -183,6 +194,6 @@ private fun TvKeys(st: TvState) { val tv = LocalContext.current.container.tv
 @Composable
 private fun TvTools(acts: WindowActs, st: TvState, watching: Boolean, wide: Boolean) {
     val tv = LocalContext.current.container.tv; val level by tv.level.collectAsStateWithLifecycle()
-    Tool(R.drawable.sym_headphones, stringResource(R.string.sound_only), on = st.soundOnly) { tv.setSoundOnly(!st.soundOnly) }; Volume(level.first, level.second, { tv.volume = it }, { tv.muted = !tv.muted }, wide)
+    Tool(R.drawable.sym_headphones, stringResource(R.string.sound_only), on = st.soundOnly, switch = true) { tv.setSoundOnly(!st.soundOnly) }; Volume(level.first, level.second, { tv.volume = it }, { tv.muted = !tv.muted }, wide)
     Tool(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = acts.mini); if (watching) Tool(R.drawable.ic_fullscreen, stringResource(R.string.full_screen)) { acts.setFull(true) }; Tool(R.drawable.ic_stop, stringResource(R.string.stop_tv)) { tv.stop() }
 }

@@ -59,6 +59,7 @@ internal class Chip private constructor(private val display: Long, private val c
 /** [Gl] on a computer. Only on the thread that has the chip. */
 internal class AngleGl : Gl {
     private var room = MemoryUtil.memAllocFloat(64 * 1024)
+    fun close() = MemoryUtil.memFree(room)
     private fun direct(a: FloatArray): java.nio.FloatBuffer { if (room.capacity() < a.size) { MemoryUtil.memFree(room); room = MemoryUtil.memAllocFloat(a.size) }; room.clear(); room.put(a); room.flip(); return room }
     private fun shader(kind: Int, source: String): Int { val s = GLES20.glCreateShader(kind); GLES20.glShaderSource(s, source); GLES20.glCompileShader(s); if (GLES20.glGetShaderi(s, GLES20.GL_COMPILE_STATUS) == 0) { val why = GLES20.glGetShaderInfoLog(s); GLES20.glDeleteShader(s); throw IllegalStateException("shader: ${why.take(300)}") }; return s }
     override fun program(vertex: String, fragment: String): Int { val p = GLES20.glCreateProgram(); val v = shader(GLES20.GL_VERTEX_SHADER, vertex); val f = shader(GLES20.GL_FRAGMENT_SHADER, fragment); GLES20.glAttachShader(p, v); GLES20.glAttachShader(p, f); GLES20.glBindAttribLocation(p, 0, "v"); GLES20.glBindAttribLocation(p, 1, "n"); GLES20.glLinkProgram(p); GLES20.glDeleteShader(v); GLES20.glDeleteShader(f); if (GLES20.glGetProgrami(p, GLES20.GL_LINK_STATUS) == 0) throw IllegalStateException("program: ${GLES20.glGetProgramInfoLog(p).take(300)}"); return p }

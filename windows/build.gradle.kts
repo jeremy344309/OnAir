@@ -11,6 +11,8 @@ plugins {
     id("org.jetbrains.compose") version "1.13.0"
 }
 
+/** What of Java goes along; the tests run with the same. */
+val parts = listOf("java.base", "java.desktop", "java.sql", "java.naming", "java.management", "java.net.http", "java.instrument", "java.prefs", "java.logging", "java.xml", "java.datatransfer", "java.security.jgss", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.charsets", "jdk.localedata", "jdk.accessibility", "jdk.zipfs", "jdk.net", "jdk.security.auth", "jdk.httpserver")
 val phone = file("../app/src/main")
 val versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
 val versionName = System.getenv("VERSION_NAME") ?: "2.10.0"
@@ -71,6 +73,8 @@ configurations["checkImplementation"].extendsFrom(configurations["implementation
 tasks.register<JavaExec>("tryOut") {
     classpath = check.runtimeClasspath; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
     jvmArgs("-Xmx1500m", "--enable-native-access=ALL-UNNAMED", "-Dfile.encoding=UTF-8", "-Donair.dir=${file("build/appdata").path}", "-Donair.beside=${file("beside/common").path}", "-Donair.native=${file("beside/common/native").path}", "-Donair.music=${file("build/music").path}", "-Donair.moves=1")
+    // (Only what the installed program has. The tests' own small server needs nothing more.)
+    if (onWindows) jvmArgs("--limit-modules", parts.joinToString(","))
 }
 tasks.named("compileKotlin") { dependsOn(shared, words) }; tasks.named("compileJava") { dependsOn(shared, words) }; tasks.named<ProcessResources>("processResources") { dependsOn(words, data); duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
 
@@ -111,7 +115,7 @@ compose.desktop { application {
     nativeDistributions {
         targetFormats(TargetFormat.AppImage); packageName = "OnAir"; packageVersion = versionName; description = "OnAir"; vendor = "OnAir"
         // (What the app and its libraries use; more languages of letters and dates; reading aloud for blind people.)
-        modules("java.base", "java.desktop", "java.sql", "java.naming", "java.management", "java.net.http", "java.instrument", "java.prefs", "java.logging", "java.xml", "java.datatransfer", "java.security.jgss", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.charsets", "jdk.localedata", "jdk.accessibility", "jdk.zipfs", "jdk.net", "jdk.security.auth"); appResourcesRootDir = project.layout.projectDirectory.dir("beside")
+        modules(*parts.toTypedArray()); appResourcesRootDir = project.layout.projectDirectory.dir("beside")
         windows { iconFile = file("src/main/icons/onair.ico"); menu = true }
     }
 } }

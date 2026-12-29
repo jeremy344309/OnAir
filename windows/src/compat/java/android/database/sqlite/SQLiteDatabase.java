@@ -53,6 +53,6 @@ public class SQLiteDatabase implements java.io.Closeable {
             }, new Runnable() { private boolean done; public synchronized void run() { if (done) return; done = true; try { SQLiteDatabase.run(() -> { r.close(); s.close(); }); } finally { back.run(); } } });
         } catch (SQLException e) { back.run(); throw new android.database.SQLException(e.getMessage(), e); }
     }
-    private Connection borrow() { Connection c = free.pollFirst(); if (c != null) return c; if (made.incrementAndGet() <= 6) return open(); made.decrementAndGet(); try { c = free.pollFirst(20, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } if (c == null) throw new android.database.SQLException("the database is busy", null); return c; }
+    private Connection borrow() { Connection c = free.pollFirst(); if (c != null) return c; if (made.incrementAndGet() <= 6) { try { return open(); } catch (RuntimeException e) { made.decrementAndGet(); throw e; } } made.decrementAndGet(); try { c = free.pollFirst(20, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } if (c == null) throw new android.database.SQLException("the database is busy", null); return c; }
     @Override public void close() { closed = true; writing(() -> run(write::close)); Connection c; while ((c = free.pollFirst()) != null) { Connection x = c; run(x::close); } }
 }

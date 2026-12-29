@@ -127,7 +127,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     } else {
         LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.back = null } } }
         val key = if (searching) "search:$place" else if (place.isNotEmpty()) place else if (guide) "guide" else ""
-        BackHandler(enabled = searching || place.isNotEmpty() || guide) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
+        BackHandler(enabled = searching || place.isNotEmpty() || guide && !Here.COMPUTER) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
         // Every list keeps its place for when you come back from watching.
         holder.SaveableStateProvider("tv:$key") {
             when {

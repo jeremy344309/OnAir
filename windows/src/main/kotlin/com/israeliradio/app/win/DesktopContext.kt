@@ -27,11 +27,13 @@ class DesktopContext(private val dir: File, private val models: File, private va
     class Shared(dir: File) { val prefs = ConcurrentHashMap<String, FilePreferences>(); val root = File(dir, "prefs").apply { mkdirs() }; val services = ConcurrentHashMap<Class<*>, Any>(); val resolver = ContentResolver(); val packages = PackageManager() }
     private val res = Resources(config); private val assets = AssetManager(models)
     override fun getApplicationContext(): Context = app ?: this
+    /** (What can be fetched again doesn't travel with the user's settings.) */
+    private val cache = if (System.getProperty("onair.dir") != null) File(dir, "cache") else File(System.getenv("LOCALAPPDATA")?.let { File(it, "OnAir") } ?: dir, "cache")
     private fun sub(n: String) = File(dir, n).apply { mkdirs() }
-    override fun getFilesDir() = sub("files"); override fun getCacheDir() = sub("cache")
+    override fun getFilesDir() = sub("files"); override fun getCacheDir() = cache.apply { mkdirs() }
     /** Recordings lie where Windows keeps music, so that other programs find them too. */
-    override fun getExternalFilesDir(type: String?): File = if (type == "Music") music() else File(System.getProperty("user.home"), "Downloads")
-    private fun music(): File = System.getProperty("onair.music")?.let(::File) ?: File(System.getProperty("user.home"), "Music")
+    override fun getExternalFilesDir(type: String?): File = if (type == "Music") music() else Windows.folder("Downloads")
+    private fun music(): File = System.getProperty("onair.music")?.let(::File) ?: Windows.folder("Music")
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = shared.prefs.getOrPut(name) { FilePreferences(File(shared.root, "$name.json")) }
     override fun getAssets() = assets; override fun getResources() = res; override fun getContentResolver() = shared.resolver; override fun getPackageManager() = shared.packages
     @Suppress("UNCHECKED_CAST") override fun <T : Any?> getSystemService(kind: Class<T>): T = shared.services.getOrPut(kind) { kind.getDeclaredConstructor().newInstance() } as T
@@ -44,7 +46,10 @@ class DesktopContext(private val dir: File, private val models: File, private va
             Intent.ACTION_SEND -> { (i.extras[Intent.EXTRA_STREAM] as? Uri)?.toFile()?.let { Windows.showFile(it); return }; (i.extras[Intent.EXTRA_TEXT] as? String)?.let { t -> java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(t), null); android.widget.Toast.makeText(this, if (com.israeliradio.app.playback.isHebrewUi(this)) "הועתק ללוח" else "Copied", 0).show() } }
         }
     }
-    companion object { @Volatile var app: Context? = null }
+    /** The app closes: every setting is on the disk. */
+    fun flush() = shared.prefs.values.forEach { it.flush() }
+    init { if (root == null) root = this }
+    companion object { @Volatile var app: Context? = null; @Volatile var root: DesktopContext? = null; private set }
 }
 
 /** Small settings in a file each, written a moment after a change and never half. */
@@ -66,7 +71,9 @@ class FilePreferences(private val f: File) : SharedPreferences {
     private val waiting = java.util.concurrent.atomic.AtomicBoolean()
     @Synchronized fun write(): Boolean = runCatching {
         val o = buildJsonObject { for ((k, v) in m) put(k, when (v) { is Boolean -> JsonPrimitive(v); is Double -> JsonPrimitive(if (v == Math.rint(v)) "%.1f".format(java.util.Locale.ROOT, v).toDouble() else v); is Number -> JsonPrimitive(v.toLong()); is Set<*> -> JsonArray(v.map { JsonPrimitive(it.toString()) }); else -> JsonPrimitive(v.toString()) }) }
-        val t = File(f.path + ".new"); t.writeText(o.toString()); java.nio.file.Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); true
+        val t = File(f.path + ".new"); java.io.FileOutputStream(t).use { it.write(o.toString().toByteArray()); it.fd.sync() }; if (f.exists()) runCatching { java.nio.file.Files.copy(f.toPath(), File(f.path + ".old").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }; java.nio.file.Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE); true
     }.getOrElse { Diag.log("error", "a setting couldn't be saved: ${it.javaClass.simpleName}"); false }
+    /** What waits to be written is written now. */
+    fun flush() { if (waiting.getAndSet(false)) write() }
     companion object { private val WRITER = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "settings").apply { isDaemon = true } } }
 }

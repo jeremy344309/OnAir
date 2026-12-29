@@ -11,7 +11,7 @@ import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
-import org.jetbrains.skia.Pixmap
+import org.jetbrains.skia.Bitmap
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -40,7 +40,7 @@ private interface LibMpv : Library {
 }
 
 /** One picture of a channel, ready to be drawn. */
-class Frame(val image: Image, val number: Long)
+class Frame(val image: Image, val number: Long) { fun close() = image.close() }
 
 /** The TV's player: opens a link, shows its picture through [picture], says what happens through the callbacks (on its own threads). */
 class Mpv(private val options: Map<String, String>) {
@@ -59,12 +59,13 @@ class Mpv(private val options: Map<String, String>) {
     @Volatile var shown = 0L; private set
     @Volatile var renderMs = 0f; private set
 
+    private val listener = Thread({ events() }, "tv-events").apply { isDaemon = true }
     init {
         for ((k, v) in BASE + options) { val e = lib.mpv_set_option_string(h, k, v); if (e < 0) Diag.log("tv", "the player doesn't know $k") }
         val e = lib.mpv_initialize(h); check(e >= 0) { "the player doesn't start: ${lib.mpv_error_string(e)}" }; lib.mpv_request_log_messages(h, "error")
         val api = text("sw"); val p = params(1L to api); val r = PointerByReference(); val c = lib.mpv_render_context_create(r, h, p); check(c >= 0) { "no picture: ${lib.mpv_error_string(c)}" }; ctx = r.value
         lib.mpv_render_context_set_update_callback(r.value, update, null)
-        Thread({ events() }, "tv-events").apply { isDaemon = true; start() }
+        listener.start()
     }
     private fun text(s: String) = Memory(s.length + 1L).apply { setString(0, s, "UTF-8") }
     /** (Pairs of a number and an address, ended by zeros, as the library wants them.) */
@@ -97,20 +98,18 @@ class Mpv(private val options: Map<String, String>) {
     @Volatile private var w = 0; @Volatile private var ht = 0
     fun sized(width: Int, height: Int) { w = width; ht = height }
     private val painter = Thread({
-        var room: Memory? = null; val size = Memory(8); val stride = Memory(8); val format = text("bgr0"); val wait = Memory(4).apply { setInt(0, 1) }; val old = ArrayDeque<Image>()
+        val size = Memory(8); val stride = Memory(8); val format = text("bgr0"); val wait = Memory(4).apply { setInt(0, 1) }
         while (!over) try {
             if (!due.tryAcquire(500, TimeUnit.MILLISECONDS)) continue; due.drainPermits(); val c = ctx ?: break
             if (lib.mpv_render_context_update(c) and 1L == 0L) continue
             // (Half the size when even that is more than the window shows.)
             val vw = w; val vh = ht; var k = 1; while (vh / (k + 1) >= seenHeight * 1.02 && k < 4) k++
-            val x = if (vw > 0) (vw / k).coerceIn(16, 4096) else 64; val y = if (vh > 0) (vh / k).coerceIn(16, 2304) else 36; val row = (x * 4 + 63) / 64 * 64; val need = row.toLong() * y + 64
-            if (room == null || room.size() < need) room = Memory(need); val at = room.share((64 - Pointer.nativeValue(room) % 64) % 64)
+            val x = if (vw > 0) (vw / k).coerceIn(16, 4096) else 64; val y = if (vh > 0) (vh / k).coerceIn(16, 2304) else 36; val row = (x * 4 + 63) / 64 * 64
+            // (Memory of its own for every picture: the window may still be drawing the ones before.)
+            val b = Bitmap(); if (!b.allocPixels(ImageInfo(x, y, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), row)) { b.close(); Thread.sleep(200); continue }
             size.setInt(0, x); size.setInt(4, y); stride.setLong(0, row.toLong()); val t = System.nanoTime()
-            val p = params(17L to size, 18L to format, 19L to stride, 20L to at, 12L to wait); if (lib.mpv_render_context_render(c, p) < 0 || vw <= 0) continue
-            val img = Image.makeFromPixmap(Pixmap.make(ImageInfo(x, y, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), Pointer.nativeValue(at), row)); renderMs = renderMs * .9f + (System.nanoTime() - t) / 1e7f
-            shown++; picture(Frame(img, shown)); old.addLast(img)
-            // (The last few may still be on their way to the screen.)
-            while (old.size > 6) old.removeFirst().close()
+            val p = params(17L to size, 18L to format, 19L to stride, 20L to Pointer(b.peekPixels()!!.addr), 12L to wait); if (lib.mpv_render_context_render(c, p) < 0 || vw <= 0) { b.close(); continue }
+            b.setImmutable(); val img = Image.makeFromBitmap(b); b.close(); renderMs = renderMs * .9f + (System.nanoTime() - t) / 1e7f; shown++; picture(Frame(img, shown))
         } catch (e: Throwable) { Diag.log("tv", "picture: $e"); Thread.sleep(100) }
         picture(null); ctx?.let { lib.mpv_render_context_free(it) }; ctx = null; gone.release()
     }, "tv-picture").apply { isDaemon = true; priority = 7 }
@@ -119,7 +118,7 @@ class Mpv(private val options: Map<String, String>) {
 
     fun close() {
         if (over) return; onEnd = {}; onLoaded = {}; onRestart = {}
-        Thread({ hands.shutdown(); runCatching { hands.awaitTermination(3, TimeUnit.SECONDS) }; over = true; due.release(); runCatching { gone.tryAcquire(3, TimeUnit.SECONDS) }; lib.mpv_wakeup(h); Thread.sleep(50); lib.mpv_terminate_destroy(h) }, "tv-close").apply { isDaemon = true; start() }
+        Thread({ hands.shutdown(); runCatching { hands.awaitTermination(3, TimeUnit.SECONDS) }; over = true; due.release(); runCatching { gone.tryAcquire(3, TimeUnit.SECONDS) }; lib.mpv_wakeup(h); listener.join(3_000); lib.mpv_terminate_destroy(h) }, "tv-close").apply { isDaemon = true; start() }
     }
 
     companion object {

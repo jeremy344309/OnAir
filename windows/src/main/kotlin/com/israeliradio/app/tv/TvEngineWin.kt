@@ -42,9 +42,15 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private val relay by lazy { Relay(http) }
     private val _state = MutableStateFlow(TvState()); val state: StateFlow<TvState> = _state.asStateFlow()
     private val _info = MutableStateFlow<TvStreamInfo?>(null); val info: StateFlow<TvStreamInfo?> = _info.asStateFlow()
-    private val _frame = MutableStateFlow<Frame?>(null)
+    private val _frame = Shown()
     /** The picture of this moment. */
-    val frame: StateFlow<Frame?> = _frame.asStateFlow()
+    /** What is shown now. Set, read and closed on the screen's thread alone; only the newest one waits for it. */
+    val frame: Shown get() = _frame
+    class Shown { var value by androidx.compose.runtime.mutableStateOf<Frame?>(null, androidx.compose.runtime.neverEqualPolicy()); internal set
+        private val next = java.util.concurrent.atomic.AtomicReference<Pair<Mpv, Frame>?>()
+        fun come(p: Mpv, f: Frame, still: () -> Boolean) { val before = next.getAndSet(p to f); if (before != null) { before.second.close(); return }; java.awt.EventQueue.invokeLater { val n = next.getAndSet(null) ?: return@invokeLater; if (still()) show(n.second) else n.second.close() } }
+        internal fun show(f: Frame?) { val was = value; value = f; was?.close() }
+    }
     var pauseRadio: () -> Unit = {}; var zapList: List<String> = emptyList(); var opening: (TvChannel, Int) -> Unit = { _, _ -> }; var loadedFrom: (String) -> Unit = {}; var guideNote: suspend (String) -> String? = { null }
 
     private var mpv: Mpv? = null; private var session: Relay.Session? = null
@@ -54,7 +60,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private var limit: Int? = null; private var soundDone = false; private var textDone = false; private var pauses = 0; private val pauseTimes = ArrayDeque<Long>(); private var wasReady = false
     /** The screen's own lines, told by the window. */
     var screenHeight = 1080
-    fun seen(height: Int) { mpv?.seenHeight = height.coerceAtLeast(180) }
+    private val seers = HashMap<String, Int>()
+    /** How tall the picture stands in each window that shows it; it is worked out for the tallest. 0: gone. */
+    fun seen(who: String, height: Int) { if (height > 0) seers[who] = height else seers -= who; seers.values.maxOrNull()?.let { mpv?.seenHeight = it.coerceAtLeast(180) } }
 
     /** 0..1, kept for the next time. */
     var volume: Float = prefs().getFloat("volume", 1f); set(v) { field = v.coerceIn(0f, 1f); muted = false; prefs().edit().putFloat("volume", field).apply(); applyVolume(); _level.value = field to muted }
@@ -73,7 +81,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (channel.sources.isEmpty()) return; val mem = repo.memory(channel.id)
         order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel)) { i -> repo.isDead(channel.sources[i]) }
         opening(channel, order.first()); pauseRadio(); val before = _state.value.channel; if (before != null && before.id != channel.id) previousId = before.id; if (before != null) closed(before)
-        backJob?.cancel(); recovery.opened(order.size - 1); stepJob?.cancel(); pausedAt = 0; picked = null; limit = null; freeze.reset(); _frame.value = null; _info.value = null
+        backJob?.cancel(); recovery.opened(order.size - 1); stepJob?.cancel(); pausedAt = 0; picked = null; limit = null; freeze.reset(); _frame.show(null); _info.value = null
         _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly, size = mem.size)
         openedAt = now(); pictureAt = 0; watched = 0; pauses = 0; pauseTimes.clear(); Diag.log("tv", TvLog.opened(channel, order.first())); scope.launch { runCatching { guideNote(channel.id) }.getOrNull()?.let { if (_state.value.channel?.id == channel.id) Diag.log("tv", "${label(channel)}: schedule $it") } }
         if (!load()) return; repo.watched(channel.id); startTicking()
@@ -81,7 +89,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     private fun player(): Mpv? = mpv ?: try { Mpv(mapOf("volume" to (if (muted) 0f else volume * 100).toString(), "user-agent" to AGENT)).also { p -> mpv = p; wire(p) } } catch (e: Throwable) { Diag.log("error", "TV player: ${e.message}"); null }
     private fun wire(p: Mpv) {
-        p.picture = { f -> _frame.value = f }
+        p.picture = { f -> if (f != null) _frame.come(p, f) { p === mpv && !_state.value.soundOnly } }
         p.onLoaded = { scope.launch(Dispatchers.Main) { if (p === mpv) { readTracks(p) } } }
         p.onRestart = { scope.launch(Dispatchers.Main) { if (p === mpv) { wasReady = true; bufferingSince = 0; _state.update { it.copy(buffering = false, playing = it.wantsToPlay) }; keepPicked(); readTracks(p) } } }
         p.onEnd = { why -> scope.launch(Dispatchers.Main) { if (p === mpv) { if (why == null) trouble(Trouble.ENDED) else failed(why, p.lastError) } } }
@@ -95,14 +103,14 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun load(): Boolean {
         val c = _state.value.channel ?: return false; val s = c.sources.getOrNull(_state.value.source) ?: return false; val p = player()
         if (p == null) { _state.update { it.copy(step = Step.GIVE_UP, buffering = false, playing = false) }; return false }
-        session?.close(); session = null; soundDone = false; textDone = false; wasReady = false; val n = ++opens
+        val before = session; session = null; soundDone = false; textDone = false; wasReady = false; val n = ++opens
         val web = s.url.startsWith("http://", true) || s.url.startsWith("https://", true)
         val link = if (web) relay.open(s, AGENT, screenHeight, _state.value.chosenHeight, limit, prefs().getLong("wire", 0).takeIf { it > 0 }?.let(::startSpeed)).also { x -> session = x
             x.onRefused = { code -> scope.launch(Dispatchers.Main) { if (n == opens) trouble(Trouble.REFUSED, "HTTP $code") } }; x.onHost = { h -> scope.launch(Dispatchers.Main) { if (n == opens) loadedFrom(h) } } }.link else s.url
         val mem = repo.memory(c.id); val sound = _state.value.soundOnly; bufferingSince = now(); _state.update { it.copy(buffering = true, playing = false, heights = emptyList(), audio = emptyList(), subtitles = emptyList()) }
         p.later {
             set("vid", if (sound) "no" else "auto"); set("aid", "auto"); set("alang", mem.audio.orEmpty()); set("slang", mem.subtitles.orEmpty().takeIf { it != "und" }.orEmpty()); set("sid", if (mem.subtitles.isNullOrEmpty()) "no" else "auto")
-            set("user-agent", if (web) AGENT else s.userAgent ?: AGENT); set("referrer", s.referrer?.takeIf { !web }.orEmpty()); set("pause", "no"); command("loadfile", link, "replace")
+            set("user-agent", if (web) AGENT else s.userAgent ?: AGENT); set("referrer", s.referrer?.takeIf { !web }.orEmpty()); set("pause", "no"); command("loadfile", link, "replace"); before?.close()
         }
         return true
     }
@@ -125,7 +133,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun useSource(i: Int) { val s = _state.value; val c = s.channel ?: return; if (i !in c.sources.indices) return; again(c, i, s.tried + s.source); picked = i }
     private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
     private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return; picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == 0 && !repo.isDead(l)) null else linkKey(l)) } } }
-    fun setSoundOnly(on: Boolean) { val p = mpv ?: return; _state.update { it.copy(soundOnly = on, picture = if (on) false else it.picture) }; freeze.reset(); if (on) _frame.value = null; p.later { set("vid", if (on) "no" else "auto") } }
+    fun setSoundOnly(on: Boolean) { val p = mpv ?: return; _state.update { it.copy(soundOnly = on, picture = if (on) false else it.picture) }; freeze.reset(); if (on) _frame.show(null); p.later { set("vid", if (on) "no" else "auto") } }
     fun setHeight(h: Int?) {
         if (mpv == null || _state.value.chosenHeight == h && session?.height == h) return; Diag.log("tv", "${label(_state.value.channel)}: picture ${if (h == null) "automatic" else "${h}p"}, by hand"); limit = null; val s = session
         _state.update { it.copy(chosenHeight = h) }; if (s == null) return; s.height = h; s.limit = null; if (s.versions.size > 1 && s.choose(s.versions, s.now) !== s.now) { val p = _state.value.picture; load(); _state.update { it.copy(picture = p) } }
@@ -138,7 +146,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun setProgram(title: String?) {}
     fun stopForRadio() { if (_state.value.channel != null) { Diag.log("tv", "stopped for the radio"); stop() } }
     fun stop() {
-        val c = _state.value.channel ?: return; previousId = c.id; closed(c); ticker?.cancel(); stepJob?.cancel(); backJob?.cancel(); opens++; session?.close(); session = null; mpv?.close(); mpv = null; _frame.value = null; _state.value = TvState(); _info.value = null
+        val c = _state.value.channel ?: return; previousId = c.id; closed(c); ticker?.cancel(); stepJob?.cancel(); backJob?.cancel(); opens++; session?.close(); session = null; mpv?.close(); mpv = null; _frame.show(null); _state.value = TvState(); _info.value = null
     }
     /** The connection is back: what stopped only for want of it goes on. */
     fun connectionBack() { val s = _state.value; if (s.channel != null && s.wantsToPlay && s.gaveUp && !s.refused) retry() }
@@ -198,6 +206,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             val x = Look(number("time-pos"), yes("paused-for-cache") || yes("seeking"), yes("core-idle"), number("demuxer-cache-duration"), number("width")?.toInt() ?: 0, number("height")?.toInt() ?: 0, dw, dh, number("container-fps"), number("estimated-vf-fps"), get("video-format"), get("hwdec-current"), get("video-params/gamma"), get("audio-codec-name"), number("audio-params/channel-count")?.toInt(), number("audio-params/samplerate")?.toInt(), get("current-tracks/audio/lang"), number("video-bitrate"), number("audio-bitrate"), number("frame-drop-count")?.toInt(), shown)
             scope.launch(Dispatchers.Main) { if (p === mpv) look(x) } }
     }
+    private var wireAt = 0L; private var wire = 0L
     private fun look(x: Look) {
         val s = _state.value; val c = s.channel ?: return; val t = now(); session?.ahead = x.ahead ?: 0.0; val going = s.wantsToPlay && wasReady && !x.wait && !x.idle && x.at != null && !s.gaveUp
         if (x.wait && s.playing && s.wantsToPlay && wasReady) { pauses++; pauseTimes.addLast(t); while (pauseTimes.size > 20) pauseTimes.removeFirst() }
@@ -205,7 +214,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val pic = !s.soundOnly && x.dh > 0 && x.frames > 0 && _frame.value != null; if (pic && pictureAt == 0L) { pictureAt = t; Diag.log("tv", "${label(c)}: first picture after ${(t - openedAt) / 100 / 10.0} s") }
         if (going) { recovery.playing(t); if (troubleAt > 0 && recovery.current == null) troubleAt = 0; watched++; played++ } else played = 0
         _state.update { it.copy(playing = going, buffering = waiting, picture = it.picture || pic, videoWidth = if (x.w > 0) x.w else it.videoWidth, videoHeight = if (x.h > 0) x.h else it.videoHeight, step = if (going && !it.gaveUp) recovery.current else it.step) }
-        if (session?.measured == true && !Quiet.on) session?.speed?.let { v -> prefs().edit().putLong("wire", v).apply() }
+        if (session?.measured == true && !Quiet.on) session?.speed?.let { v -> if (t - wireAt > 60_000 && Math.abs(v - wire) > wire / 10) { wireAt = t; wire = v; prefs().edit().putLong("wire", v).apply() } }
         if (freeze.frozen(t, going, ((x.at ?: 0.0) * 1000).toLong(), if (surface > 0 && pic) x.frames.toInt() else null)) trouble(Trouble.FROZEN) else if (waiting && bufferingSince > 0 && t - bufferingSince > STALL_MS && stepJob?.isActive != true) { bufferingSince = t; trouble(Trouble.STALLED) }
         val hdr = when (x.gamma) { "pq" -> "HDR10"; "hlg" -> "HLG"; null -> null; else -> "SDR" }; val hw = x.hw?.let { it != "no" }; val fps = (x.fps?.takeIf { it in 1.0..200.0 } ?: x.seenFps)?.toFloat()?.let(::usualFps); val vs = session?.versions.orEmpty()
         val behindPauses = pauseTimes.count { t - it < 120_000 }; val connection = session?.speed?.takeIf { session?.measured == true }; val need = session?.now?.bandwidth?.toLong(); val ahead = x.ahead?.toInt()

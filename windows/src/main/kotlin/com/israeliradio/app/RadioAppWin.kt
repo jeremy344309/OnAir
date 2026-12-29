@@ -30,6 +30,9 @@ class RadioApp(base: Context, private val speaker: Speaker = LineSpeaker()) : Ap
         c.appScope.launch { delay(20_000); runCatching { c.localFiles.load() }; combine(c.localFiles.files, c.user.musicInsightsSaved) { _, on -> on }.collect { on -> if (!on) c.fileScanner.stop() } }
         c.appScope.launch { delay(120_000); while (true) { if (!c.isRadioPlaying() && !android.os.PowerManager.saving && c.tv.state.value.channel == null) runCatching { c.fileScanner.run() }; delay(15 * 60_000L) } }
         c.tvGuide.start()
+        c.appScope.launch { c.tvTest.state.collect { com.israeliradio.app.win.Windows.awake("check", it.running) } }
+        // (The app may stay beside the clock for weeks.)
+        c.appScope.launch { while (true) { delay(6 * 3600_000L); runCatching { c.updates.checkIfDue() } } }
         c.tvChannels.onChannelsChanged.let { guide -> c.tvChannels.onChannelsChanged = { guide?.invoke(); c.tvThumbs.forgetGone(); c.appScope.launch { c.tvTest.stopped() } } }
         c.appScope.launch { delay(15_000); runCatching { com.israeliradio.app.data.StationCatalog.refreshOnline(this@RadioApp, c.http) } }
     }

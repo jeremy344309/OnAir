@@ -72,15 +72,16 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
     override val nextMediaItemIndex: Int get() = if (items.isEmpty()) C.INDEX_UNSET else currentTimeline.getNextWindowIndex(index, if (repeatMode == REPEAT_MODE_ALL) REPEAT_MODE_ALL else REPEAT_MODE_OFF, shuffleModeEnabled)
     override val previousMediaItemIndex: Int get() { if (items.isEmpty()) return C.INDEX_UNSET; val o = if (shuffleModeEnabled) order else items.indices.toList(); val at = o.indexOf(index); return if (at > 0) o[at - 1] else if (repeatMode == REPEAT_MODE_ALL && items.size > 1) o.last() else C.INDEX_UNSET }
     override var shuffleModeEnabled: Boolean = false
-        set(v) { if (field == v) return; field = v; order = if (v) listOf(index) + (items.indices - index).shuffled() else items.indices.toList(); applyFileGain(); tell() }
-    override var repeatMode: Int = REPEAT_MODE_OFF; set(v) { if (field != v) { field = v; tell() } }
+        set(v) { if (field == v) return; field = v; forgetNext(); order = if (v) listOf(index) + (items.indices - index).shuffled() else items.indices.toList(); applyFileGain(); tell() }
+    override var repeatMode: Int = REPEAT_MODE_OFF; set(v) { if (field != v) { field = v; forgetNext(); tell() } }
     private var meta = MediaMetadata()
     override val mediaMetadata: MediaMetadata get() = meta
     private fun currentStation(): Station? = currentMediaItem?.mediaId?.let { c.registry[it] }
 
     // ------------------------------------------------------------ the sound
     private val leveler = Leveler(); private val eqEngine = EqualizerEngine(); private val chain = SoundChain(c.audioTap, c.karaoke, eqEngine, leveler, speaker)
-    @Volatile private var feed: Feed? = null; @Volatile private var after: Pair<Int, Feed>? = null
+    private val feedNow = java.util.concurrent.atomic.AtomicReference<Feed?>(); private var feed: Feed? get() = feedNow.get(); set(v) { feedNow.set(v) }
+    @Volatile private var after: Pair<Int, Feed>? = null
     private var wants = false; private var state = STATE_IDLE; private var error: PlaybackException? = null
     @Volatile private var going = false; @Volatile private var sounding = false; @Volatile private var place = 0L; @Volatile private var speed = 1f
     override val playbackState: Int get() = state; override val playerError: PlaybackException? get() = error; override val isPlaying: Boolean get() = wants && state == STATE_READY
@@ -98,18 +99,20 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
         var mine: Feed? = null; var rate = 0; var ch = 0; var tempo: Tempo? = null; var tempoAt = 1f; var held = false
         while (true) try {
             val f = feed
-            if (f !== mine) { val next = after?.second === mine; mine = f; if (!next) speaker.drop(); rate = 0; tempo = null; sounding = false }
+            if (f !== mine) { mine = f; if (joined) joined = false else { speaker.drop(); rate = 0 }; tempo = null; sounding = false }
             if (f == null || !going) { if (!held) { speaker.hold(); held = true }; sounding = false; Thread.sleep(15); continue }
             if (held) { held = false; speaker.go() }
             if (dropNow) { dropNow = false; speaker.drop(); rate = 0; tempo = null }
             if (!f.enough()) {
+                // The next song follows without a breath between them: it stands ready, and the screen is told afterwards.
+                val nx = after; if (f.ended && f.empty && f.error == null && nx != null && nx.second.error == null && nx.second.enough() && feedNow.compareAndSet(f, nx.second)) { mine = nx.second; sounding = true; scope.launch(Dispatchers.Main) { followed(f, nx) }; continue }
                 if (f.ended && f.empty) { if (sounding || rate != 0) { chain.end(); speaker.finish(); rate = 0; sounding = false }; if (f === feed) ended(f); Thread.sleep(20); continue }
                 if (sounding) { sounding = false; f.dry(); dry(f) }; Thread.sleep(10); continue
             }
             if (!sounding) { sounding = true; if (f === feed) ready(f) }
             f.take { x, r, k, at ->
                 if (f !== feed || !going) return@take
-                if (r != rate || k != ch) { chain.begin(r, k, soft = !joined); joined = false; rate = r; ch = k; tempo = null }
+                if (r != rate || k != ch) { chain.begin(r, k, soft = rate == 0); rate = r; ch = k; tempo = null }
                 if (speed != 1f) { if (tempo == null || tempoAt != speed) { tempo = Tempo(r, k, speed); tempoAt = speed }; val y = tempo!!.put(x, x.size); place = at; if (y.isNotEmpty()) chain.put(y) }
                 else { var i = 0; val step = r / 50 * k; while (i < x.size && f === feed && going) { val n = minOf(step, x.size - i); place = at + i * 1000L / (r * k); chain.put(if (i == 0 && n == x.size) x else x.copyOfRange(i, i + n)); i += n } }
             }
@@ -120,7 +123,7 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
     private fun ready(f: Feed) = main(f) { if (state != STATE_READY) { state = STATE_READY; error = null; onReady(); tell() } }
     private fun dry(f: Feed) = main(f) { if (state == STATE_READY && wants) { state = STATE_BUFFERING; if (currentStation()?.isOnDemand != true) onRebuffer(); tell() } }
     private var toldEnd: Feed? = null
-    private fun ended(f: Feed) { if (toldEnd === f) return; toldEnd = f; main(f) { onEnded() } }
+    private fun ended(f: Feed) { if (toldEnd === f) return; toldEnd = f; main(f) { val e = f.error; if (e != null) onFailed(e) else onEnded() } }
 
     // ------------------------------------------------------------ links
     private class StreamState(var candidates: List<String>, var index: Int = 0, var round: Int = 0, var failingSince: Long = 0L, var low: Boolean = false, var lowSince: Long = 0L)
@@ -158,7 +161,8 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
     private fun start(f: Feed, at: Long) { feed = f; toldEnd = null; if (currentStation()?.isOnDemand != true) f.title = { t -> scope.launch { if (f === feed) tracker.onStreamTitle(t) } }; f.start(at); going = wants; tell() }
     private fun onFeed(f: Feed) {
         if (f !== feed) return
-        f.error?.let { onFailed(it); return }
+        // (What is in hand is still played; the trouble comes after it.)
+        f.error?.let { if (f.empty || !going) onFailed(it); return }
         if (f.facts != null && c.fileExtras.value?.fileId != currentStation()?.id) currentStation()?.takeIf { it.kind == LocalFiles.KIND }?.let { c.fileExtras.value = extras(it.id, f.tags); applyFileGain() }
         tell()
     }
@@ -268,6 +272,11 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
         val ready = after?.takeIf { it.first == n }?.second
         if (ready != null && ready.error == null) { index = n; changedItem(); startAt = 0; place = 0; feed?.close(); joined = true; feed = ready; toldEnd = null; after = null; state = STATE_BUFFERING; currentUri = currentStation()?.streams?.firstOrNull(); onFeed(ready); tell() } else seekTo(n, 0)
     }
+    private fun followed(old: Feed, nx: Pair<Int, Feed>) {
+        if (feed !== nx.second) { old.close(); return }; currentStation()?.let { st -> val d = old.durationMs; c.appScope.launch { c.positions.save(st.id, d, d) } }; lastOnDemand = null
+        index = nx.first; changedItem(); startAt = 0; old.close(); toldEnd = null; after = null; currentUri = currentStation()?.streams?.firstOrNull(); onFeed(nx.second); tell()
+    }
+    private fun forgetNext() { after?.second?.close(); after = null }
     /** The file after this one is opened shortly before its turn: albums play through without a gap. */
     private fun lookAhead() {
         val f = feed ?: return; if (!wants || state != STATE_READY || currentStation()?.kind != LocalFiles.KIND || repeatMode == REPEAT_MODE_ONE) return
@@ -285,7 +294,7 @@ class RadioPlayer(val context: Context, private val c: AppContainer, private val
         val st = currentStation() ?: return; val a = e as? AvException
         val code = when { a?.http != null -> PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS; a?.noConnection == true -> PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED; else -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED }
         Diag.log("error", "${if (Positions.isOwn(st.id)) "a file of yours" else st.id}: ${if (Positions.isOwn(st.id)) "can't be opened ($code)" else e.message ?: ""} ${Diag.safeUrl(currentUri)}")
-        feed?.close(); feed = null; error = PlaybackException(e.message, code); state = STATE_IDLE; runCatching { c.music.setPlaying(false) }; tell()
+        if (st.isOnDemand) startAt = currentPosition; feed?.close(); feed = null; error = PlaybackException(e.message, code); state = STATE_IDLE; runCatching { c.music.setPlaying(false) }; tell()
         if (st.isOnDemand) { if (st.kind == LocalFiles.KIND && wants) { c.appScope.launch { c.localFiles.markLost(setOf(st.id)) }; val n = nextMediaItemIndex; if (n != C.INDEX_UNSET && n > index) { scope.launch { delay(1_200); if (error != null && currentStation()?.id == st.id) seekTo(n, 0) } } }; return }
         if (!wants) return
         val s = streamState(st); val now = System.currentTimeMillis(); if (s.failingSince == 0L) s.failingSince = now

@@ -41,6 +41,8 @@ en.Desktop=Put a shortcut on the desktop
 he.Desktop=להוסיף קיצור דרך לשולחן העבודה
 en.Open=Open OnAir
 he.Open=לפתוח את OnAir
+en.Running=OnAir is open. Please close it first (also beside the clock: right-click its icon there and choose Quit), then press OK.
+he.Running=OnAir פתוח. יש לסגור אותו קודם (גם ליד השעון: לחיצה ימנית על הסמל שלו ואז יציאה), ואז ללחוץ על אישור.
 en.Data=Also delete your favorites, TV lists and settings on this computer?%n%nNo (recommended): they are there again if you install OnAir later. Your music files are never touched.
 he.Data=למחוק גם את המועדפים, רשימות הטלוויזיה וההגדרות מהמחשב הזה?%n%nלא (מומלץ): הם יחכו כאן אם תתקינו את OnAir שוב. קובצי המוזיקה שלכם לא נמחקים בשום מקרה.
 
@@ -81,8 +83,32 @@ Filename: "{app}\OnAir.exe"; Flags: nowait; Check: OpensAgain
 
 [UninstallDelete]
 Type: files; Name: "{app}\app\start.jsa"
+Type: filesandordirs; Name: "{localappdata}\OnAir\cache"
 
 [Code]
+function OpenProcess(Access: DWORD; Inherit: BOOL; Pid: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(H: THandle; Ms: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(H: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+{ An update that the app itself started: it is given time to close and to save everything. }
+function InitializeSetup: Boolean;
+var Pid: Integer; H: THandle;
+begin
+  Result := True;
+  Pid := StrToIntDef(ExpandConstant('{param:waitpid|0}'), 0);
+  if Pid > 0 then begin
+    H := OpenProcess($100000, False, Pid);
+    if H <> 0 then begin WaitForSingleObject(H, 30000); CloseHandle(H); end;
+    Sleep(500);
+  end;
+end;
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while CheckForMutexes('OnAir.Player.Running') do begin
+    if UninstallSilent then exit;
+    if MsgBox(CustomMessage('Running'), mbInformation, MB_OKCANCEL) <> IDOK then begin Result := False; exit; end;
+  end;
+end;
 function OpensAgain: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:open|0}') = '1');

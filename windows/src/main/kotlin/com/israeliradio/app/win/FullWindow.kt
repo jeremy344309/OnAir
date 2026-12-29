@@ -42,9 +42,9 @@ import java.awt.image.BufferedImage
 /** The channel on the whole screen the app is on: a window of its own without a frame, so nothing of Windows is left in sight. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun FullWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, on: java.awt.Window, acts: WindowActs, onGuide: () -> Unit, keys: (KeyEvent, BackStack) -> Boolean) {
+fun FullWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, on: java.awt.Window, acts: WindowActs, onGuide: () -> Unit, keys: (KeyEvent) -> Boolean, plain: (KeyEvent, BackStack) -> Boolean) {
     val b = remember { on.graphicsConfiguration.bounds }; val state = rememberWindowState(position = WindowPosition(b.x.dp, b.y.dp), width = b.width.dp, height = b.height.dp); val stack = remember { BackStack() }
-    Window(onCloseRequest = { acts.setFull(false) }, state = state, title = "OnAir", icon = icon, undecorated = true, resizable = false, onPreviewKeyEvent = { keys(it, stack) }) {
+    Window(onCloseRequest = { acts.setFull(false) }, state = state, title = "OnAir", icon = icon, undecorated = true, resizable = false, onPreviewKeyEvent = { keys(it) }, onKeyEvent = { plain(it, stack) }) {
         LaunchedEffect(Unit) { window.bounds = b; window.toFront(); window.requestFocus() }
         CompositionLocalProvider(LocalBackStack provides stack) { Inside(a, vm, state) {
             val tv = a.container.tv; val st by tv.state.collectAsState(); val nowNext = rememberNowNext(); val channels by a.container.tvChannels.channels.collectAsState(); var options by remember { mutableStateOf(false) }

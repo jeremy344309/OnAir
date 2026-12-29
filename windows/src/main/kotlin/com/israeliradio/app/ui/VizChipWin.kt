@@ -46,10 +46,11 @@ internal fun ChipPicture(style: VisualizerStyle, make: (Stage) -> Scene, source:
     var ready by remember(style) { mutableStateOf(!guarded) }
     if (guarded) { LaunchedEffect(style) { delay(220); withContext(Dispatchers.IO) { VizMarker.trying(ctx.applicationContext, style) }; ready = true; delay(10_000); VizMarker.fine(ctx.applicationContext, style) }; DisposableEffect(style) { onDispose { VizMarker.fine(ctx.applicationContext, style) } } }
     DisposableEffect(style, ready, size != IntSize.Zero) {
+        val next = java.util.concurrent.atomic.AtomicReference<org.jetbrains.skia.Image?>(); val live = booleanArrayOf(true) // (only the newest waits for the screen's thread)
         // (A computer's window has room and strength for a sharper picture than a phone's.)
-        val c = if (!ready || size == IntSize.Zero) null else Painter.Canvas3D(size.width, size.height, make, source(), pixels * 3 / 2, rate, { i -> EventQueue.invokeLater { picture = i } }) { why -> EventQueue.invokeLater { Diag.log("viz", "$style doesn't work here: $why"); fail() } }
+        val c = if (!ready || size == IntSize.Zero) null else Painter.Canvas3D(size.width, size.height, make, source(), pixels * 3 / 2, rate, { i -> val before = next.getAndSet(i); if (before != null) before.close() else EventQueue.invokeLater { val n = next.getAndSet(null); if (n != null) { if (live[0]) { val was = picture; picture = n; was?.close() } else n.close() } } }) { why -> EventQueue.invokeLater { Diag.log("viz", "$style doesn't work here: $why"); fail() } }
         if (c != null) { c.cover = cover; c.song = follow?.traits?.value ?: c.song; c.writing = follow?.writing; c.moving = moving && here; on = c; Painter.add(c) }
-        onDispose { picture = null; on = null; if (c != null) Painter.remove(c) }
+        onDispose { live[0] = false; picture?.close(); picture = null; on = null; if (c != null) Painter.remove(c) }
     }
     LaunchedEffect(on, follow?.traits, here) { val c = on ?: return@LaunchedEffect; if (!here) return@LaunchedEffect; var seen: Any? = null
         follow?.traits?.collect { c.song = it; val now = listOf(it.key, it.look, it.place, it.voice, it.singers, it.talk) + it.cast.map { p -> p.tool }; if (!c.moving && now != seen) { c.dirty = true; Painter.wake() }; seen = now } }

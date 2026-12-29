@@ -1,6 +1,9 @@
 package com.israeliradio.app.ui
 
 import android.content.Context
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import coil3.ImageLoader
@@ -31,4 +34,14 @@ class OwnDrawingFetcher(private val d: OwnDrawing) : coil3.fetch.Fetcher {
 
 fun pen(c: androidx.compose.ui.graphics.Canvas): android.graphics.Canvas = android.graphics.Canvas(c.nativeCanvas)
 
+/** Something that takes the whole screen for itself: a window without a frame, on the screen where the app is. Esc closes it. */
+@androidx.compose.runtime.Composable
+fun WholeScreen(onClose: () -> Unit, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val b = androidx.compose.runtime.remember { java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow?.graphicsConfiguration?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }; val stack = androidx.compose.runtime.remember { androidx.activity.compose.BackStack() }
+    val state = androidx.compose.ui.window.rememberWindowState(position = androidx.compose.ui.window.WindowPosition(b.x.dp, b.y.dp), width = b.width.dp, height = b.height.dp)
+    androidx.compose.ui.window.Window(onClose, state, title = "OnAir", undecorated = true, resizable = false, onKeyEvent = { e -> if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { if (!stack.back()) onClose(); true } else false }) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { window.bounds = b; window.toFront(); window.requestFocus() }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalBackStack provides stack) { com.israeliradio.app.win.InPane(b.width.dp, b.height.dp) { content() } }
+    }
+}
 fun wholeWindow() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)
