@@ -61,6 +61,25 @@ jobs:
           cd /tmp/out && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS && ls -la models native
           cd "$GITHUB_WORKSPACE"; git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
           git checkout -q --orphan tools && git rm -rfq . && git clean -fdxq && cp -r /tmp/out/* . && git add models native SHA256SUMS && git commit -qm "Libraries and networks for the Windows app" && git push -qf origin tools:windows-tools
+  angle:
+    if: contains(github.event.head_commit.message, '[win angle]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: windows-tools }
+      # OpenGL ES on Direct3D (Google's ANGLE, BSD licence), as Electron ships it: works also where the graphics driver has no good OpenGL.
+      - name: ANGLE
+        run: |
+          v=45.8.2; f=electron-v$v-win32-x64.zip; b=https://github.com/electron/electron/releases/download/v$v
+          mkdir /tmp/e && cd /tmp/e && curl -fsSLO $b/$f && curl -fsSLO $b/SHASUMS256.txt && grep "[ *]$f\$" SHASUMS256.txt | sha256sum -c && unzip -q $f libEGL.dll libGLESv2.dll LICENSES.chromium.html
+          python3 - <<'PY'
+          import re,html
+          t=open('LICENSES.chromium.html',encoding='utf8').read(); i=t.index('>ANGLE<'); m=re.search(r'<pre>(.*?)</pre>',t[i:],re.S); open('ANGLE-LICENSE.txt','w').write(html.unescape(m.group(1)))
+          PY
+          cd "$GITHUB_WORKSPACE"; cp /tmp/e/lib*.dll /tmp/e/ANGLE-LICENSE.txt native/; echo "ANGLE: from $f" > native/SOURCE-angle.txt
+          find . -type f -not -path './.git/*' ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS; cat SHA256SUMS; ls -la native
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"; git add -A && git commit -qm "ANGLE for the moving pictures" && git push -q origin HEAD:windows-tools
   try:
     if: contains(github.event.head_commit.message, '[win]')
     runs-on: windows-latest
