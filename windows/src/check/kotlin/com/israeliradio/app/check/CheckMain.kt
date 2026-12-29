@@ -45,13 +45,15 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
     fun until(s: Double, f: () -> Boolean): Boolean { val t = System.nanoTime(); while (System.nanoTime() - t < s * 1e9) { if (runCatching { ui(f) }.getOrDefault(false)) return true; Thread.sleep(100) }; return false }
     fun shot(name: String, window: java.awt.Window = w) { Thread.sleep(500); runCatching { val b = window.bounds; val i = Robot().createScreenCapture(b); ImageIO.write(i, "png", File(out, "%02d-%s.png".format(++n, name))) }.onFailure { say("no picture of $name: $it") } }
     private fun nodes(): List<SemanticsNode> { val l = ArrayList<SemanticsNode>(); fun walk(x: SemanticsNode) { l += x; x.children.forEach(::walk) }; w.semanticsOwners.forEach { walk(it.rootSemanticsNode) }; return l }
-    private fun words(x: SemanticsNode) = x.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + x.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    private fun words(x: SemanticsNode): List<String> = x.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + x.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + if (x.config.contains(SemanticsActions.OnClick)) x.children.filter { !it.config.contains(SemanticsActions.OnClick) }.flatMap(::words) else emptyList()
     fun sees(t: String) = nodes().any { x -> words(x).any { it.contains(t, true) } }
     fun press(t: String, exact: Boolean = false): Boolean { val ok = until(6.0) { nodes().any { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } } }; if (ok) ui { nodes().last { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } }.config[SemanticsActions.OnClick].action?.invoke() } else say("PROBLEM  no button \"$t\" (there are: ${ui { nodes().filter { it.config.contains(SemanticsActions.OnClick) }.flatMap(::words).distinct().take(60).joinToString(" | ") }})").also { bad++ }; Thread.sleep(350); return ok }
     fun go(p: Place) { ui { acts().go(p) }; Thread.sleep(700) }
     private val robot = Robot()
-    fun esc() { ui { w.toFront(); w.requestFocus() }; Thread.sleep(80); robot.keyPress(java.awt.event.KeyEvent.VK_ESCAPE); robot.keyRelease(java.awt.event.KeyEvent.VK_ESCAPE); Thread.sleep(250) }
-    fun type(t: String) { ui { w.toFront(); w.requestFocus() }; Thread.sleep(200); for (c in t) { val k = java.awt.event.KeyEvent.getExtendedKeyCodeForChar(c.code); robot.keyPress(k); robot.keyRelease(k); Thread.sleep(40) } }
+    /** A real click on the title bar: then the keys come to the window. */
+    fun focus() { val b = w.bounds; ui { w.toFront() }; robot.mouseMove(b.x + b.width / 2, b.y + 14); robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(150); if (!ui { w.isFocused }) say("(the window has no keys)") }
+    fun esc() { robot.keyPress(java.awt.event.KeyEvent.VK_ESCAPE); robot.keyRelease(java.awt.event.KeyEvent.VK_ESCAPE); Thread.sleep(250) }
+    fun type(t: String) { for (c in t) { val k = java.awt.event.KeyEvent.getExtendedKeyCodeForChar(c.code); robot.keyPress(k); robot.keyRelease(k); Thread.sleep(40) } }
     fun full(on: Boolean) { ui { acts().setFull(on) }; Thread.sleep(1_200) }
     fun mini() { ui { acts().mini() }; Thread.sleep(1_500) }
     fun other(): java.awt.Window? = java.awt.Window.getWindows().firstOrNull { it !== w && it.isVisible && it is ComposeWindow }

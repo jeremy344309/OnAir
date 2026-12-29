@@ -88,7 +88,7 @@ fun EqualizerPanel(vm: PlayerViewModel) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.eq_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.eq_desc) + " " + stringResource(R.string.eq_best_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.eq_desc) + ". " + stringResource(R.string.eq_best_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = eq.enabled, onCheckedChange = { save(eq.copy(enabled = it)) })
         }

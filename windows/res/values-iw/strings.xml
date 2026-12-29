@@ -105,4 +105,5 @@
     <string name="close_records">הקלטה פועלת עכשיו. אם סוגרים את OnAir, היא נעצרת כאן ונשמרת.</string>
     <string name="volume_word">עוצמת קול</string>
     <string name="place_in_song">המקום בשיר</string>
+    <string name="credits_computer">mpv ו־FFmpeg מנגנים את הטלוויזיה והרדיו (LGPL), ו־ANGLE מצייר את האנימציות (BSD). המפה: תורמי OpenStreetMap, ‏OpenMapTiles, ‏OpenFreeMap, ‏Natural Earth. הדגלים: flag-icons (MIT). כל הרישיונות נמצאים בתיקייה ”licenses” שבה OnAir מותקן.</string>
 </resources>

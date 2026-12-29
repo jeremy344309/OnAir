@@ -55,7 +55,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.israeliradio.app.R
 import kotlinx.coroutines.launch
@@ -106,7 +105,8 @@ private fun Arrow(on: Boolean, forward: Boolean, modifier: Modifier, go: () -> U
 fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, sheetState: SheetState? = null, shape: Shape = RoundedCornerShape(24.dp), containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow, dragHandle: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
         com.israeliradio.app.win.InPane(620.dp) {
-            Surface(modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = 860.dp).padding(vertical = 24.dp), shape = shape, color = containerColor, shadowElevation = 18.dp, tonalElevation = 0.dp) { Column(Modifier.padding(top = 18.dp), content = content) }
+            Surface(modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = 860.dp).padding(vertical = 24.dp), shape = shape, color = containerColor, shadowElevation = 18.dp, tonalElevation = 0.dp) {
+                Box { Column(Modifier.padding(top = 18.dp), content = content); com.israeliradio.app.win.Tool(R.drawable.ic_close, androidx.compose.ui.res.stringResource(R.string.close), Modifier.align(Alignment.TopEnd).padding(6.dp), size = 34.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onDismissRequest) } }
         }
     }
 }
@@ -114,3 +114,11 @@ fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier
 /** Something longer than its place, with a scroll bar beside it. */
 @Composable
 fun Scrolls(state: ScrollState, modifier: Modifier = Modifier) { if (state.maxValue in 1 until Int.MAX_VALUE) VerticalScrollbar(rememberScrollbarAdapter(state), modifier.fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp), style = barStyle()) }
+
+/** A window over the page: Esc closes the newest one first, wherever the keys are. */
+@Composable
+fun Dialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) { androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.ui.window.Dialog(onDismissRequest, properties, content) }
+@Composable
+fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier, dismissButton: @Composable (() -> Unit)? = null, icon: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null) {
+    androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, text)
+}

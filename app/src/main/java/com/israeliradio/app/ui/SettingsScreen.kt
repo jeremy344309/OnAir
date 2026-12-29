@@ -422,6 +422,7 @@ private fun AboutPage() {
         SettingsNote(stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME))
         SettingsNote(stringResource(R.string.sources_credit))
         SettingsNote(stringResource(R.string.credits_models))
+        if (Here.COMPUTER) SettingsNote(stringResource(R.string.credits_computer))
     }
 }
 

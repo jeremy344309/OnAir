@@ -105,4 +105,5 @@
     <string name="close_records">A recording is running. If you close OnAir, it ends here and is kept.</string>
     <string name="volume_word">Volume</string>
     <string name="place_in_song">Place in the song</string>
+    <string name="credits_computer">mpv and FFmpeg play TV and radio (LGPL), ANGLE draws the moving pictures (BSD). Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap, Natural Earth. Flags: flag-icons (MIT). All licences are in the folder “licenses” where OnAir is installed.</string>
 </resources>
