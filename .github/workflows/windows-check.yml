@@ -27,7 +27,7 @@ jobs:
         working-directory: windows
         run: |
           chmod +x gradlew; set -o pipefail
-          ./gradlew --no-daemon --stacktrace compileKotlin compileJava 2>&1 | tee ../build.log
+          ./gradlew --no-daemon --stacktrace compileKotlin compileJava test 2>&1 | tee ../build.log
       - name: Save the result
         if: always()
         run: |

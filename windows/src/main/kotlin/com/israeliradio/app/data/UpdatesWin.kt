@@ -61,9 +61,9 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
 object Signature {
     fun text(code: Int, sha: String) = "OnAir-Setup\n$code\n$sha\n"
     fun sha(f: File): String { val d = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }; return d.digest().joinToString("") { "%02x".format(it) } }
-    fun good(f: File, sign: ByteArray, code: Int, cert: java.security.cert.Certificate = own): Boolean = runCatching {
+    fun good(f: File, sign: ByteArray, code: Int, key: java.security.PublicKey = own.publicKey): Boolean = runCatching {
         val l = sign.decodeToString().trim().lines(); if (l.size < 2 || l[0].trim().toInt() != code || code <= BuildConfig.VERSION_CODE) return false
-        val s = java.security.Signature.getInstance("SHA256withRSA"); s.initVerify(cert.publicKey); s.update(text(code, sha(f)).toByteArray()); s.verify(java.util.Base64.getMimeDecoder().decode(l.drop(1).joinToString("")))
+        val s = java.security.Signature.getInstance("SHA256withRSA"); s.initVerify(key); s.update(text(code, sha(f)).toByteArray()); s.verify(java.util.Base64.getMimeDecoder().decode(l.drop(1).joinToString("")))
     }.getOrDefault(false)
     private val own by lazy { java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(Signature::class.java.getResourceAsStream("/signing.cer")) }
 }

@@ -106,7 +106,7 @@ fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
         com.israeliradio.app.win.InPane(620.dp) {
             Surface(modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = 860.dp).padding(vertical = 24.dp), shape = shape, color = containerColor, shadowElevation = 18.dp, tonalElevation = 0.dp) {
-                Box { Column(Modifier.padding(top = 18.dp), content = content); com.israeliradio.app.win.Tool(R.drawable.ic_close, androidx.compose.ui.res.stringResource(R.string.close), Modifier.align(Alignment.TopEnd).padding(6.dp), size = 34.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onDismissRequest) } }
+                Box { Column(Modifier.padding(top = 18.dp), content = content); Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { com.israeliradio.app.win.Tool(R.drawable.ic_close, androidx.compose.ui.res.stringResource(R.string.close), size = 34.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onDismissRequest) } } }
         }
     }
 }
