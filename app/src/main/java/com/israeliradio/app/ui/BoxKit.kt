@@ -57,7 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -163,11 +167,10 @@ fun Modifier.boxScroll(state: ScrollableState, onMove: () -> Unit = {}): Modifie
     var on by remember { mutableStateOf(false) }
     Modifier.onFocusChanged { on = it.isFocused }
         .onKeyEvent { e ->
-            val k = e.nativeKeyEvent
-            if (!on || k.action != android.view.KeyEvent.ACTION_DOWN) return@onKeyEvent false
-            when (k.keyCode) {
-                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> state.canScrollForward.also { if (it) { onMove(); scope.launch { state.animateScrollBy(step) } } }
-                android.view.KeyEvent.KEYCODE_DPAD_UP -> state.canScrollBackward.also { if (it) { onMove(); scope.launch { state.animateScrollBy(-step) } } }
+            if (!on || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+            when (e.key) {
+                Key.DirectionDown -> state.canScrollForward.also { if (it) { onMove(); scope.launch { state.animateScrollBy(step) } } }
+                Key.DirectionUp -> state.canScrollBackward.also { if (it) { onMove(); scope.launch { state.animateScrollBy(-step) } } }
                 else -> false
             }
         }

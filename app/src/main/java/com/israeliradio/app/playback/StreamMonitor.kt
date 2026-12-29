@@ -7,47 +7,6 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import java.util.concurrent.atomic.AtomicLong
 
-/** Live technical details of what is playing, shown in the station info sheet. */
-data class StreamInfo(
-    val stationId: String,
-    /** e.g. "MP3", "AAC", "HE-AAC". */
-    val format: String? = null,
-    /** What the station says it sends. */
-    val kbps: Int? = null,
-    /** What actually arrived over the last minute. */
-    val measuredKbps: Int? = null,
-    val sampleRateHz: Int? = null,
-    val channels: Int? = null,
-    /** Measured difference between left and right (dB); very low means mono content in a stereo stream. */
-    val stereoSideDb: Double? = null,
-    /** "HLS" (small files every few seconds) or "Continuous" (one long download, Icecast/SHOUTcast). */
-    val streamType: String? = null,
-    /** Streaming software, e.g. "Icecast", "Nimble Streamer", "Triton Digital". */
-    val server: String? = null,
-    val host: String? = null,
-    /** 1-based position of the link in use among the station's links. */
-    val linkNumber: Int = 1,
-    val linkCount: Int = 1,
-    val savingData: Boolean = false,
-    val bufferSeconds: Int? = null,
-    val playingSinceMs: Long? = null,
-    val dropouts: Int = 0,
-    val reconnects: Int = 0,
-    val bytes: Long = 0,
-    /** Names/descriptions the stream itself announces. */
-    val streamName: String? = null,
-    val streamGenre: String? = null,
-    val streamDescription: String? = null,
-) {
-    /** Short label for lists and the player: "AAC · 64 kbps". */
-    val summary: String?
-        get() = listOfNotNull(format, (kbps ?: measuredKbps)?.let { "$it kbps" }).joinToString(" · ").ifBlank { null }
-
-    /** Expected data use per hour of listening, in MB. */
-    val mbPerHour: Int?
-        get() = (kbps ?: measuredKbps)?.let { (it * 3600L / 8 / 1000).toInt() }
-}
-
 /**
  * Watches the network transfers of the player: response headers (bitrate, format and name the
  * server announces), which server is used, and how much data arrives.
@@ -136,32 +95,8 @@ class StreamMonitor : TransferListener {
             }
         }
 
-        /** Bitrate the server announces: "icy-br: 128", "128Kbps", "ice-audio-info: ice-bitrate=64;…". */
-        fun announcedKbps(h: Map<String, String>): Int? {
-            h["icy-br"]?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }?.takeIf { it in 8..1500 }?.let { return it }
-            val info = h["ice-audio-info"] ?: h["icy-audio-info"] ?: return null
-            return Regex("(?:ice-)?bitrate=(\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 8..1500 }
-        }
-
-        fun announcedInt(h: Map<String, String>, key: String): Int? {
-            val info = h["ice-audio-info"] ?: h["icy-audio-info"] ?: return null
-            return Regex("(?:ice-)?$key=(\\d+)").find(info)?.groupValues?.get(1)?.toIntOrNull()
-        }
-
-        /** Friendly name of the streaming software. */
-        fun serverName(h: Map<String, String>): String? {
-            val s = h["server"]?.lowercase() ?: return if (h.keys.any { it.startsWith("icy-") }) "Icecast/SHOUTcast" else null
-            return when {
-                "icecast" in s -> "Icecast"
-                "shoutcast" in s -> "SHOUTcast"
-                "nimble" in s -> "Nimble Streamer"
-                "mediagateway" in s -> "Triton Digital"
-                "wowza" in s -> "Wowza"
-                "nginx" in s -> "nginx"
-                "apache" in s -> "Apache"
-                "cloudflare" in s -> "Cloudflare"
-                else -> h["server"]?.substringBefore('/')?.take(24)
-            }
-        }
+        fun announcedKbps(h: Map<String, String>): Int? = ServerSays.announcedKbps(h)
+        fun announcedInt(h: Map<String, String>, key: String): Int? = ServerSays.announcedInt(h, key)
+        fun serverName(h: Map<String, String>): String? = ServerSays.serverName(h)
     }
 }

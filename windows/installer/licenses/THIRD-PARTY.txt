@@ -1,0 +1,61 @@
+OnAir for Windows uses these works of others. Thank you to everyone who made them.
+
+mpv (libmpv-2.dll)            LGPL 2.1 or later   https://mpv.io               built by https://github.com/zhongfly/mpv-winbuild (LGPL build), source: https://github.com/mpv-player/mpv
+FFmpeg 7.1.1                  LGPL 3 or later     https://ffmpeg.org           through https://github.com/bytedeco/javacpp-presets (LGPL build), source: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+JavaCPP                       Apache 2.0          https://github.com/bytedeco/javacpp
+ANGLE                         BSD (ANGLE.txt)     https://angleproject.org
+Skia, Skiko                   BSD, Apache 2.0     https://skia.org, https://github.com/JetBrains/skiko
+Kotlin, Compose Multiplatform Apache 2.0          https://github.com/JetBrains/compose-multiplatform
+AndroidX libraries            Apache 2.0          https://developer.android.com/jetpack/androidx
+OkHttp, Okio, Coil            Apache 2.0          https://square.github.io/okhttp, https://coil-kt.github.io/coil
+jsoup                         MIT                 https://jsoup.org
+ONNX Runtime                  MIT                 https://onnxruntime.ai
+LWJGL                         BSD                 https://www.lwjgl.org
+JNA                           Apache 2.0          https://github.com/java-native-access/jna
+SQLite, sqlite-jdbc           public domain, Apache 2.0   https://www.sqlite.org, https://github.com/xerial/sqlite-jdbc
+Nucleus media control         MIT                 https://github.com/NucleusFramework/Nucleus
+OpenJDK (Eclipse Temurin)     GPL 2 with the Classpath Exception (texts in the folder runtime\legal)   https://adoptium.net
+Music models                  Discogs-EffNet and classifiers, Music Technology Group, Universitat Pompeu Fabra: CC BY-NC-SA 4.0; YAMNet, Google: Apache 2.0
+Singer and music apart        see "About OnAir" in the app
+Flags                         flag-icons, MIT     https://github.com/lipis/flag-icons
+Coasts and borders            Natural Earth (public domain) through world-atlas, ISC
+The map from near             OpenStreetMap contributors (ODbL), OpenMapTiles, OpenFreeMap
+
+The texts of the LGPL and the Apache licence lie beside this file. The LGPL libraries are separate files (app\resources\native\libmpv-2.dll and the FFmpeg
+libraries inside app\libraries-*.jar): you may replace them with versions of your own.
+
+---------------------------------------------------------------- MIT licence (flag-icons, ONNX Runtime, jsoup, Nucleus)
+Copyright (c) 2013 Panayiotis Lipiridis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---------------------------------------------------------------- ISC licence (world-atlas)
+Copyright 2013-2019 Michael Bostock
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.

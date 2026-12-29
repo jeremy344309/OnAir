@@ -53,7 +53,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.israeliradio.app.songinfo.PersonInfo
 import com.israeliradio.app.songinfo.SongInfo
@@ -338,7 +337,7 @@ fun SongTitle(song: SongInfo, hebrew: Boolean) {
 @Composable
 fun ImageViewer(images: List<ViewerImage>, start: Int, /** something to press for the picture in sight */ extra: @Composable (ViewerImage) -> Unit = {}, onClose: () -> Unit) {
     if (images.isEmpty()) return
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onClose, properties = wholeWindow()) {
         val pager = rememberPagerState(initialPage = start.coerceIn(0, images.lastIndex)) { images.size }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { images[it].url }) { page ->

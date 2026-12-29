@@ -7,3 +7,4 @@ build/
 *.keystore
 /captures
 .DS_Store
+windows/beside/

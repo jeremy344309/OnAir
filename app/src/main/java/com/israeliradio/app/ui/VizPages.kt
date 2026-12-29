@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -67,11 +66,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.R
 import com.israeliradio.app.container
@@ -142,7 +138,7 @@ internal var vizFull by androidx.compose.runtime.mutableStateOf(false)
  * tap shows the buttons, Back closes it. The screen stays on meanwhile.
  */
 @Composable
-fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = WholeScreen(onClose) {
     val ctx = LocalContext.current; val box = LocalBox.current; val view = LocalView.current; val chosen by vm.visualizer.collectAsStateWithLifecycle(); val style = VizMarker.working(ctx, chosen); val player by vm.ui.collectAsStateWithLifecycle(); val np by vm.nowPlaying.collectAsStateWithLifecycle(); val still = rememberStill(); val cover = rememberNowCover(vm); val he = isHebrew()
     val song = np?.takeIf { it.stationId == player.station?.id }?.song
     DisposableEffect(Unit) {
@@ -159,7 +155,7 @@ fun VizFullScreen(vm: PlayerViewModel, onClose: () -> Unit) = Dialog(onClose, Di
     val label = stringResource(R.string.viz_full_label, stringResource(style.label))
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0C0A1C)).semantics { contentDescription = label }
-            .then(if (box) Modifier.focusRequester(focus).focusable().onPreviewKeyEvent { e -> when (e.key) { Key.DirectionLeft, Key.DirectionRight -> { if (e.type == KeyEventType.KeyDown) step(if (e.key == Key.DirectionRight) 1 else -1); true }; Key.DirectionCenter, Key.Enter -> { if (e.type == KeyEventType.KeyUp) vm.togglePlay().also { poke++ }; true }; else -> false } } else Modifier)
+            .then(if (box || com.israeliradio.app.Here.COMPUTER) Modifier.mouseHere { poke++ }.focusRequester(focus).focusable().onPreviewKeyEvent { e -> when (e.key) { Key.DirectionLeft, Key.DirectionRight -> { if (e.type == KeyEventType.KeyDown) step(if (e.key == Key.DirectionRight) 1 else -1); true }; Key.DirectionCenter, Key.Enter -> { if (e.type == KeyEventType.KeyUp) vm.togglePlay().also { poke++ }; true }; else -> false } } else Modifier)
             .pointerInput(Unit) { detectTapGestures { if (shown) shown = false else poke++ } }
             .pointerInput(style) { detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { if (kotlin.math.abs(drag) > size.width / 6f) step(if (drag < 0) 1 else -1) }) { _, d -> drag += d } },
         contentAlignment = Alignment.Center,

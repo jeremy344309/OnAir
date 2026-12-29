@@ -1606,4 +1606,7 @@
     <string name="keep_lists_no">לא</string>
     <string name="lists_lost">OnAir הותקן מחדש, ורשימות הטלוויזיה לא היו בגיבוי של אנדרואיד. שאר הבחירות חזרו. יש להוסיף את הרשימות שוב, והמועדפים יחזרו איתן.</string>
     <string name="keep_lists_short">כך הן יחזרו אם OnAir יותקן שוב. הגיבוי נמצא בחשבון Google שלך. אם הקישורים פרטיים, עדיף לסרב.</string>
+    <string name="credits_computer">mpv, FFmpeg, ANGLE</string>
+    <string name="set_computer">המחשב הזה</string>
+    <string name="set_computer_about">סגירת החלון, מקשי מדיה, קיצורי דרך</string>
 </resources>

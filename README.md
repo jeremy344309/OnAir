@@ -107,11 +107,18 @@ Open the [latest release](../../releases/latest) on your phone, tap
 `OnAir-emulator.apk` for an Android emulator on a Windows computer), then open the downloaded file. Android asks once to allow
 installing apps from your browser.
 
+**Windows 10 and 11:** download `OnAir-Setup.exe` from the same page and open it. It installs for you alone, without an
+administrator. The file isn't signed with a paid certificate, so Windows shows "Windows protected your PC": press
+*More info*, then *Run anyway*. The app itself accepts only updates that carry its own signature.
+
 To see the app in Android Auto, turn on Android Auto's developer settings and
 allow "Unknown sources" there (Android Auto shows only Play Store apps
 otherwise).
 
 ## Building
+
+The Windows version is in [`windows/`](windows): its own Gradle build (Compose Multiplatform) that uses the phone app's
+sources, a layer that stands in for the small part of Android they need, and what a computer does differently.
 
 Every push to `main` builds a signed APK with GitHub Actions and publishes it
 as a release. Signing uses four repository secrets: `KEYSTORE_BASE64`,

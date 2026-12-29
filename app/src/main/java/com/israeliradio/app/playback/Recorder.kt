@@ -237,6 +237,8 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
         }
     }
 
+    /** The app closes: what was recorded is written to its end. */
+    suspend fun finish() { val j = job; stop(); j?.join() }
     fun stop() {
         job?.cancel()
         job = null
@@ -423,8 +425,8 @@ class StreamRecorder(private val context: Context, baseClient: OkHttpClient, pri
             return Sink(out.buffered(64 * 1024), uri, null, name)
         }
         val dir = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC), "OnAir").apply { mkdirs() }
-        val f = File(dir, name)
-        return Sink(f.outputStream().buffered(64 * 1024), null, f, name)
+        var f = File(dir, name); var k = 2; while (f.exists()) f = File(dir, name.substringBeforeLast('.') + " (${k++})." + name.substringAfterLast('.'))
+        return Sink(f.outputStream().buffered(64 * 1024), null, f, f.name)
     }
 
     /** Recordings made by this app, newest first. */

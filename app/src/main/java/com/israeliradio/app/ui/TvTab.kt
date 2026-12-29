@@ -57,8 +57,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.TvBrowse
@@ -125,7 +127,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     } else {
         LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.back = null } } }
         val key = if (searching) "search:$place" else if (place.isNotEmpty()) place else if (guide) "guide" else ""
-        BackHandler(enabled = searching || place.isNotEmpty() || guide) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
+        BackHandler(enabled = searching || place.isNotEmpty() || guide && !Here.COMPUTER) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
         // Every list keeps its place for when you come back from watching.
         holder.SaveableStateProvider("tv:$key") {
             when {
@@ -133,11 +135,11 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
                 place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); val p by repo.prefs.collectAsStateWithLifecycle(); map(com.israeliradio.app.data.MapFilter(languages = p.filter.languages, picture = p.filter.picture)) }
                 place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
-                    OnAirTopBar(stringResource(R.string.tab_tv)) {
+                    OnAirTopBar(stringResource(if (Here.COMPUTER && guide) R.string.tab_guide else R.string.tab_tv)) {
                         IconButton(onClick = { searching = true }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
                         WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
                     }
-                    PillSwitch(listOf(stringResource(R.string.channels_word), stringResource(R.string.tab_guide)), if (guide) 1 else 0, Modifier.padding(horizontal = 20.dp)) { guide = it == 1 }
+                    if (!Here.COMPUTER) PillSwitch(listOf(stringResource(R.string.channels_word), stringResource(R.string.tab_guide)), if (guide) 1 else 0, Modifier.padding(horizontal = 20.dp)) { guide = it == 1 }
                     if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
                 }
             }
@@ -186,7 +188,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     var find by rememberSaveable { mutableStateOf("") }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]; val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
     val countries = remember(b, find, locale) { if (find.isBlank()) b.countries else b.countries.filter { p -> placeName(p.key, locale, intl, other).contains(find.trim(), true) || p.key.length == 2 && countryName(p.key, java.util.Locale.ENGLISH).contains(find.trim(), true) } }
-    val many = rememberBrowse(false).countries.size > 2
+    val many = rememberBrowse(false).countries.size > 2; val cards = cardColumns(); val wide = cardColumns(330)
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "keep") { KeepLists() }
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
@@ -210,17 +212,25 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         if (!b.oneCountry) item(key = "tabs") { TextTabs(listOf(stringResource(R.string.by_country), stringResource(R.string.by_category)), if (prefs.byCategory) 1 else 0) { i -> repo.edit { it.copy(byCategory = i == 1) } } }
         if (byCategory && b.oneCountry && b.oneCategory) item(key = "hold") { HoldHint() }
         when {
-            byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, b.shown) }
-            byCategory -> items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
+            byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore, cards) { onPlay(it, b.shown) }
+            byCategory -> if (wide > 1) wall(b.categories, wide, { "k:" + it.key }, 0) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } } else items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
             else -> { if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                 if (countries.isEmpty()) item(key = "nocountry") { MessageBox(stringResource(R.string.nothing_found)) }
-                items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }
+                if (wide > 1) wall(countries, wide, { "c:" + it.key }, 0) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } else items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.channelRows(list: List<TvChannel>, current: String?, nowNext: Map<String, Pair<TvProgram?, TvProgram?>>, now: Long, favorites: List<String>, onMore: (TvChannel, Boolean) -> Unit, soon: (TvChannel) -> TvProgram? = { null }, onPlay: (TvChannel) -> Unit) =
-    items(list, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == current, nowNext[ch.id]?.first, now, ch.id in favorites, Modifier.padding(horizontal = 8.dp), soon = soon(ch), onMore = { onMore(ch, false) }) { onPlay(ch) } }
+/** How many cards fit side by side: one row each on a phone, a wall of pictures on a computer. */
+@Composable
+private fun cardColumns(least: Int = 206): Int = if (Here.COMPUTER) ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 40) / least).coerceAtLeast(1) else 1
+/** [list] in rows of [columns]. */
+private fun <T> androidx.compose.foundation.lazy.LazyListScope.wall(list: List<T>, columns: Int, key: (T) -> String, gap: Int = 14, one: @Composable (T) -> Unit) = items(list.chunked(columns), key = { key(it.first()) }, contentType = { "wall$columns" }) { row ->
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = (gap / 2).dp), horizontalArrangement = Arrangement.spacedBy(gap.dp)) { for (x in row) Box(Modifier.weight(1f)) { one(x) }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.channelRows(list: List<TvChannel>, current: String?, nowNext: Map<String, Pair<TvProgram?, TvProgram?>>, now: Long, favorites: List<String>, onMore: (TvChannel, Boolean) -> Unit, columns: Int = 1, soon: (TvChannel) -> TvProgram? = { null }, onPlay: (TvChannel) -> Unit) =
+    if (columns > 1) wall(list, columns, { it.id }) { ch -> TvCard(ch, nowNext[ch.id]?.first, now, Dp.Unspecified, onMore = { onMore(ch, false) }) { onPlay(ch) } } else items(list, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == current, nowNext[ch.id]?.first, now, ch.id in favorites, Modifier.padding(horizontal = 8.dp), soon = soon(ch), onMore = { onMore(ch, false) }) { onPlay(ch) } }
 
 @Composable
 fun TextTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
@@ -259,7 +269,7 @@ private fun NothingLeft(/** channels of which nobody knows how sharp they are */
 @Composable
 private fun KeepLists() {
     val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle(); val lists by repo.lists.collectAsStateWithLifecycle()
-    if (prefs.keepLists != null || lists.isEmpty()) return
+    if (prefs.keepLists != null || lists.isEmpty() || Here.COMPUTER) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.keep_lists_ask), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.keep_lists_short), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,7 +296,7 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
     val subs = remember(b, country, category, sports) { b.subs(country, category, sports) }; val part = sub?.takeIf { x -> subs.any { it.key == x } }
     val list = remember(b, country, category, part, sports) { b.list(country, category, part, sports) }
     val sport = part?.takeIf { sporty && it in com.israeliradio.app.tv.Sports.KINDS }
-    val state = rememberLazyListState()
+    val state = rememberLazyListState(); val cards = cardColumns()
     // Another choice starts at its top; coming back from watching doesn't.
     var shownFor by rememberSaveable(place) { mutableStateOf("$pick|$part") }
     LaunchedEffect(pick, part) { val k = "$pick|$part"; if (shownFor != k) { shownFor = k; state.scrollToItem(0) } }
@@ -318,9 +328,9 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
                 val groups = list.groupBy { TvBrowse.countryOf(it) }
                 for (p in choices) { val l = groups[p.key] ?: continue
                     item(key = "h:" + p.key, contentType = "head") { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Flag(p.key, Modifier.padding(end = 8.dp), 18.dp); Text(placeName(p.key), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f)); Text(l.size.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                    channelRows(l, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, list) }
+                    channelRows(l, st.channel?.id, nowNext, now, prefs.favorites, onMore, cards) { onPlay(it, list) }
                 }
-            } else channelRows(list, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, list) }
+            } else channelRows(list, st.channel?.id, nowNext, now, prefs.favorites, onMore, cards) { onPlay(it, list) }
         }
     }
 }

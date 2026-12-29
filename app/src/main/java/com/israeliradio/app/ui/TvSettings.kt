@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.GuideStatus
@@ -62,7 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What came of adding or updating a list, in words. */
-private fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
+internal fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
     ListProblem.Kind.NOT_A_LIST -> R.string.list_not_a_list; ListProblem.Kind.ONE_STREAM -> R.string.list_one_stream; ListProblem.Kind.NO_CHANNELS -> R.string.list_no_channels; ListProblem.Kind.REFUSED -> R.string.list_refused
     ListProblem.Kind.TOO_BIG -> R.string.list_too_big; else -> R.string.list_not_reached
 }
@@ -311,12 +312,12 @@ private fun WatchingPage(isBox: Boolean, onTerms: () -> Unit) {
     SettingsGroup(null) {
         SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails, best = true) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
         SettingsNote(stringResource(R.string.live_thumbnails_note))
-        SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, prefs.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
+        if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, prefs.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
         SettingsSwitch(stringResource(R.string.start_on_last), stringResource(R.string.start_on_last_desc), R.drawable.ic_replay, prefs.startOnLast, best = if (isBox) null else false, tip = R.string.tip_start_last) { on -> repo.edit { it.copy(startOnLast = on) } }
         if (isBox) SettingsSwitch(stringResource(R.string.match_refresh), stringResource(R.string.match_refresh_desc), R.drawable.ic_tv, prefs.matchRefresh, best = false, tip = R.string.tip_refresh) { on -> repo.edit { it.copy(matchRefresh = on) } }
         else {
-            SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true) { on -> repo.edit { it.copy(screenOffSound = on) } }
-            SettingsSwitch(stringResource(R.string.auto_pip), stringResource(R.string.auto_pip_desc), R.drawable.ic_pip, prefs.autoPip, best = true, tip = R.string.tip_pip) { on -> repo.edit { it.copy(autoPip = on) } }
+            if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true) { on -> repo.edit { it.copy(screenOffSound = on) } }
+            if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.auto_pip), stringResource(R.string.auto_pip_desc), R.drawable.ic_pip, prefs.autoPip, best = true, tip = R.string.tip_pip) { on -> repo.edit { it.copy(autoPip = on) } }
             SettingsSwitch(stringResource(R.string.show_tv_tab), stringResource(R.string.show_tv_tab_desc), R.drawable.ic_tv, tvOn) { on -> c.appScope.launch { c.user.setSwitch("tab_tv", on) } }
         }
     }

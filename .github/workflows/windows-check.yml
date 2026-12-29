@@ -1,0 +1,183 @@
+name: Windows app check
+# Builds the Windows app and tries it out on a computer of GitHub's, with made-up channels. Publishes nothing.
+# In the commit's message: [win compile] only compiles it, [win tools] fetches its libraries, [win] builds, starts and photographs it.
+on:
+  push:
+    branches: [map-check]
+
+permissions:
+  contents: write # saves the results to the "windows-check-results" branch, and the libraries to "windows-tools"
+
+concurrency:
+  group: windows-check
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: contains(github.event.head_commit.message, '[win compile]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Compile
+        working-directory: windows
+        run: |
+          chmod +x gradlew; set -o pipefail
+          ./gradlew --no-daemon --stacktrace compileKotlin compileJava test 2>&1 | tee ../build.log
+      - name: Save the result
+        if: always()
+        run: |
+          mkdir -p /tmp/res; { grep -E -A9 "^e: |error:" build.log | grep -vE "^(> Task|w: )" | sed "s#file://$GITHUB_WORKSPACE/windows/##" | cut -c1-420 | head -700; echo ---; grep -E "What went wrong|BUILD |> Task .*FAILED|Could not|FAILURE" -A6 build.log | cut -c1-400 | head -60; echo ---; tail -25 build.log | cut -c1-300; } > /tmp/res/compile.txt || true
+          echo "$GITHUB_SHA" > /tmp/res/SOURCE.txt
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add SOURCE.txt compile.txt && git commit -qm "Windows compile ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results
+  tools:
+    if: contains(github.event.head_commit.message, '[win tools]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: The networks, in the form the computer's library reads
+        run: |
+          pip -q install "numpy<2.3" "tensorflow-cpu==2.19.*" tf2onnx onnx onnxruntime
+          mkdir -p /tmp/out/models /tmp/out/native
+          for m in effnet yamnet voice; do python -m tf2onnx.convert --opset 17 --tflite app/src/main/assets/models/$m.tflite --output /tmp/out/models/$m.onnx; done
+          cp app/src/main/assets/models/heads.bin /tmp/out/models/
+      - name: The TV player's library (mpv, LGPL build)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view -R zhongfly/mpv-winbuild --json tagName,assets --jq '.tagName, .assets[].name' | tee /tmp/assets.txt
+          f=$(grep -E '^mpv-dev-lgpl-x86_64-[0-9]' /tmp/assets.txt | head -1); test -n "$f"
+          gh release download -R zhongfly/mpv-winbuild -p "$f" -D /tmp/dl; sudo apt-get -qq install -y p7zip-full >/dev/null; 7z x -y -o/tmp/dl/x "/tmp/dl/$f" >/dev/null; find /tmp/dl/x -type f | head -20
+          cp "$(find /tmp/dl/x -name 'libmpv-2.dll')" /tmp/out/native/; echo "$f from github.com/zhongfly/mpv-winbuild, $(head -1 /tmp/assets.txt)" > /tmp/out/native/SOURCE.txt
+      - name: Save them
+        run: |
+          cd /tmp/out && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS && ls -la models native
+          cd "$GITHUB_WORKSPACE"; git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan tools && git rm -rfq . && git clean -fdxq && cp -r /tmp/out/* . && git add models native SHA256SUMS && git commit -qm "Libraries and networks for the Windows app" && git push -qf origin tools:windows-tools
+  angle:
+    if: contains(github.event.head_commit.message, '[win angle]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: windows-tools }
+      # OpenGL ES on Direct3D (Google's ANGLE, BSD licence), as Electron ships it: works also where the graphics driver has no good OpenGL.
+      - name: ANGLE
+        run: |
+          mkdir /tmp/e && cd /tmp/e; for v in 43.10.1; do
+            f=electron-v$v-win32-x64.zip; b=https://github.com/electron/electron/releases/download/v$v
+            curl -fsSLo $f $b/$f && curl -fsSLo SUMS $b/SHASUMS256.txt && grep "[ *]$f\$" SUMS | sha256sum -c
+            if unzip -l $f | grep -q ' libGLESv2.dll'; then unzip -q $f libEGL.dll libGLESv2.dll LICENSES.chromium.html; break; fi; rm $f; done; test -f libGLESv2.dll
+          python3 - <<'PY'
+          import re,html
+          t=open('LICENSES.chromium.html',encoding='utf8').read(); i=re.search(r'>\s*(ANGLE|Almost Native Graphics Layer Engine)[^<]*<',t).start(); m=re.search(r'<pre[^>]*>(.*?)</pre>',t[i:],re.S); open('ANGLE-LICENSE.txt','w').write(html.unescape(m.group(1)))
+          PY
+          cd "$GITHUB_WORKSPACE"; cp /tmp/e/lib*.dll /tmp/e/ANGLE-LICENSE.txt native/; echo "ANGLE: from $f" > native/SOURCE-angle.txt
+          find . -type f -not -path './.git/*' ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS; cat SHA256SUMS; ls -la native
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"; git add -A && git commit -qm "ANGLE for the moving pictures" && git push -q origin HEAD:windows-tools
+  try:
+    if: contains(github.event.head_commit.message, '[win]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: windows-tools, path: beside-src }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Libraries beside the app
+        shell: bash
+        run: |
+          (cd beside-src && sha256sum -c SHA256SUMS && diff SHA256SUMS ../windows/libraries.sha256)
+          mkdir -p windows/beside/common && cp -r beside-src/models beside-src/native windows/beside/common/
+      - name: Build and try out
+        shell: bash
+        working-directory: windows
+        run: |
+          powershell -Command "Set-DisplayResolution -Width 1600 -Height 900 -Force" || true
+          only=$(echo "$MSG" | grep -o 'only=[a-z,]*' | cut -d= -f2 || true)
+          set -o pipefail; ./gradlew --no-daemon tryOut -Ponly="$only" 2>&1 | tee ../build.log
+        env: { MSG: "${{ github.event.head_commit.message }}" }
+      - name: Save the result
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p res; cp windows/build/tried/* res/ 2>/dev/null || true; python -m pip -q install pillow; python - <<'PY'
+          import glob; from PIL import Image
+          for p in glob.glob('res/*.png'):
+              Image.open(p).convert('RGB').save(p[:-3]+'jpg',quality=86)
+          PY
+          rm -f res/*.png; { grep -E -A6 "^e: " build.log | cut -c1-300 | head -120; tail -400 build.log | cut -c1-400; } > res/build.txt || true
+          echo "$GITHUB_SHA" > res/SOURCE.txt; mv res /tmp/res
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add *.txt; git add *.jpg || true; git commit -qm "Windows try-out ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results
+  pack:
+    if: contains(github.event.head_commit.message, '[win pack]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: { VERSION_NAME: "2.10.0", VERSION_CODE: "120" }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: windows-tools, path: beside-src }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Installer
+        shell: bash
+        run: |
+          mkdir -p res; set -o pipefail; bash windows/installer/pack.sh 2>&1 | tee res/pack.txt
+      - name: Install it, start it, update it, remove it
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $ErrorActionPreference = 'Continue'; Set-DisplayResolution -Width 1600 -Height 900 -Force
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          function Shot($n) { $b = New-Object Drawing.Bitmap 1600,900; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd\res\$n.png"); $g.Dispose() }
+          function Say($t) { Write-Host $t; Add-Content res\report.txt $t }
+          $exe = "$env:LOCALAPPDATA\Programs\OnAir\OnAir.exe"
+          $t = Measure-Command { (Start-Process -PassThru windows\build\OnAir-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART').WaitForExit(120000) }; Say ("installed in {0:n0} s, there: {1}, {2:n0} MB" -f $t.TotalSeconds, (Test-Path $exe), ((Get-ChildItem (Split-Path $exe) -Recurse | Measure-Object Length -Sum).Sum/1MB))
+          foreach ($round in 1..3) {
+            $w = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; $seen = $false
+            while ($w.Elapsed.TotalSeconds -lt 60) { $q = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }; if ($q) { $seen = $true; break }; Start-Sleep -Milliseconds 100 }
+            Say ("start {0}: window after {1:n1} s ({2})" -f $round, $w.Elapsed.TotalSeconds, $seen); Start-Sleep 9; Shot "start-$round"
+            Get-Process OnAir | ForEach-Object { Say ("  {0:n0} MB in use, {1:n1} s of processor" -f ($_.WorkingSet64/1MB), $_.CPU) }
+            if ($round -eq 2) { Start-Process $exe; Start-Sleep 4; Say ("  started twice: {0} windows" -f @(Get-Process OnAir | Where-Object { $_.MainWindowHandle -ne 0 }).Count) }
+            if ($round -lt 3) { Get-Process OnAir | ForEach-Object { $_.CloseMainWindow() | Out-Null }; $c = [Diagnostics.Stopwatch]::StartNew(); while ((Get-Process OnAir -ErrorAction SilentlyContinue) -and $c.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }; Say ("  closed after {0:n1} s" -f $c.Elapsed.TotalSeconds) }
+          }
+          # The update way: the installer over the running app, which must close it, replace it and open it again.
+          # First a song with a Hebrew name, opened as Windows' "Open with" does while the app runs.
+          python -c "import wave,math,struct,os; d=os.path.join(os.environ['USERPROFILE'],'\u05e9\u05d9\u05e8\u05d9\u05dd'); os.makedirs(d,exist_ok=True); w=wave.open(os.path.join(d,'\u05e9\u05d9\u05e8 \u05d1\u05d3\u05d9\u05e7\u05d4.wav'),'wb'); w.setparams((1,2,44100,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(i/16))) for i in range(44100*30)))"
+          $song = Get-ChildItem $env:USERPROFILE -Recurse -Depth 1 -Filter *.wav | Select-Object -First 1; Start-Process $exe ('"' + $song.FullName + '"'); Start-Sleep 6; Shot "song"
+          Say ("a song by Open with: " + ((Select-String -Path "$env:APPDATA\OnAir\files\diag*.log" -Pattern 'a file of yours|files were dropped' | Select-Object -Last 3 | ForEach-Object { $_.Line }) -join ' / '))
+          $a = Get-Process OnAir | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; $before = $a.Id
+          $u = Start-Process -PassThru windows\build\OnAir-Setup.exe "/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTART /OPEN=1 /WAITPID=$before"; Start-Sleep 1; Say ("  asked to close: " + $a.CloseMainWindow()); Start-Sleep 3; Shot "closing"; if (-not $a.HasExited) { $a.Kill() }; $u.WaitForExit(90000) | Out-Null; Start-Sleep 14; $now = Get-Process OnAir -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          Say ("updated over itself: runs again {0}, a new one {1}" -f [bool]$now, ($now.Id -ne $before)); Shot "updated"
+          Get-Process OnAir -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          Get-ChildItem "$env:APPDATA\OnAir" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Say $_.FullName }
+          Get-ChildItem "$env:APPDATA\OnAir" -Recurse -Depth 2 | Select-Object -First 40 | ForEach-Object { Say ("  " + $_.FullName.Replace($env:APPDATA,'')) }
+          $u = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\OnAir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES'; $u.WaitForExit(60000) | Out-Null; Start-Sleep 5; Say ("removed: {0}; your data stays: {1}" -f (-not (Test-Path $exe)), (Test-Path "$env:APPDATA\OnAir"))
+          exit 0
+      - name: Save the result
+        if: always()
+        shell: bash
+        run: |
+          python -m pip -q install pillow; python - <<'PY'
+          import glob; from PIL import Image
+          for p in glob.glob('res/*.png'): Image.open(p).convert('RGB').save(p[:-3]+'jpg',quality=86)
+          PY
+          rm -f res/*.png; echo "$GITHUB_SHA" > res/SOURCE.txt; mv res /tmp/res
+          git config user.name "test-bot"; git config user.email "test-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/res/* . && git add *.txt; git add *.jpg || true; git commit -qm "Windows installer ${GITHUB_SHA::7}" && git push -qf origin results:windows-check-results

@@ -135,7 +135,7 @@ fun PlayerHeader(vm: PlayerViewModel, player: PlayerUi, onMore: () -> Unit) {
     }
     // (Large text grows only so far up here, where there is one line of room.)
     CappedText(1.4f) {
-        Row(Modifier.fillMaxWidth().padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = if (com.israeliradio.app.Here.COMPUTER) 0.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
             val label = stringResource(R.string.info_title)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).then(if (isFile) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button) { showInfo = true }).padding(vertical = 4.dp),
@@ -317,7 +317,7 @@ fun FullPlayer(
                         else TabPage(vm, tab, player, station, song, he, music, insightsOn)
                     }
                 } else if (tab == PlayerTab.SONG) {
-                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile, yearsOn)
+                    val room = PlayerRoom(minOf(maxWidth, 640.dp), maxHeight, text, viz, isFile && !com.israeliradio.app.Here.COMPUTER, yearsOn)
                     val top = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
                         Modifier.widthIn(max = 640.dp).fillMaxSize().softTop { if (top.firstVisibleItemIndex == 0) top.firstVisibleItemScrollOffset else 0 }, top, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
@@ -344,7 +344,7 @@ fun FullPlayer(
             // Previous, pause and next have a place of their own, in every tab: on no picture, and no picture under them.
             val onSide = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp } && !LocalBox.current
             if (onSide) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(.46f)) { StationBar(vm, player, short = true) }; Box(Modifier.weight(.54f)) { PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) } }
-            else { if (!LocalBox.current) StationBar(vm, player); PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) }
+            else { if (!LocalBox.current && !com.israeliradio.app.Here.COMPUTER) StationBar(vm, player); PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) }
         }
     } } }
     if (more) MoreSheet(vm, player, station, song, now, onMoreDone, onArtist = { artists = true }) { viewerAt = song?.artworkUrl }
@@ -497,6 +497,7 @@ private fun SmallHeader(vm: PlayerViewModel, player: PlayerUi, station: Station,
 /** Your files: seek bar, shuffle and repeat. */
 @Composable
 private fun FileControls(vm: PlayerViewModel, player: PlayerUi, station: Station) {
+    if (com.israeliradio.app.Here.COMPUTER) return // (They are at the foot of the window.)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModeButton(R.drawable.sym_shuffle, stringResource(R.string.shuffle), player.shuffle, vm::toggleShuffle)

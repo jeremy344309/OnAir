@@ -66,9 +66,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.data.LocalFiles
@@ -103,7 +102,7 @@ internal fun KaraokeButton(onOpen: () -> Unit) = Row(
  * All of it only while this page is open: closed, or left for another app, the station sounds as usual.
  */
 @Composable
-internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+internal fun KaraokePage(vm: PlayerViewModel, player: PlayerUi, station: Station, song: SongInfo?, onClose: () -> Unit) = WholeScreen(onClose) {
     val ctx = LocalContext.current; val k = ctx.container.karaoke; val view = LocalView.current; val box = LocalBox.current; val activity = androidx.activity.compose.LocalActivity.current
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) { pages++; k.open(); onStopOrDispose { pages--; if (activity?.isChangingConfigurations != true || !karaokeOpen) k.close() else onceGone(k) } }
     DisposableEffect(player.playing) { view.keepScreenOn = player.playing; onDispose { view.keepScreenOn = false } }
@@ -195,7 +194,7 @@ private fun Moving(vm: PlayerViewModel, player: PlayerUi, station: Station, song
                 if (i == line + 1 && count > 0) Row(Modifier.padding(top = 6.dp, bottom = 2.dp).semantics { contentDescription = "" }, horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(count) { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) } }
                 val c by animateColorAsState(if (now) MaterialTheme.colorScheme.primary else white.copy(alpha = if (line < 0 || i == line + 1) .95f else if (i < line) .38f else .66f), tween(200), label = "line")
                 val style = MaterialTheme.typography.headlineMedium
-                Text(l.text.ifBlank { "♪" }, style = style.copy(fontSize = style.fontSize * (if (now) 1.12f else .92f), lineHeight = style.lineHeight * 1.12f).byContent(), fontWeight = FontWeight.Bold, color = c, modifier = Modifier.fillMaxWidth().then(if (now) Modifier.semantics { stateDescription = nowText } else Modifier).padding(vertical = 8.dp))
+                Text(l.text.ifBlank { "♪" }, style = (if (Here.COMPUTER) style.copy(fontSize = style.fontSize * (if (now) 1.7f else 1.35f), lineHeight = style.lineHeight * 1.7f, textAlign = TextAlign.Center) else style.copy(fontSize = style.fontSize * (if (now) 1.12f else .92f), lineHeight = style.lineHeight * 1.12f)).byContent(), fontWeight = FontWeight.Bold, color = c, modifier = Modifier.fillMaxWidth().then(if (now) Modifier.semantics { stateDescription = nowText } else Modifier).padding(vertical = 8.dp))
             }
         }
     }
