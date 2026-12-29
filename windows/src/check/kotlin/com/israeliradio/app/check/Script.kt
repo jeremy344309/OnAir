@@ -11,7 +11,7 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
     private val c = app.container
     private fun part(name: String, f: () -> Unit) { if (only.isNotEmpty() && name !in only) return; t.say("== $name"); runCatching(f).onFailure { t.bad++; t.say("PROBLEM  $name stopped: ${it.stackTraceToString().take(1_500)}") } }
     fun run() {
-        Thread.sleep(3_000); t.shot("home"); part("radio", ::radio); part("pages", ::pages); part("files", ::files); part("viz", ::viz); part("map", ::map); part("tv", ::tv); part("hebrew", ::hebrew); part("looks", ::looks)
+        Thread.sleep(3_000); t.shot("home"); part("radio", ::radio); part("pages", ::pages); part("files", ::files); part("viz", ::viz); part("map", ::map); part("tv", ::tv); part("more", ::more); part("hebrew", ::hebrew); part("looks", ::looks)
         val m = Runtime.getRuntime().let { r -> System.gc(); Thread.sleep(500); (r.totalMemory() - r.freeMemory()) shr 20 }; t.say("memory in use by the program: $m MB")
     }
     private fun radio() {
@@ -29,6 +29,15 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
         t.ui { t.vm.addStream("Pier Radio", "${site.base}/pier.mp3") }; t.until(20.0) { t.vm.ui.value.playing }; t.go(Place.HOME)
         for (v in com.israeliradio.app.ui.VisualizerStyle.entries) { t.ui { t.vm.setVisualizer(v) }; Thread.sleep(3_500); t.shot("viz-${v.name.lowercase()}") }; t.ui { t.vm.setVisualizer(com.israeliradio.app.ui.VisualizerStyle.BARS) }
         t.press("Large player"); Thread.sleep(2_500); t.shot("large-player"); Thread.sleep(500)
+    }
+    /** Pages one level further down, to look at. */
+    private fun more() {
+        fun see(place: Place, name: String, vararg presses: String) { t.go(place); Thread.sleep(500); for (p in presses) { if (!t.press(p)) return; Thread.sleep(700) }; Thread.sleep(900); t.shot("more-$name"); repeat(3) { t.esc() } }
+        t.ui { t.vm.addStream("Pier Radio", "${site.base}/pier.mp3") }; t.until(20.0) { t.vm.ui.value.playing }; Thread.sleep(1_000)
+        see(Place.SETTINGS, "computer", "This computer"); see(Place.SETTINGS, "sound", "Sound"); see(Place.SETTINGS, "eq", "Sound", "Equalizer"); see(Place.SETTINGS, "player", "Player"); see(Place.SETTINGS, "viz", "Player", "Moving picture"); see(Place.SETTINGS, "look", "Look and language"); see(Place.SETTINGS, "home", "Home page"); see(Place.SETTINGS, "help", "Help and updates"); see(Place.SETTINGS, "about", "Help and updates", "About")
+        see(Place.RADIO, "country", "Israel"); see(Place.RADIO, "genre", "Pop"); see(Place.RADIO, "guide", "Guide"); see(Place.MEDIA, "files", "My files"); see(Place.MEDIA, "listening", "My listening"); see(Place.HOME, "options", "Options"); see(Place.HOME, "lyrics", "Lyrics"); see(Place.HOME, "insights", "Insights"); see(Place.HOME, "song", "Song")
+        t.go(Place.SEARCH); Thread.sleep(600); t.type("galgalatz"); Thread.sleep(3_500); t.shot("more-search"); t.go(Place.HOME)
+        t.ui { com.israeliradio.app.ui.karaokeOpen = true }; Thread.sleep(4_000); t.other()?.let { t.shot("more-karaoke", it) } ?: t.check("karaoke has a window", false); t.ui { com.israeliradio.app.ui.karaokeOpen = false }; Thread.sleep(800)
     }
     private fun map() {
         t.go(Place.RADIO); t.press("Radio map"); Thread.sleep(12_000); t.shot("map"); t.say("map: ${t.ui { com.israeliradio.app.ui.MapEyes.now }}")

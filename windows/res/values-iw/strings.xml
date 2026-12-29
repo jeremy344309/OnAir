@@ -86,8 +86,8 @@
     <string name="open_player_short">לפתוח את הנגן בצד בבחירת תחנה</string>
     <string name="open_player_desc">כבוי: רק הסרגל למטה מראה מה מתנגן</string>
     <string name="look_wallpaper">הצבעים של Windows</string>
-    <string name="share_song">העתקת שם השיר</string>
-    <string name="share_station">העתקת שם התחנה</string>
+    <string name="share_song">העתקת השם</string>
+    <string name="share_station">העתקת השם</string>
     <string name="share_recording">הצגה בתיקייה</string>
     <string name="diag_send">הכנת דוח תקלות</string>
     <string name="not_saved">השמירה לא הצליחה. ייתכן שהדיסק מלא. כדאי לפנות מקום ולנסות שוב.</string>

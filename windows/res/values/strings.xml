@@ -86,8 +86,8 @@
     <string name="open_player_short">Open the player at the side when I pick a station</string>
     <string name="open_player_desc">Off: only the bar at the bottom shows what plays</string>
     <string name="look_wallpaper">Windows colors</string>
-    <string name="share_song">Copy the song\'s name</string>
-    <string name="share_station">Copy the station\'s name</string>
+    <string name="share_song">Copy name</string>
+    <string name="share_station">Copy name</string>
     <string name="share_recording">Show in its folder</string>
     <string name="diag_send">Make a problem report</string>
     <string name="not_saved">That couldn\'t be saved. The disk may be full. Free some space and try again.</string>

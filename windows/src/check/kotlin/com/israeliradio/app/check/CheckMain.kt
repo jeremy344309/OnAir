@@ -49,6 +49,9 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
     fun sees(t: String) = nodes().any { x -> words(x).any { it.contains(t, true) } }
     fun press(t: String, exact: Boolean = false): Boolean { val ok = until(6.0) { nodes().any { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } } }; if (ok) ui { nodes().last { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } }.config[SemanticsActions.OnClick].action?.invoke() } else say("PROBLEM  no button \"$t\" (there are: ${ui { nodes().filter { it.config.contains(SemanticsActions.OnClick) }.flatMap(::words).distinct().take(60).joinToString(" | ") }})").also { bad++ }; Thread.sleep(350); return ok }
     fun go(p: Place) { ui { acts().go(p) }; Thread.sleep(700) }
+    private val robot = Robot()
+    fun esc() { ui { w.toFront(); w.requestFocus() }; Thread.sleep(80); robot.keyPress(java.awt.event.KeyEvent.VK_ESCAPE); robot.keyRelease(java.awt.event.KeyEvent.VK_ESCAPE); Thread.sleep(250) }
+    fun type(t: String) { ui { w.toFront(); w.requestFocus() }; Thread.sleep(200); for (c in t) { val k = java.awt.event.KeyEvent.getExtendedKeyCodeForChar(c.code); robot.keyPress(k); robot.keyRelease(k); Thread.sleep(40) } }
     fun full(on: Boolean) { ui { acts().setFull(on) }; Thread.sleep(1_200) }
     fun mini() { ui { acts().mini() }; Thread.sleep(1_500) }
     fun other(): java.awt.Window? = java.awt.Window.getWindows().firstOrNull { it !== w && it.isVisible && it is ComposeWindow }
