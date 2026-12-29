@@ -20,13 +20,17 @@ val leftOut = file("shared.exclude").readLines().map { it.trim() }.filter { it.i
 /** The phone's sources, without the parts that are different here. */
 val shared by tasks.registering(Sync::class) {
     from(phone.resolve("java")) { exclude(leftOut.map { "com/israeliradio/app/$it" }) }
+    // Lists, rows and sheets that suit a mouse and a large window (see desk/Desk.kt).
+    val own = listOf("foundation.lazy.LazyColumn", "foundation.lazy.LazyRow", "foundation.lazy.grid.LazyVerticalGrid", "material3.ModalBottomSheet").map { Regex("androidx\\.compose\\." + it.replace(".", "\\.") + "\\b") to "com.israeliradio.app.desk." + it.substringAfterLast('.') }
+    inputs.property("own", own.toString())
+    filter { line -> if ("androidx.compose" !in line) line else own.fold(line) { l, (a, b) -> a.replace(l, b) } }
     into(layout.buildDirectory.dir("shared"))
 }
 
 /** The phone's words, drawings and typefaces in a form an ordinary program can read, with a number for each. */
 val words by tasks.registering {
-    val res = phone.resolve("res"); val code = layout.buildDirectory.dir("words/code"); val data = layout.buildDirectory.dir("words/data")
-    inputs.dir(res); inputs.property("version", "$versionName/$versionCode/$repo"); outputs.dir(code); outputs.dir(data)
+    val res = phone.resolve("res"); val more = file("res"); val code = layout.buildDirectory.dir("words/code"); val data = layout.buildDirectory.dir("words/data")
+    inputs.dir(res); inputs.dir(more); inputs.property("version", "$versionName/$versionCode/$repo"); outputs.dir(code); outputs.dir(data)
     doLast {
         fun plain(raw: String): String {
             var s = raw.trim().replace(Regex("\\s*\\n\\s*"), " "); if (s.length > 1 && s.startsWith("\"") && s.endsWith("\"")) s = s.substring(1, s.length - 1)
@@ -35,7 +39,7 @@ val words by tasks.registering {
             return b.toString()
         }
         class Lang(val strings: LinkedHashMap<String, String> = LinkedHashMap(), val plurals: LinkedHashMap<String, String> = LinkedHashMap())
-        fun read(dir: String) = Lang().also { l -> res.resolve(dir).listFiles().orEmpty().filter { it.extension == "xml" }.sorted().forEach { f ->
+        fun read(dir: String) = Lang().also { l -> (res.resolve(dir).listFiles().orEmpty().filter { it.extension == "xml" }.sorted() + more.resolve(dir).listFiles().orEmpty()).forEach { f ->
             val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f).documentElement
             for (k in 0 until root.childNodes.length) { val e = root.childNodes.item(k) as? org.w3c.dom.Element ?: continue; val name = e.getAttribute("name")
                 if (e.tagName == "string") l.strings[name] = plain(e.textContent)
@@ -46,7 +50,7 @@ val words by tasks.registering {
         fun table(l: Lang) = (l.strings.map { (k, v) -> "string/$k" to v } + l.plurals.map { (k, v) -> "plurals/$k" to v }).filter { it.first in ids }.joinToString("\n") { "${ids[it.first]}\t${it.second}" }
         d.resolve("strings_en.tsv").writeText(table(en)); d.resolve("strings_iw.tsv").writeText(table(he))
         val files = ArrayList<String>()
-        for (dir in listOf("drawable", "drawable-nodpi", "font")) res.resolve(dir).listFiles().orEmpty().sorted().forEach { f -> val key = "${dir.substringBefore('-')}/${f.nameWithoutExtension}"; val n = id(key); val to = "${dir.substringBefore('-')}/${f.name}"; d.resolve(to).also { it.parentFile.mkdirs(); f.copyTo(it, true) }; files += "$n\t$key\t$to" }
+        for (dir in listOf("drawable", "drawable-nodpi", "font")) (res.resolve(dir).listFiles().orEmpty().sorted() + more.resolve(dir).listFiles().orEmpty()).forEach { f -> val key = "${dir.substringBefore('-')}/${f.nameWithoutExtension}"; val n = id(key); val to = "${dir.substringBefore('-')}/${f.name}"; d.resolve(to).also { it.parentFile.mkdirs(); f.copyTo(it, true) }; files += "$n\t$key\t$to" }
         d.resolve("files.tsv").writeText(files.joinToString("\n"))
         val c = code.get().asFile.resolve("com/israeliradio/app"); c.mkdirs()
         c.resolve("R.kt").writeText("package com.israeliradio.app\n\nobject R {\n" + ids.entries.groupBy { it.key.substringBefore('/') }.entries.joinToString("\n") { (t, l) -> "    object $t {\n" + l.joinToString("\n") { "        const val ${it.key.substringAfter('/')} = ${it.value}" } + "\n    }" } + "\n}\n")

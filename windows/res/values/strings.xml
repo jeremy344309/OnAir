@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words only the computer's app needs, and the ones it says differently from the phone's. -->
+<resources>
+    <string name="mute">Mute</string>
+    <string name="unmute">Sound on again</string>
+    <string name="previous_channel">Previous channel</string>
+    <string name="repeat">Repeat</string>
+    <string name="stop_tv">Stop the channel</string>
+    <string name="back_to_app">Back to the large window</string>
+</resources>

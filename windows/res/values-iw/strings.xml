@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mute">השתקה</string>
+    <string name="unmute">החזרת הצליל</string>
+    <string name="previous_channel">הערוץ הקודם</string>
+    <string name="repeat">חזרה</string>
+    <string name="stop_tv">עצירת הערוץ</string>
+    <string name="back_to_app">חזרה לחלון הגדול</string>
+</resources>
