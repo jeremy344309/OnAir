@@ -37,7 +37,7 @@ internal object Painter {
             val busy = shown.any { it.wanted }; val job = if (busy) jobs.poll() else jobs.poll(5, TimeUnit.SECONDS); if (job != null) { job(); continue }
             if (shown.isNotEmpty()) idle = System.nanoTime(); if (!busy) { if (chip != null && System.nanoTime() - idle > 30_000_000_000L) free(); continue }
             val now = System.nanoTime(); val next = shown.filter { it.wanted }.minByOrNull { it.due } ?: continue; if (next.due > now) { LockSupport.parkNanos(minOf(next.due - now, 8_000_000L)); continue }
-            try { paint(next, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message?.take(200) ?: e}"); val lost = e.message == "the chip was reset"; free(); if (!lost || next.slow++ > 20) { shown -= next; next.onFail(e.message ?: e.toString()) } }
+            try { paint(next, now) } catch (e: Throwable) { Diag.log("viz", "stopped: ${e.message?.take(200) ?: e} ${e.stackTrace.take(5).joinToString { it.fileName + ":" + it.lineNumber }}"); val lost = e.message == "the chip was reset"; free(); if (!lost || next.slow++ > 20) { shown -= next; next.onFail(e.message ?: e.toString()) } }
             // (Leaves the chip and the processor to others for as long as it drew, when it draws slowly.)
             val took = System.nanoTime() - now; if (took > 25_000_000L) LockSupport.parkNanos(minOf(took / 2, 100_000_000L))
         }
