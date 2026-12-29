@@ -21,7 +21,7 @@ val leftOut = file("shared.exclude").readLines().map { it.trim() }.filter { it.i
 val shared by tasks.registering(Sync::class) {
     from(phone.resolve("java")) { exclude(leftOut.map { "com/israeliradio/app/$it" }) }
     // Lists, rows and sheets that suit a mouse and a large window (see desk/Desk.kt).
-    val own = listOf("foundation.lazy.LazyColumn", "foundation.lazy.LazyRow", "foundation.lazy.grid.LazyVerticalGrid", "material3.ModalBottomSheet").map { Regex("androidx\\.compose\\." + it.replace(".", "\\.") + "\\b") to "com.israeliradio.app.desk." + it.substringAfterLast('.') }
+    val own = listOf("foundation.lazy.LazyColumn", "foundation.lazy.LazyRow", "foundation.lazy.grid.LazyVerticalGrid", "material3.ModalBottomSheet", "material3.Text", "material3.OutlinedTextField", "foundation.combinedClickable", "foundation.verticalScroll").map { Regex("androidx\\.compose\\." + it.replace(".", "\\.") + "\\b") to "com.israeliradio.app.desk." + it.substringAfterLast('.') }
     inputs.property("own", own.toString())
     filter { line -> if ("androidx.compose" !in line) line else own.fold(line) { l, (a, b) -> a.replace(l, b) } }
     into(layout.buildDirectory.dir("shared"))

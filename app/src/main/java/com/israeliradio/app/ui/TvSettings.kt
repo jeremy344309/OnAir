@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.GuideStatus
@@ -311,12 +312,12 @@ private fun WatchingPage(isBox: Boolean, onTerms: () -> Unit) {
     SettingsGroup(null) {
         SettingsSwitch(stringResource(R.string.live_thumbnails), stringResource(if (isBox) R.string.live_thumbnails_desc_box else R.string.live_thumbnails_desc), R.drawable.sym_photo_library, prefs.thumbnails, best = true) { on -> repo.edit { it.copy(thumbnails = on) }; if (!on) c.tvThumbs.clear() }
         SettingsNote(stringResource(R.string.live_thumbnails_note))
-        SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, prefs.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
+        if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, prefs.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
         SettingsSwitch(stringResource(R.string.start_on_last), stringResource(R.string.start_on_last_desc), R.drawable.ic_replay, prefs.startOnLast, best = if (isBox) null else false, tip = R.string.tip_start_last) { on -> repo.edit { it.copy(startOnLast = on) } }
         if (isBox) SettingsSwitch(stringResource(R.string.match_refresh), stringResource(R.string.match_refresh_desc), R.drawable.ic_tv, prefs.matchRefresh, best = false, tip = R.string.tip_refresh) { on -> repo.edit { it.copy(matchRefresh = on) } }
         else {
-            SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true) { on -> repo.edit { it.copy(screenOffSound = on) } }
-            SettingsSwitch(stringResource(R.string.auto_pip), stringResource(R.string.auto_pip_desc), R.drawable.ic_pip, prefs.autoPip, best = true, tip = R.string.tip_pip) { on -> repo.edit { it.copy(autoPip = on) } }
+            if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.screen_off_sound), stringResource(R.string.screen_off_sound_desc), R.drawable.sym_headphones, prefs.screenOffSound, best = true) { on -> repo.edit { it.copy(screenOffSound = on) } }
+            if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.auto_pip), stringResource(R.string.auto_pip_desc), R.drawable.ic_pip, prefs.autoPip, best = true, tip = R.string.tip_pip) { on -> repo.edit { it.copy(autoPip = on) } }
             SettingsSwitch(stringResource(R.string.show_tv_tab), stringResource(R.string.show_tv_tab_desc), R.drawable.ic_tv, tvOn) { on -> c.appScope.launch { c.user.setSwitch("tab_tv", on) } }
         }
     }
@@ -385,7 +386,7 @@ private fun GuideGroup() {
         if (updating) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         SettingsButtons { OutlinedButton(enabled = !updating && guides?.isNotEmpty() == true, onClick = { c.tvGuide.refreshNow() }) { Text(stringResource(if (updating) R.string.updating else R.string.update_now)) } }
         // (A TV box hangs on the home network.)
-        if (!LocalBox.current) SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile, best = false, tip = R.string.tip_guide_mobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) }; if (on) c.tvGuide.refreshNow(force = false, byHand = false) }
+        if (!LocalBox.current && !Here.COMPUTER) SettingsSwitch(stringResource(R.string.guide_mobile), stringResource(R.string.guide_mobile_desc), R.drawable.ic_wifi, prefs.guideOnMobile, best = false, tip = R.string.tip_guide_mobile) { on -> c.tvChannels.edit { it.copy(guideOnMobile = on) }; if (on) c.tvGuide.refreshNow(force = false, byHand = false) }
     }
     shifting?.let { g ->
         ChoiceDialog(stringResource(R.string.guide_shift), (-12..12).sortedBy { kotlin.math.abs(it) * 2 + if (it < 0) 1 else 0 }.map { ChoiceOption(it, if (it == 0) stringResource(R.string.no_shift) else kotlin.math.abs(it).let { h -> pluralStringResource(if (it > 0) R.plurals.shift_later else R.plurals.shift_earlier, h, h) }, best = if (it == 0) stringResource(R.string.shift_best) else null) }, prefs.guideShift[g.key] ?: 0, { shifting = null }, stringResource(R.string.shift_note)) { c.tvGuide.setShift(g.key, it) }

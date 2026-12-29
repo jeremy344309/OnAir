@@ -56,7 +56,7 @@ import kotlinx.serialization.json.Json
  * keeps the phone's rules: which link of a station comes next, how long it is tried, when it gives up, what a refusal means.
  * Everything here on the screen's thread, except the one thread that plays ([pump]).
  */
-class RadioPlayer(private val context: Context, private val c: AppContainer, private val speaker: Speaker = LineSpeaker()) : MediaController() {
+class RadioPlayer(val context: Context, private val c: AppContainer, private val speaker: Speaker = LineSpeaker()) : MediaController() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> Diag.log("error", "player: $e") })
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<Player.Listener>()
     override fun addListener(l: Player.Listener) { listeners += l }; override fun removeListener(l: Player.Listener) { listeners -= l }

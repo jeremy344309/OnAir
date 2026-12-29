@@ -111,7 +111,7 @@ fun HomeScreen(
     }
     // The rows further down (and their pictures) are fetched before you scroll to them.
     LaunchedEffect(user.favorites) { vm.preloadHome(user.favorites, user.recents, hidden) }
-    val columns = (LocalConfiguration.current.screenWidthDp / 118).coerceIn(3, 6)
+    val columns = LocalConfiguration.current.screenWidthDp.let { if (com.israeliradio.app.Here.COMPUTER) (it / 132).coerceIn(3, 10) else (it / 118).coerceIn(3, 6) }
     val recentTitle = stringResource(R.string.recent_stations)
 
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current

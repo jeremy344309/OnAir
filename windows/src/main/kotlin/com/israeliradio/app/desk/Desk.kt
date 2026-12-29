@@ -3,7 +3,6 @@ package com.israeliradio.app.desk
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -53,11 +51,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -101,7 +96,7 @@ fun LazyRow(modifier: Modifier = Modifier, state: LazyListState = rememberLazyLi
 private fun Arrow(on: Boolean, forward: Boolean, modifier: Modifier, go: () -> Unit) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     AnimatedVisibility(on, modifier.padding(horizontal = 6.dp), enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.size(38.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = go).pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp).rotate(if (forward != rtl) 0f else 180f), tint = MaterialTheme.colorScheme.onSurface) }
+        Box(Modifier.size(38.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = go), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp).rotate(if (forward != rtl) 0f else 180f), tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
 

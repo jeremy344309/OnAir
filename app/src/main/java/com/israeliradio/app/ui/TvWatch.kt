@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.tv.PictureSize
@@ -137,8 +138,8 @@ fun WatchPage(st: TvState, picture: @Composable (Modifier) -> Unit, onBack: () -
         val more: @Composable () -> Unit = { MoreFrom(ch, onPlay) }; val quality: @Composable () -> Unit = { QualityLine(st, info) { details = true } }
         if (details) TvSheet({ details = false }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { details = false }; TvInfoPanel(info, st.soundOnly) } }
         if (wide) Row(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(Modifier.weight(.54f).verticalScroll(rememberScrollState())) { pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality(); OnNow(st, onMini, onOptions) }
-            Column(Modifier.weight(.46f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { ComingUp(ch, onGuide); more() }
+            Column(Modifier.weight(if (Here.COMPUTER) .68f else .54f).verticalScroll(rememberScrollState())) { pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality(); OnNow(st, onMini, onOptions) }
+            Column(Modifier.weight(if (Here.COMPUTER) .32f else .46f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { ComingUp(ch, onGuide); more() }
         } else Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding())
             pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality()
@@ -156,10 +157,10 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
     LaunchedEffect(st.channel?.id) { shown = true }
     LaunchedEffect(shown, poke, st.wantsToPlay, st.picture, st.channel?.id) { if (shown && st.wantsToPlay && (st.picture || st.soundOnly)) { delay(3_500); shown = false } }
     val controls = shown || !st.wantsToPlay || reader || st.gaveUp
-    Box(modifier) {
+    Box(modifier.mouseHere { shown = true; poke++ }) {
         picture(Modifier.fillMaxSize())
         val showLabel = stringResource(R.string.show_buttons)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) { shown = !shown; poke++ } }.semantics { onClick(showLabel) { shown = true; poke++; true } })
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) { if (Here.COMPUTER) { tv.togglePlay(); shown = true } else shown = !shown; poke++ } }.semantics { onClick(showLabel) { shown = true; poke++; true } })
         TvTrouble(tv, st, Modifier.align(Alignment.Center).padding(8.dp))
         androidx.compose.animation.AnimatedVisibility(controls && !st.gaveUp && !st.buffering, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PlayPause(st) { tv.togglePlay(); poke++ } }
         androidx.compose.animation.AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
@@ -295,20 +296,21 @@ internal fun FullScreenTv(
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val size by rememberUpdatedState(st.size)
     Row(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().mouseHere { if (!locked) { if (!bars) bars = true; poke++ } else if (!unlockShown) unlockShown = true }) {
             picture(Modifier.fillMaxSize())
             val showLabel = stringResource(R.string.show_buttons)
             Box(
                 Modifier.fillMaxSize()
                     .pointerInput(locked) {
                         if (locked) detectTapGestures { unlockShown = true; unlockAsked++ }
+                        else if (Here.COMPUTER) detectTapGestures(onDoubleTap = { onExit() }) { if (panel != null) panel = null else { tv.togglePlay(); bars = true; poke++ } }
                         else detectTapGestures(onDoubleTap = {
                             val next = if (size == PictureSize.FIT) PictureSize.FILL else PictureSize.FIT
                             tv.setSize(next); note = if (next == PictureSize.FIT) fits else fills
                         }) { if (panel != null) panel = null else { bars = !bars; poke++ } }
                     }
                     .pointerInput(locked) {
-                        if (locked) return@pointerInput
+                        if (locked || Here.COMPUTER) return@pointerInput
                         // Up and down changes the channel; left and right the volume.
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -359,7 +361,7 @@ internal fun FullScreenTv(
                             BarButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, if (st.soundOnly) R.string.show_picture else R.string.sound_only) { tv.setSoundOnly(!st.soundOnly); poke++ }
                             BarButton(R.drawable.ic_fullscreen, if (st.size == PictureSize.FIT) R.string.fill_screen else R.string.fit_screen) { tv.setSize(if (st.size == PictureSize.FIT) PictureSize.FILL else PictureSize.FIT); poke++ }
                             if (onMini != null && !st.soundOnly) BarButton(R.drawable.ic_pip, R.string.mini_window) { onMini() }
-                            BarButton(R.drawable.ic_lock, R.string.lock_touch) { locked = true; bars = false; unlockShown = true }
+                            if (!Here.COMPUTER) BarButton(R.drawable.ic_lock, R.string.lock_touch) { locked = true; bars = false; unlockShown = true }
                             BarButton(R.drawable.ic_more_horiz, R.string.options_word) { onMore() }
                         }
                     }

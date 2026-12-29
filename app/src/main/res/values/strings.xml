@@ -1569,4 +1569,7 @@
     <string name="keep_lists_no">No</string>
     <string name="lists_lost">OnAir was installed again, and your TV lists weren\'t in Android\'s backup. Your other choices are back. Please add the lists once more; your TV favorites return with them.</string>
     <string name="keep_lists_short">Then they come back if OnAir is installed again. The backup is in your own Google account. Say no if the links are private.</string>
+    <!-- (The computer's app only; its own words are in windows/res.) -->
+    <string name="set_computer">This computer</string>
+    <string name="set_computer_about">Closing the window, media keys, shortcuts</string>
 </resources>

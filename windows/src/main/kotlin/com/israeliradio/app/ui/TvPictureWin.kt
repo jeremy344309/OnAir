@@ -32,10 +32,14 @@ import com.israeliradio.app.win.Windows
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 
+/** The picture is on the whole screen now: here its place stays dark. */
+val LocalPictureElsewhere = androidx.compose.runtime.compositionLocalOf { false }
+
 /** The channel's picture (or a sign that only the sound plays). It is an ordinary part of the window: anything can lie on it. */
 @Composable
 fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
     val tv = LocalContext.current.container.tv; val st by tv.state.collectAsState(); val f by tv.frame.collectAsState(); val size = if (forceFit) PictureSize.FIT else st.size
+    if (LocalPictureElsewhere.current) { Box(modifier.background(Color.Black)); return }
     DisposableEffect(Unit) { tv.surfaceShown(true); onDispose { tv.surfaceShown(false) } }
     val awake = st.wantsToPlay && !st.soundOnly && !st.gaveUp; DisposableEffect(awake) { Windows.awake("tv", awake, screen = true); onDispose { Windows.awake("tv", false, screen = true) } }
     Box(modifier.background(Color.Black).clipToBounds().onSizeChanged { if (!forceFit || it.height > 300) tv.seen(it.height) }, contentAlignment = Alignment.Center) {

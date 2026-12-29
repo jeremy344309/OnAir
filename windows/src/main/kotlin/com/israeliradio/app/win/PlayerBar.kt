@@ -47,9 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -80,12 +78,12 @@ import kotlinx.coroutines.delay
 @Composable
 fun Tool(icon: Int, name: String, modifier: Modifier = Modifier, on: Boolean = false, size: Dp = 38.dp, tint: Color? = null, back: Color = Color.Transparent, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Tip(name) { Box(modifier.size(size).clip(CircleShape).background(if (on) c.secondaryContainer else back).clickable(enabled = enabled, role = Role.Button, onClick = onClick).pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default), contentAlignment = Alignment.Center) { Icon(painterResource(icon), name, Modifier.size(size * .56f), tint = (tint ?: if (on) c.primary else c.onSurface).copy(alpha = if (enabled) 1f else .35f)) } }
+    Tip(name) { Box(modifier.size(size).clip(CircleShape).background(if (on) c.secondaryContainer else back).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(painterResource(icon), name, Modifier.size(size * .56f), tint = (tint ?: if (on) c.primary else c.onSurface).copy(alpha = if (enabled) 1f else .35f)) } }
 }
 @Composable
 private fun BigPlay(plays: Boolean, waits: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme; val name = stringResource(if (plays) R.string.pause else R.string.play)
-    Tip(name) { Box(contentAlignment = Alignment.Center) { Box(Modifier.size(46.dp).clip(CircleShape).background(c.primary).clickable(role = Role.Button, onClick = onClick).pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) { Icon(painterResource(if (plays) R.drawable.ic_pause else R.drawable.ic_play), name, Modifier.size(26.dp), tint = c.onPrimary) }; if (waits) CircularProgressIndicator(Modifier.size(54.dp), strokeWidth = 2.5.dp, color = c.primary) } }
+    Tip(name) { Box(contentAlignment = Alignment.Center) { Box(Modifier.size(46.dp).clip(CircleShape).background(c.primary).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(painterResource(if (plays) R.drawable.ic_pause else R.drawable.ic_play), name, Modifier.size(26.dp), tint = c.onPrimary) }; if (waits) CircularProgressIndicator(Modifier.size(54.dp), strokeWidth = 2.5.dp, color = c.primary) } }
 }
 
 /** Always at the foot of the window: what plays, what can be done with it, how loud it is. */
@@ -106,7 +104,7 @@ fun PlayerBar(vm: PlayerViewModel, acts: WindowActs, player: PlayerUi, now: NowP
 private fun RadioNow(vm: PlayerViewModel, player: PlayerUi, now: NowPlaying?, user: UserState, onOpen: () -> Unit) {
     val st = player.station ?: return; val song = now?.takeIf { it.stationId == st.id }?.song; val c = MaterialTheme.colorScheme; val fav = user.favorites.any { it.id == st.id }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)) { SongArt(song, st, 58.dp, corner = 10.dp) }
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen)) { SongArt(song, st, 58.dp, corner = 10.dp) }
         Column(Modifier.weight(1f, false).padding(horizontal = 12.dp)) {
             Text(player.title.orEmpty(), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = player.error ?: if (player.buffering) stringResource(R.string.buffering) else listOfNotNull(player.subtitle, st.displayName(isHebrew()).takeIf { it != player.subtitle && it != player.title }).joinToString(" · ")
@@ -144,7 +142,7 @@ private fun SeekLine(vm: PlayerViewModel) {
 fun ThinSlider(v: Float, set: (Float) -> Unit, done: () -> Unit = {}, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme; val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val src = remember { MutableInteractionSource() }; val over by src.collectIsHoveredAsState(); var held by remember { mutableStateOf(false) }
     val knob by animateFloatAsState(if (held) 8f else if (over) 7f else 5f); val now by rememberUpdatedState(set); val end by rememberUpdatedState(done)
-    Canvas(modifier.height(24.dp).hoverable(src).pointerHoverIcon(PointerIcon.Hand).semantics { progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
+    Canvas(modifier.height(24.dp).hoverable(src).semantics { progressBarRangeInfo = ProgressBarRangeInfo(v.coerceIn(0f, 1f), 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); end(); true } }.pointerInput(rtl) {
         fun at(x: Float): Float { val m = 8.dp.toPx(); val f = ((x - m) / (size.width - 2 * m).coerceAtLeast(1f)).coerceIn(0f, 1f); return if (rtl) 1 - f else f }
         awaitEachGesture { val d = awaitFirstDown(); d.consume(); held = true; now(at(d.position.x)); try { while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; e.consume(); if (!e.pressed) break; now(at(e.position.x)) } } finally { held = false; end() } }
     }) {
@@ -175,7 +173,7 @@ private fun RadioTools(vm: PlayerViewModel, acts: WindowActs, player: PlayerUi, 
 @Composable
 private fun TvNow(st: TvState, onOpen: () -> Unit) {
     val ch = st.channel ?: return; val p = rememberNowNext()[ch.id]?.first
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen).pointerHoverIcon(PointerIcon.Hand).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         com.israeliradio.app.ui.ChannelLogo(ch, 54.dp); Column(Modifier.padding(horizontal = 12.dp)) { Text(ch.displayName(isHebrew()), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); p?.let { Text(it.title, style = MaterialTheme.typography.bodySmall.byContent(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
 }

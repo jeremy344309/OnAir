@@ -21,13 +21,13 @@ fun FrameWindowScope.DropFiles(a: RadioApp, vm: PlayerViewModel, acts: WindowAct
         val files = runCatching { e.acceptDrop(DnDConstants.ACTION_COPY); @Suppress("UNCHECKED_CAST") (e.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>).also { e.dropComplete(true) } }.getOrElse { e.dropComplete(false); return }; dropped(a, acts, files)
     } }) } }
 }
-private fun dropped(a: RadioApp, acts: WindowActs, files: List<File>) {
+fun dropped(a: RadioApp, acts: WindowActs, files: List<File>, play: Boolean = false) {
     val c = a.container; Diag.log("app", "${files.size} files were dropped")
     c.appScope.launch {
         for (f in files.take(20)) when {
             f.isDirectory -> { c.localFiles.addFolder(android.provider.DocumentsContract.treeOf(f)); acts.place.value = Place.MEDIA }
             f.extension.lowercase() in setOf("m3u", "m3u8") -> { runCatching { c.tvChannels.previewFile(android.net.Uri.fromFile(f)).let { p -> c.tvChannels.apply(p, p.replaces.isNotEmpty() && com.israeliradio.app.tv.ChannelLists.sure(p.replaces, null)) } }.onFailure { Diag.log("tv", "a dropped list: ${it.javaClass.simpleName}") }; acts.place.value = Place.TV }
-            else -> { c.localFiles.addFolder(android.provider.DocumentsContract.treeOf(f.parentFile)); acts.place.value = Place.MEDIA }
+            else -> { c.localFiles.addFolder(android.provider.DocumentsContract.treeOf(f.parentFile)); acts.place.value = Place.MEDIA; val it = c.localFiles.files.value.firstOrNull { x -> x.name == f.name }?.toStation(); if (play || files.size == 1) it?.let { s -> c.registry.remember(s); a.player.setMediaItems(listOf(androidx.media3.common.MediaItem.Builder().setMediaId(s.id).build()), 0, androidx.media3.common.C.TIME_UNSET); a.player.playWhenReady = true; a.player.prepare() } }
         }
     }
 }

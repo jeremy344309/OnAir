@@ -140,6 +140,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun stop() {
         val c = _state.value.channel ?: return; previousId = c.id; closed(c); ticker?.cancel(); stepJob?.cancel(); backJob?.cancel(); opens++; session?.close(); session = null; mpv?.close(); mpv = null; _frame.value = null; _state.value = TvState(); _info.value = null
     }
+    /** The connection is back: what stopped only for want of it goes on. */
+    fun connectionBack() { val s = _state.value; if (s.channel != null && s.wantsToPlay && s.gaveUp && !s.refused) retry() }
     /** The computer slept, or the connection is another one: what is loaded is old. */
     fun wokeUp() { val s = _state.value; if (s.channel != null && s.wantsToPlay && !s.gaveUp) scope.launch { delay(2_000); if (_state.value.channel?.id == s.channel.id) load() } }
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.israeliradio.app.BuildConfig
+import com.israeliradio.app.Here
 import com.israeliradio.app.R
 import com.israeliradio.app.container
 import com.israeliradio.app.data.HomeSection
@@ -91,6 +92,7 @@ fun SettingsScreen(
         "home" -> Page(R.string.set_home) { HomeLayoutPage(vm) }
         "look" -> Page(if (isBox) R.string.language_title else R.string.set_look) { LanguageRow(vm); if (!isBox) ThemePage(vm) }
         "car" -> Page(R.string.set_car) { CarPage(vm) }
+        "computer" -> Page(R.string.set_computer) { ComputerPage() }
         "data" -> Page(R.string.set_backup) { DataPage(vm) }
         "help" -> Page(R.string.set_help) { HelpPage(vm) { page = it } }
         "diag" -> Page(R.string.diag_send) { DiagnosticsPage(vm) }
@@ -125,7 +127,7 @@ private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBac
         // The word for "language" is there in both, for whoever can't read the other one.
         if (isBox) Place("look", R.string.language_title, { "English / עברית" }, R.drawable.ic_public) else Place("look", R.string.set_look, { lookName(look) + ", " + "English / עברית" }, R.drawable.ic_public),
         if (isBox) null else Place("home", R.string.set_home, { stringResource(R.string.set_home_about) }, R.drawable.ic_home),
-        if (isBox) null else Place("car", R.string.set_car, { stringResource(R.string.set_car_about) }, R.drawable.sym_directions_car),
+        if (Here.COMPUTER) Place("computer", R.string.set_computer, { stringResource(R.string.set_computer_about) }, R.drawable.ic_tv) else if (isBox) null else Place("car", R.string.set_car, { stringResource(R.string.set_car_about) }, R.drawable.sym_directions_car),
         Place("data", R.string.set_backup, { stringResource(R.string.set_backup_about) }, R.drawable.sym_backup),
         Place("help", R.string.set_help, { (update as? com.israeliradio.app.data.Updates.State.Available)?.let { stringResource(R.string.update_available_fmt, it.release.versionName) } ?: (stringResource(R.string.diag_send) + ", " + stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME)) }, R.drawable.sym_info),
     )
@@ -207,7 +209,7 @@ private fun SoundSettings(vm: PlayerViewModel, quality: Quality, levelerOn: Bool
         SettingsValue(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label) { ask = Ask.QUALITY }
         SettingsValue(stringResource(R.string.eq_title), outputName(output) + ": " + if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off)) { showEq = true }
         SettingsSwitch(stringResource(R.string.leveler_short), stringResource(R.string.leveler_desc), null, levelerOn, best = true, tip = R.string.tip_leveler) { vm.setLeveler(it) }
-        SettingsValue(stringResource(R.string.stop_after_pause), pauses.firstOrNull { it.value == idle }?.label.orEmpty()) { ask = Ask.IDLE }
+        if (!Here.COMPUTER) SettingsValue(stringResource(R.string.stop_after_pause), pauses.firstOrNull { it.value == idle }?.label.orEmpty()) { ask = Ask.IDLE }
     }
     when (ask) {
         Ask.QUALITY -> ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, { ask = null }, stringResource(R.string.quality_note)) { vm.setQuality(it) }
@@ -236,7 +238,7 @@ private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
     SettingsGroup(null) {
         UpdatesRow(vm)
         val check = androidx.compose.ui.platform.LocalContext.current.container.deviceCheck
-        SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true }
+        if (!Here.COMPUTER) SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true }
         SettingsRow(stringResource(R.string.diag_send), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
         SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
         SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
@@ -269,6 +271,7 @@ private val FINDABLE = listOf(
     Findable(R.string.tabs_title, "home", R.string.set_home, "tv tab bottom לשונית טלוויזיה", box = false),
     Findable(R.string.android_auto, "car", R.string.set_car, "car screen מכונית רכב מסך", box = false),
     Findable(R.string.old_car_title, "car", R.string.set_car, "bluetooth letters hebrew latin בלוטות׳ אותיות", box = false),
+    Findable(R.string.set_computer, "computer", R.string.set_computer, "tray close start windows media keys shortcuts keyboard מגש חלון קיצורים מקלדת הפעלה", box = false),
     Findable(R.string.backup_row, "data", R.string.set_backup, "export import save file phone new שמירה שחזור קובץ טלפון חדש"),
     Findable(R.string.reset_favorites_short, "data", R.string.set_backup, "favorites delete start over מועדפים מחיקה"),
     Findable(R.string.updates_row, "help", R.string.set_help, "version new download גרסה חדשה הורדה"),
@@ -280,7 +283,7 @@ private val FINDABLE = listOf(
 @Composable
 private fun SettingsSearch(isBox: Boolean, tv: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }; val word = q.trim().lowercase()
-    val all = FINDABLE.filter { (it.box || !isBox) && (tv || it.page != "tv") }.map { it to stringResource(it.title) }
+    val all = FINDABLE.filter { (!Here.COMPUTER || it.page != "car" && it.title != R.string.ck_title && it.title != R.string.stop_after_pause) && (it.page != "computer" || Here.COMPUTER) && (it.box || !isBox) && (tv || it.page != "tv") }.map { it to stringResource(it.title) }
     val found = if (word.isEmpty()) all else all.filter { (f, t) -> word.split(' ').all { w -> w in t.lowercase() || f.words.split(' ').any { it.startsWith(w) } } }
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.search_settings), onBack)

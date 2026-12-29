@@ -344,7 +344,7 @@ fun FullPlayer(
             // Previous, pause and next have a place of their own, in every tab: on no picture, and no picture under them.
             val onSide = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp } && !LocalBox.current
             if (onSide) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(.46f)) { StationBar(vm, player, short = true) }; Box(Modifier.weight(.54f)) { PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) } }
-            else { if (!LocalBox.current) StationBar(vm, player); PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) }
+            else { if (!LocalBox.current && !com.israeliradio.app.Here.COMPUTER) StationBar(vm, player); PlayerActions(vm, player, station, song, he, savedKeys, isFavorite, onFavorite) }
         }
     } } }
     if (more) MoreSheet(vm, player, station, song, now, onMoreDone, onArtist = { artists = true }) { viewerAt = song?.artworkUrl }
@@ -497,6 +497,7 @@ private fun SmallHeader(vm: PlayerViewModel, player: PlayerUi, station: Station,
 /** Your files: seek bar, shuffle and repeat. */
 @Composable
 private fun FileControls(vm: PlayerViewModel, player: PlayerUi, station: Station) {
+    if (com.israeliradio.app.Here.COMPUTER) return // (They are at the foot of the window.)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModeButton(R.drawable.sym_shuffle, stringResource(R.string.shuffle), player.shuffle, vm::toggleShuffle)

@@ -44,8 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -104,36 +102,38 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
     val go: (Place) -> Unit = { p ->
         if (p == Place.SETTINGS) visit++; if (p == Place.MEDIA && place == p) library.value = null
-        if (p == Place.TV) { tvSettings = false; if (place == p) nav.home(); nav.guide.value = false } else if (p == Place.GUIDE) { nav.guide.value = true; nav.home(); tvSettings = false }
-        nav.back = null; place = p
+        if (p == Place.TV) { tvSettings = false; if (place == p) nav.home(); nav.guide.value = false } else if (p == Place.GUIDE) { nav.home(); nav.guide.value = true; nav.watching.value = false; tvSettings = false }
+        nav.back = null; large = false; place = p
     }
     val watching = tvOn && place == Place.TV && nav.watching.value && tvState.channel != null
-    androidx.activity.compose.BackHandler(enabled = acts.full) { acts.setFull(false) }
-    LaunchedEffect(watching) { if (!watching && acts.full) acts.setFull(false) }
+    // The guide has a place of its own in the bar at the side.
+    LaunchedEffect(nav.guide.value, nav.watching.value, place) { if (place == Place.TV && nav.guide.value && !nav.watching.value) place = Place.GUIDE else if (place == Place.GUIDE && nav.watching.value && tvState.channel != null) place = Place.TV else if (place == Place.GUIDE && !nav.guide.value && tvOn) { nav.guide.value = true } }
+    var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current; val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background).then(style.backdrop?.let { Modifier.background(it) } ?: Modifier)) {
-        val w = maxWidth; val h = maxHeight; val full = acts.full && watching; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !full && !watching && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
+        val w = maxWidth; val h = maxHeight; val full = false; val tvPlays = tvState.channel != null && !player.wantsToPlay; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !watching && !large && !tvPlays && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (!full) { SideBar(place, wideNav, tvOn, go); VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)) }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     val room = w - (if (full) 0.dp else if (wideNav) 216.dp else 76.dp) - (if (showsPlayer) panel else 0.dp)
-                    InPane(room, h - 88.dp) { holder.SaveableStateProvider(if (place == Place.GUIDE) "guide" else place.name) { when (place) {
+                    if (large && player.station != null) InPane(room, h - 88.dp) { androidx.activity.compose.BackHandler { large = false }; NowPanel(vm, player, now, saved, favorites, more, { more = it }, large = true, onLarge = { large = false }) { large = false } }
+                    else InPane(room, h - 88.dp) { CompositionLocalProvider(com.israeliradio.app.ui.LocalPictureElsewhere provides acts.full) { holder.SaveableStateProvider(if (place == Place.GUIDE) "guide" else place.name) { when (place) {
                         Place.HOME -> HomePage(vm, player, user, tvOn, go, playTv, onRadio = { place = Place.RADIO })
                         Place.RADIO -> BrowseScreen(vm, player, favorites, user.myStreams, guide = radioGuide, onMap = onMap, onMapWatch = { nav.back = { onMap.value = true; place = Place.RADIO }; nav.watching.value = true; place = Place.TV })
                         Place.TV, Place.GUIDE -> if (!tvOn) com.israeliradio.app.ui.RadioGuidePage(vm) else if (tvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { tvSettings = false } } else TvTab(nav, full, acts.setFull, onSettings = { visit++; tvSettings = true }, onMini = acts.mini, map = { MediaMapScreen(vm, player, favorites, it) })
                         Place.MEDIA -> LibraryScreen(vm, player, library)
                         Place.SEARCH -> SearchEverywhere(vm, player, favorites, tvOn, playTv) { place = Place.HOME }
                         Place.SETTINGS -> androidx.compose.runtime.key(visit) { SettingsPage(vm, { visit++; tvSettings = true; place = Place.TV }) { place = Place.HOME } }
-                    } } }
+                    } } } }
                     // A channel that plays while another page is open: its picture stays in sight.
                     if (!watching && tvState.channel != null && place != Place.TV || !watching && tvState.channel != null && !nav.watching.value) SmallPicture(Modifier.align(Alignment.BottomEnd).padding(18.dp), tvState, { nav.back = null; tvSettings = false; nav.watching.value = true; place = Place.TV }, { tv.stop() })
                 }
                 AnimatedVisibility(showsPlayer, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                    Row { VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); Box(Modifier.width(panel).fillMaxHeight()) { InPane(panel, h - 88.dp) { NowPanel(vm, player, now, saved, favorites, more, { more = it }) { side = false } } } }
+                    Row { VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); Box(Modifier.width(panel).fillMaxHeight()) { InPane(panel, h - 88.dp) { NowPanel(vm, player, now, saved, favorites, more, { more = it }, large = false, onLarge = { large = true }) { side = false } } } }
                 }
             }
-            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (w >= 1020.dp && !watching) side = !side else { place = Place.HOME; side = true } }, onTv = { nav.back = null; nav.watching.value = true; tvSettings = false; place = Place.TV }) }
+            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (large) large = false else if (w >= 1020.dp && !watching) side = !side else large = true }, onTv = { nav.back = null; nav.watching.value = true; tvSettings = false; place = Place.TV }) }
         }
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp)); Notes(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp))
     }
@@ -152,9 +152,9 @@ private fun SettingsPage(vm: PlayerViewModel, onTv: () -> Unit, onBack: () -> Un
 
 /** The player beside the page: the cover, who sings, the words, what kind of music it is. */
 @Composable
-private fun NowPanel(vm: PlayerViewModel, player: com.israeliradio.app.ui.PlayerUi, now: com.israeliradio.app.playback.NowPlaying?, saved: Set<String>, favorites: Set<String>, more: Boolean, onMore: (Boolean) -> Unit, onClose: () -> Unit) {
+private fun NowPanel(vm: PlayerViewModel, player: com.israeliradio.app.ui.PlayerUi, now: com.israeliradio.app.playback.NowPlaying?, saved: Set<String>, favorites: Set<String>, more: Boolean, onMore: (Boolean) -> Unit, large: Boolean, onLarge: () -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PlayerHeader(vm, player) { onMore(true) } }; Tool(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose) }
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PlayerHeader(vm, player) { onMore(true) } }; if (!large) Tool(R.drawable.ic_fullscreen, stringResource(R.string.large_player), onClick = onLarge); Tool(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose) }
         Box(Modifier.weight(1f)) { FullPlayer(vm, player, now, saved, player.station?.id in favorites, { player.station?.let { vm.toggleFavorite(it) } }, more) { onMore(false) } }
     }
 }
@@ -172,7 +172,7 @@ private fun SideBar(place: Place, wide: Boolean, tvOn: Boolean, go: (Place) -> U
 private fun SideItem(p: Place, on: Boolean, wide: Boolean, go: () -> Unit) {
     val c = MaterialTheme.colorScheme; val name = stringResource(p.label); val back by animateColorAsState(if (on) c.secondaryContainer else Color.Transparent); val ink = if (on) c.onSecondaryContainer else c.onSurfaceVariant
     val row: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(back).clickable(role = Role.Tab, onClick = go).pointerHoverIcon(PointerIcon.Hand).semantics { selected = on }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(back).clickable(role = Role.Tab, onClick = go).semantics { selected = on }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center) {
             Icon(painterResource(p.icon), if (wide) null else name, Modifier.size(22.dp), tint = if (on) c.primary else ink); if (wide) { Spacer(Modifier.width(14.dp)); Text(name, color = ink, style = MaterialTheme.typography.titleSmall, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -189,7 +189,7 @@ fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = {
 private fun SmallPicture(modifier: Modifier, st: com.israeliradio.app.tv.TvState, onOpen: () -> Unit, onClose: () -> Unit) {
     val tv = LocalContext.current.container.tv
     Surface(modifier.width(320.dp).height(180.dp), shape = RoundedCornerShape(16.dp), shadowElevation = 14.dp, color = Color.Black) {
-        Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)); com.israeliradio.app.ui.TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
+        Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen)); com.israeliradio.app.ui.TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White, back = Color.Black.copy(alpha = .55f), onClick = onClose) } }
     }
 }

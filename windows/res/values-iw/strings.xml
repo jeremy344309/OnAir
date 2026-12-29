@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Words only the computer's app needs, and the ones it says differently from the phone's. -->
 <resources>
     <string name="mute">השתקה</string>
     <string name="unmute">החזרת הצליל</string>
@@ -6,4 +7,54 @@
     <string name="repeat">חזרה</string>
     <string name="stop_tv">עצירת הערוץ</string>
     <string name="back_to_app">חזרה לחלון הגדול</string>
+    <string name="large_player">נגן גדול</string>
+    <string name="small_player">חזרה לעמוד</string>
+    <string name="theme_system">כמו ב־Windows</string>
+    <string name="theme_system_best">בהיר או כהה, לפי ההגדרה של Windows.</string>
+    <string name="language_system">כמו ב־Windows</string>
+    <string name="language_best">לפי השפה של Windows.</string>
+    <string name="look_wallpaper_desc">צבע ההדגשה של Windows</string>
+    <string name="song_id_always_desc">בודק גם תחנות שכן מפרסמות. צורך קצת יותר נתונים.</string>
+    <string name="map_stopped">המפה נעצרה (המוזיקה ממשיכה). לחצו כדי לטעון אותה מחדש.</string>
+    <string name="recordings_where">נשמרות במחשב בתיקייה Music › OnAir, כך שגם תוכנות אחרות יכולות לנגן אותן.</string>
+    <string name="my_files_empty">בחרו תיקייה עם מוזיקה (או סרטונים) במחשב כדי לנגן את הקבצים כאן. אפשר גם לגרור קבצים אל החלון.</string>
+    <string name="my_files_remove_confirm_fmt">להפסיק להשתמש ב%1$s? הקבצים נשארים במחשב.</string>
+    <string name="sounds_like_none">האפליקציה עוד לא הקשיבה לקבצים. זה קורה כששום דבר לא מתנגן, או בלחיצה על הכפתור למעלה.</string>
+    <string name="sound_scan_running">בערך שנייה לשיר. שום דבר לא יוצא מהמחשב.</string>
+    <string name="scan_best">מומלץ לחכות. הסריקה ממשיכה לבד כששום דבר לא מתנגן.</string>
+    <string name="hold_hint">לחיצה ימנית על ערוץ: להסתיר, להזיז או להוסיף למועדפים</string>
+    <string name="picture_filter_desc">Full HD מתאים לרוב מסכי המחשב. 4K דורש מסך 4K ואינטרנט מהיר.</string>
+    <string name="check_by_time">הבדיקה רצה זמן רב מאוד ונעצרה. מה שנמצא נשמר.</string>
+    <string name="tip_insights">נשאר במחשב הזה. לכבות במחשב ישן או איטי.</string>
+    <string name="tip_living">לכבות אם התנועה מפריעה.</string>
+    <string name="update_what_happens">הגרסה החדשה יורדת ונבדקת, ואז OnAir נסגר, מתקין אותה ונפתח שוב. כל הבחירות נשמרות.</string>
+    <string name="viz_bars_when">בס משמאל, צלילים גבוהים מימין. קטן וברור.</string>
+    <string name="viz_off_when">רק העטיפה, גדולה יותר. כדי להחזיר תמונה, בחרו אחת כאן.</string>
+    <string name="viz_still">שום דבר לא זז עכשיו: חיסכון בסוללה פועל, או ש”אפקטי הנפשה” כבויים בהגדרות של Windows.</string>
+    <string name="viz_full_hint">מקשי החצים: תמונה אחרת. לחיצה: מציגה או מסתירה את הכפתורים. Esc: חזרה.</string>
+    <string name="map_signs_radio">עיגול עם מספר: כמה תחנות קרובות זו לזו. לוחצים כדי להתקרב.</string>
+    <string name="map_signs_tv">לוחצים על דגל כדי לראות את הערוצים של המדינה. מגלגלים את הגלגלת כדי להתקרב.</string>
+    <string name="viz_sound_only">כרגע בלי אווירה, כלים ומי ששר. לחצו כדי לראות למה</string>
+    <string name="viz_y_honest">אלה הערכות לפי הצליל, והן עלולות לטעות. האפליקציה לא יכולה לדעת בדיוק איזה כלי מנגן איזה צליל, ולכן כל כלי זז עם חלק הצליל שהוא בדרך כלל מפיק.</string>
+    <string name="lists_lost">OnAir הותקן מחדש, ורשימות הטלוויזיה אינן. יש להוסיף את הרשימות שוב, והמועדפים יחזרו איתן.</string>
+    <string name="show_tv_tab_desc">כבוי: הערוץ שמתנגן נעצר והטלוויזיה יורדת מהסרגל בצד. הרשימות נשארות. להחזרה: הגדרות, דף הבית.</string>
+    <string name="set_home">דף הבית</string>
+    <string name="tabs_title">הסרגל בצד</string>
+    <string name="win_tray">להמשיך לנגן כשהחלון נסגר</string>
+    <string name="win_tray_desc">OnAir נשאר ליד השעון. לחיצה על הסמל שלו פותחת את החלון; לחיצה ימנית מאפשרת לצאת.</string>
+    <string name="win_tray_tip">לכבות אם סגירת החלון צריכה גם לעצור את המוזיקה.</string>
+    <string name="win_keys">מקשי מדיה ולוח עוצמת הקול של Windows</string>
+    <string name="win_keys_desc">ניגון, השהיה והבא במקלדת או באוזניות עובדים, ו־Windows מציג את השיר.</string>
+    <string name="win_keys_tip">לכבות אם רוצים שהמקשים האלה ישלטו בתוכנה אחרת.</string>
+    <string name="win_start">לפתוח את OnAir כש־Windows עולה</string>
+    <string name="win_start_desc">נפתח לבד אחרי הכניסה. שום דבר לא מתנגן עד שלוחצים על ניגון.</string>
+    <string name="win_start_tip">רוב האנשים פותחים לבד. לביטול, לכבות שוב.</string>
+    <string name="win_shortcuts">קיצורי מקלדת</string>
+    <string name="win_shortcuts_list">רווח|ניגון או השהיה\nCtrl + → / ←|התחנה, השיר או הערוץ הבא או הקודם\nCtrl + ↑ / ↓|חזק או חלש יותר\nM|השתקה\nF או F11|טלוויזיה על כל המסך\nEsc|חזרה, או יציאה ממסך מלא\nCtrl + F|חיפוש\nCtrl + 1 עד 5|בית, רדיו, טלוויזיה, לוח, המדיה שלי\nCtrl + M|חלון קטן מעל הכול</string>
+    <string name="tray_open">פתיחת OnAir</string>
+    <string name="tray_quit">יציאה</string>
+    <string name="close_ask">להמשיך לנגן אחרי שהחלון נסגר?</string>
+    <string name="close_ask_text">OnAir יכול להישאר ליד השעון ולהמשיך לנגן. אפשר לשנות אחר כך בהגדרות, המחשב הזה.</string>
+    <string name="close_keep">להמשיך לנגן (מומלץ)</string>
+    <string name="close_quit">לסגור ולעצור</string>
 </resources>
