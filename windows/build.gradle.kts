@@ -65,7 +65,8 @@ sourceSets { main {
     resources.srcDirs(words.map { layout.buildDirectory.dir("words/data") }, data)
 } }
 // Tries the whole app out on a real desktop (never part of the app).
-val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", files("../app/src/androidTest/java/com/israeliradio/app/TestTv.kt")); compileClasspath += sourceSets.main.get().output; runtimeClasspath += sourceSets.main.get().output }
+val testSite by tasks.registering(Sync::class) { from("../app/src/androidTest/java") { include("**/TestTv.kt") }; into(layout.buildDirectory.dir("testsite")) }
+val check by sourceSets.creating { kotlin.srcDirs("src/check/kotlin", testSite); compileClasspath += sourceSets.main.get().output; runtimeClasspath += sourceSets.main.get().output }
 configurations["checkImplementation"].extendsFrom(configurations["implementation"]); configurations["checkRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
 tasks.register<JavaExec>("tryOut") {
     classpath = check.runtimeClasspath; mainClass = "com.israeliradio.app.check.CheckMainKt"; val out = file("build/tried"); args(out.path, (findProperty("only") ?: "").toString())
