@@ -175,6 +175,11 @@ class Build2110TvTest {
     @Test fun aCountryBeforeTheNameTellsChannelsApart() {
         assertEquals(2, names("US| Harbor", "UK| Harbor").size); assertEquals(1, names("US: Harbor", "US| Harbor HD").size); assertEquals(1, names("US| Harbor", "Harbor HD").size)
     }
+    @Test fun whatOnlyLooksLikeACountry() {
+        fun land(n: String) = com.israeliradio.app.tv.CountryPrefix.of(n).first
+        assertEquals("US", land("US| Harbor")); assertEquals("GB", land("UK: Harbor")); for (n in listOf("AR| Harbor", "LA: Harbor", "AF| Harbor", "TV | Harbor", "Jordan | ירדן", "Harbor | הנמל")) assertNull(n, land(n))
+        assertEquals(2, names("tvg-id=\"n.il\"::Harbor 5", "tvg-id=\"n.il\"::הנמל 5+").size)
+    }
     @Test fun bothHalvesOfANameHaveToAgree() {
         assertEquals(2, names("News 5 | חדשות 5", "News 5 | חדשות אחרות").size); assertEquals(1, names("News 5 | חדשות 5", "חדשות 5 | News 5 HD").size)
         assertEquals(1, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל").size); assertEquals(3, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל", "tvg-id=\"n.il\"::Lighthouse").size)
@@ -222,6 +227,7 @@ class Build2110TvTest {
         w.open(TvSource("https://watch.example.org/a", web = WebPage(guessed = true)), false); w.player.original(true, byItself = true); assertEquals(1, doubts)
         w.open(TvSource("https://watch.example.org/a", web = WebPage()), false); w.player.original(true, byItself = true); assertEquals(1, doubts)
         w.open(TvSource("https://watch.example.org/a", web = WebPage()), false); w.player.pause(); assertEquals(com.israeliradio.app.web.WebShow.Step.PAUSED, w.player.state.value.step); assertFalse(st.value.wantsToPlay)
-        pane!!.ears.done(); assertTrue(pane!!.asked.last().contains("pause")); w.player.play(); assertEquals(com.israeliradio.app.web.WebShow.Step.OPENING, w.player.state.value.step); w.close(); scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        pane!!.ears.done(); assertTrue(pane!!.asked.last().contains("pause")); w.player.play(); assertEquals(com.israeliradio.app.web.WebShow.Step.OPENING, w.player.state.value.step)
+        w.player.pause(); w.player.original(true); assertEquals(com.israeliradio.app.web.WebShow.Step.SHOWN, w.player.state.value.step); w.close(); scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
     }
 }

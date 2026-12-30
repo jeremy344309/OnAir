@@ -149,7 +149,7 @@ class Joined(
         // ("news5.il@HD" is the same channel; "news5.il@Arabic" isn't.)
         private val ID_PICTURE = listOf("uhd", "fhd", "hd", "sd", "4k")
         private val FEED = Regex("@(?:sd|hd|fhd|uhd|4k)$")
-        private fun digits(s: String) = s.filter { it.isDigit() || it == '+' }
+        private fun digits(s: String) = s.filter { it.isDigit() } + if ("plus" in s) "+" else ""
 
         /** What two entries say about their place when it can't be one channel's: another part of a category, or another number in another group. */
         private fun elsewhere(a: TvChannel, b: TvChannel): Boolean {
@@ -334,16 +334,18 @@ class Joined(
 
 /**
  * A country written before a channel's name, as many lists do: "US| Harbor", "UK: Harbor", "ישראל | הנמל".
- * Only the whole word counts, and "TV" is never Tuvalu.
+ * Only the whole word counts, "TV" is never Tuvalu, and what lists also use for Arabic, Latin America, Africa and the Middle East is no country.
+ * "Jordan | ירדן" is a name in two languages.
  */
 internal object CountryPrefix {
+    private val NONE = setOf("TV", "AR", "LA", "AF", "ME")
     private val COLON = Regex("^([A-Z]{2,3}) ?: ?(?=\\S)")
-    private fun land(side: String): String? = if (side.length in 2..3) (if (side == "TV" || side.any { it !in 'A'..'Z' }) null else TvPlaces.code(side)) else TvPlaces.country(side)
+    private fun land(side: String): String? = if (side.length in 2..3) (if (side in NONE || side.any { it !in 'A'..'Z' }) null else TvPlaces.code(side)) else TvPlaces.country(side)
     private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** The country (null: none is written there), and the other sides of the name. */
     fun of(name: String): Pair<String?, List<String>> {
         val l = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }
-        if (l.size > 1) { val c = cache.getOrPut(l[0].take(40)) { land(l[0]).orEmpty() }.also { if (cache.size > 2_000) cache.clear() }; if (c.isNotEmpty()) return c to l.drop(1) }
+        if (l.size > 1 && (l[0].length <= 3 || l.drop(1).any { hasHebrew(it) == hasHebrew(l[0]) })) { val c = cache.getOrPut(l[0].take(40)) { land(l[0]).orEmpty() }.also { if (cache.size > 2_000) cache.clear() }; if (c.isNotEmpty()) return c to l.drop(1) }
         COLON.find(l.firstOrNull().orEmpty())?.let { m -> val c = land(m.groupValues[1]); if (c != null) return c to listOf(l[0].substring(m.range.last + 1).trim()) + l.drop(1) }
         return null to l
     }

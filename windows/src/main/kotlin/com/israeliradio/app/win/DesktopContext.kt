@@ -33,7 +33,7 @@ class DesktopContext(private val dir: File, private val models: File, private va
     override fun getFilesDir() = sub("files"); override fun getCacheDir() = cache.apply { mkdirs() }
     /** Recordings lie where Windows keeps music, so that other programs find them too. */
     override fun getExternalFilesDir(type: String?): File = if (type == "Music") music() else Windows.folder("Downloads")
-    private fun music(): File = System.getProperty("onair.music")?.let(::File) ?: Windows.folder("Music")
+    private fun music(): File = System.getProperty("onair.music")?.let(::File) ?: Windows.folder("Music").let { if (com.israeliradio.app.BuildConfig.TRIAL) File(it, Own.NAME).apply { mkdirs() } else it }
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = shared.prefs.getOrPut(name) { FilePreferences(File(shared.root, "$name.json")) }
     override fun getAssets() = assets; override fun getResources() = res; override fun getContentResolver() = shared.resolver; override fun getPackageManager() = shared.packages
     @Suppress("UNCHECKED_CAST") override fun <T : Any?> getSystemService(kind: Class<T>): T = shared.services.getOrPut(kind) { kind.getDeclaredConstructor().newInstance() } as T

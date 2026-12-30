@@ -147,7 +147,7 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
-  if (Step = ssPostInstall) and (not HasWebView or (ExpandConstant('{param:webview|0}') = '1')) then
+  if (Step = ssPostInstall) and (not HasWebView and (ExpandConstant('{param:open|0}') <> '1') or (ExpandConstant('{param:webview|0}') = '1')) then
     try
       DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'WebView2Setup.exe', '', nil);
       Exec(ExpandConstant('{tmp}\WebView2Setup.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code);

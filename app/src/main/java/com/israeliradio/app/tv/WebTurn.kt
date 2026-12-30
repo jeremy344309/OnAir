@@ -31,7 +31,7 @@ class WebTurn(private val scope: CoroutineScope, script: () -> String, browser: 
     fun open(s: TvSource, muted: Boolean, volume: Float = 1f) {
         val page = s.web ?: return; close(); player; openedAt = System.currentTimeMillis(); shownAt = 0
         // (Its website stays out of every report, whoever wrote it down.)
-        Diag.webWords = (Diag.webWords + TvGuide.hostOf(s.url)).distinct().takeLast(200)
+        Diag.webWords = (listOf(TvGuide.hostOf(s.url)) + Diag.webWords).distinct().take(1_001)
         player.volume(volume); player.open(s.url, page, muted); guessed = page.guessed; listen()
     }
     /** The app's own test film. */

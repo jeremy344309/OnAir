@@ -302,7 +302,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
             )
         } catch (e: Exception) {
             com.israeliradio.app.Diag.log("update", "installer: ${e.message}")
-            _state.value = State.Failed(e.message ?: "couldn't open the installer")
+            _state.value = State.Failed(e.message ?: "couldn't open the installer", release = (_state.value as? State.Ready)?.release)
         }
     }
 

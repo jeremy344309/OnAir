@@ -122,12 +122,15 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
     }
 
     private inner class Client : WebViewClient() {
+        /** The website the page was last allowed to go to: a slow one only begins when the time for being led elsewhere is over. */
+        private var allowed = ""
+        private fun siteOf(u: String) = android.net.Uri.parse(u).host.orEmpty()
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
             if (gone) return true; val to = r.url.toString()
             // (A frame may load what it likes, but only over https; the page itself stays where it is.)
             if (!r.isForMainFrame) return r.url.scheme != "https" && to !in OWN_FRAMES
-            if (to.startsWith("http://", true)) { WebRules.tidy(to)?.takeIf(ears::mayGo)?.let { u -> later { v.loadUrl(u) } }; return true }
-            return !ears.mayGo(to)
+            if (to.startsWith("http://", true)) { WebRules.tidy(to)?.takeIf(ears::mayGo)?.let { u -> allowed = siteOf(u); later { v.loadUrl(u) } }; return true }
+            return !ears.mayGo(to).also { if (it) allowed = siteOf(to) }
         }
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
             val s = sample
@@ -138,7 +141,8 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
         override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
             if (gone) return
             // (A form that the page sends off isn't asked about before: it is stopped here.)
-            if (sample == null && url != "about:blank" && !ears.mayGo(url)) { v.stopLoading(); later { ears.failed(R.string.web_page_error) }; return }
+            if (sample == null && url != "about:blank" && siteOf(url).let { it.isEmpty() || it != allowed } && !ears.mayGo(url)) { v.stopLoading(); later { ears.failed(R.string.web_page_error) }; return }
+            if (url != "about:blank") allowed = siteOf(url)
             ears.begun()
         }
         override fun onPageFinished(v: WebView, url: String) { if (gone) return; v.evaluateJavascript(script, null); ears.done() }

@@ -186,7 +186,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     /** The player's frame takes the whole picture. */
     private fun openFrame() {
         val p = _pane.value ?: return; asking = true; askedAt = now(); requests++
-        p.ask("window.__oaWeb?window.__oaWeb('open'):null") { r -> if (_pane.value === p && asking) { asking = false; if (r == "true") present() } }
+        p.ask("window.__oaWeb?window.__oaWeb('open'):null") { r -> if (_pane.value === p && asking) { asking = false; if (r == "true" && !held) present() } }
     }
 
     private fun present() { shown = true; lastMove = now(); setSound(_state.value.muted); set { it.copy(step = WebShow.Step.SHOWN) } }
@@ -222,7 +222,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     fun setSound(muted: Boolean) { soundAt = now(); retried = false; set { it.copy(muted = muted) }; _pane.value?.mute(muted); say(if (muted) "mute" else "sound") }
     /** 0..1: of the page's own player (a computer's app has a volume of its own). */
     fun volume(v: Float) { volume = v.coerceIn(0f, 1f); say("volume:${"%.3f".format(java.util.Locale.ROOT, volume)}") }
-    fun play() { lastMove = now(); if (held) { held = false; set { it.copy(step = WebShow.Step.OPENING) } }; say("play") }
+    fun play() { lastMove = now(); if (held) { held = false; if (shown) { setSound(_state.value.muted); set { it.copy(step = WebShow.Step.SHOWN) } } else set { it.copy(step = WebShow.Step.OPENING) } }; say("play") }
     fun pause() { say("pause"); if (!ready && !_state.value.original) { held = true; _pane.value?.mute(true); set { it.copy(step = WebShow.Step.PAUSED) } } }
 
     /** The page as its website shows it, to press its own buttons; and back, without loading it again. */
@@ -231,7 +231,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         if (_state.value.original == on) return
         if (!on) p.leaveFull()
         p.clean(!on, byItself); say(if (on) "bare" else "clean")
-        if (on && !shown && !ready) { shown = true; setSound(_state.value.muted) }
+        if (on && (held || !shown && !ready)) { held = false; shown = true; setSound(_state.value.muted) }
         lastMove = now(); set { it.copy(original = on, byItself = on && byItself, step = if (paused) WebShow.Step.PAUSED else WebShow.Step.SHOWN) }
     }
     /** Back: first out of the site's own full screen. */
