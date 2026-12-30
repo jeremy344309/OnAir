@@ -222,7 +222,8 @@ private fun OnNow(st: TvState, onMini: (() -> Unit)?, onOptions: () -> Unit) {
                 val fav = ch.id in prefs.favorites
                 BigButton(if (fav) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(if (fav) R.string.in_favorites_station else R.string.favorite_word), fav) { c.tvChannels.toggleFavorite(ch.id) }
                 if (st.web == null) BigButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, stringResource(if (st.soundOnly) R.string.show_picture else R.string.sound_only), st.soundOnly) { c.tv.setSoundOnly(!st.soundOnly) }
-                if (onMini != null && !st.soundOnly) BigButton(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = onMini)
+                // (On a computer the bar at the bottom has that button.)
+                if (onMini != null && !st.soundOnly && !Here.COMPUTER) BigButton(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = onMini)
                 BigButton(R.drawable.ic_more_horiz, stringResource(R.string.more), onClick = onOptions)
             }
         }
@@ -299,7 +300,7 @@ internal fun FullScreenTv(
     LaunchedEffect(st.channel?.id) { bars = true }
     LaunchedEffect(unlockShown, unlockAsked) { if (unlockShown) { delay(3_000); unlockShown = false } }
     LaunchedEffect(note) { if (note != null) { delay(1_200); note = null } }
-    BackHandler { when { locked -> unlockShown = true; panel != null -> panel = null; else -> onExit() } }
+    BackHandler { when { locked -> unlockShown = true; panel != null -> panel = null; asItIs && st.web?.byItself != true -> tv.web.player.original(false); else -> onExit() } }
     val volume = stringResource(R.string.volume_fmt); val fits = stringResource(R.string.size_fit); val fills = stringResource(R.string.size_fill)
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val size by rememberUpdatedState(st.size)

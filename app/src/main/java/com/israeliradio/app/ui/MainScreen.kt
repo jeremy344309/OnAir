@@ -67,6 +67,7 @@ fun MainScreen(vm: PlayerViewModel) {
     // Settings always open at their first page, not where they were left some time ago.
     var visit by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
+    var tvSettingsAt by rememberSaveable { mutableStateOf("") }
     val nav = rememberTvNav()
     val radioGuide = rememberSaveable { mutableStateOf(false) }
     // The search, the same from every tab: the tab it was opened on (null: it isn't open). Back leads there again.
@@ -87,12 +88,14 @@ fun MainScreen(vm: PlayerViewModel) {
     val radioOnMap = remember { mutableStateOf(false) }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
-    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { nav.watching.value = true; tab = Tab.TV } } }
+    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { nav.from.value = ""; nav.watching.value = true; tab = Tab.TV } } }
     val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
-        nav.back = null; showTvSettings = false; nav.watching.value = true; tab = Tab.TV
+        // (The search stays open under it and is there again afterwards.)
+        nav.from.value = if (tab != Tab.TV && searchFrom == null) tab.name else ""; showTvSettings = false; nav.watching.value = true; tab = Tab.TV
     }
+    nav.leaveTo = { f -> if (f == "map") { radioOnMap.value = true; tab = Tab.BROWSE } else Tab.entries.firstOrNull { it.name == f }?.let { tab = it } }
     // Turning TV off in Settings also stops it.
     LaunchedEffect(tvOn) { if (!tvOn) tv.stop() }
     // The mini window shows the picture alone.
@@ -113,7 +116,8 @@ fun MainScreen(vm: PlayerViewModel) {
             // The page of the channel being watched has the whole screen.
             if (!onWatchPage) Column {
                 val tvAway = tvState.channel != null
-                if (tvAway) TvMiniBar(onOpen = { nav.back = null; showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
+                if (tvOn && !(tab == Tab.TV && showTvSettings) && !onSettingsPage) WorkLine { at -> searchFrom = null; tabStates.removeState("search"); visit++; tvSettingsAt = at; showTvSettings = true; nav.watching.value = false; tab = Tab.TV }
+                if (tvAway) TvMiniBar(onOpen = { nav.from.value = if (tab != Tab.TV && searchFrom == null) tab.name else ""; showTvSettings = false; nav.watching.value = true; tab = Tab.TV })
                 AnimatedVisibility(visible = player.station != null && (!tvAway || player.wantsToPlay)) {
                     MiniPlayer(
                         vm, player, now?.takeIf { it.stationId == player.station?.id }?.song, onOpen = { showPlayer = true }, onToggle = vm::togglePlay,
@@ -125,10 +129,10 @@ fun MainScreen(vm: PlayerViewModel) {
                     if (t == Tab.FAVORITES || t != tab) showSettings = false
                     if (searchFrom != null) { searchFrom = null; tabStates.removeState("search") }
                     if (t == Tab.TV) { showTvSettings = false; if (tab == t) { if (nav.place.value.isEmpty() && !nav.searching.value) nav.guide.value = false; nav.home() } }
-                    if (t == Tab.BROWSE && tab == t) radioGuide.value = false
+                    if (t == Tab.BROWSE && tab == t) { radioGuide.value = false; radioCountry.value = "" }
                     // Tapping My media while in it goes back to its list.
                     if (t == Tab.LIBRARY && tab == t) libraryPage.value = null
-                    nav.back = null; tab = t
+                    nav.from.value = ""; tab = t
                 }
             }
         },
@@ -146,9 +150,9 @@ fun MainScreen(vm: PlayerViewModel) {
                 Tab.FAVORITES -> if (showSettings) androidx.compose.runtime.key(visit) { SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onBack = { showSettings = false }) }
                     else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searchFrom = tab })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
-                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, onSearch = { searchFrom = tab }, start = radioCountry, guide = radioGuide, onMap = radioOnMap, onMapWatch = { nav.back = { radioOnMap.value = true; tab = Tab.BROWSE } })
-                Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { showTvSettings = false } }
-                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onSearch = { searchFrom = tab }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
+                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, onSearch = { searchFrom = tab }, start = radioCountry, guide = radioGuide, onMap = radioOnMap, onMapWatch = { nav.from.value = "map" })
+                Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false, start = tvSettingsAt) { showTvSettings = false } }
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; tvSettingsAt = ""; showTvSettings = true }, onSearch = { searchFrom = tab }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
             } }
         }
     }

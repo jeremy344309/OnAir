@@ -95,7 +95,11 @@ object XmltvReader {
         }
         val f = SAXParserFactory.newInstance().apply { isNamespaceAware = false; isValidating = false }
         try {
-            f.newSAXParser().xmlReader.apply {
+            val parser = f.newSAXParser()
+            // (Java counts the letters of a document, and lately stops at a hundred thousand: a guide of a day is bigger. How much is read is watched by [Counted];
+            // a file that unfolds into something huge is still stopped. Android knows none of these and says so.)
+            for ((k, v) in listOf("totalEntitySizeLimit" to "0", "maxGeneralEntitySizeLimit" to "0", "entityReplacementLimit" to "3000000", "entityExpansionLimit" to "64000")) runCatching { parser.setProperty("jdk.xml.$k", v) }
+            parser.xmlReader.apply {
                 contentHandler = handler; entityResolver = handler; errorHandler = handler
                 parse(InputSource(Counted(unzipped(input), most, stop)))
             }

@@ -109,4 +109,8 @@
     <string name="tv_tab_off">הטלוויזיה מוסתרת מהסרגל שבצד. הרשימות והבחירות שלך עדיין כאן.</string>
     <string name="web_no_webview">הערוץ הזה הוא דף אינטרנט, ובמחשב הזה חסר רכיב הדפדפן שמציג אותו (Microsoft Edge WebView2, בחינם מ-Microsoft).</string>
     <string name="web_crashed">הדף נסגר. אולי הוא כבד מדי למחשב הזה.</string>
+    <string name="ck_title">בדיקת המחשב הזה</string>
+    <string name="ck_intro">האפליקציה מנגנת תחנת רדיו ואת ערוצי הטלוויזיה שבחרת, ואז פותחת את העמודים שלה אחד אחד. לא לגעת באפליקציה בזמן הבדיקה. שום דבר לא נשמר, ומה שהתנגן ממשיך אחר כך.</string>
+    <string name="ck_not">אי אפשר לבדוק את החלונות של Windows עצמו (בחירת קובץ, הסמל ליד השעון), הקלטה, או איך הקול נשמע לאוזן.</string>
+    <string name="ck_device">המחשב הזה</string>
 </resources>

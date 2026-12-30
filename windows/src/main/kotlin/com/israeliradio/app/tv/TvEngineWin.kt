@@ -145,9 +145,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val web = s.url.startsWith("http://", true) || s.url.startsWith("https://", true)
         val link = if (web) relay.open(s, AGENT, screenHeight, _state.value.chosenHeight, limit, prefs().getLong("wire", 0).takeIf { it > 0 }?.let(::startSpeed)).also { x -> session = x
             x.onRefused = { code -> scope.launch(Dispatchers.Main) { if (n == opens) trouble(Trouble.REFUSED, "HTTP $code") } }; x.onHost = { h -> scope.launch(Dispatchers.Main) { if (n == opens) loadedFrom(h) } } }.link else s.url
-        val mem = repo.memory(c.id); val sound = _state.value.soundOnly; bufferingSince = now(); _state.update { it.copy(buffering = true, playing = false, heights = emptyList(), audio = emptyList(), subtitles = emptyList()) }
+        val mem = repo.memory(c.id); val sound = _state.value.soundOnly; val late = sync.of(c.id) / 1000.0; bufferingSince = now(); _state.update { it.copy(buffering = true, playing = false, heights = emptyList(), audio = emptyList(), subtitles = emptyList()) }
         p.later {
-            set("vid", if (sound) "no" else "auto"); set("aid", "auto"); set("alang", mem.audio.orEmpty()); set("slang", mem.subtitles.orEmpty().takeIf { it != "und" }.orEmpty()); set("sid", if (mem.subtitles.isNullOrEmpty()) "no" else "auto")
+            set("audio-delay", late.toString()); set("vid", if (sound) "no" else "auto"); set("aid", "auto"); set("alang", mem.audio.orEmpty()); set("slang", mem.subtitles.orEmpty().takeIf { it != "und" }.orEmpty()); set("sid", if (mem.subtitles.isNullOrEmpty()) "no" else "auto")
             set("user-agent", if (web) AGENT else s.userAgent ?: AGENT); set("referrer", s.referrer?.takeIf { !web }.orEmpty()); set("pause", "no"); asked = n; command("loadfile", link, "replace"); before?.close()
         }
         return true
@@ -181,7 +181,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun later(p: Mpv) { scope.launch { delay(400); if (p === mpv) readTracks(p) } }
     fun setSize(s: PictureSize) { _state.update { it.copy(size = s) }; _state.value.channel?.let { c -> repo.remember(c.id) { it.copy(size = s) } } }
     fun surfaceShown(on: Boolean) { surface = (surface + if (on) 1 else -1).coerceAtLeast(0); freeze.reset() }
-    fun setProgram(title: String?) {}
+    fun setProgram(title: String?) {}; var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
+    /** Sound moved against the picture. */
+    val sync = SoundSync(context, repo)
+    fun applySync() { val s = sync.of(_state.value.channel?.id) / 1000.0; mpv?.later { set("audio-delay", s.toString()) }; freeze.reset() }
     fun stopForRadio() { if (_state.value.channel != null) { Diag.log("tv", "stopped for the radio"); stop() } }
     fun stop() {
         val c = _state.value.channel ?: return; previousId = c.id; closed(c); ticker?.cancel(); stepJob?.cancel(); backJob?.cancel(); opens++; web.close(); session?.close(); session = null; mpv?.close(); mpv = null; _frame.show(null); _state.value = TvState(); _info.value = null

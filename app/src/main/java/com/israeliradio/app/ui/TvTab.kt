@@ -71,15 +71,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /** Where the TV tab is. Kept by the main screen, so a tap on the tab can lead back to the first page. */
-class TvNav(val watching: MutableState<Boolean>, val guide: MutableState<Boolean>, /** "" the first page, "c:IL" a country, "k:news" a category */ val place: MutableState<String>, val searching: MutableState<Boolean>) {
-    /** Where Back from watching leads when a channel was opened somewhere else (the map of the radio tab). */
-    var back: (() -> Unit)? = null
+class TvNav(val watching: MutableState<Boolean>, val guide: MutableState<Boolean>, /** "" the first page, "c:IL" a country, "k:news" a category */ val place: MutableState<String>, val searching: MutableState<Boolean>, /** the page a channel was opened from, when that wasn't the TV tab: Back leads there */ val from: MutableState<String>) {
+    /** Goes to the page named by [from]. Set by whoever holds the tabs. */
+    var leaveTo: (String) -> Unit = {}
     /** Back to the first page. */
     fun home() { watching.value = false; searching.value = false; place.value = "" }
 }
 
 @Composable
-fun rememberTvNav(): TvNav { val a = rememberSaveable { mutableStateOf(false) }; val b = rememberSaveable { mutableStateOf(false) }; val c = rememberSaveable { mutableStateOf("") }; val d = rememberSaveable { mutableStateOf(false) }; return remember(a, b, c, d) { TvNav(a, b, c, d) } }
+fun rememberTvNav(): TvNav { val a = rememberSaveable { mutableStateOf(false) }; val b = rememberSaveable { mutableStateOf(false) }; val c = rememberSaveable { mutableStateOf("") }; val d = rememberSaveable { mutableStateOf(false) }; val e = rememberSaveable { mutableStateOf("") }; return remember(a, b, c, d, e) { TvNav(a, b, c, d, e) } }
 
 /**
  * The TV tab: channels by country or category, the guide, and the page of the channel being watched.
@@ -106,7 +106,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
         watching = true // (the search stays as it is, for the way back)
     }
-    val toGuide = { nav.back = null; watching = false; searching = false; place = ""; guide = true }
+    val toGuide = { nav.from.value = ""; watching = false; searching = false; place = ""; guide = true }
     val picture = remember { movableContentOf<Modifier> { m -> TvPicture(m) } }
     val channel = st.channel
     val holder = rememberSaveableStateHolder()
@@ -120,13 +120,14 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
             val list = remember(channels, tv.zapList) { val m = channels.associateBy { it.id }; tv.zapList.mapNotNull { m[it] }.ifEmpty { channels } }
             FullScreenTv(st, nowNext[channel.id], list, nowNext, picture, onExit = { onFull(false) }, onPlay = { play(it, list) }, onGuide = { onFull(false); toGuide() }, onMini = onMini, onMore = { options = true })
         } else {
-            val leave = { watching = false; nav.back?.invoke(); nav.back = null }
+            // (From a website shown as it is, first back to its picture alone.)
+            val leave = { if (st.web?.original == true && st.web.byItself != true) tv.web.player.original(false) else { watching = false; val f = nav.from.value; nav.from.value = ""; if (f.isNotEmpty()) nav.leaveTo(f) } }
             BackHandler { leave() }
             WatchPage(st, picture, onBack = leave, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
         }
         if (options) ChannelMenu(channel, watching = st) { options = false }
     } else {
-        LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.back = null } } }
+        LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.from.value = "" } } }
         val key = if (searching) "search:$place" else if (place.isNotEmpty()) place else if (guide) "guide" else ""
         BackHandler(enabled = searching || place.isNotEmpty() || guide && !Here.COMPUTER) { if (searching) searching = false else if (place.isNotEmpty()) place = "" else guide = false }
         // Every list keeps its place for when you come back from watching.
@@ -170,9 +171,6 @@ private fun pictureShort(h: Int): String = when (h) { com.israeliradio.app.tv.Tv
 /** The map's place in [TvNav.place]. */
 private const val MAP_PLACE = "map"
 
-/** With this many countries a name is quicker typed than looked for. */
-private const val MANY_COUNTRIES = 12
-
 /** The first page: your favorites, then every country or category. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -186,9 +184,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     val favorites = remember(byId, prefs.favorites) { prefs.favorites.mapNotNull { byId[it] } }
     val recent = remember(byId, prefs.recent) { prefs.recent.mapNotNull { byId[it] }.take(12) }
     val byCategory = prefs.byCategory || b.oneCountry
-    var find by rememberSaveable { mutableStateOf("") }
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]; val intl = stringResource(R.string.place_international); val other = stringResource(R.string.place_other)
-    val countries = remember(b, find, locale) { if (find.isBlank()) b.countries else b.countries.filter { p -> placeName(p.key, locale, intl, other).contains(find.trim(), true) || p.key.length == 2 && countryName(p.key, java.util.Locale.ENGLISH).contains(find.trim(), true) } }
+    val countries = b.countries
     val many = rememberBrowse(false).countries.size > 2; val cards = cardColumns(); val wide = cardColumns(330)
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "keep") { KeepLists() }
@@ -215,8 +211,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
         when {
             byCategory && b.oneCountry && b.oneCategory -> channelRows(b.shown, st.channel?.id, nowNext, now, prefs.favorites, onMore, cards) { onPlay(it, b.shown) }
             byCategory -> if (wide > 1) wall(b.categories, wide, { "k:" + it.key }, 0) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } } else items(b.categories, key = { "k:" + it.key }) { p -> PlaceRow(p, country = false, own) { onPlace("k:" + p.key) } }
-            else -> { if (b.countries.size > MANY_COUNTRIES) item(key = "find") { SearchField(find, { find = it }, stringResource(R.string.find_country), Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
-                if (countries.isEmpty()) item(key = "nocountry") { MessageBox(stringResource(R.string.nothing_found)) }
+            else -> {
                 if (wide > 1) wall(countries, wide, { "c:" + it.key }, 0) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } else items(countries, key = { "c:" + it.key }) { p -> PlaceRow(p, country = true, own) { onPlace("c:" + p.key) } } }
         }
     }

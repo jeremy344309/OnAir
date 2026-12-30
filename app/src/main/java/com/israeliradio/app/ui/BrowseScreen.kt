@@ -74,6 +74,13 @@ sealed interface BrowseRoute {
     data class CountryRow(val code: String, val kind: com.israeliradio.app.data.CountryPage.Kind?) : BrowseRoute
 }
 
+/** A page in words, so that it is still there after the phone was turned. */
+private fun BrowseRoute.kept(): String = when (this) { BrowseRoute.Home -> "home"; BrowseRoute.Israel -> "israel"; BrowseRoute.Countries -> "countries"; BrowseRoute.AllTags -> "tags"; BrowseRoute.Languages -> "languages"; BrowseRoute.MyStreams -> "mine"; BrowseRoute.Map -> "map"
+    is BrowseRoute.Country -> "country\n$code"; is BrowseRoute.Category -> "tag\n$tag\n$label"; is BrowseRoute.GenreRoute -> "genre\n$id"; is BrowseRoute.LanguageRoute -> "language\n$name\n$label"; is BrowseRoute.CountryRow -> "row\n$code\n${kind?.name.orEmpty()}" }
+private fun routeOf(s: String): BrowseRoute { val p = s.split('\n'); return when (p[0]) { "israel" -> BrowseRoute.Israel; "countries" -> BrowseRoute.Countries; "tags" -> BrowseRoute.AllTags; "languages" -> BrowseRoute.Languages; "mine" -> BrowseRoute.MyStreams; "map" -> BrowseRoute.Map
+    "country" -> BrowseRoute.Country(p[1]); "tag" -> BrowseRoute.Category(p[1], p[2]); "genre" -> if (GENRES.any { it.id == p[1] }) BrowseRoute.GenreRoute(p[1]) else BrowseRoute.Home; "language" -> BrowseRoute.LanguageRoute(p[1], p[2])
+    "row" -> BrowseRoute.CountryRow(p[1], com.israeliradio.app.data.CountryPage.Kind.entries.firstOrNull { it.name == p[2] }); else -> BrowseRoute.Home } }
+
 @Composable
 fun <T> rememberLoad(vararg keys: Any?, loader: suspend () -> T): Pair<Load<T>, () -> Unit> {
     var attempt by remember(*keys) { mutableIntStateOf(0) }
@@ -111,10 +118,10 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
     val hebrew = isHebrew()
-    var route by remember { mutableStateOf<BrowseRoute>(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
-    val stack = remember { mutableListOf<BrowseRoute>() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { onMap?.value = false }
-    var query by remember { mutableStateOf("") }
+    var route by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<BrowseRoute, String>({ it.kept() }, ::routeOf)) { mutableStateOf(if (onMap?.value == true) BrowseRoute.Map else BrowseRoute.Home) }
+    val stack = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<MutableList<BrowseRoute>, String>({ l -> l.map { it.kept() } }, { l -> l.map(::routeOf).toMutableList() })) { mutableListOf<BrowseRoute>() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (onMap?.value == true) { if (route != BrowseRoute.Map) { stack.clear(); route = BrowseRoute.Map }; onMap.value = false } }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var allGenres by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -128,11 +135,12 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
 
     fun go(r: BrowseRoute) { stack.add(route); route = r }
     fun back() { route = stack.removeLastOrNull() ?: BrowseRoute.Home }
-    androidx.compose.runtime.LaunchedEffect(start?.value) { val cc = start?.value ?: return@LaunchedEffect; start.value = null; guide.value = false; query = ""; stack.clear(); go(if (cc == "IL") BrowseRoute.Israel else BrowseRoute.Country(cc)) }
+    androidx.compose.runtime.LaunchedEffect(start?.value) { val cc = start?.value ?: return@LaunchedEffect; start.value = null; guide.value = false; query = ""; stack.clear()
+        // (Nothing: the first page.)
+        route = BrowseRoute.Home; if (cc.isNotEmpty()) go(if (cc == "IL") BrowseRoute.Israel else BrowseRoute.Country(cc)) }
 
-    BackHandler(enabled = query.isNotEmpty() || route != BrowseRoute.Home) {
-        if (query.isNotEmpty()) query = "" else back()
-    }
+    val up = { if (query.isNotEmpty()) query = "" else back() }
+    BackHandler(enabled = query.isNotEmpty() || route != BrowseRoute.Home) { up() }
 
     val title = when (val r = route) {
         BrowseRoute.Home -> stringResource(R.string.tab_radio)
@@ -150,7 +158,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
     }
 
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(title, onBack = if (route != BrowseRoute.Home && query.isEmpty()) { { back() } } else null) {
+        OnAirTopBar(title, onBack = if (route != BrowseRoute.Home) up else null) {
         }
         // The stations, or what they have on.
         if (route == BrowseRoute.Home && query.isEmpty()) PillSwitch(listOf(stringResource(R.string.stations_word), stringResource(R.string.tab_guide)), if (guide.value) 1 else 0, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { guide.value = it == 1 }

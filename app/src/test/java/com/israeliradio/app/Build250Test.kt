@@ -78,7 +78,7 @@ class Build250Test {
     // ---------------------------------------------------------------- the check
 
     private fun round(net: () -> Boolean, dead: Set<String> = emptySet(), log: MutableList<String> = ArrayList(), many: Set<String> = emptySet(), after: (Int) -> Unit = {}): LinkRound<String> { var n = 0
-        return LinkRound({ it.substringBefore('/') }, { it.substringBefore('/') }, waitMs = 5, patienceMs = 400, control = { net() }) { l -> synchronized(log) { log += l; after(++n) }; when { !net() -> Tried.Silence(); l in many -> Tried.NotNow; l in dead -> Tried.Silence(l.startsWith("nowhere")); else -> Tried.Fine(720) } } }
+        return LinkRound({ it.substringBefore('/') }, { it.substringBefore('/') }, waitMs = 5, patienceMs = 400, restMs = 5, control = { net() }) { l -> synchronized(log) { log += l; after(++n) }; when { !net() -> Tried.Silence(); l in many -> Tried.NotNow(); l in dead -> Tried.Silence(l.startsWith("nowhere")); else -> Tried.Fine(720) } } }
 
     @Test fun withoutInternetNothingIsDead() = runBlocking {
         var up = true; val got = java.util.concurrent.ConcurrentHashMap<String, Tried>(); val links = (0 until 200).map { "s${it % 40}/$it" }; var waited = 0
@@ -113,7 +113,7 @@ class Build250Test {
     @Test fun aWebsiteThatIsAskedTooOftenIsLeftAlone() = runBlocking {
         val log = ArrayList<String>(); val got = HashMap<String, Tried>(); val busy = (0 until 20).map { "busy/$it" }
         round({ true }, log = log, many = busy.toSet()).run(busy + "s/1") { l, t -> got[l] = t }
-        assertTrue(got.filterKeys { it in busy }.values.all { it == Tried.NotNow }); assertEquals(2, log.count { it in busy }); assertTrue(got["s/1"] is Tried.Fine)
+        assertTrue(got.filterKeys { it in busy }.values.all { it is Tried.NotNow }); assertEquals(6, log.count { it in busy }); assertTrue(got["s/1"] is Tried.Fine)
     }
 
     @Test fun itStopsWhenTheInternetStaysAway() = runBlocking {

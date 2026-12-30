@@ -62,7 +62,7 @@ private fun Heard.toSong() = SongInfo(artist = artist, title = title, artistHe =
 
 /** What you listened to: top songs, artists, styles and moods of a week, a month or everything. */
 @Composable
-fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
+fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit, title: String = stringResource(R.string.my_listening), /** below the bar */ under: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     var period by rememberSaveable { mutableStateOf(ListeningPeriod.THIS_WEEK) }
     var confirm by remember { mutableStateOf(false) }
@@ -70,9 +70,10 @@ fun ListeningScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val sum by produceState<ListeningSummary?>(null, period, version) { value = vm.listening(period) }
     val he = isHebrew()
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(stringResource(R.string.my_listening), onBack) {
+        OnAirTopBar(title, onBack) {
             if ((sum?.since ?: 0L) > 0) androidx.compose.material3.IconButton(onClick = { confirm = true }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_delete), stringResource(R.string.clear_history)) }
         }
+        under()
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ListeningPeriod.entries.forEach { p ->
                 FilterChip(period == p, { period = p }, { Text(stringResource(when (p) {

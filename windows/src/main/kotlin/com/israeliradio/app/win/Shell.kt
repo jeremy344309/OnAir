@@ -100,8 +100,9 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     var side by rememberSaveable { mutableStateOf(true) }; var more by remember { mutableStateOf(false) }; val favorites = remember(user.favorites) { user.favorites.map { it.id }.toSet() }; val saved = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     val holder = rememberSaveableStateHolder(); RecordingEnds(vm)
     var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
-    val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.back = null; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
-    LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { nav.watching.value = true; place = Place.TV } }
+    val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.from.value = if (place == Place.TV) "" else place.name; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
+    var tvSettingsAt by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { nav.from.value = ""; nav.watching.value = true; place = Place.TV } }
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
     // (The search leads back to where it was opened.)
     var before by rememberSaveable { mutableStateOf(Place.HOME) }; val radioCountry = rememberSaveable { mutableStateOf<String?>(null) }
@@ -109,11 +110,19 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
         if (p == Place.TV && !tvOn) return@go
         if (p == Place.SEARCH && place != p) before = place
         if (p == Place.SETTINGS) visit++; if (p == Place.MEDIA && place == p) library.value = null
+        if (p == Place.RADIO && place == p) { radioGuide.value = false; radioCountry.value = "" }
         if (p == Place.TV) { tvSettings = false; if (place == p) nav.home(); nav.guide.value = false } else if (p == Place.GUIDE) { nav.home(); nav.guide.value = true; nav.watching.value = false; tvSettings = false }
-        nav.back = null; large = false; place = p
+        nav.from.value = ""; large = false; place = p
     }
+    // The way you came: Esc, Alt+Left and the mouse's side button lead back along it, as far as Home.
+    var trail by rememberSaveable { mutableStateOf(Place.HOME.name) }
+    LaunchedEffect(place) { val t = trail.split(','); val i = t.indexOf(place.name); trail = (if (place == Place.HOME) listOf(place.name) else if (i >= 0) t.take(i + 1) else (t + place.name).takeLast(8)).joinToString(",") }
+    val goBack = { nav.from.value = ""; place = trail.split(',').dropLast(1).lastOrNull()?.let { n -> Place.entries.firstOrNull { it.name == n } }?.takeIf { it != Place.TV || tvOn } ?: Place.HOME }
+    androidx.activity.compose.BackHandler(place != Place.HOME) { goBack() }
+    nav.leaveTo = { f -> if (f == "map") { onMap.value = true; place = Place.RADIO } else Place.entries.firstOrNull { it.name == f }?.let { place = it } }
     val goes by androidx.compose.runtime.rememberUpdatedState(go); LaunchedEffect(Unit) { acts.asked.collect { goes(it) } }
     val looked by c.tvChannels.looked.collectAsStateWithLifecycle(); val notSaved = stringResource(R.string.list_not_saved); val added = stringResource(R.string.list_added); val updated = stringResource(R.string.list_updated)
+    com.israeliradio.app.ui.PasswordDialog("drop")
     looked?.takeIf { it.first == "drop" }?.second?.let { p -> com.israeliradio.app.ui.PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; android.widget.Toast.makeText(ctx, if (!r.isSuccess) notSaved else if (update) updated else added, android.widget.Toast.LENGTH_LONG).show() } } }
     // Web channels are in sight: their browser is ready before the first one is opened. It rests a minute after TV was left.
     val webs by c.tvChannels.channels.collectAsStateWithLifecycle(); val anyWeb = remember(webs) { webs.any { x -> x.sources.any { it.web != null } } }; val near = tvOn && anyWeb && (place == Place.TV || place == Place.GUIDE || tvState.web != null)
@@ -122,7 +131,7 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     // The guide has a place of its own in the bar at the side.
     LaunchedEffect(place) { if (place == Place.TV) { if (!nav.watching.value) nav.guide.value = false } else if (place == Place.GUIDE) { nav.guide.value = true; nav.place.value = ""; nav.searching.value = false } }
     LaunchedEffect(nav.guide.value) { if (nav.guide.value && place == Place.TV && !nav.watching.value) place = Place.GUIDE else if (!nav.guide.value && place == Place.GUIDE) nav.guide.value = true }
-    LaunchedEffect(nav.watching.value) { if (nav.watching.value && place == Place.GUIDE) { nav.back = { place = Place.GUIDE }; nav.guide.value = false; place = Place.TV } }
+    LaunchedEffect(nav.watching.value) { if (nav.watching.value && place == Place.GUIDE) { nav.from.value = Place.GUIDE.name; nav.guide.value = false; place = Place.TV } }
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current; val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background).then(style.backdrop?.let { Modifier.background(it) } ?: Modifier)) {
         val w = maxWidth; val h = maxHeight; val full = false; val tvPlays = tvState.channel != null && !player.wantsToPlay; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !watching && !large && !tvPlays && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
@@ -134,23 +143,24 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
                     if (large && player.station != null) InPane(room, h - 88.dp) { androidx.activity.compose.BackHandler { large = false }; NowPanel(vm, player, now, saved, favorites, more, { more = it }, large = true, onLarge = { large = false }) { large = false } }
                     else InPane(room, h - 88.dp) { CompositionLocalProvider(com.israeliradio.app.ui.LocalPictureElsewhere provides acts.full) { holder.SaveableStateProvider(if (place == Place.GUIDE) "guide" else place.name) { when (place) {
                         Place.HOME -> HomePage(vm, player, user, tvOn, go, playTv, onRadio = { place = Place.RADIO })
-                        Place.RADIO -> BrowseScreen(vm, player, favorites, user.myStreams, onSearch = { go(Place.SEARCH) }, start = radioCountry, guide = radioGuide, onMap = onMap, onMapWatch = { nav.back = { onMap.value = true; place = Place.RADIO }; nav.watching.value = true; place = Place.TV })
-                        Place.TV, Place.GUIDE -> if (!tvOn) com.israeliradio.app.ui.RadioGuidePage(vm) else if (tvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { tvSettings = false } } else TvTab(nav, full, acts.setFull, onSettings = { visit++; tvSettings = true }, onSearch = { go(Place.SEARCH) }, onMini = acts.mini, map = { MediaMapScreen(vm, player, favorites, it) })
+                        Place.RADIO -> BrowseScreen(vm, player, favorites, user.myStreams, onSearch = { go(Place.SEARCH) }, start = radioCountry, guide = radioGuide, onMap = onMap, onMapWatch = { nav.from.value = "map"; nav.watching.value = true; place = Place.TV })
+                        Place.TV, Place.GUIDE -> if (!tvOn) com.israeliradio.app.ui.RadioGuidePage(vm) else if (tvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false, start = tvSettingsAt) { tvSettings = false } } else TvTab(nav, full, acts.setFull, onSettings = { visit++; tvSettingsAt = ""; tvSettings = true }, onSearch = { go(Place.SEARCH) }, onMini = acts.mini, map = { MediaMapScreen(vm, player, favorites, it) })
                         Place.MEDIA -> LibraryScreen(vm, player, library)
                         Place.SEARCH -> SearchEverywhere(
-                            vm, player, favorites, tvOn, { ch, l -> playTv(ch, l); nav.back = { place = Place.SEARCH } }, from = when (before) { Place.RADIO -> "radio"; Place.TV, Place.GUIDE -> "tv"; else -> "" },
+                            vm, player, favorites, tvOn, playTv, from = when (before) { Place.RADIO -> "radio"; Place.TV, Place.GUIDE -> "tv"; else -> "" },
                             onTvPlace = { go(Place.TV); nav.home(); nav.place.value = it }, onCountry = { go(Place.RADIO); radioCountry.value = it },
                         ) { place = before }
-                        Place.SETTINGS -> androidx.compose.runtime.key(visit) { SettingsPage(vm) { place = Place.HOME } }
+                        Place.SETTINGS -> androidx.compose.runtime.key(visit) { SettingsPage(vm) { goBack() } }
                     } } } }
                     // A channel that plays while another page is open: its picture stays in sight.
-                    if (!watching && tvState.channel != null && place != Place.TV || !watching && tvState.channel != null && !nav.watching.value) SmallPicture(Modifier.align(Alignment.BottomEnd).padding(18.dp), tvState, { nav.back = null; tvSettings = false; large = false; nav.watching.value = true; place = Place.TV }, { tv.stop() })
+                    if (!watching && tvState.channel != null && place != Place.TV || !watching && tvState.channel != null && !nav.watching.value) SmallPicture(Modifier.align(Alignment.BottomEnd).padding(18.dp), tvState, { nav.from.value = if (place == Place.TV) "" else place.name; tvSettings = false; large = false; nav.watching.value = true; place = Place.TV }, { tv.stop() })
                 }
                 AnimatedVisibility(showsPlayer, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                     Row { VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); Box(Modifier.width(panel).fillMaxHeight()) { InPane(panel, h - 88.dp) { NowPanel(vm, player, now, saved, favorites, more, { more = it }, large = false, onLarge = { large = true }) { side = false } } } }
                 }
             }
-            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (large) large = false else if (w >= 1020.dp && !watching) side = !side else large = true }, onTv = { nav.back = null; nav.watching.value = true; tvSettings = false; large = false; place = Place.TV }) }
+            if (tvOn && !(place == Place.TV && tvSettings) && place != Place.SETTINGS) com.israeliradio.app.ui.WorkLine { at -> large = false; nav.home(); nav.from.value = ""; nav.guide.value = false; visit++; tvSettingsAt = at; tvSettings = true; place = Place.TV }
+            if (!full) { HorizontalDivider(color = scheme.outlineVariant.copy(alpha = .35f)); PlayerBar(vm, acts, player, now, tvState, watching, user, sideShown = showsPlayer, onSide = { if (large) large = false else if (w >= 1020.dp && !watching) side = !side else large = true }, onTv = { if (!watching) nav.from.value = if (place == Place.TV) "" else place.name; nav.watching.value = true; tvSettings = false; large = false; place = Place.TV }) }
         }
         com.israeliradio.app.ui.UpdateNotice(vm, may = !acts.full)
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp)); Notes(Modifier.align(Alignment.BottomCenter).padding(bottom = if (full) 20.dp else 100.dp))

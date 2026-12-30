@@ -1,5 +1,8 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,20 @@ val PlayerLayout.label: Int get() = when (this) {
 }
 
 /** "Pictures in the player": each arrangement as a small drawing, and the two switches about people. */
+/** Everything about how the player looks: where the pictures stand, and what moves to the sound. */
+@Composable
+fun PlayerLook(vm: PlayerViewModel, modifier: Modifier = Modifier, /** opens with the moving pictures */ moving: Boolean = false) {
+    var at by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(if (moving) 1 else 0) }
+    Column(modifier.fillMaxWidth()) {
+        PillSwitch(listOf(stringResource(R.string.set_pictures), stringResource(R.string.viz_title)), at, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) { at = it }
+        if (at == 0) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { PicturesInPlayer(vm, title = false) } else VizChooser(vm, title = false)
+    }
+}
+/** What is chosen now, in a few words. */
+@Composable
+fun playerLookNow(vm: PlayerViewModel): String { val l by vm.playerLayout.collectAsStateWithLifecycle(); val photos by vm.peoplePhotos.collectAsStateWithLifecycle(); val v by vm.visualizer.collectAsStateWithLifecycle()
+    return stringResource(if (!photos || l == PlayerLayout.LARGE) PlayerLayout.LARGE.label else if (LocalBox.current) R.string.pic_box_people else l.label) + ", " + stringResource(v.label) }
+
 @Composable
 fun PicturesInPlayer(vm: PlayerViewModel, title: Boolean = true) {
     val chosen by vm.playerLayout.collectAsStateWithLifecycle()

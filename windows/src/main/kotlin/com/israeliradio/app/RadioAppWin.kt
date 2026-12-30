@@ -33,6 +33,7 @@ class RadioApp(base: Context, private val speaker: Speaker = LineSpeaker()) : Ap
         c.appScope.launch { c.tvTest.state.collect { com.israeliradio.app.win.Windows.awake("check", it.running) } }
         // (The app may stay beside the clock for weeks.)
         c.appScope.launch { while (true) { delay(6 * 3600_000L); runCatching { c.updates.checkIfDue() } } }
+        c.appScope.launch { delay(8_000); while (true) { runCatching { c.lookForNewerLists() }; delay(3600_000L) } }
         c.tvChannels.onChannelsChanged.let { guide -> c.tvChannels.onChannelsChanged = { guide?.invoke(); c.tvThumbs.forgetGone(); c.appScope.launch { c.tvTest.stopped() } } }
         c.appScope.launch { delay(15_000); runCatching { com.israeliradio.app.data.StationCatalog.refreshOnline(this@RadioApp, c.http) } }
     }

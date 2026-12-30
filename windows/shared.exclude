@@ -38,7 +38,6 @@ ui/BoxTv.kt
 ui/BoxMain.kt
 ui/BoxBrowse.kt
 ui/BoxGuide.kt
-ui/CheckPage.kt
 ui/ComputerPage.kt
 web/WebPaneAndroid.kt
 ui/OverPicture.kt

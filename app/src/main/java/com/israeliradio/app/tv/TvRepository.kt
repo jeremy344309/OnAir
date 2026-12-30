@@ -48,6 +48,8 @@ class ListPreview(
     val oneStream: Boolean = false,
     /** Lines of the file that couldn't be used. */
     val badLines: List<Int> = emptyList(),
+    /** see [TvList.lock] and [TvList.print] */
+    val lock: String? = null, val print: String? = null,
 ) {
     private val at: IntArray = Joined.repeats(channels.filter { it.backupOf == null })
     /** Channels, each once. */
@@ -194,6 +196,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
     /** A list that was read and waits for your word, by the place that asked for it: turning the phone doesn't lose it. */
     val looked = MutableStateFlow<Pair<String, ListPreview>?>(null)
+    /** A locked list that waits for its password, and where it was asked for. */
+    val asking = MutableStateFlow<Pair<String, LockedList>?>(null)
 
     private fun saveCopy(l: List<TvList>) {
         runCatching {
@@ -246,7 +250,10 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     // ---------------------------------------------------------------- playlists
 
     /** Reads a playlist file you picked. Nothing is saved yet. */
-    suspend fun previewFile(uri: Uri): ListPreview {
+    suspend fun previewFile(uri: Uri): ListPreview { val (text, name) = readFile(uri); return preview(text, name, null) }
+
+    /** The text of a file you picked, and what it is called. */
+    suspend fun readFile(uri: Uri): Pair<String, String> {
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull()?.substringBeforeLast('.')?.replace('_', ' ')?.trim()?.ifEmpty { null }
@@ -254,7 +261,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val s = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED)
             s.use { readText(it) }
         }
-        return preview(text, name ?: "TV", null)
+        return text to (name ?: "TV")
     }
 
     /** Reads the playlist behind [link]. Nothing is saved yet. */
@@ -267,6 +274,32 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun previewUpdate(id: String): ListPreview? {
         val l = _lists.value.firstOrNull { it.id == id } ?: return null
         return preview(download(l.url ?: return null), l.name, l.url, l.id)
+    }
+
+    /** Opens a locked list with the password you typed. */
+    suspend fun unlock(l: LockedList, password: String): ListPreview = preview(l.text, l.name, l.url, l.of, withContext(Dispatchers.Default) { ListLock.keyOf(password) })
+
+    /** A list whose new copy has another password. It stays as it was until you type that. */
+    val newLock = MutableStateFlow<LockedList?>(null)
+    private val looking = Mutex()
+    /** Once a day, when the app opens: newer copies of lists that came from a link. */
+    suspend fun updateIfDue(busy: () -> Boolean, now: Long = System.currentTimeMillis()) {
+        ready.await(); val p = _prefs.value
+        if (!p.listsByThemselves || now - p.listsLookedAt in 0 until LOOK_EVERY_MS || busy() || com.israeliradio.app.data.Quiet.on || !looking.tryLock()) return
+        try {
+            var reached = false
+            for (l in _lists.value) {
+                if (l.url == null || l.channels.singleOrNull()?.sources?.firstOrNull()?.url == l.url) continue
+                try {
+                    val n = previewUpdate(l.id) ?: continue; reached = true; newLock.value = newLock.value?.takeIf { it.of != l.id }
+                    if (n.print == l.print || busy()) continue
+                    // (Half a file, or another one by mistake: nothing is thrown away without you.)
+                    if (n.replaces.none { it.id == l.id } || n.oneStream || n.channels.size * 2 < l.channels.size) { Diag.log("tv", "a newer copy of a list looks too different (${n.channels.size} instead of ${l.channels.size}): left for you"); continue }
+                    apply(n, true)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: LockedList) { reached = true; newLock.value = e; Diag.log("tv", "a newer copy of a list has another password") } catch (e: Exception) { Diag.log("tv", "a list couldn't be looked at again: ${(e as? ListProblem)?.kind ?: e.javaClass.simpleName}") }
+            }
+            if (reached) edit { it.copy(listsLookedAt = now) }
+        } finally { looking.unlock() }
     }
 
     private fun nameOf(url: String) = named?.takeIf { it.first == url }?.second ?: ShareLinks.service(url) ?: runCatching { java.net.URI(url) }.getOrNull()?.let { u ->
@@ -298,8 +331,19 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     /** The one way in for a playlist's text, wherever it came from: what it holds and what it would change. Throws when it is no use. */
-    suspend fun preview(text: String, name: String, url: String?, of: String? = null): ListPreview {
+    suspend fun preview(text: String, name: String, url: String?, of: String? = null, key: String? = null): ListPreview {
         ready.await()
+        if (ListLock.isLocked(text)) {
+            // The key you typed, else the ones this device has (a new copy usually has the same).
+            val keys = if (key != null) listOf(key) else _lists.value.sortedBy { it.id != of }.mapNotNull { it.lock }.distinct()
+            val open = withContext(Dispatchers.Default) { keys.firstNotNullOfOrNull { k -> try { k to ListLock.open(text, k, MAX_LIST_BYTES) } catch (_: ListLock.Wrong) { null } } } ?: throw LockedList(text, name, url, of, wrong = key != null || of != null)
+            if (ListLock.isLocked(open.second)) throw ListProblem(ListProblem.Kind.NOT_A_LIST)
+            return read(open.second, name.replace(Regex("(?i)[ _-]*locked$"), "").ifBlank { "TV" }, url, of, open.first)
+        }
+        return read(text, name, url, of, null)
+    }
+
+    private suspend fun read(text: String, name: String, url: String?, of: String?, lock: String?): ListPreview {
         return withContext(Dispatchers.Default) {
             if (M3uReader.isOneStream(text)) {
                 if (url == null) throw ListProblem(ListProblem.Kind.ONE_STREAM)
@@ -316,7 +360,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val channels = placed(plain) { said[it.id] ?: TvFacts.RawPlace(null, null) }
             val same = _lists.value.filter { it.id == of }.ifEmpty { ChannelLists.replacedBy(_lists.value, channels, name, url) }
             val change = if (same.isEmpty()) null else ChannelLists.carry(same.map { it.channels }, channels, emptySet(), same[0].id).let { ChannelLists.difference(same.flatMap { l -> l.channels }, it.channels, it.renamed.keys) }
-            ListPreview(name, url, channels, raw.guides, raw.skipped, same, change, badLines = raw.badLines)
+            ListPreview(name, url, channels, raw.guides, raw.skipped, same, change, badLines = raw.badLines, lock = lock, print = M3uReader.hash(text))
         }
     }
 
@@ -342,11 +386,12 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
                 if (old.isEmpty()) ChannelLists.unique(p.channels, taken, id)
                 else ChannelLists.carry(old.map { it.channels }, p.channels, taken, id).also { renamed = it.renamed }.channels
             }
-            val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides, (old.flatMap { it.kept } - p.guides.toSet()).distinct())
+            val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides, (old.flatMap { it.kept } - p.guides.toSet()).distinct(), p.lock, p.print)
             val at = old.firstOrNull()?.let { o -> lists.indexOfFirst { it.id == o.id } } ?: lists.size
             val next = lists.take(at).filter { it in stay } + list + lists.drop(at).filter { it in stay }
             change(next, renamed, added = if (old.isEmpty()) list else null)
         }
+        newLock.value = newLock.value?.takeIf { n -> !update || p.replaces.none { it.id == n.of } }
         Diag.log("tv", "channel list ${if (p.url != null) "from a link" else "from a file"} ${if (update && p.replaces.isNotEmpty()) "updated (${p.replaces.size} replaced: ${p.change?.kept} kept, ${p.change?.added?.size} new, ${p.change?.gone?.size} gone)" else "added"}: ${p.main} channels, ${p.backups} backups, ${p.skipped} lines not usable, ${p.guides.size} guides")
         onChannelsChanged?.invoke()
         return ListResult(p.main, p.backups, p.skipped, p.guides.size, update && p.replaces.isNotEmpty())
@@ -503,6 +548,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     companion object {
+        private const val LOOK_EVERY_MS = 20 * 3600_000L
         private const val MAX_LIST_BYTES = 20 * 1024 * 1024
 
         /** Channels of all lists together. Ids are given once, when a list is added: never here. */

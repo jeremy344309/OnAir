@@ -186,7 +186,7 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
                 Text(stringResource(R.string.ck_share_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     val save = @Composable { m: Modifier -> FilledTonalButton(onClick = { pack { f -> val ok = vm.saveReportToDownloads(f) != null; android.widget.Toast.makeText(ctx, if (ok) ctx.getString(R.string.diag_saved_fmt, f.name) else ctx.getString(R.string.not_saved), android.widget.Toast.LENGTH_LONG).show() } }, modifier = m, enabled = !busy) { Text(stringResource(R.string.diag_save)) } }
-                    val can = android.os.Build.VERSION.SDK_INT >= 29 // (Older ones let nobody write there.)
+                    val can = com.israeliradio.app.Here.COMPUTER || android.os.Build.VERSION.SDK_INT >= 29 // (Older ones let nobody write there.)
                     if (box && can) save(Modifier.boxFirst())
                     Button(onClick = { pack { f ->
                         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".reports", f)
@@ -202,11 +202,11 @@ private fun Results(vm: PlayerViewModel, check: DeviceCheck, r: CheckRun, onAgai
         val pics = r.results.filter { it.picture != null }
         if (pics.isNotEmpty()) {
             item(key = "ph") { Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp)) { Text(stringResource(R.string.ck_pictures), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.ck_pictures_look), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-            val n = if (box) 4 else 3
+            val n = if (box) 4 else 3; val wide = box || com.israeliradio.app.Here.COMPUTER
             items(pics.chunked(n), key = { "p:" + it.first().picture }) { row ->
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (x in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.ck_look)) { big = x.picture }.padding(4.dp)) {
-                        AsyncImage(check.picture(x.picture!!), null, Modifier.fillMaxWidth().aspectRatio(if (box) 16f / 9f else .5f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Fit)
+                        AsyncImage(check.picture(x.picture!!), null, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 10f else .5f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Fit)
                         Text(x.title, style = MaterialTheme.typography.labelMedium, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
                     }
                     repeat(n - row.size) { Spacer(Modifier.weight(1f)) }

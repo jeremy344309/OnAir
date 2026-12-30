@@ -82,6 +82,14 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** For the log: which guide a channel's schedule comes from (set by the app). */
     var guideNote: suspend (String) -> String? = { null }
 
+    /** Sound moved against the picture. */
+    val sync = SoundSync(context, repo); @Volatile private var lateUs = 0L
+    fun applySync() { val us = sync.of(_state.value.channel?.id) * 1_000L; if (us != lateUs) { lateUs = us; freeze.reset() } }
+    /** The player goes by the sound. When the sound is to come later, the clock it goes by runs ahead by as much. */
+    private inner class LateSink(sink: androidx.media3.exoplayer.audio.AudioSink) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+        override fun getCurrentPositionUs(sourceEnded: Boolean): Long = super.getCurrentPositionUs(sourceEnded).let { if (it == androidx.media3.exoplayer.audio.AudioSink.CURRENT_POSITION_NOT_SET) it else it + lateUs }
+    }
+
     private var exo: ExoPlayer? = null
     /** Channels that are web pages. */
     val web = WebTurn(scope, { context.assets.open("web/player.js").use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.AndroidPane(context, it) }, _state, _info, { keepPicked() }, { webDoubted() }) { webEnded() }
@@ -128,6 +136,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; readAsHls = null; asked = null; picked = null; newLink()
         val page = channel.sources[order.first()].web != null
         _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly && !page, size = mem.size)
+        if (before?.id != channel.id) { program = null; carJob?.cancel() }; applySync()
         stats.reset(); freeze.reset(); bufferingSince = 0
         repo.watched(channel.id); report.open(channel, order.first())
         if (page) openPage() else openStream(channel, mem, _state.value.soundOnly)
@@ -189,7 +198,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val s = c.sources.getOrNull(_state.value.source) ?: return
         val headers = buildMap { s.referrer?.let { put("Referer", it) } }
         val data = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(http).setUserAgent(s.userAgent ?: AGENT).setDefaultRequestProperties(headers))
-        val item = MediaItem.Builder().setMediaId(c.id).setUri(s.url).setMediaMetadata(metadata(c, null))
+        val item = MediaItem.Builder().setMediaId(c.id).setUri(s.url).setMediaMetadata(metadata(c, program))
             .apply { if (s.url.substringBefore('?').endsWith(".m3u8", true) || readAsHls == s.url) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         // The sound is chosen again out of what the channel offers now.
         soundDone = false
@@ -211,12 +220,30 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             .setArtworkUri(c.logo?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() }).setMediaType(MediaMetadata.MEDIA_TYPE_TV_CHANNEL).build()
     }
 
-    /** The programme on now, for the notification and the lock screen (sound only). */
-    fun setProgram(title: String?) {
-        val p = exo ?: return; val c = _state.value.channel ?: return
-        if (!_state.value.soundOnly) return
-        val item = p.currentMediaItem ?: return
-        val meta = metadata(c, title)
+    /** The programme on now, for the notification, the lock screen and a car's screen. */
+    fun setProgram(title: String?) { program = title; showTitles() }
+    private var program: String? = null
+
+    /** A car radio that shows only a few plain letters is connected: how it is to be used, and how many letters fit. Else null. (Set by the app.) */
+    var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
+    private var carRound: List<com.israeliradio.app.playback.CarStep> = emptyList(); private var carStep = 0; private var carJob: Job? = null
+    private fun showTitles() {
+        val c = _state.value.channel ?: return; if (web.on || exo == null) return
+        val real = metadata(c, program); val car = carLetters()
+        if (car == null) { carJob?.cancel(); carJob = null; carRound = emptyList(); putTitles(c, real); return }
+        // The same round of lines as for a song: the programme in parts that fit, then the channel.
+        val name = com.israeliradio.app.playback.Latin.of(c.displayName(false)); val on = program?.let(com.israeliradio.app.playback.Latin::of)?.ifEmpty { null }
+        val round = com.israeliradio.app.playback.CarLine.round(car.first, car.second, on ?: name, if (on != null) name else null, null, null, null)
+        if (round.isEmpty() || round == carRound && carJob?.isActive == true) return
+        carRound = round; carStep = 0; carJob?.cancel()
+        carJob = scope.launch { while (true) {
+            val s = round[carStep]; putTitles(c, real.buildUpon().setTitle(s.text).setArtist(name).setDisplayTitle(real.title).setSubtitle(real.artist).build())
+            if (round.size < 2) break; delay(s.ms); if (!_state.value.wantsToPlay || carLetters() == null) break
+            carStep = (carStep + 1) % round.size
+        } }
+    }
+    private fun putTitles(c: TvChannel, meta: MediaMetadata) {
+        val p = exo ?: return; val item = p.currentMediaItem ?: return
         if (item.mediaId == c.id && item.mediaMetadata != meta) p.replaceMediaItem(p.currentMediaItemIndex, item.buildUpon().setMediaMetadata(meta).build())
     }
 
@@ -235,7 +262,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     private fun build(): ExoPlayer {
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 30_000, 1_500, 4_000).setPrioritizeTimeOverSizeThresholds(false).build()
-        val p = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+        val p = ExoPlayer.Builder(context, object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { LateSink(it) }
+        }.setEnableDecoderFallback(true))
             .setLoadControl(load).setBandwidthMeter(meter)
             // By itself the player waits for ten seconds in store before a sharper picture, and shows the soft one to its end: up to a minute.
             // So it doesn't wait (a picture is only chosen when it needs less than 7/10 of the connection), and the store is half a minute.

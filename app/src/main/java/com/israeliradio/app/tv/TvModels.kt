@@ -85,6 +85,10 @@ data class TvList(
     val guides: List<String> = emptyList(),
     /** Guide links taken over from lists that were removed: a new copy of this list doesn't have them. */
     val kept: List<String> = emptyList(),
+    /** A locked list: what opens its next copy ([ListLock.keyOf]). */
+    val lock: String? = null,
+    /** What its text was ([M3uReader.hash]): the same again is nothing new. */
+    val print: String? = null,
 ) {
     override fun toString() = "TvList(${channels.size})"
 }
@@ -125,6 +129,8 @@ data class ChannelMemory(
     val country: String? = null,
     val category: String? = null,
     val language: String? = null,
+    /** How much later its sound comes, in milliseconds ([SoundSync]). */
+    val delay: Int? = null,
 )
 
 /** The languages and kinds of channels to show. Empty: everything. */
@@ -180,6 +186,9 @@ data class TvPrefs(
     val keepLists: Boolean? = null,
     /** How many lists there were: Android's backup brings this back even when it hasn't the lists themselves. */
     val listCount: Int = 0,
+    /** Lists from a link are looked at once a day, and a newer copy takes the place of the old one. */
+    val listsByThemselves: Boolean = true,
+    val listsLookedAt: Long = 0,
 ) {
     /** The order in use: an order made by hand before there was a choice stays. */
     val sorting: TvSort get() = sort ?: if (order.isNotEmpty()) TvSort.OWN else TvSort.NUMBER

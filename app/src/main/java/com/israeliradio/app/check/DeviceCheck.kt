@@ -369,6 +369,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 start > 12_000 -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_fmt, start / 1000), details, true)
                 slow -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_slow_net), details, true)
                 best != null && soft() -> Found(Verdict.PROBLEM, Say(R.string.ck_tv_soft_fmt, st().videoHeight, best), details, true)
+                // (A web page counts no pictures; its own player says whether it goes on, and stops were counted above.)
+                st().web != null -> fine(details, true)
                 fps == null -> Found(Verdict.UNSURE, Say(R.string.ck_tv_unsure), details, true)
                 else -> fine(details, true)
             }
@@ -392,8 +394,8 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
                 p(home, expect = R.string.tab_settings), p(home, R.string.search_word, expect = R.string.search_every), p(R.string.tab_radio, expect = R.string.countries), p(R.string.tab_radio, R.string.tab_guide, title = Say(R.string.ck_radio_guide)),
                 if (tvOn) p(R.string.tab_tv, expect = R.string.tab_tv) else null,
                 if (tvOn && c.tvChannels.channels.value.isNotEmpty()) p(R.string.tab_tv, R.string.tab_guide, title = Say(R.string.tv_guide)) else null,
-                p(media, expect = R.string.my_files), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.saved_songs, shot = !ownFiles), p(media, R.string.my_listening, shot = !ownFiles), p(media, R.string.followed_artists),
-                p(home, set, expect = R.string.set_player), p(home, set, R.string.set_player), p(home, set, R.string.set_player, R.string.pictures_layout, title = Say(R.string.pictures_title)), p(home, set, R.string.set_look, expect = R.string.set_home), p(home, set, R.string.set_look, R.string.set_home), p(home, set, R.string.set_car), p(home, set, R.string.set_backup, expect = R.string.backup_save),
+                p(media, expect = R.string.my_files), p(media, R.string.my_files, shot = false), p(media, R.string.recordings, shot = false), p(media, R.string.my_songs, shot = !ownFiles), p(media, R.string.my_songs, R.string.songs_heard_short, title = Say(R.string.my_listening), shot = !ownFiles), p(media, R.string.my_songs, R.string.songs_artists_short, title = Say(R.string.followed_artists)),
+                p(home, set, expect = R.string.set_player), p(home, set, R.string.set_player), p(home, set, R.string.set_player, R.string.player_look), p(home, set, R.string.set_look, expect = R.string.set_home), p(home, set, R.string.set_look, R.string.set_home), p(home, set, R.string.set_car), p(home, set, R.string.set_backup, expect = R.string.backup_save), p(home, set, R.string.set_backup, R.string.help_wrong, expect = R.string.ck_title), p(home, set, R.string.set_backup, R.string.about_onair),
                 p(home, set, tvSet, title = Say(R.string.tv_settings), expect = R.string.channel_lists), if (any) p(home, set, tvSet, R.string.watching) else null, if (any) p(home, set, tvSet, R.string.arrange_channels) else null,
                 // (Names of your files, lists and guides are on these: they are opened, and no picture is taken.)
                 p(home, set, tvSet, R.string.channel_lists, shot = false),
@@ -408,7 +410,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         }
         private fun playerPages(): List<Page> = if (stations.isEmpty()) emptyList() else if (c.isTvBox) listOf(Page(Say(R.string.ck_player), emptyList(), R.string.ptab_song, inPlayer = true)) else listOf(
             Page(Say(R.string.ck_player), emptyList(), R.string.ptab_song, inPlayer = true), Page(Say(R.string.lyrics), listOf(R.string.lyrics), inPlayer = true),
-            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.player_options), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.pictures_title), listOf(R.string.player_options, R.string.pictures_title), R.string.pic_row, inPlayer = true, sheet = true),
+            Page(Say(R.string.ck_more), listOf(R.string.ptab_song, R.string.player_options), R.string.eq_title, inPlayer = true, sheet = true), Page(Say(R.string.player_look), listOf(R.string.player_options, R.string.player_look), R.string.pic_row, inPlayer = true, sheet = true),
             Page(Say(R.string.eq_title), listOf(R.string.player_options, R.string.eq_title), R.string.eq_desc, inPlayer = true, sheet = true), Page(Say(R.string.info_title), listOf(R.string.player_options, R.string.info_title), R.string.tap_line, inPlayer = true, sheet = true),
         )
 

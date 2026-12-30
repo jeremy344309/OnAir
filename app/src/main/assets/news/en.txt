@@ -7,6 +7,13 @@
 - One menu for a channel, with a page of its own for changing it.
 - Fewer double buttons, and rows without a choice are gone.
 - A newer version is announced as soon as the app opens, with what it brings.
+- The channel check goes on while you watch or listen, asks busy services more slowly, and can check one list only.
+- A channel list can be locked with a password and put online. Every device then takes new copies of it by itself.
+- Back always leads to the page you came from, on Windows also with Esc and the mouse's side button.
+- Fewer rows and shorter texts: My songs, Player look, and one place for help. The small "i" explains a setting.
+- Windows: "Test this computer" goes through the whole app, and large TV guides are read.
+- Sound and picture can be moved against each other for a channel, under Stream details.
+- The car shows the TV programme and the channel.
 - This list.
 # 2.10.0 2026-12-29
 - OnAir for Windows 10 and 11: radio, TV, search, map, lyrics, karaoke, recording and your own music.

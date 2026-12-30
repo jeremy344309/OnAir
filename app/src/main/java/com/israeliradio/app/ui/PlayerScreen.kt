@@ -383,7 +383,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.under(
 @Composable
 private fun MainImage(song: SongInfo?, station: Station, size: Dp, onPicture: () -> Unit) {
     val label = stringResource(R.string.see_cover)
-    Box(Modifier.size(size).clip(RoundedCornerShape(if (size < 140.dp) 20.dp else 28.dp)).then(if (song?.artworkUrl != null && !LocalBox.current) Modifier.clickable(onClickLabel = label, role = Role.Image, onClick = onPicture) else Modifier)) { SongArt(song, station, size, corner = 0.dp) }
+    Box(Modifier.size(size).clip(RoundedCornerShape(if (size < 140.dp) 20.dp else 28.dp)).then(if (song?.artworkUrl != null && !LocalBox.current) Modifier.semantics { contentDescription = label }.clickable(onClickLabel = label, role = Role.Image, onClick = onPicture) else Modifier)) { SongArt(song, station, size, corner = 0.dp) }
 }
 
 /** On a TV: under the title. */
@@ -780,21 +780,18 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
     var page by remember { mutableStateOf("") }
     val quality by vm.quality.collectAsStateWithLifecycle()
     val streamInfo by vm.streamInfo.collectAsStateWithLifecycle()
-    val viz by vm.visualizer.collectAsStateWithLifecycle()
     val isFile = station.kind == LocalFiles.KIND
     when (page) {
         "eq" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { EqualizerPanel(vm) }; return }
-        "pictures" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { PicturesInPlayer(vm) } }; return }
+        "look" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Text(stringResource(R.string.player_look), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)); PlayerLook(vm) }; return }
         "queue" -> { QueueSheet(vm, player, onClose); return }
         "info" -> { StationInfoSheet(station, streamInfo, now, player.playing, onClose); return }
         "quality" -> { ChoiceDialog(stringResource(R.string.quality_title), qualityOptions(), quality, onClose, stringResource(R.string.quality_note)) { vm.setQuality(it) }; return }
-        "viz" -> { ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { VizChooser(vm) }; return }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsGroup(stringResource(R.string.menu_look)) {
-                SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
-                SettingsRow(stringResource(R.string.viz_title), stringResource(viz.label), R.drawable.ic_graphic_eq) { page = "viz" }
+                SettingsRow(stringResource(R.string.player_look), playerLookNow(vm), R.drawable.sym_photo_library) { page = "look" }
                 // (On a phone a tap on the cover does it; a remote can't get there.)
                 if (LocalBox.current && song?.artworkUrl != null) SettingsRow(stringResource(R.string.see_cover), null, R.drawable.sym_photo_library) { onClose(); onPicture() }
             }

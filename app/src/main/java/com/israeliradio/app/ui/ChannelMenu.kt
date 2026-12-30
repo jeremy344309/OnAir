@@ -51,7 +51,8 @@ internal fun ChannelMenu(channel: TvChannel, inFavorites: Boolean = false, watch
         "size" -> { ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), (st ?: return).size, back, stringResource(R.string.size_note)) { tv.setSize(it) }; return }
         "quality" -> { ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st ?: return), st.chosenHeight, back, stringResource(R.string.height_note)) { tv.setHeight(it) }; return }
         "source" -> { ChoiceDialog(stringResource(R.string.link_choice), sourceOptions(st ?: return), st.source, back, stringResource(R.string.source_note)) { tv.useSource(it) }; return }
-        "details" -> { val info by tv.info.collectAsStateWithLifecycle(); TvSheet(back) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { Text(stringResource(R.string.stream_info), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, top = 8.dp)); TvInfoPanel(info, st?.soundOnly == true) } }; return }
+        "details" -> { val info by tv.info.collectAsStateWithLifecycle(); TvSheet(back) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { Text(stringResource(R.string.stream_info), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, top = 8.dp)); TvInfoPanel(info, st?.soundOnly == true); if (web == null && st?.soundOnly == false) SettingsRow(stringResource(R.string.sync_title), syncText(tv.sync.of(ch.id)), R.drawable.sym_volume_up, chevron = true) { page = "sync" } } }; return }
+        "sync" -> { SoundSyncPage(ch) { page = if (onInfo != null) "edit" else "details" }; return }
         "edit" -> { EditChannel(ch, inFavorites, watched = st != null, onDone = if (st != null) back else onClose, onBack = back) { page = it }; return }
         "guide" -> { GuidePicker(ch, toEdit); return }
         "place" -> { PlaceSheet(ch, toEdit); return }
@@ -95,6 +96,8 @@ private fun EditChannel(ch: TvChannel, inFavorites: Boolean, watched: Boolean, o
         val dead = ch.sources.isNotEmpty() && ch.sources.all { repo.links[it]?.ok == false }
         // (The check stops the channel, and with it this menu; and a web page can only be tried by opening it.)
         if (!watched && ch.sources.any { it.web == null }) SettingsRow(stringResource(R.string.check_this), if (dead) stringResource(R.string.source_dead) else stringResource(R.string.check_this_desc), R.drawable.sym_check) { open("check") }
+        // (On a TV box the details stand beside the picture and hold no buttons: there it is here.)
+        if (watched && LocalBox.current && ch.sources.any { it.web == null }) SettingsRow(stringResource(R.string.sync_title), syncText(c.tv.sync.of(ch.id)), R.drawable.sym_volume_up) { open("sync") }
         // (The order of the channels is moved by hand only when it is your own.)
         if (prefs.sorting == TvSort.OWN) MoveRows(ch, false)
         if (!inFavorites) SettingsRow(stringResource(R.string.move_to_place), stringResource(if (prefs.sorting == TvSort.OWN) R.string.move_to_place_note else R.string.move_own_note), R.drawable.ic_swap_vert) { open("to") }

@@ -134,10 +134,10 @@ internal fun HistoryRow(e: HistoryEntry, station: Station?, he: Boolean, saved: 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> Unit) {
+fun SavedSongsScreen(vm: PlayerViewModel, saved: List<SavedSong>, onBack: () -> Unit, title: String = stringResource(R.string.saved_songs), /** below the bar */ under: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(stringResource(R.string.saved_songs), onBack)
+        OnAirTopBar(title, onBack); under()
         if (saved.isEmpty()) {
             MessageBox(stringResource(R.string.saved_empty)); return@Column
         }

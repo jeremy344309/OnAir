@@ -75,18 +75,16 @@ fun SettingsScreen(
 ) {
     var page by rememberSaveable { mutableStateOf("") }
     // Pages one level further down lead back to the page they are on.
-    val up = mapOf("terms" to "data", "diag" to "data", "about" to "data", "pictures" to "player", "viz" to "player", "home" to "look")
+    val up = mapOf("diag" to "data", "about" to "data", "plook" to "player", "plook:viz" to "player", "home" to "look")
     // (Found by the search: back leads to the search.)
     var fromSearch by rememberSaveable { mutableStateOf("") }; val word = rememberSaveable { mutableStateOf("") }
     fun back() { if (page == fromSearch) { fromSearch = ""; page = "search" } else page = up[page].orEmpty(); if (page.isEmpty()) fromSearch = "" }
-    BackHandler { if (page.isEmpty()) onBack() else back() }
+    BackHandler { if (page.isEmpty()) onBack() else { if (page == "search") word.value = ""; back() } }
     val open: (String) -> Unit = { page = it }
     @Composable fun Page(title: Int, reading: Boolean = false, content: @Composable () -> Unit) = SubPage(stringResource(title), ::back, reading, content)
     when (page) {
-        "player" -> Page(R.string.set_player) { SoundSettings(vm, quality, levelerOn); PlayerSettings(vm, songLanguage, songId, visualizer, peoplePhotos, open) }
-        // (A list of its own that scrolls: only what is in sight moves.)
-        "viz" -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.viz_title), ::back); VizChooser(vm, title = false) }
-        "pictures" -> Page(R.string.pictures_title) { PicturesInPlayer(vm, title = false) }
+        "player" -> Page(R.string.set_player) { SoundSettings(vm, quality, levelerOn); PlayerSettings(vm, songLanguage, songId, open) }
+        "plook", "plook:viz" -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.player_look), ::back); PlayerLook(vm, moving = page == "plook:viz") }
         "look" -> Page(if (isBox) R.string.language_title else R.string.set_look) {
             LanguageRow(vm)
             if (!isBox) { SettingsGroup(null) { SettingsRow(stringResource(R.string.set_home), stringResource(R.string.set_home_about), R.drawable.ic_home, chevron = true) { open("home") } }; Spacer(Modifier.height(Spacing.l)); ThemePage(vm) }
@@ -95,9 +93,8 @@ fun SettingsScreen(
         "car" -> Page(R.string.set_car) { CarPage(vm) }
         "computer" -> Page(R.string.set_computer) { ComputerPage() }
         "data" -> Page(R.string.set_backup) { DataPage(vm); HelpGroup(vm, open) }
-        "diag" -> Page(R.string.diag_send) { DiagnosticsPage(vm) }
-        "terms" -> Page(R.string.terms_title, true) { AllTerms() }
-        "about" -> Page(R.string.about_onair, true) { AboutPage() }
+        "diag" -> Page(R.string.help_wrong) { val check = androidx.compose.ui.platform.LocalContext.current.container.deviceCheck; SettingsGroup(null) { SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true } }; Spacer(Modifier.height(Spacing.l)); DiagnosticsPage(vm) }
+        "about" -> Page(R.string.about_onair, true) { AboutPage(); Spacer(Modifier.height(Spacing.l)); SettingsNote(stringResource(R.string.terms_title)); AllTerms() }
         "news" -> Page(R.string.news_all, true) { NewsPage() }
         "search" -> SettingsSearch(isBox, word, { word.value = ""; back() }) { fromSearch = it; open(it) }
         // (TV has pages of its own; the gear in the TV tab opens the same ones.)
@@ -151,9 +148,9 @@ private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, LANG }
 
 /** Pictures, songs, and the player's window. */
 @Composable
-private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, songId: SongIdMode, visualizer: VisualizerStyle, peoplePhotos: Boolean, open: (String) -> Unit) {
+private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, songId: SongIdMode, open: (String) -> Unit) {
     var ask by remember { mutableStateOf<Ask?>(null) }
-    val layout by vm.playerLayout.collectAsStateWithLifecycle(); val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
+    val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
     val insights by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val lyricsLookup by vm.lyricsLookup.collectAsStateWithLifecycle()
     val songIds = listOf(
         ChoiceOption(SongIdMode.AUTO, stringResource(R.string.song_id_auto), stringResource(R.string.song_id_auto_desc), stringResource(R.string.song_id_best)),
@@ -166,9 +163,6 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
         ChoiceOption(SongLanguage.HEBREW, stringResource(R.string.language_he), stringResource(R.string.song_lang_always)),
         ChoiceOption(SongLanguage.ENGLISH, stringResource(R.string.language_en), stringResource(R.string.song_lang_always)),
     )
-    SettingsGroup(stringResource(R.string.set_pictures)) {
-        SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (!peoplePhotos || layout == PlayerLayout.LARGE) PlayerLayout.LARGE.label else if (LocalBox.current) R.string.pic_box_people else layout.label)) { open("pictures") }
-    }
     SettingsGroup(stringResource(R.string.set_songs)) {
         SettingsValue(stringResource(R.string.song_id_title), songIds.first { it.value == songId }.label) { ask = Ask.SONG_ID }
         SettingsValue(stringResource(R.string.song_lang_short), languages.first { it.value == songLanguage }.label) { ask = Ask.SONG_LANG }
@@ -186,7 +180,7 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
         ) { on -> if (unavailable && music.unavailableReason != "low_memory") { vm.retryMusic(); vm.setMusicInsights(true) } else vm.setMusicInsights(on) }
     }
     SettingsGroup(stringResource(R.string.set_player_window)) {
-        SettingsValue(stringResource(R.string.viz_title), stringResource(visualizer.label)) { open("viz") }
+        SettingsRow(stringResource(R.string.player_look), playerLookNow(vm), null, chevron = true) { open("plook") }
         SettingsSwitch(stringResource(R.string.open_player_short), stringResource(R.string.open_player_desc), null, openPlayer, best = true, tip = R.string.tip_open_player) { vm.setOpenPlayer(it) }
     }
     when (ask) {
@@ -235,11 +229,8 @@ private fun LanguageRow(vm: PlayerViewModel) {
 private fun HelpGroup(vm: PlayerViewModel, open: (String) -> Unit) {
     SettingsGroup(stringResource(R.string.set_help)) {
         UpdatesRow(vm)
-        val check = androidx.compose.ui.platform.LocalContext.current.container.deviceCheck
-        if (!Here.COMPUTER) SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true }
-        SettingsRow(stringResource(R.string.diag_send), stringResource(R.string.diagnostics_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
-        SettingsRow(stringResource(R.string.terms_title), stringResource(R.string.terms_desc), R.drawable.ic_info, chevron = true) { open("terms") }
-        SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME), R.drawable.sym_info, chevron = true) { open("about") }
+        SettingsRow(stringResource(R.string.help_wrong), stringResource(R.string.help_wrong_desc), R.drawable.sym_bug_report, chevron = true) { open("diag") }
+        SettingsRow(stringResource(R.string.about_onair), stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME) + ". " + stringResource(R.string.about_with_terms), R.drawable.sym_info, chevron = true) { open("about") }
     }
 }
 
@@ -253,18 +244,20 @@ private val FINDABLE = listOf(
     Findable(R.string.eq_title, "player", R.string.set_player, "sound bass treble preset צליל בס טרבל"),
     Findable(R.string.leveler_short, "player", R.string.set_player, "sound volume normalize loud quiet צליל ווליום עוצמה חזק חלש"),
     Findable(R.string.stop_after_pause, "player", R.string.set_player, "battery idle close timer סוללה סגירה טיימר", "pb"),
-    Findable(R.string.pictures_title, "pictures", R.string.set_player, "layout cover people faces row tiles arrangement תמונות עטיפה פריסה סידור אנשים שורה אריחים"),
-    Findable(R.string.photos_short, "pictures", R.string.pictures_title, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
-    Findable(R.string.years_short, "pictures", R.string.pictures_title, "age born birth died גיל לידה פטירה"),
+    Findable(R.string.pictures_title, "plook", R.string.set_player, "layout cover people faces row tiles arrangement תמונות עטיפה פריסה סידור אנשים שורה אריחים"),
+    Findable(R.string.photos_short, "plook", R.string.player_look, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
+    Findable(R.string.years_short, "plook", R.string.player_look, "age born birth died גיל לידה פטירה"),
     Findable(R.string.song_id_title, "player", R.string.set_player, "shazam recognise recognize what song שאזאם זיהוי איזה שיר"),
     Findable(R.string.song_lang_short, "player", R.string.set_player, "hebrew english names עברית אנגלית שמות"),
     Findable(R.string.lyrics_lookup, "player", R.string.set_player, "words text karaoke מילים טקסט"),
     Findable(R.string.music_insights_title, "player", R.string.set_player, "analysis mood key tempo bpm instruments ניתוח קצב סולם כלים אווירה"),
-    Findable(R.string.viz_title, "viz", R.string.set_player, "visualizer bars ring wheel needles meter piano kaleidoscope mountains tunnel bicycle runner plane motorcycle light scope animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
+    Findable(R.string.viz_title, "plook:viz", R.string.set_player, "visualizer bars ring wheel needles meter piano kaleidoscope mountains tunnel bicycle runner plane motorcycle light scope animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
     Findable(R.string.open_player_short, "player", R.string.set_player, "full screen automatically מסך מלא אוטומטי"),
     Findable(R.string.channel_lists, "tv:lists", R.string.tab_tv, "settings m3u m3u8 playlist add link file import google drive dropbox update remove undo הגדרות רשימה הוספה קישור קובץ ייבוא דרייב עדכון הסרה"),
     Findable(R.string.doubles_title, "tv:doubles", R.string.tab_tv, "double duplicate several twice backup links sources כפולים כפילויות גיבוי קישורים מקורות"),
     Findable(R.string.show_backups, "tv:doubles", R.string.tab_tv, "spare links hidden גיבוי קישורים"),
+    Findable(R.string.lock_list, "tv:lists", R.string.tab_tv, "password lock protect private online drive סיסמה נעילה פרטי ברשת", "pc"),
+    Findable(R.string.lists_themselves, "tv:lists", R.string.tab_tv, "automatic update list newer אוטומטי עדכון רשימה"),
     Findable(R.string.arrange_channels, "tv:order", R.string.tab_tv, "sort order hide hidden show number name own מיון סדר הסתרה הצגה מספר שם"),
     Findable(R.string.group_names, "tv:names", R.string.tab_tv, "category rename קטגוריה שינוי שם"),
     Findable(R.string.tv_guide, "tv:guide", R.string.tab_tv, "epg xmltv schedule programmes שידורים תוכניות לוח"),
@@ -296,9 +289,9 @@ private val FINDABLE = listOf(
     Findable(R.string.reset_favorites_short, "data", R.string.set_backup, "favorites delete start over מועדפים מחיקה"),
     Findable(R.string.updates_row, "data", R.string.set_backup, "version new download help גרסה חדשה הורדה עזרה"),
     Findable(R.string.news_all, "news", R.string.tab_settings, "what new changed changes versions release notes מה חדש שינויים גרסאות"),
-    Findable(R.string.ck_title, "data", R.string.set_backup, "test check device problem report screenshots בדיקה מכשיר תקלה דוח צילומי מסך", "pb"),
+    Findable(R.string.ck_title, "diag", R.string.set_backup, "test check device problem report screenshots בדיקה מכשיר תקלה דוח צילומי מסך"),
     Findable(R.string.diag_send, "diag", R.string.set_backup, "problem bug log diagnostics help תקלה בעיה דוח עזרה"),
-    Findable(R.string.terms_title, "terms", R.string.set_backup, "bitrate buffer hls codec resolution מונחים הסבר"),
+    Findable(R.string.terms_title, "about", R.string.set_backup, "bitrate buffer hls codec resolution מונחים הסבר"),
     Findable(R.string.about_onair, "about", R.string.set_backup, "credits sources license קרדיטים מקורות"),
 )
 

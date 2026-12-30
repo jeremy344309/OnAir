@@ -99,10 +99,14 @@ object Diag {
     /** Records how a request to [host] went (called for every request the app makes). */
     fun source(host: String, ok: Boolean, why: String = "") {
         if (!enabled || sources.size > 200 && !sources.containsKey(host)) return
+        // (The app itself didn't want it any more, a picture that left the screen for example: no word about the website.)
+        if (!ok && GIVEN_UP.any { it in why }) return
         val s = sources.getOrPut(host) { SourceState() }
         val now = System.currentTimeMillis()
         if (ok) s.okAt = now else { s.failAt = now; s.failWhy = why.take(80); s.fails++ }
     }
+
+    private val GIVEN_UP = listOf("Canceled", "was reset: CANCEL", "Socket closed")
 
     private fun sourcesText(): String {
         if (sources.isEmpty()) return "(none yet)"
@@ -184,7 +188,7 @@ object Diag {
         val out = File(dir, "OnAir-report-$stamp.txt")
         out.bufferedWriter().use { w ->
             w.appendLine("OnAir diagnostic report")
-            w.appendLine("App ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            w.appendLine("App ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " + if (Here.COMPUTER) Build.VERSION.RELEASE else "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             w.appendLine("Created ${LocalDateTime.now()} · time zone ${ZoneId.systemDefault()}")
             w.appendLine()
             w.appendLine("== Channels and stations played (the last summary of each, newest first)")
@@ -194,14 +198,14 @@ object Diag {
             w.appendLine()
             w.appendLine("== Websites and services (since the app started)")
             w.appendLine(clean(sourcesText())); w.appendLine()
-            w.appendLine("== Recent app exits (from Android)")
-            w.appendLine(clean(exitReasons(context))); w.appendLine()
+            if (!Here.COMPUTER) { w.appendLine("== Recent app exits (from Android)"); w.appendLine(clean(exitReasons(context))); w.appendLine() }
             w.appendLine("== Crashes recorded by the app")
             w.appendLine(if (crashFile.exists()) clean(crashFile.readText().takeLast(60_000)) else "(none)"); w.appendLine()
             w.appendLine("== What was played: TV, radio, sound (newest last)")
             w.appendLine(if (playFile.exists()) clean(playFile.readText()) else "(empty)"); w.appendLine()
             w.appendLine("== Log (newest last)")
             w.appendLine(if (file.exists()) clean(file.readText()) else "(empty — the log is off or new)"); w.appendLine()
+            if (Here.COMPUTER) return@use
             w.appendLine("== System log for this app (since it last started)")
             // (Android's own lines can hold whole links, and a link can hold a key: only the website stays.)
             w.appendLine(clean(logcat()))

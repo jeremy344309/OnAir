@@ -109,4 +109,8 @@
     <string name="tv_tab_off">TV is hidden from the bar at the side. Your lists and choices are all still here.</string>
     <string name="web_no_webview">This channel is a web page, and this computer has no browser part for it (Microsoft Edge WebView2, free from Microsoft).</string>
     <string name="web_crashed">The page was closed. It may be too heavy for this computer.</string>
+    <string name="ck_title">Test this computer</string>
+    <string name="ck_intro">The app plays a radio station and the TV channels you pick, then opens its pages one by one. Leave the app alone while it runs. Nothing it does is saved, and what was playing goes on afterwards.</string>
+    <string name="ck_not">It can\'t test the windows of Windows itself (choosing a file, the icon beside the clock), recording, or how the sound feels to your ear.</string>
+    <string name="ck_device">This computer</string>
 </resources>

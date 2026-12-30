@@ -119,8 +119,8 @@ fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolea
     Window(onCloseRequest = closing, state = state, visible = !mini && !away, title = name, icon = icon, onPreviewKeyEvent = { e -> keys(e, a, vm, acts) }, onKeyEvent = { e -> plainKeys(e, a, vm, acts, stack) }) {
         LaunchedEffect(Unit) { open.value = window; window.minimumSize = Dimension(760, 560); a.container.wake(); vm.onForeground(); FileDialogs.show = { k, n, done -> choose(window, k, n, done) }; a.container.updates.close = onClose; onReady(window, acts, vm) }
         LaunchedEffect(state.position, state.size) { a.container.tv.screenHeight = window.graphicsConfiguration.device.displayMode.height; android.provider.Settings.still = Windows.still() }
-        DropFiles(a, vm, acts)
-        CompositionLocalProvider(LocalBackStack provides stack) { Inside(a, vm, state) { Shell(vm, acts); if (asking) CloseQuestion(rec != null, { asking = false }) { keep -> asking = false; if (rec == null || tray == null) WinPrefs.setTray(keep); if (keep) away = true else onClose() } } }
+        DropFiles(a, vm, acts); MouseBack(); androidx.compose.runtime.SideEffect { a.container.deviceCheck.let { it.window = window; it.acts = acts; it.back = stack::back } }
+        CompositionLocalProvider(LocalBackStack provides stack) { Inside(a, vm, state) { com.israeliradio.app.ui.CheckHost(vm) { Shell(vm, acts) }; if (asking) CloseQuestion(rec != null, { asking = false }) { keep -> asking = false; if (rec == null || tray == null) WinPrefs.setTray(keep); if (keep) away = true else onClose() } } }
         if (full) FullWindow(a, vm, icon, window, acts, onGuide = { acts.go(Place.GUIDE) }, { e -> keys(e, a, vm, acts) }) { e, st -> plainKeys(e, a, vm, acts, st) }
     }
     if (mini) MiniWindow(a, vm, icon) { mini = false }
@@ -159,6 +159,15 @@ fun plainKeys(e: KeyEvent, a: RadioApp, vm: PlayerViewModel, acts: WindowActs, s
         Key.DirectionUp -> if (acts.full) { tv.volume += .05f; true } else false; Key.DirectionDown -> if (acts.full) { tv.volume -= .05f; true } else false
         else -> false
     }
+}
+/** The mouse's side button does what Esc does, wherever the pointer is: it closes what is on top, or leads to the page before. */
+@Composable
+private fun MouseBack() = androidx.compose.runtime.DisposableEffect(Unit) {
+    val l = java.awt.event.AWTEventListener { e -> if (e is java.awt.event.MouseEvent && e.id == java.awt.event.MouseEvent.MOUSE_PRESSED && e.button == 4) {
+        e.consume(); val on = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner ?: e.component
+        for (id in listOf(java.awt.event.KeyEvent.KEY_PRESSED, java.awt.event.KeyEvent.KEY_RELEASED)) java.awt.Toolkit.getDefaultToolkit().systemEventQueue.postEvent(java.awt.event.KeyEvent(on, id, System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_ESCAPE, java.awt.event.KeyEvent.CHAR_UNDEFINED))
+    } }
+    if (Windows.here) java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(l, java.awt.AWTEvent.MOUSE_EVENT_MASK); onDispose { java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(l) }
 }
 /** The field for writing that has the keys now. */
 @Volatile private var writer: Any? = null

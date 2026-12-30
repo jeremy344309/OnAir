@@ -39,6 +39,8 @@ enum class LibraryPage(val title: Int, val about: Int, val icon: Int) {
     SAVED(R.string.saved_songs, R.string.lib_saved, R.drawable.ic_heart_border), ARTISTS(R.string.followed_artists, R.string.lib_artists, R.drawable.sym_person),
     LISTENING(R.string.my_listening, R.string.lib_listening, R.drawable.ic_history), RECORDINGS(R.string.recordings, R.string.lib_recordings, R.drawable.ic_record),
     FILES(R.string.my_files, R.string.lib_files, R.drawable.sym_folder),
+    /** Saved songs, what you listened to and whom you follow, on one page. */
+    SONGS(R.string.my_songs, R.string.lib_songs, R.drawable.ic_heart_border),
     /** Not shown any more; the name stays for screens Android saved before the update. */
     PODCASTS(R.string.tab_media, R.string.lib_files, R.drawable.sym_folder),
 }
@@ -48,11 +50,13 @@ enum class LibraryPage(val title: Int, val about: Int, val icon: Int) {
 fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, state: androidx.compose.runtime.MutableState<LibraryPage?> = rememberSaveable { mutableStateOf(null) }) {
     var open by state
     // (Your files and recordings first: they are what this tab is for.)
-    val pages = listOf(LibraryPage.FILES, LibraryPage.RECORDINGS, LibraryPage.SAVED, LibraryPage.LISTENING, LibraryPage.ARTISTS)
+    val pages = listOf(LibraryPage.FILES, LibraryPage.RECORDINGS, LibraryPage.SONGS)
     val user by vm.user.collectAsStateWithLifecycle()
     // Each page keeps its place (open folder, search, open show) when you come back to it.
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    val page = open?.takeIf { it in pages }
+    val songs = listOf(LibraryPage.SAVED, LibraryPage.LISTENING, LibraryPage.ARTISTS)
+    var part by rememberSaveable { mutableStateOf(0) }
+    val page = open?.let { if (it in songs) LibraryPage.SONGS else it }?.takeIf { it in pages }
     val back = { open = null }
     if (page == null) {
         Column(Modifier.fillMaxSize()) {
@@ -66,9 +70,14 @@ fun LibraryScreen(vm: PlayerViewModel, player: PlayerUi, state: androidx.compose
     BackHandler(onBack = back)
     holder.SaveableStateProvider(page.name) {
         when (page) {
-            LibraryPage.SAVED -> SavedSongsScreen(vm, user.savedSongs, back)
-            LibraryPage.ARTISTS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); FollowedArtistsList(vm, user.artists, user.savedSongs) }
-            LibraryPage.LISTENING -> ListeningScreen(vm, back)
+            LibraryPage.SONGS, LibraryPage.SAVED, LibraryPage.ARTISTS, LibraryPage.LISTENING -> {
+                val switch: @Composable () -> Unit = { PillSwitch(listOf(stringResource(R.string.songs_saved_short), stringResource(R.string.songs_heard_short), stringResource(R.string.songs_artists_short)), part, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { part = it } }
+                holder.SaveableStateProvider("songs$part") { when (part) {
+                    0 -> SavedSongsScreen(vm, user.savedSongs, back, stringResource(R.string.my_songs), switch)
+                    1 -> ListeningScreen(vm, back, stringResource(R.string.my_songs), switch)
+                    else -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.my_songs), back); switch(); FollowedArtistsList(vm, user.artists, user.savedSongs) }
+                } }
+            }
             LibraryPage.RECORDINGS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); RecordingsList(vm, player) }
             LibraryPage.FILES, LibraryPage.PODCASTS -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(page.title), back); MyFilesScreen(vm, player) }
         }

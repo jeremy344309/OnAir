@@ -139,13 +139,14 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }; e.isPage = { tvTest.isPage(it) }
-        e.opening = { ch, source -> tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.CHANNEL_OPENED); tvThumbs.channelOpened(ch, source) }
+        e.opening = { ch, source -> tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id to it.source }.distinctUntilChanged().collectLatest { (id, source) -> if (id != null) { tvThumbs.channelOpened(e.state.value.channel, source) } else tvThumbs.channelClosed() } }
-        // Only the sound plays: the notification and the lock screen say what's on.
+        // The notification, the lock screen and a car's screen say what's on.
+        e.carLetters = { outputs.output.value.let { o -> if (o.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH && o.name != null && o.name in user.latinDevices.value) user.carLine.value to user.carLetters.value else null } }
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
-            e.state.map { it.channel?.id.takeIf { _ -> it.soundOnly } }.distinctUntilChanged().collectLatest { id ->
+            e.state.map { it.channel?.id.takeIf { _ -> it.web == null } }.distinctUntilChanged().collectLatest { id ->
                 while (id != null) {
                     val now = System.currentTimeMillis()
                     e.setProgram(runCatching { tvGuide.programs(now, now + 1, listOf(id))[id]?.firstOrNull()?.title }.getOrNull())
@@ -154,9 +155,12 @@ class AppContainer(context: Context) {
             }
         }
     } }
-    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) }, network = {
+    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) },
+        watched = { if (!tvEngine.isInitialized()) null else tv.state.value.let { s -> s.channel?.sources?.getOrNull(s.source)?.url.takeIf { s.wantsToPlay } } }, plays = { isRadioPlaying() || tvEngine.isInitialized() && tv.state.value.wantsToPlay }, network = {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
     }) }
+    /** Newer copies of lists from a link, once a day; not while a check goes through the lists, or while you look at one. */
+    suspend fun lookForNewerLists() = tvChannels.updateIfDue({ tvTest.state.value.running || tvChannels.looked.value != null || tvChannels.asking.value != null || deviceCheck.running })
     /** Small pictures of what is on. */
     val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running || com.israeliradio.app.data.Quiet.on } }
     /** "Test this device". */

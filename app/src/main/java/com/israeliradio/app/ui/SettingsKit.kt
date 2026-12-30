@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -106,14 +107,23 @@ fun SettingsValue(title: String, value: String, onClick: () -> Unit) {
 /** A row with a switch: the whole row toggles (one stop for TalkBack). */
 @Composable
 fun SettingsSwitch(title: String, summary: String? = null, icon: Int? = null, checked: Boolean, enabled: Boolean = true, /** which way is better for most people; null: a matter of taste */ best: Boolean? = null, /** when to do otherwise */ tip: Int? = null, onChange: (Boolean) -> Unit) {
+    // One line and the mark; the rest on a press of the "i". (A remote has nothing to press inside a row: there it all stands.)
+    val box = LocalBox.current; val (first, rest) = remember(summary) { firstSentence(summary) }
+    val more = listOfNotNull(rest, tip?.let { stringResource(it) }).joinToString(" ").ifEmpty { null }; var all by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(false) }
     PressRow(RowAct.Switch(checked) { onChange(!checked) }, enabled = enabled) {
         RowIcon(icon)
-        val said = listOfNotNull(best?.let { stringResource(if (it) R.string.best_on else R.string.best_off) }, tip?.let { stringResource(it) }).joinToString(" ").ifEmpty { null }
-        RowTexts(title, summary, Modifier.weight(1f), said = said)
-        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            RowTexts(title, if (box || all) summary else first, Modifier, said = if (box || all) tip?.let { stringResource(it) } else null)
+            if (best != null) Text(stringResource(if (best) R.string.best_on else R.string.best_off).trimEnd('.'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (more != null && !box) androidx.compose.material3.IconButton(onClick = { all = !all }) { Icon(painterResource(R.drawable.ic_info), stringResource(if (all) R.string.show_less else R.string.explain_fmt, title), Modifier.size(20.dp), tint = if (all) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+        else Spacer(Modifier.width(Spacing.m))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
+
+/** The first sentence, and what comes after it (null: nothing). */
+internal fun firstSentence(s: String?): Pair<String?, String?> { val i = s?.let { Regex("[.!?] +(?=\\S)").find(it) } ?: return s to null; return s.substring(0, i.range.first + 1) to s.substring(i.range.last + 1).trim().ifEmpty { null } }
 
 @Composable
 fun SettingsDivider() = HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.surface)

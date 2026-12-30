@@ -108,7 +108,7 @@ object ChannelLists {
     fun combined(a: ChannelMemory, b: ChannelMemory) = ChannelMemory(
         audio = a.audio ?: b.audio, subtitles = a.subtitles ?: b.subtitles, size = if (a.size != PictureSize.FIT) a.size else b.size,
         seenHeight = a.seenHeight ?: b.seenHeight, seenBy = b.seenBy + a.seenBy, sound = a.sound ?: b.sound, link = a.link ?: b.link,
-        guideId = a.guideId ?: b.guideId, country = a.country ?: b.country, category = a.category ?: b.category, language = a.language ?: b.language,
+        guideId = a.guideId ?: b.guideId, country = a.country ?: b.country, category = a.category ?: b.category, language = a.language ?: b.language, delay = a.delay ?: b.delay,
     )
 
     /**

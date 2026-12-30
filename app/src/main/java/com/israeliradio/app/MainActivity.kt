@@ -120,6 +120,8 @@ class MainActivity : AppCompatActivity() {
         container.tvChannels.shownIn(resources.configuration.locales[0].language.let { it == "he" || it == "iw" })
         vm.onForeground()
         container.tv.onForeground()
+        // (After the first screen: once a day, newer copies of lists from a link.)
+        lifecycleScope.launch { kotlinx.coroutines.delay(6_000); runCatching { container.lookForNewerLists() } }
     }
 
     override fun onStop() {

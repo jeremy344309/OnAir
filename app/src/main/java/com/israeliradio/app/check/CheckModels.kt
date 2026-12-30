@@ -64,7 +64,7 @@ object CheckReport {
         appendLine("Started ${java.time.Instant.ofEpochMilli(run.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().withNano(0)} · ${if (run.full) "full" else "quick"} test · ${run.seconds} s")
         appendLine("Fine ${run.count(Verdict.OK)} · problems ${run.count(Verdict.PROBLEM)} · can't tell ${run.count(Verdict.UNSURE)} · skipped ${run.count(Verdict.SKIPPED)}")
         run.stoppedEn?.let { appendLine("Ended early: $it") }
-        appendLine("Not tested: Android's own windows (notification, lock screen, permission questions), the car's screen, recording, and how the sound feels to the ear.")
+        appendLine(if (com.israeliradio.app.Here.COMPUTER) "Not tested: the windows of Windows itself (choosing a file, the icon beside the clock), recording, and how the sound feels to the ear." else "Not tested: Android's own windows (notification, lock screen, permission questions), the car's screen, recording, and how the sound feels to the ear.")
         appendLine("A TV picture can be black in a screenshot; whether it moved was measured.")
         for (v in listOf(Verdict.PROBLEM, Verdict.UNSURE)) if (run.count(v) > 0) { appendLine(); appendLine(if (v == Verdict.PROBLEM) "== Problems" else "== Can't tell"); for (r in run.results) if (r.verdict == v) appendLine(line(r)) }
         appendLine(); appendLine("== Every step"); for (r in run.results) appendLine(mark.getValue(r.verdict) + line(r))
