@@ -182,7 +182,7 @@ class Build2110TvTest {
     @Test fun townsWithTheSameNameStayApart() {
         fun c(i: Int, group: String, id: String? = null) = TvChannel("c$i", null, "Local", id, null, group, listOf(TvSource("https://h$i.example.org/a.m3u8")), category = group)
         fun n(vararg c: TvChannel) = Joined.of(listOf(TvList("A", "A", null, 1, c.toList(), emptyList()))).channels.size
-        assertEquals(2, n(c(1, "Bay"), c(2, "Hill"))); assertEquals(1, n(c(1, "Bay", "l.il"), c(2, "Hill", "l.il"))); assertEquals(1, n(c(1, "News"), c(2, "Movies")))
+        assertEquals(2, n(c(1, "Bay"), c(2, "Hill"))); assertEquals(1, n(c(1, "Bay", "l.il"), c(2, "Hill", "l.il"))); assertEquals(1, n(c(1, "news"), c(2, "movies")))
     }
     @Test fun aLongNameTakesNoTime() {
         val t = System.nanoTime(); Joined.shortName("Harbor (" + "HD ".repeat(20_000) + "x"); Joined.shortName("a" + " -".repeat(40_000)); assertTrue((System.nanoTime() - t) / 1_000_000 < 1_500)
