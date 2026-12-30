@@ -55,6 +55,10 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
     fun focus() { val b = w.bounds; ui { w.toFront() }; robot.mouseMove(b.x + b.width / 2, b.y + 14); robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(150); if (!ui { w.isFocused }) say("(the window has no keys)") }
     fun esc() { robot.keyPress(java.awt.event.KeyEvent.VK_ESCAPE); robot.keyRelease(java.awt.event.KeyEvent.VK_ESCAPE); Thread.sleep(250) }
     fun type(t: String) { for (c in t) { val k = java.awt.event.KeyEvent.getExtendedKeyCodeForChar(c.code); robot.keyPress(k); robot.keyRelease(k); Thread.sleep(40) } }
+    /** The button at the side of the mouse, over the middle of the window. */
+    fun sideButton() { val b = w.bounds; robot.mouseMove(b.x + b.width / 2, b.y + b.height / 2); val m = java.awt.event.InputEvent.getMaskForButton(4); robot.mousePress(m); robot.mouseRelease(m); Thread.sleep(500) }
+    fun at(): Place = ui { acts().place.value }
+    fun save(f: File, name: String) { if (f.exists()) f.copyTo(File(out, "%02d-%s".format(++n, name)), overwrite = true) }
     fun full(on: Boolean) { ui { acts().setFull(on) }; Thread.sleep(1_200) }
     fun mini() { ui { acts().mini() }; Thread.sleep(1_500) }
     fun other(): java.awt.Window? = java.awt.Window.getWindows().firstOrNull { it !== w && it.isVisible && it is ComposeWindow }

@@ -26,6 +26,8 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
     @Volatile var pace = 350L
     @Volatile var silent = false
     @Volatile var asked = 0
+    /** What lies at /locked.m3u now. */
+    @Volatile var locked = ""
     /** Every address that was asked for, without what follows a question mark. */
     val paths: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     private val began = System.currentTimeMillis()
@@ -38,6 +40,7 @@ class TestTv(private val sound: ByteArray = ByteArray(0)) {
         val path = line.split(' ').getOrNull(1)?.substringBefore('?') ?: return
         asked++; paths += path
         when {
+            path == "/locked.m3u" -> send(s, "application/octet-stream", locked.toByteArray())
             path == "/new.m3u" -> send(s, "audio/x-mpegurl", list(true).toByteArray())
             path == "/page.m3u8" -> send(s, "text/html", "<!DOCTYPE html><html><body>Please sign in</body></html>".toByteArray())
             path == "/moved.m3u8" -> s.getOutputStream().write("HTTP/1.1 302 Found\r\nLocation: /deep/index.m3u8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())

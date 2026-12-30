@@ -137,14 +137,14 @@ class Build230DeviceTest {
         fun go(id: Int): Boolean = s.tap(r(id))
         go(R.string.tab_home); delay(700); if (s.find(r(R.string.edit_word), 1_000) != null) { go(R.string.edit_word); delay(800); shot("edit_favorites"); s.back() }
         go(R.string.tab_radio); delay(900); shot("radio"); if (s.reach(r(R.string.countries))) { go(R.string.see_all); delay(1_500); shot("countries"); s.back() }
-        go(R.string.tab_media); delay(700); shot("media"); for (p in listOf(R.string.my_files, R.string.recordings, R.string.saved_songs, R.string.my_listening, R.string.followed_artists)) { go(p); delay(1_000); shot("media_" + ctx.resources.getResourceEntryName(p)); s.back() }
+        go(R.string.tab_media); delay(700); shot("media"); for (p in listOf(R.string.my_files, R.string.recordings, R.string.my_songs)) { go(p); delay(1_000); shot("media_" + ctx.resources.getResourceEntryName(p)); s.back() }
         // The player's other pages and sheets.
         bar(r(R.string.pause), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(3_500)
         go(R.string.lyrics); delay(1_500); shot("lyrics"); go(R.string.ptab_insights); delay(1_500); shot("insights"); go(R.string.ptab_song); delay(600)
-        for (p in listOf(R.string.eq_title, R.string.quality_title, R.string.info_title, R.string.viz_title)) { go(R.string.player_options); delay(700); if (p == R.string.eq_title) shot("more"); go(p); delay(1_000); shot("more_" + ctx.resources.getResourceEntryName(p)); s.back(); delay(400) }
+        for (p in listOf(R.string.eq_title, R.string.quality_title, R.string.info_title, R.string.player_look)) { go(R.string.player_options); delay(700); if (p == R.string.eq_title) shot("more"); go(p); delay(1_000); shot("more_" + ctx.resources.getResourceEntryName(p)); s.back(); delay(400) }
         if (s.find("Small Harbor", 1_000) != null) { s.tap("Small Harbor"); delay(2_000); shot("album"); s.back() }; s.back(); delay(600)
         // The deeper pages of the settings and of TV.
-        go(R.string.tab_home); go(R.string.tab_settings); delay(700); s.reach(r(R.string.set_backup)); go(R.string.set_backup); delay(600); for (p in listOf(R.string.diag_send, R.string.terms_title, R.string.about_onair)) { s.reach(r(p)); go(p); delay(800); shot("help_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back(); s.back()
+        go(R.string.tab_home); go(R.string.tab_settings); delay(700); s.reach(r(R.string.set_backup)); go(R.string.set_backup); delay(600); for (p in listOf(R.string.help_wrong, R.string.about_onair)) { s.reach(r(p)); go(p); delay(800); shot("help_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back(); s.back()
         go(R.string.tab_tv); delay(800); go(R.string.tv_settings); delay(800); shot("tv_settings"); for (p in listOf(R.string.channel_lists, R.string.arrange_channels, R.string.tv_guide, R.string.watching, R.string.check_channels)) { go(p); delay(800); shot("tv_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back()
     }
 

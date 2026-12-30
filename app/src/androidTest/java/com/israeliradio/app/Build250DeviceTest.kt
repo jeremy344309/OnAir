@@ -115,11 +115,11 @@ class Build250DeviceTest {
         fun page(vararg ids: Int, name: String) { for (id in ids) { s.reach(r(id)); s.tap(r(id)); Thread.sleep(500) }; Thread.sleep(400); s.shot("40_${lang}_$name") }
         fun ask(id: Int, name: String, best: Boolean = true) { s.reach(r(id)); s.tap(r(id)); Thread.sleep(700); s.shot("41_${lang}_$name"); if (best) s.seen(r(R.string.recommended), 1_500); s.back(); Thread.sleep(300) }
         s.tap(r(R.string.tab_home)); s.tap(r(R.string.tab_settings)); delay(600)
-        page(R.string.set_player, name = "player"); ask(R.string.song_id_title, "song_id"); ask(R.string.song_lang_short, "song_language"); ask(R.string.viz_title, "viz", best = false); s.up(); s.shot("40_${lang}_player2"); s.back()
+        page(R.string.set_player, name = "player"); ask(R.string.song_id_title, "song_id"); ask(R.string.song_lang_short, "song_language"); page(R.string.player_look, name = "player_look"); s.back(); s.up(); s.shot("40_${lang}_player2"); s.back()
         page(R.string.set_player, name = "sound"); ask(R.string.quality_title, "quality"); ask(R.string.stop_after_pause, "pause"); s.back()
         page(R.string.set_look, name = "look"); s.up(); s.shot("40_${lang}_look2"); s.back()
         page(R.string.set_look, name = "look3"); page(R.string.set_home, name = "home"); s.up(); s.shot("40_${lang}_home2"); s.back(); s.back(); page(R.string.set_car, name = "car"); s.up(); s.shot("40_${lang}_car2"); s.back(); page(R.string.set_backup, name = "backup"); s.reach(r(R.string.reset_favorites_short)); ask(R.string.reset_favorites_short, "reset", best = false); s.back()
-        page(R.string.set_backup, name = "help"); s.reach(r(R.string.diag_send)); page(R.string.diag_send, name = "report"); s.back(); s.reach(r(R.string.ck_title)); page(R.string.ck_title, name = "test"); s.back(); s.back(); s.back()
+        page(R.string.set_backup, name = "help"); s.reach(r(R.string.help_wrong)); page(R.string.help_wrong, name = "report"); s.reach(r(R.string.ck_title)); page(R.string.ck_title, name = "test"); s.back(); s.back(); s.back(); s.back()
         s.tap(r(R.string.tab_tv)); s.tap(r(R.string.tv_settings)); delay(500)
         page(R.string.watching, name = "watching"); s.back(); page(R.string.channel_lists, name = "lists"); s.up(); s.shot("40_${lang}_lists2"); s.back(); s.back()
         s.dev.findObjects(By.pkg(ctx.packageName)); main { c.tv.play(channel("Harbor TV")) }; delay(6_000); s.shot("42_${lang}_tv"); main { c.tv.stop() }; delay(500)
