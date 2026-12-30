@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 /** How well a text answers what was typed: spelling, accents and small typing mistakes forgiven. */
 object WordMatch {
-    const val NONE = 0; /** with a typing mistake */ const val ALMOST = 1; /** every word is in it */ const val WORDS = 2; /** the words stand together */ const val PHRASE = 3; const val SAME = 4
+    const val NONE = 0; /** with a typing mistake, or only the beginning of a word */ const val ALMOST = 1; /** every word is in it */ const val WORDS = 2; /** the words stand together */ const val PHRASE = 3; const val SAME = 4
 
     private val MARKS = Regex("\\p{Mn}+")
     fun norm(s: String): String = Station.normalize(MARKS.replace(Normalizer.normalize(s.replace("&", " and "), Normalizer.Form.NFD), ""))
@@ -15,9 +15,11 @@ object WordMatch {
     fun score(query: String, text: String, typos: Boolean = true): Int {
         val q = norm(query); val t = norm(text); if (q.isEmpty() || t.isEmpty()) return NONE
         if (q == t) return SAME
-        if (" $q " in " $t " || q.length >= 4 && " $q" in " $t") return PHRASE
+        if (" $q " in " $t ") return PHRASE
         val want = words(query); val have = t.split(' ')
-        if (want.all { w -> have.any { it == w || w.length >= 4 && it.startsWith(w) } }) return WORDS
+        if (want.all { it in have }) return WORDS
+        // ("volcano" also finds "volcanoes".)
+        if (want.all { w -> have.any { it == w || w.length >= 4 && it.startsWith(w) } }) return ALMOST
         return if (typos && want.all { w -> have.any { it == w || close(w, it) } }) ALMOST else NONE
     }
 

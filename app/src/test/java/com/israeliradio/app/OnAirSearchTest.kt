@@ -23,7 +23,7 @@ class OnAirSearchTest {
     @Test fun words() {
         assertEquals(SAME, WordMatch.score("love me do", "Love Me Do!")); assertEquals(PHRASE, WordMatch.score("beatles", "The Beatles Love Me Do")); assertEquals(WORDS, WordMatch.score("beatles love", "Love Me Do The Beatles"))
         assertEquals(ALMOST, WordMatch.score("brtiney spears", "Britney Spears")); assertEquals(ALMOST, WordMatch.score("nirvanna", "Nirvana")); assertEquals(ALMOST, WordMatch.score("beetles", "The Beatles"))
-        assertEquals(PHRASE, WordMatch.score("beyonce", "Beyoncé Halo")); assertEquals(PHRASE, WordMatch.score("volcano", "Volcanoes of the World")); assertEquals(SAME, WordMatch.score("מיניונים", "מיניונים"))
+        assertEquals(PHRASE, WordMatch.score("beyonce", "Beyoncé Halo")); assertEquals(ALMOST, WordMatch.score("volcano", "Volcanoes of the World", typos = false)); assertEquals(SAME, WordMatch.score("מיניונים", "מיניונים"))
         for ((q, t) in listOf("nirvana" to "Savanna", "queen" to "Green Day", "cher" to "Cheap Trick", "abba" to "Black Sabbath", "muse" to "Museum Night".drop(8), "beatles" to "Battles", "u2" to "B2", "love me do" to "Love Me Tender", "volcano" to "The volleyball final")) assertEquals("$q in $t", NONE, WordMatch.score(q, t))
         assertEquals(NONE, WordMatch.score("brtiney", "Britney", typos = false)); assertEquals(listOf("planet", "earth"), WordMatch.words("The Planet Earth")); assertEquals(1, WordMatch.distance("brtiney", "britney"))
     }
