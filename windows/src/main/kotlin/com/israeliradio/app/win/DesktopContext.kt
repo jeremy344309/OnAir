@@ -28,7 +28,7 @@ class DesktopContext(private val dir: File, private val models: File, private va
     private val res = Resources(config); private val assets = AssetManager(models)
     override fun getApplicationContext(): Context = app ?: this
     /** (What can be fetched again doesn't travel with the user's settings.) */
-    private val cache = if (System.getProperty("onair.dir") != null) File(dir, "cache") else File(System.getenv("LOCALAPPDATA")?.let { File(it, "OnAir") } ?: dir, "cache")
+    private val cache = if (System.getProperty("onair.dir") != null) File(dir, "cache") else File(System.getenv("LOCALAPPDATA")?.let { File(it, Own.NAME) } ?: dir, "cache")
     private fun sub(n: String) = File(dir, n).apply { mkdirs() }
     override fun getFilesDir() = sub("files"); override fun getCacheDir() = cache.apply { mkdirs() }
     /** Recordings lie where Windows keeps music, so that other programs find them too. */

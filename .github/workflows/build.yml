@@ -45,8 +45,8 @@ jobs:
           if [ -n "$LAST" ] && [ "$CODE" -le "$LAST" ]; then CODE=$(( LAST + 1 )); fi
           echo "Latest published: ${LAST:-none}; this build: $CODE"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=2.10.$(( CODE - 120 ))" >> "$GITHUB_ENV"
-          echo "name=2.10.$(( CODE - 120 ))" >> "$GITHUB_OUTPUT"; echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=2.11.$(( CODE - 121 ))" >> "$GITHUB_ENV"
+          echo "name=2.11.$(( CODE - 121 ))" >> "$GITHUB_OUTPUT"; echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:

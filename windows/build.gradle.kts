@@ -15,7 +15,9 @@ plugins {
 val parts = listOf("java.base", "java.desktop", "java.sql", "java.naming", "java.management", "java.net.http", "java.instrument", "java.prefs", "java.logging", "java.xml", "java.datatransfer", "java.security.jgss", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.charsets", "jdk.localedata", "jdk.accessibility", "jdk.zipfs", "jdk.net", "jdk.security.auth", "jdk.httpserver")
 val phone = file("../app/src/main")
 val versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-val versionName = System.getenv("VERSION_NAME") ?: "2.10.0"
+val versionName = System.getenv("VERSION_NAME") ?: "2.11.0"
+/** The test app: beside the real one, with names and data of its own. */
+val trial = System.getenv("TRIAL") == "true"
 val repo = System.getenv("GITHUB_REPOSITORY") ?: "jeremy344309/OnAir"
 val leftOut = file("shared.exclude").readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
@@ -32,7 +34,7 @@ val shared by tasks.registering(Sync::class) {
 /** The phone's words, drawings and typefaces in a form an ordinary program can read, with a number for each. */
 val words by tasks.registering {
     val res = phone.resolve("res"); val more = file("res"); val code = layout.buildDirectory.dir("words/code"); val data = layout.buildDirectory.dir("words/data")
-    inputs.dir(res); inputs.dir(more); inputs.property("version", "$versionName/$versionCode/$repo"); outputs.dir(code); outputs.dir(data)
+    inputs.dir(res); inputs.dir(more); inputs.property("version", "$versionName/$versionCode/$repo/$trial"); outputs.dir(code); outputs.dir(data)
     doLast {
         fun plain(raw: String): String {
             var s = raw.trim().replace(Regex("\\s*\\n\\s*"), " "); if (s.length > 1 && s.startsWith("\"") && s.endsWith("\"")) s = s.substring(1, s.length - 1)
@@ -56,7 +58,7 @@ val words by tasks.registering {
         d.resolve("files.tsv").writeText(files.joinToString("\n"))
         val c = code.get().asFile.resolve("com/israeliradio/app"); c.mkdirs()
         c.resolve("R.kt").writeText("package com.israeliradio.app\n\nobject R {\n" + ids.entries.groupBy { it.key.substringBefore('/') }.entries.joinToString("\n") { (t, l) -> "    object $t {\n" + l.joinToString("\n") { "        const val ${it.key.substringAfter('/')} = ${it.value}" } + "\n    }" } + "\n}\n")
-        c.resolve("BuildConfig.kt").writeText("package com.israeliradio.app\n\nobject BuildConfig { const val DEBUG = false; const val VERSION_NAME = \"$versionName\"; const val VERSION_CODE = $versionCode; const val GITHUB_REPO = \"$repo\"; const val PROJECT_URL = \"https://github.com/$repo\" }\n")
+        c.resolve("BuildConfig.kt").writeText("package com.israeliradio.app\n\nobject BuildConfig { const val DEBUG = false; const val VERSION_NAME = \"$versionName\"; const val VERSION_CODE = $versionCode; const val TRIAL = $trial; const val GITHUB_REPO = \"$repo\"; const val PROJECT_URL = \"https://github.com/$repo\" }\n")
     }
 }
 /** The phone's data that is read from inside the program; the networks lie beside it as files. */

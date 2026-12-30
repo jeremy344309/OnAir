@@ -58,7 +58,7 @@ import java.util.Locale
 
 /** Where the app keeps its things, and the libraries that lie beside it. */
 fun startApp(speaker: Speaker = LineSpeaker()): RadioApp {
-    val dir = System.getProperty("onair.dir")?.let(::File) ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "OnAir"); dir.mkdirs()
+    val dir = System.getProperty("onair.dir")?.let(::File) ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), Own.NAME); dir.mkdirs()
     val beside = File(System.getProperty("compose.application.resources.dir") ?: System.getProperty("onair.beside") ?: ".")
     coil3.SingletonImageLoader.setSafe { c -> coil3.ImageLoader.Builder(c).components { add(OwnDrawingFetcher.Factory()); add(OwnDrawingFetcher.Key()); add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { app!!.container.http })); add(coil3.svg.SvgDecoder.Factory()) }.memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(120L shl 20).build() }.diskCache { coil3.disk.DiskCache.Builder().directory(okio.Path.Companion.run { File(app!!.cacheDir, "pictures").absolutePath.toPath() }).maxSizeBytes(300L shl 20).build() }.build() }
     return RadioApp(DesktopContext(dir, File(beside, "models")), speaker).also { app = it; it.onCreate() }
@@ -66,8 +66,8 @@ fun startApp(speaker: Speaker = LineSpeaker()): RadioApp {
 private var app: RadioApp? = null
 
 fun main(args: Array<String>) {
-    System.setProperty("skiko.rendering.windows.direct3DSynchronousLiveResize", "true"); System.setProperty("nucleus.app.aumid", "OnAir.Player")
-    val dir = File(System.getProperty("onair.dir") ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "OnAir").path).apply { mkdirs() }; val opened = kotlinx.coroutines.channels.Channel<List<File>>(8, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST); val called = MutableStateFlow(0)
+    System.setProperty("skiko.rendering.windows.direct3DSynchronousLiveResize", "true"); System.setProperty("nucleus.app.aumid", Own.ID)
+    val dir = File(System.getProperty("onair.dir") ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), Own.NAME).path).apply { mkdirs() }; val opened = kotlinx.coroutines.channels.Channel<List<File>>(8, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST); val called = MutableStateFlow(0)
     fun files(l: List<String>) = l.filter { !it.startsWith("--") }.map(::File).filter { it.exists() }
     if (WinCom.reader) System.setProperty("javax.accessibility.assistive_technologies", "com.sun.java.accessibility.AccessBridge")
     val args = WinCom.arguments() ?: args.toList(); WinCom.letForward()
@@ -104,7 +104,7 @@ fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolea
     LaunchedEffect(state.size, state.position, state.placement) { delay(600); if (state.placement == WindowPlacement.Floating) prefs.edit().putInt("w", state.size.width.value.toInt()).putInt("h", state.size.height.value.toInt()).putInt("x", state.position.x.value.takeIf { !it.isNaN() }?.toInt() ?: 0).putInt("y", state.position.y.value.takeIf { !it.isNaN() }?.toInt() ?: 0).apply(); prefs.edit().putBoolean("max", state.placement == WindowPlacement.Maximized).apply() }
     val icon = androidx.compose.ui.graphics.painter.BitmapPainter(remember { androidx.compose.ui.res.loadImageBitmap(RadioApp::class.java.getResourceAsStream("/icon.png")!!) })
     val ui by vm.ui.collectAsState(); val tv by a.container.tv.state.collectAsState(); val tray by WinPrefs.tray.collectAsState()
-    val name = (if (tv.channel != null && !ui.wantsToPlay) tv.channel?.displayName(com.israeliradio.app.playback.isHebrewUi(a)) else ui.takeIf { it.wantsToPlay }?.title)?.let { "$it – OnAir" } ?: "OnAir"
+    val name = (if (tv.channel != null && !ui.wantsToPlay) tv.channel?.displayName(com.israeliradio.app.playback.isHebrewUi(a)) else ui.takeIf { it.wantsToPlay }?.title)?.let { "$it – ${Own.NAME}" } ?: Own.NAME
     // Closing: what plays goes on beside the clock, if that is what you chose.
     val plays = ui.wantsToPlay || tv.channel != null && tv.wantsToPlay; val rec by vm.recordingState.collectAsState()
     val closing = { full = false; if (!plays && rec == null || tray == false && rec == null) onClose() else if (tray == true) away = true else { state.isMinimized = false; asking = true } }

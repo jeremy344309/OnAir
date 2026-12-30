@@ -32,8 +32,9 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     @Volatile var alone = false
     /** Tests: as if this had been found. */
     fun pretend(s: State) { _state.value = s }
-    suspend fun checkIfDue() { if (alone || System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
+    suspend fun checkIfDue() { if (BuildConfig.TRIAL || alone || System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
     suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
+        if (BuildConfig.TRIAL) return State.Failed(context.getString(com.israeliradio.app.R.string.trial_no_updates), checking = true).also { _state.value = it }
         if (_state.value is State.Downloading || !asking.compareAndSet(false, true)) return _state.value
         try {
             val known = _state.value as? State.Available; if (!byItself) _state.value = State.Checking

@@ -62,9 +62,11 @@ class Screen(private val ctx: Context, private val tag: String) {
     fun noUpdates(ctx: Context) { val now = System.currentTimeMillis(); ctx.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("checked", now).commit() }
     fun key(code: Int, times: Int = 1) { repeat(times) { dev.pressKeyCode(code); Thread.sleep(220) } }
     /** What the remote is on: its own words, or the words inside it. */
-    fun focused(): String { fresh(); Thread.sleep(150); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { o -> runCatching { (listOfNotNull(o.text, o.contentDescription) + inside(o)).distinct().joinToString(" / ") }.getOrDefault("") } ?: "" }
+    /** (A web page always calls itself focused, also a small one in the corner.) */
+    private fun focus(): UiObject2? = dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull { o -> runCatching { o.className != "android.webkit.WebView" }.getOrDefault(false) }
+    fun focused(): String { fresh(); Thread.sleep(150); return focus()?.let { o -> runCatching { (listOfNotNull(o.text, o.contentDescription) + inside(o)).distinct().joinToString(" / ") }.getOrDefault("") } ?: "" }
     /** Whether the remote is in the page, not in the menu at the side (a TV box in English: the menu is on the left). */
-    fun inPage(): Boolean { fresh(); return dev.findObjects(By.pkg(ctx.packageName).focused(true)).lastOrNull()?.let { runCatching { it.visibleBounds.left > w * .12f }.getOrDefault(false) } == true }
+    fun inPage(): Boolean { fresh(); return focus()?.let { runCatching { it.visibleBounds.left > w * .12f }.getOrDefault(false) } == true }
     private fun inside(o: UiObject2): List<String> = o.children.flatMap { c -> listOfNotNull(c.text, c.contentDescription) + inside(c) }
     suspend fun step(name: String, f: suspend () -> Unit) {
         val t = System.currentTimeMillis(); log("== $name")

@@ -42,7 +42,7 @@ object WinCom {
         List(n.value) { a.getPointer(it * 8L).getWideString(0) }.drop(1).also { Function.getFunction("kernel32", "LocalFree").invokePointer(arrayOf<Any?>(a)) }
     }.getOrNull()
     /** A sign for the installer that the app runs. */
-    fun sign() { if (Windows.here) runCatching { Function.getFunction("kernel32", "CreateMutexW").invokePointer(arrayOf<Any?>(null, 0, WString("OnAir.Player.Running"))) } }
+    fun sign() { if (Windows.here) runCatching { Function.getFunction("kernel32", "CreateMutexW").invokePointer(arrayOf<Any?>(null, 0, WString("${Own.ID}.Running"))) } }
     /** Lets the program that runs already come to the front when it is asked to. */
     fun letForward() { if (Windows.here) runCatching { Function.getFunction("user32", "AllowSetForegroundWindow").invokeInt(arrayOf<Any?>(-1)) } }
     /** Somebody has the screen read aloud. */

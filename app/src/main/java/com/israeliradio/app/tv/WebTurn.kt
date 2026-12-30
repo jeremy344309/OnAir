@@ -43,7 +43,7 @@ class WebTurn(private val scope: CoroutineScope, script: () -> String, browser: 
         val was = state.value; if (was.channel == null) return
         val shown = w.step == WebShow.Step.SHOWN; val waits = w.step == WebShow.Step.OPENING || w.step == WebShow.Step.WAITING || w.step == WebShow.Step.RECONNECTING
         if (shown && shownAt == 0L) { shownAt = System.currentTimeMillis(); if (!w.original) came(); Diag.log("tv", "a web channel: ${if (w.original) "shown as its website shows it" else "first picture"} after ${(shownAt - openedAt) / 100 / 10.0} s") }
-        if (w.step == WebShow.Step.FAILED) { if (was.web?.step != WebShow.Step.FAILED) Diag.log("tv", "a web channel: couldn't be shown${if (w.code > 0) " (HTTP ${w.code})" else ""}"); state.update { it.copy(web = w, playing = false, buffering = false) }; job?.cancel(); job = null; ended(); return }
+        if (w.step == WebShow.Step.FAILED) { if (was.web?.step != WebShow.Step.FAILED) Diag.log("tv", "a web channel: couldn't be shown${if (w.code > 0) " (HTTP ${w.code})" else ""}"); state.update { it.copy(web = w, playing = false, buffering = false) }; info.value = info.value?.copy(health = TvStreamInfo.Health.STOPPED, reason = TvStreamInfo.Reason.GAVE_UP); job?.cancel(); job = null; ended(); return }
         if (guessed && w.original && w.byItself) { guessed = false; if (doubt()) return }
         state.update { it.copy(web = w, playing = shown, buffering = waits, picture = it.picture || shown, wantsToPlay = w.step != WebShow.Step.PAUSED && (it.wantsToPlay || shown), videoWidth = w.width, videoHeight = w.height, step = if (it.step == Step.BACKUP && !shown) it.step else null) }
         val c = was.channel

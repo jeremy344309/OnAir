@@ -141,7 +141,7 @@ class Build2110DeviceTest {
             }
             s.step("search") { section("Search"); s.shot("64_search"); s.key(right); s.key(ok); delay(1_200); s.shot("65_song"); s.log("on: ${s.focused()}") }
             s.step("a web channel") {
-                main { c.tv.play(channel("Pier")) }; shown("Pier"); section("Home"); s.key(ok); delay(1_500); if (s.find("Pier Cam", 500) == null) s.key(ok); delay(1_500); s.shot("66_web"); s.key(ok); delay(700); s.shot("67_bar"); for (i in 0 until 9) { if ("More" in s.focused()) break; s.key(right) }; s.key(ok); delay(900); s.shot("68_more"); s.log("more: ${s.focused()}"); s.must(s.focused().isNotBlank(), "the remote is in the menu")
+                main { c.tv.play(channel("Pier")) }; shown("Pier"); section("Home"); s.key(ok); delay(2_500); s.shot("66_web"); s.must(s.find("Search", 500) == null, "the picture fills the screen"); s.key(ok); delay(700); s.shot("67_bar"); for (i in 0 until 9) { if ("More" in s.focused()) break; s.key(right) }; s.key(ok); delay(900); s.shot("68_more"); s.log("more: ${s.focused()}"); s.must(s.focused().isNotBlank(), "the remote is in the menu")
                 val names = LinkedHashSet<String>(); repeat(7) { names += s.focused().take(40); s.key(down) }; s.log("rows: $names"); for (i in 0 until 9) { if ("Edit channel" in s.focused()) break; s.key(if (i < 5) up else down) }; s.key(ok); delay(800); s.shot("69_edit"); s.log("edit: ${s.focused()}"); s.key(KeyEvent.KEYCODE_BACK); delay(500); s.key(KeyEvent.KEYCODE_BACK); delay(500); s.key(KeyEvent.KEYCODE_BACK); delay(500); s.must(st.playing, "it goes on: ${st.web}")
             }
             s.step("a page that waits for its button") {

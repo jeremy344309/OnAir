@@ -92,7 +92,7 @@ internal object WebView2 {
     fun version(): String? = loader?.let { l -> runCatching { val r = PointerByReference(); if (l.getFunction("GetAvailableCoreWebView2BrowserVersionString").invokeInt(arrayOf<Any?>(Pointer.NULL, r)) != 0) null else r.value?.let { p -> p.getWideString(0).also { Ole32.INSTANCE.CoTaskMemFree(p) } }?.ifEmpty { null } }.getOrNull() }
 
     /** Where the pages' cookies and files are kept: apart from everything else on this computer. */
-    var folder: File = File(System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir"), "OnAir/web")
+    var folder: File = File(System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir"), "${com.israeliradio.app.win.Own.NAME}/web")
     private var around: Pointer? = null; private val waiting = ArrayList<(Pointer?) -> Unit>(); private var starting = false
 
     /** (On the web thread.) */

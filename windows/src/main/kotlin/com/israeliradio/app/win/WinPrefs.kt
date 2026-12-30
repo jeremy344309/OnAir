@@ -22,10 +22,10 @@ object WinPrefs {
     private const val RUN = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     /** The installed program itself; null while it runs from its sources. */
     private val exe: String? get() = System.getProperty("jpackage.app-path")?.takeIf { File(it).exists() }
-    private val _start by lazy { MutableStateFlow(runCatching { Windows.here && Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, "OnAir") }.getOrDefault(false)) }
+    private val _start by lazy { MutableStateFlow(runCatching { Windows.here && Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, Own.NAME) }.getOrDefault(false)) }
     val atStart: StateFlow<Boolean> get() = _start
     fun setAtStart(on: Boolean) {
         if (!Windows.here) return; val e = exe
-        runCatching { if (!on) { if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, "OnAir")) Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN, "OnAir") } else if (e != null) Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN, "OnAir", "\"$e\" --quiet") else return }.onSuccess { _start.value = on }.onFailure { Diag.log("app", "opening with Windows: ${it.javaClass.simpleName}") }
+        runCatching { if (!on) { if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, Own.NAME)) Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN, Own.NAME) } else if (e != null) Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN, Own.NAME, "\"$e\" --quiet") else return }.onSuccess { _start.value = on }.onFailure { Diag.log("app", "opening with Windows: ${it.javaClass.simpleName}") }
     }
 }
