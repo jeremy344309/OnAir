@@ -27,6 +27,8 @@ android {
         // used for update checks and as the contact link that Wikipedia and MusicBrainz ask apps to send.
         val repo = System.getenv("GITHUB_REPOSITORY") ?: "jeremy344309/OnAir"
         buildConfigField("String", "GITHUB_REPO", "\"$repo\"")
+        // The test app: installs beside the real one, and is never released.
+        buildConfigField("boolean", "TRIAL", "false")
         buildConfigField("String", "PROJECT_URL", "\"https://github.com/$repo\"")
     }
 
@@ -53,6 +55,11 @@ android {
             isMinifyEnabled = false
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release")
             else signingConfigs.getByName("debug")
+        }
+        create("trial") {
+            initWith(getByName("release")); matchingFallbacks += "release"
+            applicationIdSuffix = ".trial"
+            buildConfigField("boolean", "TRIAL", "true")
         }
     }
 
@@ -113,6 +120,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+
+    // Web channels: silence, a corner of their own for cookies, and the script for allowed websites only.
+    implementation("androidx.webkit:webkit:1.14.0")
 
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")

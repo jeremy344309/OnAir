@@ -2,6 +2,7 @@
 <!-- Android's own backup (Android 11 and older): keep favorites, settings and saved songs;
      leave out logs and anything that is just a downloaded copy. -->
 <full-backup-content>
+        <exclude domain="root" path="app_webview" />
         <exclude domain="file" path="diag.log" />
         <exclude domain="file" path="diag_play.log" />
         <exclude domain="file" path="positions.json" />

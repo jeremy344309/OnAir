@@ -95,6 +95,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
             val lost by repo.lost.collectAsStateWithLifecycle(); if (lost) Text(stringResource(R.string.lists_lost), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp))
             AddListButtons()
+            Box(Modifier.padding(top = 16.dp)) { WebChip() }
         }
         return
     }
@@ -105,6 +106,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
             Text(stringResource(R.string.tab_tv), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
             for (m in BoxMode.entries) BoxChip(stringResource(m.label), m == mode) { place.mode = m; if (m == BoxMode.COUNTRY || m == BoxMode.CATEGORY) { if (m != mode) { place.first = null; place.second = null }; repo.edit { it.copy(byCategory = m == BoxMode.CATEGORY) } } }
             BoxChip(filterText(prefs.filter), prefs.filter.active) { filtering = true }
+            WebChip()
         }
         when (mode) {
             BoxMode.GUIDE -> { val b = rememberBrowse(); BoxGuide(tv = true, compact = false, channels = b.shown, onTv = { place.channel = it.id; onWatch(it, b.shown) }, onRadio = {}, onHold = { hold = it }) }

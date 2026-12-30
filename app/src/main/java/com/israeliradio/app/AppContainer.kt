@@ -136,7 +136,7 @@ class AppContainer(context: Context) {
     val tvChannels = com.israeliradio.app.tv.TvRepository(context.applicationContext, tvHttp, appScope)
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
-        e.pauseRadio = { pausePlayer?.invoke() }
+        e.pauseRadio = { stopWeb?.invoke(); pausePlayer?.invoke() }
         e.opening = { ch, source -> tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.CHANNEL_OPENED); tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
@@ -156,11 +156,13 @@ class AppContainer(context: Context) {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
     }) }
     /** Small pictures of what is on. */
-    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running || com.israeliradio.app.data.Quiet.on } }
+    val tvThumbs by lazy { com.israeliradio.app.tv.TvThumbs(context.applicationContext, tvHttp, tvChannels, appScope, isTvBox) { tvTest.state.value.running || stopWeb != null || com.israeliradio.app.data.Quiet.on } }
     /** "Test this device". */
     val deviceCheck by lazy { com.israeliradio.app.check.DeviceCheck(context.applicationContext, this) }
     val tv: com.israeliradio.app.tv.TvEngine by tvEngine
     /** Set by the radio's player while it runs. */
+    /** Set while a web channel is watched: closes it. */
+    @Volatile var stopWeb: (() -> Unit)? = null
     @Volatile var pausePlayer: (() -> Unit)? = null
     @Volatile var radioWantsToPlay: (() -> Boolean)? = null
     fun isRadioPlaying(): Boolean = radioWantsToPlay?.invoke() == true
@@ -173,7 +175,7 @@ class AppContainer(context: Context) {
     /** Sends numbered lines to the car radio; false when nothing is playing. */
     @Volatile var testCarDisplay: (() -> Boolean)? = null
     /** The radio starts: a TV channel that is on stops. */
-    fun stopTvForRadio() { if (tvEngine.isInitialized()) tv.stopForRadio() }
+    fun stopTvForRadio() { stopWeb?.invoke(); if (tvEngine.isInitialized()) tv.stopForRadio() }
 
     /** Which speaker, headphones or car the sound goes to. */
     val outputs by lazy { com.israeliradio.app.playback.OutputWatcher(context.applicationContext) }

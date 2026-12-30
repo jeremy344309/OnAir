@@ -721,6 +721,7 @@ internal fun NoChannelsYet(onSettings: () -> Unit) {
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             AddListButtons()
+            Spacer(Modifier.height(16.dp)); WebEntry()
             TextButton(onClick = onSettings, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.tv_settings)) }
         }
     }

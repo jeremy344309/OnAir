@@ -78,7 +78,13 @@ object Diag {
     // Android's own error texts name files by their folder ("primary:Music/…", "/storage/…"), and a name can hold anything: to the end of the line.
     private val filePath = Regex("(?i)(?:/storage/|/sdcard/|/mnt/media_rw/|\\b(?:primary|raw|msf|[0-9a-f]{4}-[0-9a-f]{4})(?::|%3A)(?=\\S)|\\bfile:/|\\b[a-z]:[\\\\/]|\\\\\\\\\\w).*")
     /** The rule for everything that is kept or shared: no file of yours by name, and of a link only its website. */
-    fun clean(text: String): String = filePath.replace(packedLink.replace(hostsOnly(scrubAll(text)), "(a link)"), "(a file)")
+    /** Set once a web page was opened: from then on the system's log is read without what Android's browser wrote. */
+    @Volatile var webPages = false
+    /** Websites of your web channels: they are in no report, whoever wrote them down. */
+    @Volatile var webWords: List<String> = emptyList()
+    private fun noWeb(text: String): String = webWords.fold(text) { t, w -> if (w.length < 3) t else t.replace(w, "(web channel)", ignoreCase = true) }
+    private val browser = Regex("(?i)\\b(chromium|cr_\\w+|WebView\\w*|webview\\w*|SafeBrowsing)\\b")
+    fun clean(text: String): String = filePath.replace(packedLink.replace(hostsOnly(scrubAll(noWeb(text))), "(a link)"), "(a file)")
 
     fun setEnabled(context: Context, on: Boolean) {
         enabled = on
@@ -281,7 +287,7 @@ object Diag {
 
     private fun logcat(): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "3000", "--pid=${android.os.Process.myPid()}"))
-        p.inputStream.bufferedReader().readText().takeLast(400_000)
+        p.inputStream.bufferedReader().readText().let { t -> if (webPages) t.lineSequence().filterNot { browser.containsMatchIn(it) }.joinToString("\n") else t }.takeLast(400_000)
     }.getOrElse { "(unavailable: $it)" }
 
     /** Tests only: the stored lines, both files. */

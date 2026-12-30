@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
 /** What came of adding or updating a list, in words. */
 internal fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
     ListProblem.Kind.NOT_A_LIST -> R.string.list_not_a_list; ListProblem.Kind.ONE_STREAM -> R.string.list_one_stream; ListProblem.Kind.NO_CHANNELS -> R.string.list_no_channels; ListProblem.Kind.REFUSED -> R.string.list_refused
-    ListProblem.Kind.TOO_BIG -> R.string.list_too_big; else -> R.string.list_not_reached
+    ListProblem.Kind.TOO_BIG -> R.string.list_too_big; ListProblem.Kind.WEB_PAGES -> R.string.list_is_web; else -> R.string.list_not_reached
 }
 
 /** "From a file" and "From a link". Used on the empty TV tab, in Settings and on a TV box. */
@@ -73,20 +73,21 @@ internal fun problemText(e: Throwable): Int = when ((e as? ListProblem)?.kind) {
 @Composable
 fun AddListButtons() {
     val c = LocalContext.current.container
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var link by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<ListResult?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val looked by c.tvChannels.looked.collectAsStateWithLifecycle()
     // Read first, shown, and saved only when you say how.
-    fun add(work: suspend () -> ListPreview) {
+    fun add(file: android.net.Uri? = null, work: suspend () -> ListPreview) {
         busy = true; done = null; problem = null
-        scope.launch { try { c.tvChannels.looked.value = "add" to work() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = problemText(e) } finally { busy = false } }
+        scope.launch { try { c.tvChannels.looked.value = "add" to work() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (file != null && (e as? ListProblem)?.kind == ListProblem.Kind.WEB_PAGES) openWebList(ctx, file) else problem = problemText(e) } finally { busy = false } }
     }
     var asked by remember { mutableStateOf(0L) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) add { c.tvChannels.previewFile(uri) }
+        // (A list of web pages goes on to its own importer.)
+        if (uri != null) add(uri) { c.tvChannels.previewFile(uri) }
         // Back at once: a TV box without a file picker only says so and returns.
         else if (android.os.SystemClock.elapsedRealtime() - asked < 900) { problem = R.string.no_file_picker; link = true }
     }
@@ -229,6 +230,7 @@ private fun TvSettingsRoot(came: String, open: (String) -> Unit) {
         }
     }
     if (lists.isEmpty()) Column(Modifier.padding(16.dp)) { AddListButtons() }
+    Column(Modifier.padding(top = 16.dp)) { WebSettings() }
 }
 
 @Composable

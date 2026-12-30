@@ -2,6 +2,7 @@
 <!-- Android's own backup and phone-to-phone transfer (Android 12+): same rules as backup_rules.xml. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="root" path="app_webview" />
         <exclude domain="file" path="diag.log" />
         <exclude domain="file" path="diag_play.log" />
         <exclude domain="file" path="positions.json" />
@@ -28,6 +29,7 @@
         <exclude domain="file" path="local_files.json" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="root" path="app_webview" />
         <exclude domain="file" path="diag.log" />
         <exclude domain="file" path="diag_play.log" />
         <exclude domain="file" path="positions.json" />

@@ -47,6 +47,21 @@ jobs:
           ./gradlew --no-daemon assembleRelease -PperChip > rel.txt 2>&1 || { grep -E '^e: |went wrong' -A5 rel.txt | head -40; exit 1; }
           for c in arm64-v8a armeabi-v7a x86_64; do cp app/build/outputs/apk/release/app-$c-release.apk apks/rel-$c.apk; ls -l apks/rel-$c.apk; unzip -Z1 apks/rel-$c.apk 'lib/*'; done
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "system-images;android-3[78]" | cut -c1-90 | sort -u || true
+      # The test app: another app to Android, installed beside the real one. Never a release: it goes to a branch of its own for a moment.
+      - name: Build the test app
+        if: contains(github.event.head_commit.message, '[trial')
+        env: { KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}", KEY_ALIAS: "${{ secrets.KEY_ALIAS }}", TOKEN: "${{ github.token }}" }
+        run: |
+          test -n "$KEYSTORE_BASE64"; echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/k.jks" VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.11-test$GITHUB_RUN_NUMBER" ./gradlew --no-daemon assembleTrial -PperChip > trial.txt 2>&1 || { grep -E '^e: |went wrong' -A5 trial.txt | head -40; exit 1; }
+          rm -f "$RUNNER_TEMP/k.jks"; mkdir -p t; b="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          for c in arm64-v8a armeabi-v7a x86_64; do
+            f=t/OnAir-TEST-$c.apk; cp app/build/outputs/apk/trial/app-$c-trial.apk $f; "$b/aapt2" dump badging $f | grep -E "^package|application-label:" | tee -a t/info.txt
+            "$b/aapt2" dump badging $f | grep -q "^package: name='com.israeliradio.app.trial'"; "$b/apksigner" verify --print-certs $f | grep -i "SHA-256" | head -1 | tee -a t/info.txt
+          done
+          cp t/OnAir-TEST-x86_64.apk apks/rel-trial.apk
+          cd t; echo "$GITHUB_SHA" > SOURCE.txt; git init -q; git add -A; git -c user.name=device-bot -c user.email=device-bot@users.noreply.github.com commit -qm "Test app of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:trial-app
       - name: Build the older versions with the same test key
         if: steps.which.outputs.old != ''
         run: |
@@ -77,7 +92,7 @@ jobs:
       - name: Script
         run: |
           cat > run.sh <<'S'
-          R="androidx.test.runner.AndroidJUnitRunner"; P=com.israeliradio.app; mkdir -p out
+          R="androidx.test.runner.AndroidJUnitRunner"; P=com.israeliradio.app${{ matrix.id }}; mkdir -p out
           adb shell settings put global hide_error_dialogs 1
           adb shell wm size ${{ matrix.size }}; adb shell wm density ${{ matrix.density }}
           sleep 100

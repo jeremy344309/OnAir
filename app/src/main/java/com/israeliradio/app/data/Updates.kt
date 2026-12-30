@@ -71,13 +71,15 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
 
     /** Checks at most once a day on its own (call on app start). */
     suspend fun checkIfDue() {
-        if (System.currentTimeMillis() - prefs.getLong("checked", 0L) < 24 * 3600_000L) return
+        if (BuildConfig.TRIAL || System.currentTimeMillis() - prefs.getLong("checked", 0L) < 24 * 3600_000L) return
         if (_state.value is State.Downloading) return
         check()
     }
 
     suspend fun check(): State {
         if (_state.value is State.Downloading) return _state.value
+        // (The test app is another app to Android: a release can't replace it.)
+        if (BuildConfig.TRIAL) return State.Failed(context.getString(com.israeliradio.app.R.string.trial_no_updates), checking = true).also { _state.value = it }
         val ready = _state.value as? State.Ready
         _state.value = State.Checking
         val result = runCatching { latest() }.fold(

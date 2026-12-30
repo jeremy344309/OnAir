@@ -33,7 +33,7 @@ import java.io.InputStream
 
 /** Why a playlist couldn't be added (shown in plain words). */
 class ListProblem(val kind: Kind) : IOException(kind.name) {
-    enum class Kind { NOT_A_LIST, ONE_STREAM, NO_CHANNELS, NOT_REACHED, REFUSED, TOO_BIG }
+    enum class Kind { NOT_A_LIST, ONE_STREAM, NO_CHANNELS, NOT_REACHED, REFUSED, TOO_BIG, WEB_PAGES }
 }
 
 /** What came out of adding or updating a playlist. */
@@ -277,6 +277,8 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun preview(text: String, name: String, url: String?, of: String? = null): ListPreview {
         ready.await()
         return withContext(Dispatchers.Default) {
+            // (Its links are pages, not broadcasts: nothing here could play them.)
+            if (com.israeliradio.app.web.WebRules.isWebList(text)) throw ListProblem(ListProblem.Kind.WEB_PAGES)
             if (M3uReader.isOneStream(text)) {
                 if (url == null) throw ListProblem(ListProblem.Kind.ONE_STREAM)
                 // (Named after its website: the end of such a link is often a private key.)
