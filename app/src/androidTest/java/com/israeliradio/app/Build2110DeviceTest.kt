@@ -96,7 +96,7 @@ class Build2110DeviceTest {
                 c.user.setSwitch("tab_tv", false); delay(1_200); s.seen("Channel lists, guide"); s.tap("Channel lists, guide"); delay(700); s.shot("12_tv_off"); s.seen("TV is hidden from the tabs"); s.tap("Show the TV tab"); s.must(until(3_000) { c.user.tvTab.value }, "and it is back"); s.back(); s.back()
             }
             step("TV") {
-                s.tap("TV"); delay(1_500); s.shot("13_tv"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) != null, "the gear"); s.reach("Israel"); s.tap("Israel"); delay(1_200); s.shot("14_israel"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) == null, "no gear inside a country")
+                s.tap("TV"); delay(1_500); s.shot("13_tv"); s.must(until(5_000) { s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) != null }, "the gear"); s.reach("Israel"); s.tap("Israel"); delay(1_200); s.shot("14_israel"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) == null, "no gear inside a country")
                 s.reach("Moss Kids"); s.hold("Moss Kids"); delay(700); s.shot("15_menu"); s.seen("Add to favorites"); s.must(s.gone("Close"), "no Close"); s.tap("Edit channel"); delay(700); s.shot("16_edit"); s.seen("Fix country or category"); s.seen("Hide"); s.back(); delay(400); s.back(); delay(400); s.back()
                 c.tvChannels.edit { it.copy(filter = TvFilter(web = true)) }; delay(1_000); s.shot("17_only_web"); s.dev.findObject(androidx.test.uiautomator.By.textContains("Web page"))?.click(); delay(900); s.up(); s.up(); s.shot("18_filter_end"); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter()) }; delay(600)
             }
@@ -107,14 +107,16 @@ class Build2110DeviceTest {
                 s.dev.setOrientationLeft(); delay(3_500); s.shot("25_full"); s.must(st.playing, "on its side it goes on: ${st.web}"); s.dev.setOrientationNatural(); delay(2_500); s.dev.unfreezeRotation()
                 s.back(); delay(1_200); s.shot("26_small_bar"); s.must(st.playing, "in the small bar it goes on")
             }
-            step("a player in a frame") { main { c.tv.play(channel("Framed")) }; shown("Framed"); s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("27_framed") }
+            step("a player in a frame") { main { c.tv.play(channel("Framed")) }
+                for (i in 0 until 8) { delay(2_500); if (st.web?.width?.let { it > 0 } == true) break; var r: String? = null; main { c.tv.web.player.pane.value?.ask("JSON.stringify([window.__oaWeb&&window.__oaWeb(),innerWidth,innerHeight,document.readyState].concat(Array.from(document.querySelectorAll('iframe')).map(f=>{const b=f.getBoundingClientRect(),c=getComputedStyle(f);return [b.left,b.top,b.width,b.height,c.position,c.visibility,f.clientWidth,f.clientHeight]})))") { r = it } }; delay(400); s.log("${st.web?.step} $r") }
+                shown("Framed"); s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("27_framed") }
             step("a page that waits for its button") {
                 main { c.tv.play(channel("Press")) }; s.must(until(90_000) { st.web?.original == true }, "shown as it is, by itself: ${st.web}"); s.front(); if (s.find("More", 800) == null) s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("28_press")
                 s.dev.click(s.w / 5, (s.w * 9 / 16 * .62f).toInt() + 90); s.log("pressed: ${st.web}"); if (!until(8_000) { st.web?.original == false && st.web?.width?.let { it > 0 } == true }) s.log("not started by that press: ${st.web}"); delay(800); s.shot("29_pressed")
             }
             s.step("the first page is gone: the next link") { main { c.tv.play(channel("Lost")) }; s.must(until(60_000) { st.playing && st.source == 1 }, "its other link: ${st.source}, ${st.web}"); s.shot("30_backup"); main { c.tv.stop() } }
             step("one search") {
-                delay(800); s.front(); s.tap("Radio"); delay(1_200); s.shot("31_radio"); s.tap("Search stations by name"); delay(900); s.type("moss"); delay(3_000); s.shot("32_everything"); s.seen("Moss Kids"); s.tap("On TV now"); delay(1_500); s.shot("33_on_tv"); s.tap("Song on air"); delay(1_500); s.shot("34_song"); s.tap("Everything"); delay(600); s.type("israel"); delay(2_500); s.shot("35_countries"); s.back(); if (s.find("Countries", 800) == null) s.back(); s.seen("Countries")
+                delay(800); s.front(); s.tap("Radio"); delay(1_200); s.shot("31_radio"); s.tap("Search stations by name"); delay(900); s.type("moss"); delay(3_000); s.shot("32_everything"); s.reach("Moss Kids"); s.seen("Moss Kids"); s.tap("On TV now"); delay(1_500); s.shot("33_on_tv"); s.tap("Song on air"); delay(1_500); s.shot("34_song"); s.tap("Everything"); delay(600); s.type("israel"); delay(2_500); s.shot("35_countries"); s.back(); if (s.find("Countries", 800) == null) s.back(); s.seen("Countries")
                 s.tap("TV"); delay(900); s.tap("Search"); delay(800); s.type("pier"); delay(1_500); s.shot("36_from_tv"); s.tap("Pier Cam"); shown("Pier"); s.back(); delay(1_500); s.shot("37_back_in_search"); s.must(s.find("Everything", 2_000) != null, "back from watching: the search again"); main { c.tv.stop() }; s.back(); s.back()
             }
             step("a newer version") {

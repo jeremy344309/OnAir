@@ -73,13 +73,14 @@ private fun ByName(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         val stations = radio?.stations.orEmpty()
         val tvRows = { if (found.isNotEmpty()) { item(key = "h2") { Head(R.string.tv_channels_word) }; items(found.take(30), key = { "c:" + it.id }) { ch -> TvRow(ch, ch.id == st.channel?.id, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, Modifier.padding(horizontal = 8.dp), onMore = { menu = ch }) { onPlayTv(ch, found) } } } }
-        val radioRows = { if (stations.isNotEmpty()) { item(key = "h1") { Head(R.string.tab_radio) }; items(stations.take(40), key = { "s:" + it.id }) { s -> StationRow(s, s.id in favoriteIds, player.station?.id == s.id, { vm.play(s, stations) }) { vm.toggleFavorite(s) } } } }
+        fun radioRows(from: Int, to: Int) { val l = stations.take(40).drop(from).take(to - from); if (l.isNotEmpty()) { item(key = "h1$from") { Head(R.string.tab_radio) }; items(l, key = { "s:" + it.id }) { s -> StationRow(s, s.id in favoriteIds, player.station?.id == s.id, { vm.play(s, stations) }) { vm.toggleFavorite(s) } } } }
         for (cc in countries) item(key = "place:$cc") {
             NavRow(countryName(cc, locale), emoji = com.israeliradio.app.playback.flagEmoji(cc), subtitle = stringResource(R.string.search_country_page)) { onCountry(cc) }
             if (tvOn && browse.countries.any { it.key == cc }) NavRow(countryName(cc, locale), emoji = com.israeliradio.app.playback.flagEmoji(cc), subtitle = stringResource(R.string.tv_channels_word)) { onTvPlace("c:$cc") }
         }
         for ((k, name) in places) item(key = "place:k:$k") { NavRow(name, iconRes = R.drawable.ic_tv, subtitle = stringResource(R.string.tv_channels_word)) { onTvPlace("k:$k") } }
-        if (from == "radio") { radioRows(); tvRows() } else { tvRows(); radioRows() }
+        // (From Radio the stations come first, but not so many that your own channel is never seen.)
+        if (from != "radio") { tvRows(); radioRows(0, 40) } else { val first = if (found.isEmpty()) 40 else 5; radioRows(0, first); tvRows(); radioRows(first, 40) }
         if (programs.isNotEmpty()) { item(key = "h3") { Head(R.string.tv_programmes_word) }; items(programs, key = { "p:${it.channel}:${it.start}" }) { p -> byId[p.channel]?.let { ch -> ProgramRow(p, ch, now) { if (p.on(now)) onPlayTv(ch, channels) else detail = p } } } }
         val f = radio
         if (word.length >= 2) item(key = "end") {

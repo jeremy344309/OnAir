@@ -55,7 +55,7 @@ class Build240DeviceTest {
             if (early) s.step("after a crash") { s.must(until(5_000) { check.run.value?.let { it.finished && it.results.last().verdict == Verdict.PROBLEM && it.results.last().titleEn == "Radio guide" } == true }, "the step it died in is a problem"); main { check.open.value = true }; delay(1_500); s.shot("01_after_crash"); s.seen("Radio guide") }
             s.step("the page") {
                 main { check.forget(); check.open.value = false }; delay(800)
-                if (!box) { s.front(); s.tap("Settings"); s.reach("Backup and help"); s.tap("Backup and help"); s.tap("Test this device") } else main { check.open.value = true }
+                if (!box) { s.front(); s.tap("Settings"); s.reach("Backup and help"); s.tap("Backup and help"); delay(600); s.reach("Test this device"); s.tap("Test this device") } else main { check.open.value = true }
                 delay(1_200); s.shot("02_page"); s.seen("Test this device")
                 if (!box) { s.reach("Channels to play"); s.tap("Channels to play"); delay(800); for (n in listOf("Harbor TV", "Closed Door", "After It")) { for (i in 0 until 6) { if (s.find(n, 900) != null) break; s.up(.3f) }; s.tap(n) }; s.shot("03_pick"); s.seen("3 of 3 chosen"); s.back(); s.seen("Harbor TV, Closed Door, After It"); s.shot("04_ready") }
             }
