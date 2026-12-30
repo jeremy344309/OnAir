@@ -121,7 +121,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
             FullScreenTv(st, nowNext[channel.id], list, nowNext, picture, onExit = { onFull(false) }, onPlay = { play(it, list) }, onGuide = { onFull(false); toGuide() }, onMini = onMini, onMore = { options = true })
         } else {
             // (From a website shown as it is, first back to its picture alone.)
-            val leave = { if (st.web?.original == true && st.web.byItself != true) tv.web.player.original(false) else { watching = false; val f = nav.from.value; nav.from.value = ""; if (f.isNotEmpty()) nav.leaveTo(f) } }
+            val leave = { if (st.web?.original == true && st.web?.byItself != true) tv.web.player.original(false) else { watching = false; val f = nav.from.value; nav.from.value = ""; if (f.isNotEmpty()) nav.leaveTo(f) } }
             BackHandler { leave() }
             WatchPage(st, picture, onBack = leave, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
         }
@@ -170,6 +170,9 @@ private fun pictureShort(h: Int): String = when (h) { com.israeliradio.app.tv.Tv
 
 /** The map's place in [TvNav.place]. */
 private const val MAP_PLACE = "map"
+
+/** With this many countries a name is quicker typed than looked for. */
+private const val MANY_COUNTRIES = 12
 
 /** The first page: your favorites, then every country or category. */
 @OptIn(ExperimentalLayoutApi::class)

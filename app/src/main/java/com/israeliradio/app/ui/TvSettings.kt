@@ -5,6 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -134,8 +139,7 @@ fun PasswordDialog(tag: String) {
 /** What you type stays readable: it is long, and typed once. */
 @Composable
 private fun PasswordField(t: String, onText: (String) -> Unit, onDone: () -> Unit, enabled: Boolean = true) = OutlinedTextField(t, onText, singleLine = true, enabled = enabled, label = { Text(stringResource(R.string.lock_password)) },
-    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }),
-    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content), modifier = Modifier.fillMaxWidth().boxFirst())
+    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }), modifier = Modifier.fillMaxWidth().boxFirst())
 
 /** Makes a locked copy of a list file, to be put online: pick the file, choose the password, save. */
 @Composable

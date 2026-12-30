@@ -137,7 +137,7 @@ class AppContainer(context: Context) {
     val isTvBox: Boolean by lazy { com.israeliradio.app.tv.isTelevision(context) }
     val tvChannels = com.israeliradio.app.tv.TvRepository(context.applicationContext, tvHttp, appScope)
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
-    private val tvEngine = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
+    private val tvEngine: Lazy<com.israeliradio.app.tv.TvEngine> = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }; e.isPage = { tvTest.isPage(it) }
         e.opening = { ch, source -> tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
@@ -155,7 +155,7 @@ class AppContainer(context: Context) {
             }
         }
     } }
-    val tvTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) },
+    val tvTest: com.israeliradio.app.tv.ChannelTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) },
         watched = { if (!tvEngine.isInitialized()) null else tv.state.value.let { s -> s.channel?.sources?.getOrNull(s.source)?.url.takeIf { s.wantsToPlay } } }, plays = { isRadioPlaying() || tvEngine.isInitialized() && tv.state.value.wantsToPlay }, network = {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
     }) }
