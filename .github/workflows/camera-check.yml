@@ -1,0 +1,17 @@
+name: Camera check
+# Asks the public camera services the app shows whether their lists and a few pictures still answer.
+on:
+  push:
+    branches: [camera-check]
+permissions:
+  contents: write # saves the report to the "camera-check-results" branch
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/camera-check.py > /tmp/report.txt 2>&1 || true
+          git config user.name "device-bot"; git config user.email "device-bot@users.noreply.github.com"
+          git checkout -q --orphan results && git rm -rfq . && cp /tmp/report.txt . && echo "$GITHUB_SHA" > SOURCE.txt && git add -A && git commit -qm "Cameras for ${GITHUB_SHA::7}" && git push -qf origin results:camera-check-results
