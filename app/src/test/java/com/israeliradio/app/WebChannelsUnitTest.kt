@@ -58,7 +58,8 @@ class WebChannelsUnitTest {
 
     @Test fun listsAreKept() = runBlocking {
         val dir = File.createTempFile("web", "").apply { delete(); mkdirs() }; val scope = CoroutineScope(Dispatchers.IO); val s = WebStore(dir, scope)
-        fun now() = s.lists.value.orEmpty(); assertEquals(emptyList<Any>(), s.lists.first { it != null })
+        fun now() = s.lists.value.orEmpty()
+        assertEquals(emptyList<Any>(), s.lists.first { it != null })
         s.save(read("$head#EXTINF:-1,A\n$base/a\n#EXTINF:-1,B\n$base/b"), "Mine", null); val l = now().single(); val a = l.channels[0].id
         s.allow(l.id, "https://far.example.net"); s.allow(l.id, "javascript:x"); assertEquals(listOf("https://far.example.net"), now().single().players)
         // An allowed player is not a place the page may go to.
