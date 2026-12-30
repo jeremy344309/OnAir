@@ -71,7 +71,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # The test app: another app to Android, installed beside the real one. Never a release: it goes to a branch of its own for a moment.
       - name: Build the test app
-        env: { KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}", KEY_ALIAS: "${{ secrets.KEY_ALIAS }}", TOKEN: "${{ github.token }}" }
+        env: { KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}", KEY_ALIAS: "${{ secrets.KEY_ALIAS }}" }
         run: |
           chmod +x gradlew; test -n "$KEYSTORE_BASE64"; echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.jks"
           KEYSTORE_FILE="$RUNNER_TEMP/k.jks" VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.11-test$GITHUB_RUN_NUMBER" ./gradlew --no-daemon assembleTrial -PperChip > trial.txt 2>&1 || { grep -E '^e: |went wrong' -A5 trial.txt | head -40; exit 1; }
@@ -81,6 +81,9 @@ jobs:
             "$b/aapt2" dump badging $f | grep -q "^package: name='com.israeliradio.app.trial'"; "$b/apksigner" verify --print-certs $f | grep -i "SHA-256" | head -1 | tee -a t/info.txt
           done
           mkdir up; cp t/OnAir-TEST-x86_64.apk up/rel-trial.apk
+      - name: To a branch of its own, for a moment
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
           cd t; echo "$GITHUB_SHA" > SOURCE.txt; git init -q; git add -A; git -c user.name=device-bot -c user.email=device-bot@users.noreply.github.com commit -qm "Test app of $GITHUB_SHA"
           git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:trial-app
       - uses: actions/upload-artifact@v4

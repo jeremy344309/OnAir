@@ -1701,12 +1701,12 @@
     <string name="web_no_webview">רכיב האינטרנט של המכשיר (Android System WebView) לא זמין. אפשר לעדכן אותו בחנות Play.</string>
     <string name="web_moved">הדף מוביל לכתובת אחרת. אפשר לפתוח אותו בדפדפן ולהוסיף את הכתובת שאליה הוא מגיע.</string>
     <string name="web_page_error">האתר סירב או לא מצא את הדף.</string>
-    <string name="web_player_error">האתר סירב לנגן שבדף הזה.</string>
+    <string name="web_player_error">האתר חסם את הנגן שבדף הזה.</string>
     <string name="web_not_reached">אי אפשר היה להגיע לדף. כדאי לבדוק את החיבור לאינטרנט.</string>
     <string name="web_not_safe">אישור האבטחה של האתר אינו תקף, ולכן הדף לא נפתח.</string>
     <string name="web_crashed">אנדרואיד סגרה את הדף. ייתכן שהוא כבד מדי למכשיר הזה.</string>
     <string name="web_video_error">אי אפשר היה לנגן את הווידאו שבדף.</string>
-    <string name="web_stopped">הווידאו נעצר ולא חזר.</string>
+    <string name="web_stopped">הווידאו נעצר. אולי הוא הסתיים, או שהדף מחכה ללחיצה על כפתור ההפעלה שלו.</string>
     <string name="web_no_video">לא נמצא וידאו בדף הזה.</string>
     <string name="list_is_web">זו רשימה של דפי אינטרנט. אפשר להוסיף אותה רק מקובץ, בערוצי האינטרנט.</string>
     <plurals name="web_found">
@@ -1715,4 +1715,6 @@
         <item quantity="other">נמצאו %d דפים</item>
     </plurals>
     <string name="trial_no_updates">זו אפליקציית הבדיקה. גרסאות חדשות מתקינים ידנית.</string>
+    <string name="web_lost">אי אפשר היה עוד לקרוא את רשימות הדפים שלך, והן אבדו. יש לייבא אותן שוב.</string>
+    <string name="web_old">רכיב האינטרנט של המכשיר (Android System WebView) ישן. דפים עם וידאו משלהם עובדים. נגנים שבתוך מסגרת אפשר להציג רק כמו שהם. עדכון בחנות Play עוזר.</string>
 </resources>

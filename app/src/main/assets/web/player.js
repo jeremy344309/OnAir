@@ -33,9 +33,9 @@
   }
   // The player's frame on an allowed website: the one the list names, or the only one that can be a player.
   function playerFrame() {
-    const l = frames().map(f => [f, address(f)]).filter(x => x[1] && sites.has(x[1].origin) && !advert(x[0], x[1]));
+    const l = frames().map(f => [f, address(f)]).filter(x => x[1] && sites.has(x[1].origin));
     if (cfg.frame) { const own = l.filter(x => trim(x[1].pathname) === cfg.frame); if (own.length) return own.length === 1 ? own[0][0] : null; }
-    const m = l.filter(x => x[0].clientWidth >= 150 && x[0].clientHeight >= 85 && able(x[0]));
+    const m = l.filter(x => !advert(x[0], x[1]) && x[0].clientWidth >= 150 && x[0].clientHeight >= 85 && able(x[0]));
     return m.length === 1 ? m[0][0] : null;
   }
   // The only frame that can be a player on a website that isn't allowed (yet).

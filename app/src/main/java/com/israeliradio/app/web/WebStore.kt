@@ -29,22 +29,27 @@ class WebStore(private val dir: File, scope: CoroutineScope) {
     private val _lists = MutableStateFlow<List<WebList>?>(null)
     /** Null until they were read. */
     val lists: StateFlow<List<WebList>?> = _lists
+    /** The file was damaged: its lists are gone (it is kept beside the new one). */
+    val lost = MutableStateFlow(false)
+    /** It couldn't be read just now: nothing is written over it. */
+    @Volatile private var unread = false
     private val ready = scope.launch(Dispatchers.IO) { _lists.value = load() }
 
     private fun load(): List<WebList> {
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString(Saved.serializer(), file.readText()).lists }.getOrElse { runCatching { file.renameTo(File(dir, "web_channels.bad")) }; emptyList() }
+        val text = runCatching { file.readText() }.getOrElse { unread = true; return emptyList() }
+        return runCatching { json.decodeFromString(Saved.serializer(), text).lists }.getOrElse { runCatching { file.renameTo(File(dir, "web_channels.bad")) }; lost.value = true; emptyList() }
     }
 
     private suspend fun change(block: (List<WebList>) -> List<WebList>) = lock.withLock {
-        ready.join()
+        ready.join(); if (unread) throw java.io.IOException("lists unread")
         withContext(Dispatchers.IO) {
             val next = block(_lists.value.orEmpty())
             // Written beside it first: a full or failing disk leaves the old lists as they are.
             val part = File(dir, "web_channels.part")
             part.outputStream().use { o -> o.write(json.encodeToString(Saved.serializer(), Saved(next)).toByteArray()); o.fd.sync() }
             Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            _lists.value = next
+            _lists.value = next; lost.value = false
         }
     }
 

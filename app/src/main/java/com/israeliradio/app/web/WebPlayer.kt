@@ -73,7 +73,7 @@ class WebPlayer(private val activity: Activity, private val script: String) {
 
     private var loaded = false; private var ready = false; private var shown = false; private var paused = false; private var asking = false; private var askedAt = 0L
     private var requests = 0; private var tries = 0; private var lastSeq = -1; private var moves = 0; private var lastMove = 0L; private var lastOpen = -1L; private var canOpen = false
-    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var muteWorks = false; private var steadySince = 0L; private var startedAt = 0L
+    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var muteWorks = false; private var wanted: String? = null; private var wantedAt = 0L; private var ledAway = false; private var steadySince = 0L; private var startedAt = 0L
 
     private fun now() = SystemClock.elapsedRealtime()
     private inline fun set(block: (WebShow) -> WebShow) { _state.value = block(_state.value) }
@@ -84,12 +84,12 @@ class WebPlayer(private val activity: Activity, private val script: String) {
     fun again() { val c = channel; val s = sample; val m = _state.value.muted; if (s != null) openSample(s, m) else if (c != null) open(c, sites, players, m) }
     /** [site] is allowed now: the page starts again with it. */
     fun allowed(site: String) { if (site !in players) players = players + site; val r = refused; again(); refused = r }
-    fun notNow() { _state.value.asks?.let { refused += it }; set { it.copy(asks = null) } }
+    fun notNow() { _state.value.asks?.let { refused += it }; set { it.copy(asks = null, step = if (canOpen) it.step else WebShow.Step.OFFER) } }
 
     private fun mayOpen(url: String): Boolean = if (sample != null) url == SAMPLE else channel?.let { WebRules.allows(it, sites, url) } == true
 
     private fun load() {
-        drop(); tries++; asked.clear(); steadySince = 0; startedAt = now()
+        drop(); tries++; asked.clear(); steadySince = 0; wanted = null; ledAway = false; startedAt = now()
         loaded = false; ready = false; shown = false; paused = false; asking = false; requests = 0; lastSeq = -1; moves = 0; lastMove = now(); lastOpen = -1; canOpen = false; said = "waiting"; frameCode = 0; retried = false
         set { it.copy(step = WebShow.Step.OPENING, why = null, code = 0, heard = null, original = false, asks = null, width = 0, height = 0) }
         val w = try { WebView(activity) } catch (e: Throwable) { fail(R.string.web_no_webview); return }
@@ -150,7 +150,7 @@ class WebPlayer(private val activity: Activity, private val script: String) {
             // (A frame may load what it likes, but only over https; the page itself stays where it is.)
             if (!r.isForMainFrame) return r.url.scheme != "https" && r.url.toString() !in OWN_FRAMES
             if (mayOpen(r.url.toString())) return false
-            if (r.isRedirect && !loaded) timer.post { if (v === web) fail(R.string.web_moved) }
+            if (r.isRedirect && !loaded) timer.post { if (v === web) fail(R.string.web_moved) } else if (!ready) ledAway = true
             return true
         }
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
@@ -166,7 +166,9 @@ class WebPlayer(private val activity: Activity, private val script: String) {
             // The page starts over: so does what is known about it.
             loaded = false; canOpen = false; lastOpen = -1; if (shown && !ready) { shown = false; requests = 0; lastMove = now(); set { it.copy(step = WebShow.Step.OPENING, original = false) }; window?.setClean(true) }
         }
-        override fun onPageFinished(v: WebView, url: String) { if (v === web && mayOpen(url)) { loaded = true; if (!ready) lastMove = now(); v.evaluateJavascript(js, null) } }
+        override fun onPageFinished(v: WebView, url: String) { if (v === web && mayOpen(url)) { loaded = true; if (!ready) lastMove = now(); v.evaluateJavascript(js, null); again(v) } }
+        /** A page that loaded itself anew hears again how things stand. */
+        private fun again(v: WebView) { if (!shown && !ready) return; ask(v, "present") {}; ask(v, if (_state.value.muted) "mute" else "sound") {}; if (_state.value.original) ask(v, "bare") {} }
         override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, a: WebResourceResponse) {
             if (v !== web) return
             if (r.isForMainFrame) { val code = a.statusCode; timer.post { if (v === web) fail(R.string.web_page_error, code) } }
@@ -190,17 +192,21 @@ class WebPlayer(private val activity: Activity, private val script: String) {
             // (A slow box may need long until the page is there: the wait for the player begins after that.)
             if (!loaded && !ready && !shown && now() - startedAt < 60_000 && waited > 20_000) lastMove = now() - 20_000
             if (ready && steadySince > 0 && now() - steadySince > 120_000) tries = 1
+            // The website refused the player itself: said so, although its empty frame stands there.
+            if (frameCode > 0 && !ready && !st.original && waited > 5_000) { fail(R.string.web_player_error, frameCode); return }
             if (st.asks != null) lastMove = now()
-            else when (PlaybackGate.decide(waited, ready, paused, shown || st.original, frame, asking, requests)) {
+            else when (PlaybackGate.decide(waited, ready, paused, shown && !ready || st.original, frame, asking, requests)) {
                 PlaybackGate.Action.OPEN -> openFrame()
                 PlaybackGate.Action.OFFER -> if (waited > 3_500) set { it.copy(step = WebShow.Step.OFFER) }
                 PlaybackGate.Action.TIMEOUT -> {
                     if (ready && tries < 2 && sample == null) { load(); return }
+                    // (It may only have stopped telling: the page stays, and the choice is yours.)
+                    if (ready) { if (st.step != WebShow.Step.OFFER) set { it.copy(step = WebShow.Step.OFFER, why = R.string.web_stopped) } }
                     // A page that is there but whose player wasn't found can still be used by hand.
-                    if (!ready && loaded && sample == null && said != "error" && frameCode == 0) { set { it.copy(step = WebShow.Step.OFFER) } }
-                    else { if (frameCode > 0 && !ready) fail(R.string.web_player_error, frameCode) else fail(if (said == "error") R.string.web_video_error else if (ready) R.string.web_stopped else R.string.web_no_video); return }
+                    else if (loaded && sample == null && said != "error" && frameCode == 0) { set { it.copy(step = WebShow.Step.OFFER, why = if (ledAway) R.string.web_moved else null) } }
+                    else { fail(if (said == "error") R.string.web_video_error else R.string.web_no_video); return }
                 }
-                PlaybackGate.Action.WAIT -> if (ready && !paused && !st.original && waited > 5_000) set { it.copy(step = WebShow.Step.RECONNECTING) } else if (!ready && !shown && !st.original && !asking && waited > 3_500 && st.step == WebShow.Step.OPENING) set { it.copy(step = WebShow.Step.WAITING) }
+                PlaybackGate.Action.WAIT -> if (ready && !paused && !st.original && waited > 5_000 && st.step != WebShow.Step.OFFER) set { it.copy(step = WebShow.Step.RECONNECTING) } else if (!ready && !shown && !st.original && !asking && waited > 3_500 && st.step == WebShow.Step.OPENING) set { it.copy(step = WebShow.Step.WAITING) }
             }
             ask(w, null) { told(it) }
             timer.postDelayed(this, 650)
@@ -230,7 +236,9 @@ class WebPlayer(private val activity: Activity, private val script: String) {
         val w = s.optInt("w").coerceIn(0, 16_384); val h = s.optInt("h").coerceIn(0, 16_384); val n = s.optInt("seq")
         val silent = s.optBoolean("muted", true)
         val needs = WebRules.site(s.optString("needs"))?.takeIf { it !in sites && it !in players && it !in refused && it in asked }
-        if (needs != null && !ready && _state.value.asks == null && players.size < WebRules.MAX_PLAYERS && sample == null && p != "playing") set { it.copy(asks = needs) }
+        if (needs != wanted) { wanted = needs; wantedAt = now() }
+        // (Only when it lasts, and the page has no video of its own: a page may show many things while it loads.)
+        if (needs != null && loaded && !s.optBoolean("video") && now() - wantedAt > 2_500 && !ready && _state.value.asks == null && players.size < WebRules.MAX_PLAYERS && sample == null && p != "playing") set { it.copy(asks = needs) }
         if (ready && p == "paused") {
             if (!paused && now() - lastMove > 1_300) { paused = true; set { it.copy(step = WebShow.Step.PAUSED) } }
             return
@@ -241,8 +249,8 @@ class WebPlayer(private val activity: Activity, private val script: String) {
             if (++moves >= 2) {
                 if (steadySince == 0L || now() - lastMove > 5_000) steadySince = now()
                 lastMove = now()
-                if (!ready) { ready = true; present() } else if (_state.value.step != WebShow.Step.SHOWN) set { it.copy(step = WebShow.Step.SHOWN) }
-                set { it.copy(width = w, height = h, heard = !silent, asks = null) }
+                if (!ready) { ready = true; present() } else if (_state.value.step != WebShow.Step.SHOWN) set { it.copy(step = WebShow.Step.SHOWN, why = null) }
+                set { it.copy(width = w, height = h, heard = if (silent && now() - soundAt < 2_500 && !it.muted) null else !silent, asks = null) }
                 // The page muted itself again: once more, and then its own button decides.
                 if (silent && !_state.value.muted && !retried && now() - soundAt > 2_200) { retried = true; say("sound") }
             }
@@ -269,7 +277,7 @@ class WebPlayer(private val activity: Activity, private val script: String) {
         w.isFocusable = on; w.isFocusableInTouchMode = on
         w.importantForAccessibility = if (on) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         if (on) { w.requestFocus(); if (!shown && !ready) { shown = true; setSound(_state.value.muted) } } else w.clearFocus()
-        lastMove = now(); set { it.copy(original = on, step = WebShow.Step.SHOWN, asks = null) }
+        lastMove = now(); set { it.copy(original = on, step = if (paused) WebShow.Step.PAUSED else WebShow.Step.SHOWN, asks = null) }
     }
 
     /** Back: first out of the site's own full screen. */
@@ -305,6 +313,9 @@ class WebPlayer(private val activity: Activity, private val script: String) {
 
         /** Whether these pages keep their cookies apart from the rest of the app. */
         fun apart() = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
+
+        /** Android's browser on this device is too old for players in frames: they can only be shown as they are. */
+        fun old() = runCatching { !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(true)
 
         /** Forgets what the pages stored: cookies, saved data, and their files. */
         fun clear(activity: Activity) = runCatching {

@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -112,6 +112,8 @@ class WebChannelsActivity : AppCompatActivity() {
     internal var watching by mutableStateOf<String?>(null)
     /** Where the remote and the list return to. */
     internal var last by mutableStateOf<String?>(null)
+    /** The list stays where it was while a page is watched. */
+    internal val place = androidx.compose.foundation.lazy.LazyListState()
     internal var note by mutableStateOf<Int?>(null)
     internal var found by mutableStateOf<Pair<WebFile, String>?>(null)
     internal var problem by mutableStateOf<WebProblem?>(null)
@@ -162,7 +164,7 @@ class WebChannelsActivity : AppCompatActivity() {
         c.tvTest.stop(com.israeliradio.app.tv.ChannelTest.Stopped.CHANNEL_OPENED)
         c.pausePlayer?.invoke(); c.stopTvForRadio()
         c.stopWeb = { runOnUiThread { if (watching != null) { leave(); note = R.string.web_gave_way } } }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); note = null
+        note = null
     }
 
     internal fun watch(id: String) {
@@ -180,7 +182,9 @@ class WebChannelsActivity : AppCompatActivity() {
         watch(l[(l.indexOfFirst { it.id == watching } + by + l.size) % l.size].id)
     }
 
-    internal fun leave() { watching = null; player.close(); container.stopWeb = null; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    internal fun leave() { watching = null; player.close(); container.stopWeb = null; awake(false) }
+    /** The screen stays on only while there is something to see. */
+    internal fun awake(on: Boolean) { if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
 
     /** A page plays only while it is seen: no sound from the background. */
     override fun onStop() { super.onStop(); if (watching != null) leave() }
@@ -198,6 +202,8 @@ class WebChannelsActivity : AppCompatActivity() {
 
     companion object {
         const val SAMPLE = "sample"
+        /** Tests only: how long the buttons stay. */
+        @Volatile internal var testStay: Long? = null
         private val MEDIA = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)
 
         /** Opens the page; with [file], a list to look at. */
@@ -224,7 +230,7 @@ internal fun problemText(p: WebProblem): String = stringResource(when (p.kind) {
 @Composable
 private fun WebHome(a: WebChannelsActivity) {
     val lists by a.store.lists.collectAsStateWithLifecycle(); val l = lists
-    val state = rememberLazyListState()
+    val state = a.place; val lost by a.store.lost.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }; var about by rememberSaveable { mutableStateOf(false) }; var clearing by remember { mutableStateOf(false) }
     var list by remember { mutableStateOf<String?>(null) }; var one by remember { mutableStateOf<WebChannel?>(null) }
     var asked by remember { mutableStateOf(0L) }; val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -234,12 +240,18 @@ private fun WebHome(a: WebChannelsActivity) {
     // (File managers don't agree on what kind of file a playlist is: every file can be picked, and its text is checked.)
     val choose = { a.note = null; asked = android.os.SystemClock.elapsedRealtime(); try { pick.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { a.note = R.string.web_no_picker } }
     val box = LocalBox.current; val start = a.last?.takeIf { id -> l.orEmpty().any { x -> x.channels.any { it.id == id } } } ?: l?.firstOrNull()?.channels?.firstOrNull()?.id
+    // Back on the channel that was watched, also when it was reached with the arrows.
+    LaunchedEffect(l == null) {
+        val id = a.last ?: return@LaunchedEffect; var i = if (WebPlayer.old()) 0 else -1; if (l == null) return@LaunchedEffect; delay(40)
+        for (w in l.orEmpty()) { i++; val n = w.channels.indexOfFirst { it.id == id }; if (n >= 0) { i += n; if (state.layoutInfo.visibleItemsInfo.none { it.index == i }) state.scrollToItem((i - 1).coerceAtLeast(0)); break }; i += w.channels.size }
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = if (box) 40.dp else 0.dp)) {
         OnAirTopBar(stringResource(R.string.web_channels), { a.finish() })
         a.note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
         if (l == null) { LoadingBox(); return@Column }
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 32.dp)) {
-            if (l.isEmpty()) item(key = "empty") { SettingsNote(stringResource(R.string.web_empty)) }
+            if (l.isEmpty()) item(key = "empty") { Column { if (lost) SettingsNote(stringResource(R.string.web_lost)); SettingsNote(stringResource(R.string.web_empty)) } }
+            if (WebPlayer.old()) item(key = "old") { SettingsNote(stringResource(R.string.web_old)) }
             for (w in l) {
                 item(key = "h:" + w.id) {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -307,10 +319,11 @@ private fun ImportDialog(f: WebFile, name: String, lists: List<WebList>, onClose
     val same = remember(f) { lists.firstOrNull { it.name == name } ?: lists.firstOrNull { l -> val u = l.channels.mapTo(HashSet()) { it.url }; f.channels.count { it.url in u } * 2 > f.channels.size } }
     var replace by remember(f) { mutableStateOf(same?.id) }
     val sites = remember(f) { WebList("", "", f.sites, f.channels).allSites() }
+    val at = rememberScrollState()
     AlertDialog(
         onDismissRequest = onClose, title = { Text(pluralStringResource(R.plurals.web_found, f.channels.size, f.channels.size)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.boxScroll(at).verticalScroll(at), Arrangement.spacedBy(8.dp)) {
                 Text(f.channels.take(4).joinToString(", ") { own(it.title) } + if (f.channels.size > 4) "…" else "", style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.web_sites_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); Sites(sites)
                 Text(stringResource(R.string.web_trust), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -330,7 +343,7 @@ private fun ImportDialog(f: WebFile, name: String, lists: List<WebList>, onClose
 @Composable
 private fun AddDialog(lists: List<WebList>, onClose: () -> Unit, onAdd: (String, String, String?, String) -> Unit) {
     val mine = stringResource(R.string.web_my_pages)
-    var title by rememberSaveable { mutableStateOf("") }; var url by rememberSaveable { mutableStateOf("https://") }; var bad by remember { mutableStateOf<Int?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }; var url by rememberSaveable { mutableStateOf("") }; var bad by remember { mutableStateOf<Int?>(null) }
     var to by rememberSaveable { mutableStateOf(lists.firstOrNull { it.name == mine }?.id) }
     AlertDialog(
         onDismissRequest = onClose, title = { Text(stringResource(R.string.web_add)) },
@@ -338,7 +351,7 @@ private fun AddDialog(lists: List<WebList>, onClose: () -> Unit, onAdd: (String,
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.web_add_text))
                 OutlinedTextField(title, { title = it; bad = null }, singleLine = true, label = { Text(stringResource(R.string.channel_name)) }, modifier = Modifier.fillMaxWidth().boxFirst())
-                OutlinedTextField(url, { url = it; bad = null }, singleLine = true, label = { Text(stringResource(R.string.web_address)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(url, { url = it; bad = null }, singleLine = true, label = { Text(stringResource(R.string.web_address)) }, placeholder = { Text("https://") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
                 bad?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (lists.any { it.name != mine }) Column(Modifier.selectableGroup()) {
                     Text(stringResource(R.string.web_into), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -347,7 +360,7 @@ private fun AddDialog(lists: List<WebList>, onClose: () -> Unit, onAdd: (String,
                 }
             }
         },
-        confirmButton = { TextButton({ val u = url.trim(); val t = title.trim(); if (!WebRules.titleOk(t)) bad = R.string.web_bad_name else if (WebRules.page(u) == null) bad = R.string.web_bad_address else if (lists.any { l -> l.id == to && l.channels.any { it.url == u } }) bad = R.string.web_there else onAdd(t, u, to, mine) }) { Text(stringResource(R.string.add_channel)) } },
+        confirmButton = { TextButton({ val u = url.trim().let { x -> if ("://" in x) x else "https://$x" }; val t = title.trim(); if (!WebRules.titleOk(t)) bad = R.string.web_bad_name else if (WebRules.page(u) == null) bad = R.string.web_bad_address else if (lists.any { l -> l.id == to && l.channels.any { it.url == u } }) bad = R.string.web_there else onAdd(t, u, to, mine) }) { Text(stringResource(R.string.add_channel)) } },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -394,7 +407,10 @@ private fun WebWatch(a: WebChannelsActivity) {
     HideSystemBars()
     BackHandler { when { a.player.leaveFull() -> Unit; st.original -> a.player.original(false); bar && shown && box -> bar = false; else -> a.leave() } }
     LaunchedEffect(id) { bar = true; touched++ }
-    LaunchedEffect(bar, touched, shown) { if (bar && shown) { delay(if (box) 7_000 else 5_000); bar = false } }
+    // (With a screen reader the buttons stay as long as Android advises.)
+    val stay = (androidx.compose.ui.platform.LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(if (box) 7_000 else 5_000, containsIcons = true, containsText = true, containsControls = true) ?: 5_000).let { WebChannelsActivity.testStay ?: it }
+    LaunchedEffect(bar, touched, shown) { if (bar && shown && stay < Long.MAX_VALUE) { delay(stay); bar = false } }
+    LaunchedEffect(st.step, st.asks) { a.awake(st.asks == null && st.step in setOf(WebShow.Step.OPENING, WebShow.Step.WAITING, WebShow.Step.SHOWN, WebShow.Step.RECONNECTING)) }
     LaunchedEffect(bar, st.step, st.original, st.asks) {
         // The remote always stands on something: a button while there is one, or else the picture.
         if (st.original) return@LaunchedEffect
@@ -405,6 +421,8 @@ private fun WebWatch(a: WebChannelsActivity) {
             val s = a.player.state.value; val still = s.step == WebShow.Step.SHOWN && s.asks == null && !bar && !s.original
             if (e.action != KeyEvent.ACTION_DOWN) return@h false
             touched++
+            // A key that is held counts once (inside a page the arrows may be held).
+            if (e.repeatCount > 0 && !s.original && (still || e.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT)) return@h e.keyCode != KeyEvent.KEYCODE_BACK && e.keyCode != KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
             when (e.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_PAGE_UP -> { a.step(1); true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_PAGE_DOWN -> { a.step(-1); true }
@@ -425,7 +443,7 @@ private fun WebWatch(a: WebChannelsActivity) {
         AndroidView({ (a.player.screen.parent as? ViewGroup)?.removeView(a.player.screen); a.player.screen }, Modifier.fillMaxSize())
         val controls = stringResource(R.string.web_picture)
         // (The page underneath gets no touch in this view: a finger shows the app's own buttons.)
-        if (!st.original) Box(Modifier.fillMaxSize().focusRequester(rest).focusable(quiet).semantics { contentDescription = controls }.clickable(remember { MutableInteractionSource() }, null, enabled = !box) { bar = !bar; touched++ })
+        if (!st.original && shown) Box(Modifier.fillMaxSize().focusRequester(rest).focusable(quiet).semantics { contentDescription = controls }.clickable(remember { MutableInteractionSource() }, null, enabled = !box) { bar = !bar; touched++ })
         if (st.original) {
             if (!box) FilledTonalButton({ a.player.original(false) }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) { Text(stringResource(R.string.web_clean)) }
             else { var hint by remember { mutableStateOf(true) }; LaunchedEffect(Unit) { delay(7_000); hint = false }; if (hint) Text(stringResource(R.string.web_clean_box), color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 27.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .8f)).padding(horizontal = 22.dp, vertical = 12.dp)) }
@@ -438,13 +456,13 @@ private fun WebWatch(a: WebChannelsActivity) {
                     Text(sound + if (st.height > 0) " · " + own("${st.width}×${st.height}") else "", color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodyMedium)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (st.muted) Act(R.string.web_sound_on, R.drawable.sym_volume_up, true, Modifier.focusRequester(first)) { touched++; a.player.soundAgain() }
-                    else if (st.heard == false) Act(R.string.web_sound_again, R.drawable.sym_volume_up, true, Modifier.focusRequester(first)) { touched++; a.player.soundAgain() }
-                    else if (st.canMute || st.heard != null) Act(R.string.web_mute, R.drawable.sym_volume_up, modifier = Modifier.focusRequester(first)) { touched++; a.player.setSound(true) }
+                    // (One button whose word changes: the remote stays on it.)
+                    val on = st.muted || st.heard == false; val sounds = on || st.canMute || st.heard != null
+                    if (sounds) FilledTonalButton({ touched++; if (on) a.player.soundAgain() else a.player.setSound(true) }, Modifier.focusRequester(first)) { Icon(painterResource(R.drawable.sym_volume_up), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(if (st.muted) R.string.web_sound_on else if (on) R.string.web_sound_again else R.string.web_mute)) }
                     if (several) { Act(R.string.web_previous, R.drawable.ic_skip_previous) { a.step(-1) }; Act(R.string.next_channel, R.drawable.ic_skip_next) { a.step(1) } }
                     if (!sample) Act(R.string.web_original, R.drawable.ic_public) { bar = false; a.player.original(true) }
                     Act(R.string.web_again, R.drawable.ic_replay) { a.player.again() }
-                    Act(R.string.web_leave, R.drawable.ic_list, modifier = if (!st.muted && st.heard == null && !st.canMute) Modifier.focusRequester(first) else Modifier) { a.leave() }
+                    Act(R.string.web_leave, R.drawable.ic_list, modifier = if (!sounds) Modifier.focusRequester(first) else Modifier) { a.leave() }
                 }
             }
         }
@@ -456,7 +474,7 @@ private fun WebWatch(a: WebChannelsActivity) {
 @Composable
 private fun Cover(a: WebChannelsActivity, st: WebShow, title: String, place: Pair<WebList, WebChannel>?, sample: Boolean, several: Boolean, first: FocusRequester) {
     val asks = st.asks; val scope = androidx.compose.runtime.rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}.focusable(false).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text(title, style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         @Composable fun Say(t: String) = Text(t, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
         @Composable fun Buttons(c: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) { c() }
@@ -474,11 +492,11 @@ private fun Cover(a: WebChannelsActivity, st: WebShow, title: String, place: Pai
                 Say(stringResource(st.why ?: R.string.web_no_video) + if (st.code > 0) " (${st.code})" else "")
                 Buttons { Act(R.string.retry, R.drawable.ic_replay, true, Modifier.focusRequester(first)) { a.player.again() }; if (several) Act(R.string.next_channel, R.drawable.ic_skip_next) { a.step(1) }; back(Modifier) }
             }
-            st.step == WebShow.Step.PAUSED -> { Say(stringResource(R.string.web_paused)); Buttons { Act(R.string.web_resume, R.drawable.ic_play, true, Modifier.focusRequester(first)) { a.player.play() }; back(Modifier) } }
-            st.step == WebShow.Step.OFFER -> { Say(stringResource(R.string.web_offer)); Buttons { Act(R.string.web_original, R.drawable.ic_public, true, Modifier.focusRequester(first)) { a.player.original(true) }; Act(R.string.retry, R.drawable.ic_replay) { a.player.again() }; back(Modifier) } }
+            st.step == WebShow.Step.PAUSED -> { Say(stringResource(R.string.web_paused)); Buttons { Act(R.string.web_resume, R.drawable.ic_play, true, Modifier.focusRequester(first)) { a.player.play() }; Act(R.string.web_original, R.drawable.ic_public) { a.player.original(true) }; back(Modifier) } }
+            st.step == WebShow.Step.OFFER -> { Say(stringResource(st.why ?: R.string.web_offer)); Buttons { Act(R.string.web_original, R.drawable.ic_public, true, Modifier.focusRequester(first)) { a.player.original(true) }; Act(R.string.retry, R.drawable.ic_replay) { a.player.again() }; back(Modifier) } }
             else -> {
                 CircularProgressIndicator(); Say(stringResource(when (st.step) { WebShow.Step.WAITING -> R.string.web_waiting; WebShow.Step.RECONNECTING -> R.string.web_reconnecting; else -> R.string.web_opening }))
-                Buttons { back(Modifier.focusRequester(first)) }
+                Buttons { if (st.step == WebShow.Step.RECONNECTING) { Act(R.string.web_again, R.drawable.ic_replay, true, Modifier.focusRequester(first)) { a.player.again() }; Act(R.string.web_original, R.drawable.ic_public) { a.player.original(true) }; back(Modifier) } else back(Modifier.focusRequester(first)) }
             }
         }
     }

@@ -1670,7 +1670,7 @@
     <string name="web_not_safe">The website\'s security certificate isn\'t valid, so the page wasn\'t opened.</string>
     <string name="web_crashed">Android closed the page. It may be too heavy for this device.</string>
     <string name="web_video_error">The page\'s video couldn\'t be played.</string>
-    <string name="web_stopped">The video stopped and didn\'t come back.</string>
+    <string name="web_stopped">The video stopped. It may have ended, or the page needs a press on its own Play button.</string>
     <string name="web_no_video">No video was found on this page.</string>
     <string name="list_is_web">This is a list of web pages. It can only be added from a file, under Web channels.</string>
     <plurals name="web_found">
@@ -1678,4 +1678,6 @@
         <item quantity="other">%d web pages found</item>
     </plurals>
     <string name="trial_no_updates">This is the test app. New versions are installed by hand.</string>
+    <string name="web_lost">Your web lists couldn\'t be read any more and are gone. Please import them again.</string>
+    <string name="web_old">The web component of this device (Android System WebView) is old. Pages with their own video work; players inside a frame can only be shown as they are. An update in the Play Store helps.</string>
 </resources>
