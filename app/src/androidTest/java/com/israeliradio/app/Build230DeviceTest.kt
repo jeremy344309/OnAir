@@ -121,8 +121,8 @@ class Build230DeviceTest {
     }
 
     private suspend fun settings() {
-        s.front(); if (s.find("Settings", 1_500) == null) s.back(); s.tap("Settings"); delay(900); s.shot("30_settings"); for (t in listOf("Player", "Sound", "TV", "Look and language", "Home and tabs", "Car", "Backup", "Help and updates")) s.seen(t, 1_500)
-        for ((p, what) in listOf("Player" to "Picture layout", "Sound" to "Same loudness everywhere", "Look and language" to "Language / שפה", "Home and tabs" to "Use the short Home", "Car" to "Android Auto", "Backup" to "Start over with the first favorites", "Help and updates" to "Share a problem report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup", 2_500) }
+        s.front(); if (s.find("Settings", 1_500) == null) s.back(); s.tap("Settings"); delay(900); s.shot("30_settings"); for (t in listOf("Player and sound", "TV", "Look and Home", "Car", "Backup and help")) s.seen(t, 1_500)
+        for ((p, what) in listOf("Player and sound" to "Picture layout", "TV" to "Channel lists", "Look and Home" to "Home and tabs", "Car" to "Android Auto", "Backup and help" to "Share a problem report")) { s.reach(p); s.tap(p); delay(900); s.shot("31_" + p.replace(' ', '_')); s.reach(what); s.back(); s.seen("Backup and help", 2_500) }
         s.tap("Search settings"); s.type("dark"); delay(700); s.shot("32_search"); s.tap("Theme"); delay(900); s.seen("Language / שפה"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back(); s.back()
     }
 
@@ -144,7 +144,7 @@ class Build230DeviceTest {
         for (p in listOf(R.string.eq_title, R.string.quality_title, R.string.info_title, R.string.viz_title)) { go(R.string.player_options); delay(700); if (p == R.string.eq_title) shot("more"); go(p); delay(1_000); shot("more_" + ctx.resources.getResourceEntryName(p)); s.back(); delay(400) }
         if (s.find("Small Harbor", 1_000) != null) { s.tap("Small Harbor"); delay(2_000); shot("album"); s.back() }; s.back(); delay(600)
         // The deeper pages of the settings and of TV.
-        go(R.string.tab_home); go(R.string.tab_settings); delay(700); s.reach(r(R.string.set_help)); go(R.string.set_help); delay(600); for (p in listOf(R.string.diag_send, R.string.terms_title, R.string.about_onair)) { go(p); delay(800); shot("help_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back(); s.back()
+        go(R.string.tab_home); go(R.string.tab_settings); delay(700); s.reach(r(R.string.set_backup)); go(R.string.set_backup); delay(600); for (p in listOf(R.string.diag_send, R.string.terms_title, R.string.about_onair)) { s.reach(r(p)); go(p); delay(800); shot("help_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back(); s.back()
         go(R.string.tab_tv); delay(800); go(R.string.tv_settings); delay(800); shot("tv_settings"); for (p in listOf(R.string.channel_lists, R.string.arrange_channels, R.string.tv_guide, R.string.watching, R.string.check_channels)) { go(p); delay(800); shot("tv_" + ctx.resources.getResourceEntryName(p)); s.back() }; s.back()
     }
 
@@ -153,7 +153,7 @@ class Build230DeviceTest {
             val n = "40_${lang}_${scale}_$look"; s.sh("settings put system font_scale $scale"); c.user.setLook(look); s.front(); language(lang); s.front(); delay(1_200); fun t(e: String, h: String) = if (lang == "he") h else e
             s.tap(t("Home", "בית")); delay(700); s.shot("${n}_home")
             bar(t("Pause", "השהיה"), lang == "he"); delay(1_500); plays(song("Paper Boats", "Noa Arbel", listOf("Lior Katz"), listOf("Dan Peretz"))); delay(5_500); s.shot("${n}_player"); if (s.find(t("Options", "אפשרויות"), 1_500) != null) s.back()
-            s.tap(t("Settings", "הגדרות")); delay(800); s.shot("${n}_settings"); s.tap(t("Player", "נגן")); delay(800); s.shot("${n}_settings_player"); s.back(); s.back()
+            s.tap(t("Settings", "הגדרות")); delay(800); s.shot("${n}_settings"); s.tap(t("Player and sound", "נגן וצליל")); delay(800); s.shot("${n}_settings_player"); s.back(); s.back()
         }
         s.sh("settings put system font_scale 1.0"); c.user.setLook("NIGHT"); language("en")
     }

@@ -68,7 +68,7 @@ class Build220BoxTest {
                 s.must(c.tv.zapList.size == 6, "CH+ stays in this list (${c.tv.zapList.size})")
             }
             s.step("watching") {
-                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "More" in it } && names.any { "Guide" in it } && names.any { "Last watched" in it }, "every button of the bar can be reached"); s.key(LEFT, 12); to("More", RIGHT, 9); s.key(OK); delay(900); s.shot("10b_more"); on("Sound", "More"); s.key(DOWN, 4); somewhere("More, down"); s.key(BACK); delay(500)
+                s.key(OK); delay(600); on("Channels", "bar"); s.shot("10_bar"); s.must(s.dev.hasObject(androidx.test.uiautomator.By.textContains("min left")), "the bar says how much is left"); val names = ArrayList<String>(); repeat(12) { names += s.focused(); s.key(RIGHT) }; s.log("bar: $names"); s.must(names.any { "More" in it } && names.any { "Guide" in it } && names.any { "Last watched" in it }, "every button of the bar can be reached"); s.key(LEFT, 12); to("More", RIGHT, 9); s.key(OK); delay(900); s.shot("10b_more"); somewhere("More"); s.key(DOWN, 4); somewhere("More, down"); s.key(BACK); delay(500)
                 s.key(BACK); delay(500); s.must(s.gone("Channels"), "Back hides the bar"); val id = c.tv.state.value.channel?.id
                 s.key(UP); delay(1_500); s.must(c.tv.state.value.channel?.id != id, "up changes the channel"); s.shot("11_zap"); s.key(DOWN); delay(1_000); s.must(c.tv.state.value.channel?.id == id, "down changes back")
                 s.key(KeyEvent.KEYCODE_2); s.key(KeyEvent.KEYCODE_1); s.shot("12_number"); delay(2_600); s.must(c.tv.state.value.channel?.number == 21, "typing 2 1 opens channel 21 (${c.tv.state.value.channel?.number})")
@@ -82,8 +82,8 @@ class Build220BoxTest {
             }
             s.step("hold OK") {
                 holdOk(); s.shot("22_hold"); on("Add to favorites", "menu of the channel"); s.key(OK); delay(900); s.must(c.tvChannels.prefs.value.favorites.size == 1, "favorite by holding OK"); on("Kite Kids", "back in the list")
-                holdOk(); to("Fix country or category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(700)
-                on("Kite Kids", "after closing it"); holdOk(); s.key(DOWN); s.key(OK); delay(1_200); s.must(c.tvChannels.prefs.value.hidden.size == 1, "hidden by holding OK"); s.shot("24_hidden"); somewhere("list after hiding"); c.tvChannels.showAllHidden(); delay(500)
+                holdOk(); to("Edit channel", DOWN, 5); s.key(OK); delay(700); s.shot("23_edit"); to("Fix country or category", DOWN, 5); s.key(OK); delay(900); s.shot("23_place"); somewhere("its country and category"); s.key(BACK); delay(500); s.key(BACK); delay(500); s.key(BACK); delay(700)
+                on("Kite Kids", "after closing it"); holdOk(); to("Edit channel", DOWN, 5); s.key(OK); delay(700); to("Hide", DOWN, 9); s.key(OK); delay(1_200); s.must(c.tvChannels.prefs.value.hidden.size == 1, "hidden by holding OK"); s.shot("24_hidden"); somewhere("list after hiding"); c.tvChannels.showAllHidden(); delay(500)
             }
             s.step("chips") {
                 s.key(UP, 8); delay(300); s.log("top: ${s.focused()}"); for (i in 0 until 6) { if (s.focused() == "By category") break; s.key(if (i < 3) RIGHT else LEFT) }; if (s.focused() != "By category") s.log("chips not above the list: ${s.focused()}")

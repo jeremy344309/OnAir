@@ -103,6 +103,9 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         return result
     }
 
+    /** Tests only: as if this had been found. */
+    internal fun pretend(s: State) { _state.value = s }
+
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
             .header("Accept", "application/vnd.github+json").build()

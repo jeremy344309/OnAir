@@ -1,14 +1,12 @@
 package com.israeliradio.app.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,7 +60,7 @@ internal fun ChannelMenu(channel: TvChannel, inFavorites: Boolean = false, watch
     MenuSheet(ch.displayName(isHebrew()), onClose) {
         if (st == null) {
             val fav = ch.id in prefs.favorites
-            FirstRow { SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(ch.id); onClose() } }
+            SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(ch.id); onClose() }
             // (Among your favorites the order is always your own.)
             if (inFavorites) MoveRows(ch, true)
         } else {
@@ -91,7 +88,7 @@ internal fun ChannelMenu(channel: TvChannel, inFavorites: Boolean = false, watch
 private fun EditChannel(ch: TvChannel, inFavorites: Boolean, onDone: () -> Unit, onBack: () -> Unit, open: (String) -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle(); val scheduled = rememberNowNext()[ch.id] != null
     MenuSheet(stringResource(R.string.edit_channel) + ": " + own(ch.displayName(isHebrew())), onBack) {
-        FirstRow { SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { open("place") } }
+        SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { open("place") }
         val picked = prefs.channels[ch.id]?.guideId
         SettingsRow(stringResource(R.string.choose_schedule), stringResource(if (picked == "") R.string.schedule_no else if (picked != null) R.string.picked_by_you else if (scheduled) R.string.schedule_found else R.string.none_word), R.drawable.ic_guide) { open("guide") }
         val dead = ch.sources.isNotEmpty() && ch.sources.all { repo.links[it]?.ok == false }
@@ -118,14 +115,11 @@ private fun MoveTo(ch: TvChannel, onClose: () -> Unit) {
     TextDialog(stringResource(R.string.move_to_place), "", stringResource(R.string.move_to_place_note), KeyboardType.Number, stringResource(R.string.ok_word), onClose, stringResource(R.string.move_to_place_note)) { t -> t.toIntOrNull()?.let { val sort = prefs.sort; val was = prefs.order; repo.moveTo(ch.id, it - 1); UndoNotes.say(moved) { repo.putOrder(sort, was) } } }
 }
 
-/** The remote starts on this row. */
-@Composable
-private fun FirstRow(row: @Composable () -> Unit) = Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { row() }
-
 @Composable
 private fun MenuSheet(title: String, onClose: () -> Unit, rows: @Composable ColumnScope.() -> Unit) = TvSheet(onClose) {
     Text(title, style = MaterialTheme.typography.titleLarge.byContent(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), content = rows)
+    // (On a TV box the remote starts on the first row, whichever that is.)
+    Column(Modifier.boxFirst().focusGroup().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), content = rows)
 }
 
 /** Tries a channel's links now, and shows for each of them what came of it and when. */

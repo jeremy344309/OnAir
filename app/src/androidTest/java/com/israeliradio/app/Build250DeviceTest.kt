@@ -105,7 +105,7 @@ class Build250DeviceTest {
 
     private suspend fun undo() {
         home(); delay(600); c.user.setHomeSection(com.israeliradio.app.data.HomeSection.TRENDING, true); until(3_000) { com.israeliradio.app.data.HomeSection.TRENDING !in c.user.homeHidden.value }; val order = c.user.homeOrder.value; val hidden = c.user.homeHidden.value
-        s.tap("Settings"); s.tap("Home and tabs"); s.reach("Use the short Home"); s.tap("Use the short Home"); delay(700); s.shot("30_undo"); s.must(c.user.homeHidden.value != hidden, "Home is short"); s.tap("Undo"); s.must(until(3_000) { c.user.homeHidden.value == hidden && c.user.homeOrder.value == order }, "and back as it was"); s.back(); s.back()
+        s.tap("Settings"); s.tap("Look and Home"); s.tap("Home and tabs"); s.reach("Use the short Home"); s.tap("Use the short Home"); delay(700); s.shot("30_undo"); s.must(c.user.homeHidden.value != hidden, "Home is short"); s.tap("Undo"); s.must(until(3_000) { c.user.homeHidden.value == hidden && c.user.homeOrder.value == order }, "and back as it was"); s.back(); s.back(); s.back()
     }
 
     /** Pictures of every window with a choice: advice, reason, what changes. */
@@ -116,10 +116,10 @@ class Build250DeviceTest {
         fun ask(id: Int, name: String, best: Boolean = true) { s.reach(r(id)); s.tap(r(id)); Thread.sleep(700); s.shot("41_${lang}_$name"); if (best) s.seen(r(R.string.recommended), 1_500); s.back(); Thread.sleep(300) }
         s.tap(r(R.string.tab_home)); s.tap(r(R.string.tab_settings)); delay(600)
         page(R.string.set_player, name = "player"); ask(R.string.song_id_title, "song_id"); ask(R.string.song_lang_short, "song_language"); ask(R.string.viz_title, "viz", best = false); s.up(); s.shot("40_${lang}_player2"); s.back()
-        page(R.string.set_sound, name = "sound"); ask(R.string.quality_title, "quality"); ask(R.string.stop_after_pause, "pause"); s.back()
+        page(R.string.set_player, name = "sound"); ask(R.string.quality_title, "quality"); ask(R.string.stop_after_pause, "pause"); s.back()
         page(R.string.set_look, name = "look"); s.up(); s.shot("40_${lang}_look2"); s.back()
-        page(R.string.set_home, name = "home"); s.up(); s.shot("40_${lang}_home2"); s.back(); page(R.string.set_car, name = "car"); s.up(); s.shot("40_${lang}_car2"); s.back(); page(R.string.set_backup, name = "backup"); ask(R.string.reset_favorites_short, "reset", best = false); s.back()
-        page(R.string.set_help, name = "help"); page(R.string.diag_send, name = "report"); s.back(); page(R.string.ck_title, name = "test"); s.back(); s.back(); s.back()
+        page(R.string.set_look, name = "look3"); page(R.string.set_home, name = "home"); s.up(); s.shot("40_${lang}_home2"); s.back(); s.back(); page(R.string.set_car, name = "car"); s.up(); s.shot("40_${lang}_car2"); s.back(); page(R.string.set_backup, name = "backup"); s.reach(r(R.string.reset_favorites_short)); ask(R.string.reset_favorites_short, "reset", best = false); s.back()
+        page(R.string.set_backup, name = "help"); s.reach(r(R.string.diag_send)); page(R.string.diag_send, name = "report"); s.back(); s.reach(r(R.string.ck_title)); page(R.string.ck_title, name = "test"); s.back(); s.back(); s.back()
         s.tap(r(R.string.tab_tv)); s.tap(r(R.string.tv_settings)); delay(500)
         page(R.string.watching, name = "watching"); s.back(); page(R.string.channel_lists, name = "lists"); s.up(); s.shot("40_${lang}_lists2"); s.back(); s.back()
         s.dev.findObjects(By.pkg(ctx.packageName)); main { c.tv.play(channel("Harbor TV")) }; delay(6_000); s.shot("42_${lang}_tv"); main { c.tv.stop() }; delay(500)

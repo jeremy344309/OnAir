@@ -141,11 +141,11 @@ class Build220DeviceTest {
         s.dev.click(s.w / 2, (s.h * .16f).toInt()); delay(400); if (s.find("Channels", 600) == null) s.dev.click(s.w / 2, (s.h * .16f).toInt()); s.tap("Channels"); delay(1_200); s.shot("20_back_in_list"); s.seen("All 6"); s.must(c.tv.state.value.playing, "and the picture goes on in the small bar"); s.seen("Stop watching")
         // CH+ goes through the list it was opened from.
         val order = c.tvChannels.channels.value.filter { it.country == "IL" }.map { it.id }; s.must(c.tv.zapList == order, "CH+ stays in this country")
-        s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500); s.must(s.find("Channel settings", 2_000) != null, "the small bar leads back to the picture")
+        s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_500); s.must(s.find("More", 2_000) != null, "the small bar leads back to the picture")
     }
 
     private suspend fun options() {
-        s.tap("Channel settings"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Schedule", "Fix country or category")) s.seen(t, 1_500)
+        s.tap("More"); delay(800); s.shot("21_options"); for (t in listOf("Picture quality", "Sound", "Subtitles", "Link", "Picture size", "Edit channel")) s.seen(t, 1_500)
         s.tap("Subtitles"); delay(700); s.shot("22_subtitles"); s.tap("English"); s.must(until(5_000) { c.tv.state.value.subtitles.any { it.selected } }, "subtitles on"); delay(800)
         s.tap("Picture quality"); delay(500); s.shot("23_quality"); val low = c.tv.state.value.heights.last(); s.tap("${low}p"); s.must(until(40_000) { shownHeight() == low }, "smallest picture chosen: ${shownHeight()}")
         s.reach("Stream details"); s.tap("Stream details"); delay(800); s.shot("24_details"); s.seen("Press any line"); s.back(); delay(400); s.back()
@@ -169,11 +169,11 @@ v2.m3u8
     }
 
     private suspend fun fullScreen() {
-        main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); s.front(); if (s.find("Channel settings", 1_500) == null) { toTv(); s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000) }
+        main { c.tv.play(channel("Harbor")) }; opens("Harbor TV"); s.front(); if (s.find("More", 1_500) == null) { toTv(); s.dev.findObject(By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_000) }
         s.dev.setOrientationLeft(); delay(3_500); s.must(s.w > s.h, "on its side"); s.dev.click(s.w / 2, s.h / 3); delay(700); s.shot("25_full")
         val before = c.tv.state.value.channel?.id; s.dev.swipe(s.w / 2, (s.h * .7f).toInt(), s.w / 2, (s.h * .25f).toInt(), 12); delay(1_500); s.must(c.tv.state.value.channel?.id != before, "swiping up changes the channel")
         s.dev.click(s.w / 2, s.h / 3); delay(500); if (s.find("Lock the buttons", 800) == null) s.dev.click(s.w / 2, s.h / 3); s.tap("Channels"); delay(1_200); s.shot("26_full_channels"); s.tap("Close")
-        s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation(); s.must(s.find("Channel settings", 3_000) != null, "upright again: the watching page"); s.shot("27_upright")
+        s.dev.setOrientationNatural(); delay(3_000); s.dev.unfreezeRotation(); s.must(s.find("More", 3_000) != null, "upright again: the watching page"); s.shot("27_upright")
     }
 
     private suspend fun trouble() {
@@ -219,7 +219,7 @@ v2.m3u8
     }
 
     private suspend fun settings() {
-        toTv(); s.tap("TV settings"); s.tap("Arrange channels"); delay(900); s.shot("42_arrange"); s.back(); s.tap("TV guide"); delay(900); s.shot("43_guides"); s.back(); s.tap("Watching"); delay(700); s.shot("44_watching_settings"); s.reach("Show the TV tab"); s.back(); s.back()
+        toTv(); s.tap("TV settings"); s.tap("Arrange channels"); delay(900); s.shot("42_arrange"); s.back(); s.tap("TV guide"); delay(900); s.shot("43_guides"); s.back(); s.tap("Watching"); delay(700); s.shot("44_watching_settings"); s.back(); s.back()
         s.tap("Home"); s.tap("Settings"); delay(1_000); s.shot("45_settings"); s.back()
     }
 
@@ -283,8 +283,8 @@ v2.m3u8
             val n = "60_${x.lang}_${x.scale}_${if (x.night) "dark" else "light"}${if (x.small) "_small" else ""}"; if (x.small) { s.sh("wm size 720x1280"); s.sh("wm density 320") }
             s.sh("settings put system font_scale ${x.scale}"); c.user.setTheme(if (x.night) "DARK" else "LIGHT"); c.user.setLook(if (x.night) "NIGHT" else "DAY"); s.front(); language(x.lang); s.front(); delay(1_500)
             val he = x.lang == "he"; fun t(e: String, h: String) = if (he) h else e
-            s.tap(t("Home", "בית")); delay(1_500); s.shot("${n}_home"); s.tap(t("Settings", "הגדרות")); delay(900); s.shot("${n}_settings"); s.reach(t("Player", "נגן")); s.tap(t("Player", "נגן")); delay(900); s.shot("${n}_settings_player"); s.back(); s.back(); s.tap(t("TV", "טלוויזיה")); delay(1_500); s.shot("${n}_tv"); s.reach(t("Israel", "ישראל")); s.tap(t("Israel", "ישראל")); delay(1_500); s.shot("${n}_israel")
-            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Stop watching", "הפסקת הצפייה")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("Channel settings", "הגדרות הערוץ")); s.tap(t("Channel settings", "הגדרות הערוץ")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
+            s.tap(t("Home", "בית")); delay(1_500); s.shot("${n}_home"); s.tap(t("Settings", "הגדרות")); delay(900); s.shot("${n}_settings"); s.reach(t("Player and sound", "נגן וצליל")); s.tap(t("Player and sound", "נגן וצליל")); delay(900); s.shot("${n}_settings_player"); s.back(); s.back(); s.tap(t("TV", "טלוויזיה")); delay(1_500); s.shot("${n}_tv"); s.reach(t("Israel", "ישראל")); s.tap(t("Israel", "ישראל")); delay(1_500); s.shot("${n}_israel")
+            main { c.tv.zapList = emptyList(); c.tv.play(channel("Harbor")) }; delay(7_000); s.dev.findObject(By.desc(t("Stop watching", "הפסקת הצפייה")))?.let { s.dev.click(if (he) s.w * 2 / 3 else s.w / 3, it.visibleBounds.centerY()) }; delay(2_000); s.shot("${n}_watch"); s.reach(t("More", "עוד")); s.tap(t("More", "עוד")); delay(900); s.shot("${n}_options"); s.back(); s.back(); s.back()
             s.tap(t("Guide", "לוח")); delay(2_500); s.shot("${n}_guide"); s.tap(t("All channels", "כל הערוצים")); delay(700); s.shot("${n}_filter"); s.back(); s.back(); main { c.tv.stop() }; s.tap(t("My media", "המדיה שלי")); delay(900); s.shot("${n}_media"); s.tap(t("Radio", "רדיו")); delay(1_200); s.shot("${n}_radio")
             if (x.small) { s.sh("wm size reset"); s.sh("wm density 420"); delay(2_000) }
         }
