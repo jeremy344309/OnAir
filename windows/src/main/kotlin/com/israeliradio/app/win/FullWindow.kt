@@ -43,8 +43,9 @@ import java.awt.image.BufferedImage
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun FullWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, on: java.awt.Window, acts: WindowActs, onGuide: () -> Unit, keys: (KeyEvent) -> Boolean, plain: (KeyEvent, BackStack) -> Boolean) {
-    val b = remember { on.graphicsConfiguration.bounds }; val state = rememberWindowState(position = WindowPosition(b.x.dp, b.y.dp), width = b.width.dp, height = b.height.dp); val stack = remember { BackStack() }
+    val b = remember { on.graphicsConfiguration.bounds }; val state = rememberWindowState(position = WindowPosition(b.x.dp, b.y.dp), width = b.width.dp, height = b.height.dp); val stack = remember { BackStack() }; val own = remember { arrayOfNulls<java.awt.Window>(1) }
     Window(onCloseRequest = { acts.setFull(false) }, state = state, title = "OnAir", icon = icon, undecorated = true, resizable = false, onPreviewKeyEvent = { keys(it) }, onKeyEvent = { plain(it, stack) }) {
+        androidx.compose.runtime.SideEffect { own[0] = window }
         LaunchedEffect(Unit) { window.bounds = b; window.toFront(); window.requestFocus() }
         CompositionLocalProvider(LocalBackStack provides stack) { Inside(a, vm, state) {
             val tv = a.container.tv; val st by tv.state.collectAsState(); val nowNext = rememberNowNext(); val channels by a.container.tvChannels.channels.collectAsState(); var options by remember { mutableStateOf(false) }
@@ -58,5 +59,6 @@ fun FullWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, on: java.awt.Win
             }
         } }
     }
+    com.israeliradio.app.web.WebStage.Leaves { own[0] }
 }
 private val NONE = PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none"))

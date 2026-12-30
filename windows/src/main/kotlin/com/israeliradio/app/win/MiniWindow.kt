@@ -55,8 +55,10 @@ import com.israeliradio.app.ui.byContent
 fun MiniWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, onBack: () -> Unit) {
     val tv = a.container.tv; val st by tv.state.collectAsState(); val p by vm.ui.collectAsState(); val now by vm.nowPlaying.collectAsState(); val picture = st.channel != null && !p.wantsToPlay
     val prefs = androidx.compose.runtime.remember { a.getSharedPreferences("window", 0) }; val state = rememberWindowState(size = if (picture) DpSize(480.dp, 270.dp) else DpSize(380.dp, 120.dp), position = if (prefs.contains("miniX") && onScreen(prefs.getInt("miniX", 0), prefs.getInt("miniY", 0))) WindowPosition(prefs.getInt("miniX", 0).dp, prefs.getInt("miniY", 0).dp) else WindowPosition(Alignment.BottomEnd))
+    val own = remember { arrayOfNulls<java.awt.Window>(1) }
     LaunchedEffect(state.position) { kotlinx.coroutines.delay(600); val q = state.position; if (q.isSpecified) prefs.edit().putInt("miniX", q.x.value.toInt()).putInt("miniY", q.y.value.toInt()).apply() }; LaunchedEffect(picture) { state.size = if (picture) DpSize(480.dp, 270.dp) else DpSize(380.dp, 120.dp) }
     Window(onCloseRequest = onBack, state = state, title = "OnAir", icon = icon, undecorated = true, alwaysOnTop = true, resizable = true, onKeyEvent = { e -> if (e.type != KeyEventType.KeyDown) false else when (e.key) { Key.Spacebar -> { if (picture) tv.togglePlay() else vm.togglePlay(); true }; Key.M -> { if (e.isCtrlPressed) onBack() else if (picture) tv.muted = !tv.muted else a.player.muted = !a.player.muted; true }; Key.Escape -> { onBack(); true }; Key.DirectionRight -> { if (picture) tv.zap(1) else vm.next(); true }; Key.DirectionLeft -> { if (picture) tv.zap(-1) else vm.previous(); true }; else -> false } }) {
+        androidx.compose.runtime.SideEffect { own[0] = window }
         Inside(a, vm, state) { val c = MaterialTheme.colorScheme; val over = remember { MutableInteractionSource() }; val here by over.collectIsHoveredAsState()
             WindowDraggableArea(Modifier.fillMaxSize()) { Surface(Modifier.fillMaxSize().hoverable(over), color = if (picture) Color.Black else c.surfaceContainer) {
                 if (picture) Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
@@ -74,4 +76,5 @@ fun MiniWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, onBack: () -> Un
             } }
         }
     }
+    com.israeliradio.app.web.WebStage.Leaves { own[0] }
 }

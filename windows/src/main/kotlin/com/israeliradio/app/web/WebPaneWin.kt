@@ -132,10 +132,11 @@ class WinPane(private val ears: WebEvents) : WebPane {
         val b = s.box; Win.cut(h, b[2], b[3], s.holes); Win.place(h, b[0], b[1], b[2], b[3])
         controller?.let { c -> val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); if (zoom != s.zoom) { zoom = s.zoom; c.com(8, zoom) }; c.com(6, r); c.com(23); if (moved) { drawnIn = s.window; again = 2 } }
     }
-    private var drawnIn: Pointer? = null; private var again = 0
+    private var dead = false; private var drawnIn: Pointer? = null; private var again = 0
     /** (On the web thread, now and then.) It stands where it should; and in another window the browser is made to draw anew, which it sometimes forgets. */
     internal fun right() {
         val h = host ?: return; val s = placed ?: return; val c = controller ?: return; if (gone || s.window == null) return
+        if (!Win.exists(h)) { if (!dead) { dead = true; Diag.log("tv", "web player: its window is gone"); screen { ears.lost() } }; return }
         if (!Win.standsIn(h, s.window)) { Diag.log("tv", "web player: put back in its window"); inside = null; put(s); return }
         if (again > 0) { again--; val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); r.setInt(12, s.page[3] + 1); c.com(6, r); r.setInt(12, s.page[3]); c.com(6, r); c.com(23) }
     }
@@ -172,6 +173,12 @@ object WebStage {
     }
     private var last = ""
     private fun now() { val p = pane ?: return; val s = spot(p); val sign = "${System.identityHashCode(p)} ${Pointer.nativeValue(s.window)} ${s.box.toList()} ${s.page.toList()} ${s.holes.map { it.toList() }}"; if (sign == last) return; last = sign; WebThread.post { p.put(s) } }
+    /**
+     * Beside a window of its own that comes and goes (the small one, the full screen): called AFTER its Window(), so that the picture is
+     * taken out before that window is closed. Windows ends everything that stands in a window together with it.
+     */
+    @Composable
+    fun Leaves(window: () -> java.awt.Window?) = DisposableEffect(Unit) { onDispose { val w = window(); if (w != null && places.removeAll { it.window === w }) atOnce() } }
     /** For the tests: where it is thought to be, and where it really is. */
     fun tell(): String { val p = pane ?: return "no page"; return "places ${places.map { "${it.window.javaClass.simpleName}@${System.identityHashCode(it.window) % 1000} there=${it.there} showing=${it.window.isShowing} ${it.x},${it.y} ${it.w}x${it.h} clip ${it.clip.toList()}" }} holes ${holes.values.map { it.r.toList() }} last $last real ${p.tell()}" }
     /** (Before a window goes away: what stands in it would go with it.) */

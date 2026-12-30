@@ -96,7 +96,7 @@ class Build2110DeviceTest {
                 c.user.setSwitch("tab_tv", false); delay(1_200); s.seen("Channel lists, guide"); s.tap("Channel lists, guide"); delay(700); s.shot("12_tv_off"); s.seen("TV is hidden from the tabs"); s.tap("Show the TV tab"); s.must(until(3_000) { c.user.tvTab.value }, "and it is back"); s.back(); s.back()
             }
             step("TV") {
-                s.tap("TV"); delay(1_500); s.shot("13_tv"); s.must(until(5_000) { s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) != null }, "the gear"); s.reach("Israel"); s.tap("Israel"); delay(1_200); s.shot("14_israel"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) == null, "no gear inside a country")
+                s.tap("TV"); delay(1_500); s.shot("13_tv"); s.must(until(5_000) { s.fresh(); s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) != null }, "the gear"); s.reach("Israel"); s.tap("Israel"); delay(1_200); s.shot("14_israel"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) == null, "no gear inside a country")
                 s.reach("Moss Kids"); s.hold("Moss Kids"); delay(700); s.shot("15_menu"); s.seen("Add to favorites"); s.must(s.gone("Close"), "no Close"); s.tap("Edit channel"); delay(700); s.shot("16_edit"); s.seen("Fix country or category"); s.seen("Hide"); s.back(); delay(400); s.back(); delay(400); s.back()
                 c.tvChannels.edit { it.copy(filter = TvFilter(web = true)) }; delay(1_000); s.shot("17_only_web"); s.dev.findObject(androidx.test.uiautomator.By.textContains("Web page"))?.click(); delay(900); s.up(); s.up(); s.shot("18_filter_end"); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter()) }; delay(600)
             }

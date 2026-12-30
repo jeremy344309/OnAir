@@ -60,6 +60,8 @@ interface WebEvents {
     fun failed(why: Int, code: Int = 0)
     /** A frame of the page wasn't given: its path and the answer. */
     fun frameRefused(path: String, code: Int)
+    /** The window it stood in is gone, and the page with it. */
+    fun lost() {}
 }
 
 /** When the player is shown, or given up. A page that can't tell whether its video moves is left alone once it is on the screen. */
@@ -147,6 +149,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
             if (shown || ready) { say("present"); say(if (_state.value.muted) "mute" else "sound"); if (volume < 1f) say("volume:$volume"); if (_state.value.original) say("bare") }
             if (held) say("pause") }
         override fun failed(why: Int, code: Int) { if (mine) fail(why, code) }
+        override fun lost() { if (!mine) return; if (tries < 3 && sample == null) load() else fail(R.string.web_crashed) }
         override fun frameRefused(path: String, code: Int) { if (mine && page.frame.isNotEmpty() && path.removeSuffix("/") == page.frame) frameCode = code }
     }
 
