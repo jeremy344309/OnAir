@@ -97,7 +97,7 @@ class LinkRound<L>(
                 if ((tooMany[s] ?: 0) >= mostRests) { onDone(l, Tried.NotNow()); continue }
                 busy += s; active++
                 leftSince = 0; if (rests) { rests = false; onRest(false) }
-                launch { val t = now(); var r: Tried? = null; val ask = launch { r = check(l) }; running[s] = ask; ask.join(); running.remove(s); answers.send(Answer(l, r ?: Tried.BrokenOff, t, now())) }
+                launch { val t = now(); var r: Tried? = null; val ask = launch { r = check(l) }; running[s] = ask; if (s in leave()) ask.cancel(); ask.join(); running.remove(s); answers.send(Answer(l, r ?: Tried.BrokenOff, t, now())) }
             }
             if (active == 0) {
                 if (silent.isNotEmpty()) { settle(); continue }
@@ -160,7 +160,10 @@ class ChannelTest(
 
     @Volatile private var round: LinkRound<Link>? = null
     /** A channel opens: its service is asked nothing more from this moment on. */
-    fun makeWay(url: String?) { if (url != null) round?.makeWay(TvGuide.siteOf(url)) }
+    fun makeWay(url: String?) { if (url == null) return; val site = TvGuide.siteOf(url); wanted = site to System.nanoTime(); round?.makeWay(site) }
+    /** The service of the channel that is just opening: it counts as in use before the player says so. */
+    @Volatile private var wanted: Pair<String, Long>? = null
+    private fun inUse(): Set<String> = setOfNotNull(watched()?.let { TvGuide.siteOf(it) }, wanted?.takeIf { System.nanoTime() - it.second < 5_000_000_000L }?.first)
 
     private class Link(val channel: TvChannel, val source: Int, val key: String) { val s get() = channel.sources[source]; val site by lazy(LazyThreadSafetyMode.NONE) { TvGuide.siteOf(s.url) }; val host by lazy(LazyThreadSafetyMode.NONE) { TvGuide.hostOf(s.url) } }
 
@@ -208,7 +211,7 @@ class ChannelTest(
             fun tell() { val got = HashMap(fresh); if (aside) r.links.put(got, r.links.data.value.waiting.filter { it !in got }) else r.links.put(got, left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
             tell(); var end: Stopped? = null
             try {
-                LinkRound<Link>({ it.site }, { it.host }, leave = { watched()?.let { setOf(TvGuide.siteOf(it)) } ?: emptySet() }, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.also { round = it }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }, onRest = { w -> if (w) tell(); say(me) { it.copy(resting = w) } }) { l, t ->
+                LinkRound<Link>({ it.site }, { it.host }, leave = ::inUse, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.also { round = it }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }, onRest = { w -> if (w) tell(); say(me) { it.copy(resting = w) } }) { l, t ->
                     val now = System.currentTimeMillis(); done++
                     // (What couldn't be asked now stays on the list of what is left: "Continue" takes it up again.)
                     if (t !is Tried.NotNow) left -= l.key

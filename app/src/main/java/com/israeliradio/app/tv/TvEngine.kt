@@ -180,7 +180,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val s = _state.value; val c = s.channel ?: return
         if (next == null) { _state.update { it.copy(step = Step.GIVE_UP, buffering = false, playing = false) }; return }
         web.close(); val page = c.sources[next].web != null
-        _state.value = TvState(channel = c, source = next, wantsToPlay = true, buffering = true, soundOnly = s.soundOnly && !page, size = s.size, tried = s.tried + s.source, step = Step.BACKUP)
+        _state.value = TvState(channel = c, source = next, wantsToPlay = true, buffering = true, soundOnly = s.soundOnly && !page, size = s.size, tried = s.tried + s.source, step = Step.BACKUP); opening(c, next)
         report.link(next); stats.reset(); newLink(); _info.value = null
         if (page) openPage() else { recovery.opened(order.drop(order.indexOf(next) + 1).count { c.sources[it].web == null }); openStream(c, repo.memory(c.id), _state.value.soundOnly) }
     }
@@ -229,7 +229,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun metadata(c: TvChannel, title: String?): MediaMetadata {
         val name = c.displayName(isHebrewUi(context))
         return MediaMetadata.Builder().setTitle(title ?: name).setArtist(if (title != null) name else null).setStation(name)
-            .setArtworkUri(c.logo?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() }).setMediaType(MediaMetadata.MEDIA_TYPE_TV_CHANNEL).build()
+            .setArtworkUri(c.logo?.takeIf { it.startsWith("http") }?.let { com.israeliradio.app.playback.ArtworkProvider.channelUri(context, it) }).setMediaType(MediaMetadata.MEDIA_TYPE_TV_CHANNEL).build()
     }
 
     /** The programme on now, for the notification, the lock screen and a car's screen. */
@@ -292,9 +292,12 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         return p
     }
 
+    /** A car was connected while a channel plays: from now on the car sees it and can pause it. */
+    fun carConnected() { val p = exo ?: return; if (_state.value.channel != null && !web.on && hosted == null && session != null) openSession(p) }
+
     private fun openSession(p: ExoPlayer) {
         val car = carHost()
-        if (car != null && (fromCar || car.inCar())) { if (hosted == null) { stopService(); session?.release(); session = null; hosted = car; car.take(Remote(p)) }; return }
+        if (car != null && (fromCar || car.inCar())) { if (hosted == null) { hosted = car; car.take(Remote(p)); stopService(); session?.release(); session = null }; return }
         leaveHost(); if (session != null) return
         session = runCatching {
             MediaSession.Builder(context, Remote(p)).setId("tv").setSessionActivity(
@@ -476,6 +479,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun left() {
         val s = _state.value; if (s.channel == null) return
         leaving = null
+        // (The car hears it: only the picture goes, and it is back when the app is.)
+        if (hosted?.inCar() == true && s.wantsToPlay && !s.gaveUp && !web.on) { asleep = true; soundOnly(true); return }
         autoPaused = s.wantsToPlay && !s.gaveUp
         Diag.log("tv", "${label(s.channel)}: the app was left")
         pausedAt = now(); awayAt = pausedAt
@@ -483,7 +488,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         ticker?.cancel(); stepJob?.cancel(); waitForInternet(false); wake.release()
         if (web.on) { web.close(); _state.update { it.copy(web = null, playing = false, buffering = false, picture = false, wantsToPlay = autoPaused, step = null) } }
         exo?.let { it.playWhenReady = false; it.stop() }
-        stopService()
+        stopService(); leaveHost()
         session?.release(); session = null
     }
 
@@ -553,7 +558,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                     val next = order.getOrNull(at + 1)
                     delay(waitMs)
                     if (next != null && _state.value.channel?.sources?.getOrNull(next)?.web != null) { turn(next); return@launch }
-                    if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; stats.reset(); newLink(); load(p); report.link(next) }
+                    if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; _state.value.channel?.let { opening(it, next) }; stats.reset(); newLink(); load(p); report.link(next) }
                 }
                 Step.GIVE_UP, Step.REFUSED -> { // (A web page may still be left among its links.)
                     val rest = order.drop(order.indexOf(_state.value.source) + 1).firstOrNull { i -> _state.value.channel?.sources?.getOrNull(i)?.web != null }
@@ -640,7 +645,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             if (why == Trouble.UNREADABLE && l != null && asked != l.url && !_state.value.let { it.picture || it.playing }) {
                 asked = l.url; val id = _state.value.channel?.id
                 scope.launch { val page = isPage(l); if (_state.value.let { it.channel?.id != id || it.channel?.sources?.getOrNull(it.source)?.url != l.url }) return@launch
-                    if (page) becomesPage(l) else trouble(why, e.errorCodeName.removePrefix("ERROR_CODE_").lowercase()) }
+                    // (Nobody sees a page from the car: there the channel's next link has its turn.)
+                    if (page && fromCar) { repo.links.page(l, true); launch { repo.links.save() } }
+                    if (page && !fromCar) becomesPage(l) else trouble(why, e.errorCodeName.removePrefix("ERROR_CODE_").lowercase()) }
                 return
             }
             // (Only the kind of error: messages can hold the link.)

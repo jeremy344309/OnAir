@@ -191,6 +191,7 @@ class AppContainer(context: Context) {
     /** The radio starts: a TV channel that is on stops. */
     /** A TV channel plays in the radio player's place (in the car). */
     fun tvHasThePlayer() = !Here.COMPUTER && tvEngine.isInitialized() && tv.inCarNow
+    fun tvToCar() { if (tvEngine.isInitialized()) tv.carConnected() }
     fun stopTvForRadio() { if (tvEngine.isInitialized()) tv.stopForRadio() }
 
     /** Which speaker, headphones or car the sound goes to. */

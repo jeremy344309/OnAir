@@ -349,6 +349,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun stationQueue(): List<Station> = c.queue?.invoke().orEmpty().mapNotNull { c.registry[it] }
     /** Plays the queued file or station with this id. */
     fun playQueued(id: String) = withController { mc ->
+        if (c.tvHasThePlayer()) { c.registry[id]?.let { play(it, stationQueue()) }; return@withController }
         val i = (0 until mc.mediaItemCount).firstOrNull { mc.getMediaItemAt(it).mediaId == id } ?: return@withController
         if (c.registry[id]?.isOnDemand == false) mc.seekToDefaultPosition(i) else mc.seekTo(i, 0L)
         mc.play()

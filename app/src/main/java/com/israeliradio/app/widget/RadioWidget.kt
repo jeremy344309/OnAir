@@ -224,7 +224,10 @@ suspend fun togglePlay(context: Context) {
         val state = WidgetBridge.read(context)
         val lastId = state.id ?: context.container.user.current().let { it.lastStationId ?: it.favorites.firstOrNull()?.id }
         withController(context) { c ->
+            // (A TV channel is in the radio's place in the car: this button means the radio.)
+            val tv = context.container.tvHasThePlayer(); if (tv) context.container.stopTvForRadio()
             when {
+                tv && lastId != null -> { c.setMediaItem(MediaItem.Builder().setMediaId(lastId).build()); c.prepare(); c.play() }
                 c.isPlaying || c.playWhenReady -> c.pause()
                 c.mediaItemCount > 0 -> { c.prepare(); c.play() }
                 lastId != null -> { c.setMediaItem(MediaItem.Builder().setMediaId(lastId).build()); c.prepare(); c.play() }

@@ -108,7 +108,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun turn(next: Int?) {
         val s = _state.value; val c = s.channel ?: return; if (next == null) { _state.update { it.copy(step = Step.GIVE_UP, buffering = false, playing = false) }; return }
         web.close(); val page = c.sources[next].web != null; _info.value = null; limit = null
-        _state.value = TvState(channel = c, source = next, wantsToPlay = true, buffering = true, soundOnly = s.soundOnly && !page, size = s.size, tried = s.tried + s.source, step = Step.BACKUP); Diag.log("tv", "${label(c)}: now on link ${next + 1} of ${c.sources.size} (${TvLog.site(c.sources[next])})")
+        _state.value = TvState(channel = c, source = next, wantsToPlay = true, buffering = true, soundOnly = s.soundOnly && !page, size = s.size, tried = s.tried + s.source, step = Step.BACKUP); opening(c, next); Diag.log("tv", "${label(c)}: now on link ${next + 1} of ${c.sources.size} (${TvLog.site(c.sources[next])})")
         if (page) openPage() else { recovery.opened(order.drop(order.indexOf(next) + 1).count { c.sources[it].web == null }); if (load()) startTicking() }
     }
     /** The link of the open channel is a web page: it is opened as one, now and from now on. */
@@ -181,7 +181,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun later(p: Mpv) { scope.launch { delay(400); if (p === mpv) readTracks(p) } }
     fun setSize(s: PictureSize) { _state.update { it.copy(size = s) }; _state.value.channel?.let { c -> repo.remember(c.id) { it.copy(size = s) } } }
     fun surfaceShown(on: Boolean) { surface = (surface + if (on) 1 else -1).coerceAtLeast(0); freeze.reset() }
-    interface CarHost; val inCarNow = false; var carHost: () -> CarHost? = { null }; fun setProgram(title: String?) {}; var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
+    interface CarHost; fun carConnected() {}; val inCarNow = false; var carHost: () -> CarHost? = { null }; fun setProgram(title: String?) {}; var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
     /** Sound moved against the picture. */
     val sync = SoundSync(context, repo)
     fun applySync() { val s = sync.of(_state.value.channel?.id) / 1000.0; mpv?.later { set("audio-delay", s.toString()) }; freeze.reset() }
@@ -206,7 +206,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             Step.RETRY, Step.REJOIN -> { delay(if (step == Step.RETRY) 800 else 0); load() }
             Step.RELOAD -> { delay(maxOf(1_000, waitMs)); load() }
             Step.LOWER -> { limit = lower; _state.update { it.copy(chosenHeight = null) }; load() }
-            Step.BACKUP -> { val next = order.getOrNull(order.indexOf(_state.value.source) + 1); delay(waitMs); if (next != null && _state.value.channel?.sources?.getOrNull(next)?.web != null) { turn(next); return@launch }; if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; limit = null; _state.value.channel?.let { c -> Diag.log("tv", "${label(c)}: now on link ${next + 1} of ${c.sources.size} (${TvLog.site(c.sources[next])})") }; load() } }
+            Step.BACKUP -> { val next = order.getOrNull(order.indexOf(_state.value.source) + 1); delay(waitMs); if (next != null && _state.value.channel?.sources?.getOrNull(next)?.web != null) { turn(next); return@launch }; if (next != null) { _state.value.channel?.let { opening(it, next) }; _state.update { it.copy(source = next, tried = it.tried + it.source) }; limit = null; _state.value.channel?.let { c -> Diag.log("tv", "${label(c)}: now on link ${next + 1} of ${c.sources.size} (${TvLog.site(c.sources[next])})") }; load() } }
             Step.GIVE_UP, Step.REFUSED -> { val rest = order.drop(order.indexOf(_state.value.source) + 1).firstOrNull { i -> _state.value.channel?.sources?.getOrNull(i)?.web != null }; if (step == Step.GIVE_UP && rest != null) { turn(rest); return@launch }; opens++; session?.close(); mpv?.later { command("stop") }; _state.update { it.copy(buffering = false, playing = false) } }
             Step.WAIT_FOR_INTERNET -> { backJob?.cancel(); backJob = scope.launch { while (!online()) delay(1_000); delay(1_200); if (_state.value.step == Step.WAIT_FOR_INTERNET && _state.value.wantsToPlay) { recovery.online(); _state.update { it.copy(step = recovery.current) }; load() } } }
         } }

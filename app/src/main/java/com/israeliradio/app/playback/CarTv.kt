@@ -51,15 +51,15 @@ class CarTv(private val context: Context, private val c: AppContainer) {
             id == ROOT -> items(prefs.favorites.mapNotNull { by[it] }.take(40), R.string.tab_favorites) + listOfNotNull(
                 if (prefs.recent.any { it in by }) folder(RECENT, res.getString(R.string.tv_watched_lately)) else null,
                 if (b.oneCountry) null else folder(COUNTRIES, res.getString(R.string.by_country)), if (b.oneCategory) null else folder(CATEGORIES, res.getString(R.string.by_category)),
-                if (b.oneCountry && b.oneCategory) folder(COUNTRY + b.countries.firstOrNull()?.key.orEmpty(), more, all.size) else null,
+                if (b.oneCountry && b.oneCategory) folder(COUNTRY + Uri.encode(b.countries.firstOrNull()?.key.orEmpty()), more, all.size) else null,
             ).map(::grouped)
             id == RECENT -> items(prefs.recent.mapNotNull { by[it] }.take(20))
-            id == COUNTRIES -> b.countries.map { folder(COUNTRY + it.key, country(it.key), it.count) }
-            id == CATEGORIES -> b.categories.map { folder(CATEGORY + it.key, category(it.key), it.count) }
-            id.startsWith(COUNTRY) -> { val p = id.removePrefix(COUNTRY).split('/'); val here = b.countries.firstOrNull { it.key == p[0] }
-                if (p.size == 1 && here != null && here.count > MANY && here.inside.size > 1) here.inside.map { folder(COUNTRY + p[0] + "/" + it.key, category(it.key), it.count) } else items(b.list(p[0], p.getOrNull(1)).take(MOST)) }
-            id.startsWith(CATEGORY) -> { val p = id.removePrefix(CATEGORY).split('/'); val here = b.categories.firstOrNull { it.key == p[0] }
-                if (p.size == 1 && here != null && here.count > MANY && here.inside.size > 1) here.inside.map { folder(CATEGORY + p[0] + "/" + it.key, country(it.key), it.count) } else items(b.list(p.getOrNull(1), p[0]).take(MOST)) }
+            id == COUNTRIES -> b.countries.map { folder(COUNTRY + Uri.encode(it.key), country(it.key), it.count) }
+            id == CATEGORIES -> b.categories.map { folder(CATEGORY + Uri.encode(it.key), category(it.key), it.count) }
+            id.startsWith(COUNTRY) -> { val p = id.removePrefix(COUNTRY).split('/').map(Uri::decode); val here = b.countries.firstOrNull { it.key == p[0] }
+                if (p.size == 1 && here != null && here.count > MANY && here.inside.size > 1) here.inside.map { folder(COUNTRY + Uri.encode(p[0]) + "/" + Uri.encode(it.key), category(it.key), it.count) } else items(b.list(p[0], p.getOrNull(1)).take(MOST)) }
+            id.startsWith(CATEGORY) -> { val p = id.removePrefix(CATEGORY).split('/').map(Uri::decode); val here = b.categories.firstOrNull { it.key == p[0] }
+                if (p.size == 1 && here != null && here.count > MANY && here.inside.size > 1) here.inside.map { folder(CATEGORY + Uri.encode(p[0]) + "/" + Uri.encode(it.key), country(it.key), it.count) } else items(b.list(p.getOrNull(1), p[0]).take(MOST)) }
             else -> emptyList()
         }
     }
