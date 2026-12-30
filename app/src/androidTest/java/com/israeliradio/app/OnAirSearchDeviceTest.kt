@@ -29,8 +29,7 @@ class OnAirSearchDeviceTest {
                     if (q == "love") s.must(f.hits.isNotEmpty(), "somebody plays a song with \"love\"") }
                 s.log("minions in other languages: ${runCatching { c.titleNames.of("minions") }.getOrElse { listOf(it.toString()) }}")
             }
-            s.step("the guide") { s.must(until(60_000) { c.tvGuide.onNow("volleyball").let { it.live.size + it.soon.size > 0 } }, "finds volleyball"); for (q in listOf("volleyball", "voleyball", "tennis", "weather")) c.tvGuide.onNow(q).let { f -> s.log("$q: now ${f.live.map { it.title }}, soon ${f.soon.take(3).map { it.title }}") } }
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { s.step("the guide") { s.must(until(60_000) { c.tvGuide.onNow("volleyball").let { it.live.size + it.soon.size > 0 } }, "finds volleyball"); for (q in listOf("volleyball", "voleyball", "tennis", "weather")) c.tvGuide.onNow(q).let { f -> s.log("$q: now ${f.live.map { it.title }}, soon ${f.soon.take(3).map { it.title }}") } }
                 delay(5_000)
                 if (!box) {
                     s.step("radio") { s.tap("Radio"); delay(1_500); s.shot("01_radio"); s.tap("Song on air now"); delay(1_000); s.shot("02_songs"); s.type("love"); s.must(until(25_000) { s.find("now", 600) != null && s.find("love", 600) != null }, "songs shown"); delay(4_000); s.shot("03_found"); s.back(); delay(500); s.back() }

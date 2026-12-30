@@ -83,12 +83,15 @@ class SongsOnAir(base: OkHttpClient, private val agent: String, private val brow
 
     companion object {
         /** Best answers first; among equals the song that began last, because most of it is still to come. */
-        fun sort(l: List<SongHit>): List<SongHit> = l.sortedWith(compareByDescending<SongHit> { if (it.match >= WordMatch.WORDS) 2 else it.match }.thenByDescending { it.since ?: 0L }.thenByDescending { it.station.bitrate })
+        fun sort(l: List<SongHit>): List<SongHit> = l.sortedWith(compareByDescending<SongHit> { when { it.match == WordMatch.SAME -> 3; it.match >= WordMatch.WORDS -> 2; else -> it.match } }.thenByDescending { it.since ?: 0L }.thenByDescending { it.station.bitrate })
             .distinctBy { it.station.id }.distinctBy { Station.normalize(it.station.name) + "|" + it.station.countryCode + "|" + WordMatch.norm(it.title) }
 
+        private val JOINED = Regex("(?i)\\s*(?:[,;/&+]|\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\bwith\\b|\\bx\\b|\\bvs\\.?)\\s*")
         private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
         private fun time(s: String?) = s?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-        private fun score(q: String, artist: String, title: String): Int = maxOf(WordMatch.score(q, "$artist $title"), WordMatch.score(q, artist), WordMatch.score(q, title), WordMatch.score(q, "$title $artist"))
+        private fun score(q: String, artist: String, title: String): Int = maxOf(WordMatch.score(q, "$artist $title"), WordMatch.score(q, artist), WordMatch.score(q, title), WordMatch.score(q, "$title $artist"),
+            // ("Queen & David Bowie", "X feat. Queen": the artist itself, before "Caribbean Queen".)
+            artist.split(JOINED).maxOfOrNull { WordMatch.score(q, it, typos = false).takeIf { s -> s == WordMatch.SAME } ?: 0 } ?: 0)
 
         fun readTuneping(q: String, o: JsonObject): List<SongHit> = (o["data"] as? JsonArray).orEmpty().mapNotNull { e ->
             val r = e as? JsonObject ?: return@mapNotNull null; val st = r["station"] as? JsonObject ?: return@mapNotNull null
