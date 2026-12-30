@@ -21,6 +21,8 @@ class WebTurn(private val scope: CoroutineScope, script: () -> String, browser: 
     val player by lazy { used = true; WebPlayer(scope, script(), browser) }
     private var job: Job? = null; private var openedAt = 0L; private var shownAt = 0L
     val on: Boolean get() = job != null
+    /** Its picture has been there since it was opened. */
+    val shown: Boolean get() = shownAt > 0
     /** How long the picture has been there, in seconds. */
     val shownFor: Long get() = if (shownAt == 0L) 0 else (System.currentTimeMillis() - shownAt) / 1000
 
@@ -43,7 +45,7 @@ class WebTurn(private val scope: CoroutineScope, script: () -> String, browser: 
         val c = was.channel
         info.value = TvStreamInfo(width = w.width.takeIf { it > 0 }, height = w.height.takeIf { it > 0 }, source = was.source + 1, sources = c.sources.size, web = true,
             health = if (shown) TvStreamInfo.Health.STEADY else if (waits) TvStreamInfo.Health.CATCHING_UP else TvStreamInfo.Health.STOPPED,
-            reason = if (shown) null else if (waits) TvStreamInfo.Reason.LOADING else TvStreamInfo.Reason.PAUSED)
+            reason = if (shown) null else if (waits) TvStreamInfo.Reason.LOADING else if (w.step == WebShow.Step.PAUSED) TvStreamInfo.Reason.PAUSED else null)
     }
 
     fun close() { if (!used) return; job?.cancel(); job = null; player.close(); shownAt = 0 }

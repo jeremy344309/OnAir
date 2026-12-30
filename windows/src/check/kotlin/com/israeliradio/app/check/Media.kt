@@ -55,7 +55,7 @@ https://watch.example.org/second
             "https://watch.example.org/second" -> page(HEAD + "<h1>Second</h1>" + FILM)
             "https://watch.example.org/framed/" -> page(HEAD + "<h1>Framed</h1><iframe title=chat allowfullscreen src='https://chat.example.net/x'></iframe><iframe allow='autoplay;fullscreen' src='https://player.example.net/room'></iframe>" + NOISE)
             "https://player.example.net/room" -> page(HEAD + "<iframe allowfullscreen allow='autoplay' style='width:100vw;height:100vh' src='https://deep.example.com/p'></iframe>")
-            "https://deep.example.com/p" -> page(HEAD + "<script>setTimeout(()=>document.body.insertAdjacentHTML('beforeend',\"" + FILM + "\"),1200)</script>")
+            "https://deep.example.com/p" -> page(HEAD + "<script>setTimeout(()=>document.body.insertAdjacentHTML('beforeend',\"" + FILM.replace("/film.mp4", "data:video/mp4;base64," + java.util.Base64.getEncoder().encodeToString(film)) + "\"),1200)</script>")
             "https://watch.example.org/moving" -> page("<script>location.replace('https://live.example.com/now')</script>")
             "https://live.example.com/now" -> page(HEAD + "<h1>Live</h1>" + LIVE)
             "https://watch.example.org/quiet" -> page(HEAD + "<h1>Nothing to see</h1><button>Play</button><script>setTimeout(()=>location.href='https://elsewhere.example.com/away',2500)</script>")

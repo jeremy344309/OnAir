@@ -105,7 +105,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
 
     @Volatile private var loaded = false; @Volatile private var ready = false; private var shown = false; private var paused = false; private var asking = false; private var askedAt = 0L
     private var requests = 0; private var tries = 0; private var lastSeq = -1; private var moves = 0; private var lastMove = 0L; private var lastOpen = -1L; private var canOpen = false; private var lastAsk = 0L
-    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var steadySince = 0L; private var startedAt = 0L; @Volatile private var loadedAt = 0L
+    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var steadySince = 0L; private var errorSince = 0L; private var startedAt = 0L; @Volatile private var loadedAt = 0L
 
     private fun now() = SystemClock.elapsedRealtime()
     private inline fun set(block: (WebShow) -> WebShow) { _state.value = block(_state.value) }
@@ -115,7 +115,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     fun openSample(film: ByteArray, muted: Boolean) { url = SAMPLE; page = WebPage(); sample = film; tries = 0; _state.value = WebShow(muted = muted); load() }
 
     private fun load() {
-        drop(); tries++; steadySince = 0; startedAt = now(); lastAsk = 0
+        drop(); tries++; steadySince = 0; errorSince = 0; startedAt = now(); lastAsk = 0
         loaded = false; ready = false; shown = false; paused = false; asking = false; requests = 0; lastSeq = -1; moves = 0; lastMove = now(); lastOpen = -1; canOpen = false; said = "waiting"; frameCode = 0; retried = false
         set { WebShow(muted = it.muted) }
         val ears = Ears(); val p = try { browser(ears) } catch (e: Throwable) { fail(if (e is NoBrowser) e.why else R.string.web_no_webview); return }
@@ -163,6 +163,8 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         if (ready && steadySince > 0 && now() - steadySince > 120_000) tries = 1
         // The website refused the player itself: said so, although its empty frame stands there.
         if (frameCode > 0 && !ready && !st.original && waited > 5_000) { fail(R.string.web_player_error, frameCode); return }
+        // Its player is there and says itself that it can't play: no use in waiting for it.
+        if (errorSince > 0 && now() - errorSince > 20_000 && !ready && !st.original) { fail(R.string.web_video_error); return }
         when (PlaybackGate.decide(waited, ready, paused, shown && !ready || st.original, frame, asking, requests)) {
             PlaybackGate.Action.OPEN -> openFrame()
             PlaybackGate.Action.TIMEOUT -> {
@@ -190,6 +192,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         fun yes(k: String) = (s?.get(k) as? JsonPrimitive)?.booleanOrNull
         fun num(k: String, max: Int) = (s?.get(k) as? JsonPrimitive)?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(0.0, max.toDouble())?.toInt() ?: 0
         val p = word("phase")?.takeIf { it in PHASES } ?: return
+        errorSince = if (p != "error") 0 else if (errorSince == 0L) now() else errorSince
         said = p; canOpen = yes("open") == true; if (canOpen) lastOpen = now()
         val w = num("w", 16_384); val h = num("h", 16_384); val n = num("seq", 1_000_000); val silent = yes("muted") ?: true
         if (ready && p == "paused") {

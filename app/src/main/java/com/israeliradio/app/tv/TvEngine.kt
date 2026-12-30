@@ -744,6 +744,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         }
         fun close(c: TvChannel) {
             if (openedAt == 0L) return
+            // (A web page isn't measured: nothing true could be said here.)
+            if (pictureAt == 0L && web.shown) { openedAt = 0; out = ""; return }
             if (watched >= 10_000) line()
             Diag.log("tv", "close: ${label(c)}, watched ${watched / 60_000} min ${watched / 1000 % 60} s, first picture ${if (pictureAt > 0) "after ${(pictureAt - openedAt) / 100 / 10.0} s" else "never"}, $stops pauses to load (${stopped / 1000} s)" + if (n > 0) ", on average ${heightSum / n}p ${TvLog.rate(rateSum / n) ?: ""}" else "")
             openedAt = 0; out = ""
