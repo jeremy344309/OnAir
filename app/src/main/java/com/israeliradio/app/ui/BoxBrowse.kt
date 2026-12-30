@@ -95,7 +95,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
             val lost by repo.lost.collectAsStateWithLifecycle(); if (lost) Text(stringResource(R.string.lists_lost), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp))
             AddListButtons()
-            Box(Modifier.padding(top = 16.dp)) { WebChip() }
+            Column(Modifier.padding(top = 16.dp)) { WebChip() }
         }
         return
     }
