@@ -49,12 +49,12 @@ class ListPreview(
     /** Lines of the file that couldn't be used. */
     val badLines: List<Int> = emptyList(),
 ) {
-    private val firsts = channels.filter { it.backupOf == null }.let { l -> val at = Joined.repeats(l); l.indices.map { at[it] == it } }
+    private val at: IntArray = Joined.repeats(channels.filter { it.backupOf == null })
     /** Channels, each once. */
-    val main: Int = firsts.count { it }
-    /** Entries of channels that are in the list several times: they became backups of the first. */
-    val repeated: Int = firsts.size - main
-    val backups: Int get() = channels.size - firsts.size
+    val main: Int = at.indices.count { at[it] == it }
+    /** Channels that are in the list several times: the other entries become backups of the first. */
+    val repeated: Int = at.filterIndexed { i, first -> first != i }.distinct().size
+    val backups: Int get() = channels.size - at.size
     override fun toString() = "ListPreview($main)"
 }
 

@@ -857,7 +857,7 @@
     <string name="not_saved">השמירה לא הצליחה. ייתכן שהאחסון מלא. כדאי לפנות מקום ולנסות שוב.</string>
     <string name="recording_nothing">לא הוקלט דבר: עוד לא הגיע צליל.</string>
     <string name="play_first_fmt">לנגן את %1$d הראשונים מתוך %2$d</string>
-    <string name="doubles_title">ערוצים שמופיעים יותר מפעם אחת</string>
+    <string name="doubles_title">ערוצים כפולים</string>
     <string name="doubles_desc">כל אחד מהם מוצג פעם אחת. הקישורים האחרים נשמרים כקישורי גיבוי.</string>
     <string name="remove_older_lists">להסיר רשימות ישנות…</string>
     <string name="see_them">הצגת הערוצים האלה</string>

@@ -74,6 +74,10 @@ class Build2110DeviceTest {
     private suspend fun done() { WebPlayer.testPages = null; main { c.tv.stop() }; for (l in c.tvChannels.lists.value) c.tvChannels.remove(l.id); c.tvChannels.edit { TvPrefs() }; c.user.setSwitch("tab_tv", true); server.close(); s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty()) }
     private suspend fun shown(n: String, ms: Long = 45_000): Boolean { val t = System.currentTimeMillis(); return s.must(until(ms) { st.channel?.name?.startsWith(n) == true && st.playing && st.web?.width?.let { it > 0 } == true }, "$n shows its picture after ${(System.currentTimeMillis() - t) / 100 / 10.0} s: ${st.web}") }
 
+    /** From wherever the step before it ended: the app's first page. */
+    private suspend fun home(word: String = "Home") { s.front(); c.user.setSwitch("tab_tv", true); for (i in 0 until 6) { val o = s.find(word, 900); if (o != null) { runCatching { o.click() }; break }; s.back(); s.front() }; delay(900) }
+    private suspend fun step(name: String, f: suspend () -> Unit) = s.step(name) { home(); f() }
+
     @Test fun phone() = runBlocking {
         ready(); val scenario = ActivityScenario.launch(MainActivity::class.java); delay(4_000)
         try {
@@ -85,34 +89,35 @@ class Build2110DeviceTest {
                 for (p in listOf("Player and sound", "Look and Home", "Backup and help")) { for (i in 0 until 4) if (s.find(p, 500) == null) s.dev.swipe(s.w / 2, s.h / 3, s.w / 2, s.h * 3 / 4, 20); s.tap(p); delay(900); s.shot("05_" + p.replace(' ', '_')); s.up(); s.shot("05_" + p.replace(' ', '_') + "_2"); s.back() }
                 s.tap("Look and Home"); s.reach("Moving background"); s.tap("Moving background"); delay(600); s.shot("06_background"); s.seen("Follows the mood"); s.back(); s.back()
             }
-            s.step("TV inside the settings") {
+            step("TV inside the settings") {
+                s.tap("Settings"); delay(700)
                 s.tap("Channel lists, guide"); delay(900); s.shot("07_tv_settings"); s.tap("Channel lists"); delay(700); s.shot("08_lists"); s.reach("Show these channels"); s.tap("Show these channels"); delay(800); s.shot("09_several"); s.seen("Moss Kids"); s.back(); s.back(); s.back(); s.seen("Player and sound")
                 s.tap("Search settings"); s.type("thumb"); delay(600); s.shot("10_search_settings"); s.tap("Small live pictures in the lists"); delay(800); s.shot("11_found"); s.back(); s.must(s.find("Search settings", 2_000) != null, "back leads to the search"); s.back()
                 c.user.setSwitch("tab_tv", false); delay(1_200); s.seen("Channel lists, guide"); s.tap("Channel lists, guide"); delay(700); s.shot("12_tv_off"); s.seen("TV is hidden from the tabs"); s.tap("Show the TV tab"); s.must(until(3_000) { c.user.tvTab.value }, "and it is back"); s.back(); s.back()
             }
-            s.step("TV") {
+            step("TV") {
                 s.tap("TV"); delay(1_500); s.shot("13_tv"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) != null, "the gear"); s.reach("Israel"); s.tap("Israel"); delay(1_200); s.shot("14_israel"); s.must(s.dev.findObject(androidx.test.uiautomator.By.desc("TV settings")) == null, "no gear inside a country")
                 s.reach("Moss Kids"); s.hold("Moss Kids"); delay(700); s.shot("15_menu"); s.seen("Add to favorites"); s.must(s.gone("Close"), "no Close"); s.tap("Edit channel"); delay(700); s.shot("16_edit"); s.seen("Fix country or category"); s.seen("Hide"); s.back(); delay(400); s.back(); delay(400); s.back()
                 c.tvChannels.edit { it.copy(filter = TvFilter(web = true)) }; delay(1_000); s.shot("17_only_web"); s.dev.findObject(androidx.test.uiautomator.By.textContains("Web page"))?.click(); delay(900); s.up(); s.up(); s.shot("18_filter_end"); s.back(); c.tvChannels.edit { it.copy(filter = TvFilter()) }; delay(600)
             }
-            s.step("a web channel") {
+            step("a web channel") {
                 main { c.tv.play(channel("Pier")) }; shown("Pier"); s.front(); s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("20_web"); s.must(s.gone("Sound only"), "no sound only for a page")
                 s.tap("More"); delay(800); s.shot("21_web_menu"); s.tap("Stream details"); delay(800); s.shot("22_web_details"); s.seen("Kind of link"); s.back(); delay(500)
                 s.tap("Page as it is"); delay(2_000); s.shot("23_as_it_is"); s.must(st.web?.original == true, "the page itself"); s.tap("Only the picture"); s.must(until(4_000) { st.web?.original == false && st.playing }, "and the picture again"); delay(1_200); s.shot("24_picture_again")
                 s.dev.setOrientationLeft(); delay(3_500); s.shot("25_full"); s.must(st.playing, "on its side it goes on: ${st.web}"); s.dev.setOrientationNatural(); delay(2_500); s.dev.unfreezeRotation()
                 s.back(); delay(1_200); s.shot("26_small_bar"); s.must(st.playing, "in the small bar it goes on")
             }
-            s.step("a player in a frame") { main { c.tv.play(channel("Framed")) }; shown("Framed"); delay(800); s.shot("27_framed") }
-            s.step("a page that waits for its button") {
+            step("a player in a frame") { main { c.tv.play(channel("Framed")) }; shown("Framed"); s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("27_framed") }
+            step("a page that waits for its button") {
                 main { c.tv.play(channel("Press")) }; s.must(until(90_000) { st.web?.original == true }, "shown as it is, by itself: ${st.web}"); s.front(); if (s.find("More", 800) == null) s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("28_press")
                 s.dev.click(s.w / 5, (s.w * 9 / 16 * .62f).toInt() + 90); s.log("pressed: ${st.web}"); if (!until(8_000) { st.web?.original == false && st.web?.width?.let { it > 0 } == true }) s.log("not started by that press: ${st.web}"); delay(800); s.shot("29_pressed")
             }
             s.step("the first page is gone: the next link") { main { c.tv.play(channel("Lost")) }; s.must(until(60_000) { st.playing && st.source == 1 }, "its other link: ${st.source}, ${st.web}"); s.shot("30_backup"); main { c.tv.stop() } }
-            s.step("one search") {
+            step("one search") {
                 delay(800); s.front(); s.tap("Radio"); delay(1_200); s.shot("31_radio"); s.tap("Search stations by name"); delay(900); s.type("moss"); delay(3_000); s.shot("32_everything"); s.seen("Moss Kids"); s.tap("On TV now"); delay(1_500); s.shot("33_on_tv"); s.tap("Song on air"); delay(1_500); s.shot("34_song"); s.tap("Everything"); delay(600); s.type("israel"); delay(2_500); s.shot("35_countries"); s.back(); if (s.find("Countries", 800) == null) s.back(); s.seen("Countries")
                 s.tap("TV"); delay(900); s.tap("Search"); delay(800); s.type("pier"); delay(1_500); s.shot("36_from_tv"); s.tap("Pier Cam"); shown("Pier"); s.back(); delay(1_500); s.shot("37_back_in_search"); s.must(s.find("Everything", 2_000) != null, "back from watching: the search again"); main { c.tv.stop() }; s.back(); s.back()
             }
-            s.step("a newer version") {
+            step("a newer version") {
                 val notes = "# 9.1.0 2027-02-02\n- The first new thing, said in a sentence of ordinary length.\n- Another one.\n# 9.0.0 2027-01-15\n- Something from the version before it."
                 main { c.updates.pretend(Updates.State.Available(Updates.Release("9.1.0", 990, "https://example.org/x.apk", 1, notes))) }; delay(1_500); s.shot("40_update"); s.seen("The first new thing"); s.seen("Update now"); s.tap("Later"); delay(700); s.must(s.find("Update now", 600) == null, "later: quiet"); s.tap("Home"); delay(900); s.shot("41_home_card"); main { c.updates.pretend(Updates.State.Idle) }
             }

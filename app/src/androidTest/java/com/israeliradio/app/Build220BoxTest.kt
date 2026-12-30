@@ -77,7 +77,7 @@ class Build220BoxTest {
                 until(20_000) { c.tv.state.value.playing }
                 s.sh("input keyevent 165"); delay(1_500); s.shot("16_info"); s.key(DOWN, 3); somewhere("stream details"); s.shot("17_info_down"); s.key(BACK); delay(400)
                 s.key(OK); delay(500); s.key(RIGHT, 2); on("Guide", "bar"); s.key(OK); delay(2_500); s.shot("18_guide_over"); s.key(RIGHT, 2); s.key(UP); delay(500); s.shot("19_guide_moved"); s.must(c.tv.state.value.channel?.number == 21, "the arrows move in the guide, not between channels"); s.key(BACK); delay(500)
-                s.key(OK); delay(500); s.key(LEFT, 9); to("More", RIGHT, 9); s.key(OK); delay(900); s.key(DOWN); s.key(OK); delay(900); s.shot("20_dialog"); somewhere("a choice"); s.key(BACK); delay(500); s.key(BACK); delay(400)
+                s.key(OK); delay(500); s.key(LEFT, 9); to("More", RIGHT, 9); s.key(OK); delay(900); s.key(OK); delay(900); s.shot("20_dialog"); somewhere("a choice"); s.key(BACK); delay(500); s.key(BACK); delay(500); s.key(BACK); delay(400)
                 s.key(BACK); delay(1_800); s.shot("21_left"); s.must(c.tv.state.value.channel != null, "Back leaves the full screen, the picture goes on in the menu"); on("Kite Kids", "Back leads to the channel you watched")
             }
             s.step("hold OK") {
@@ -104,7 +104,7 @@ class Build220BoxTest {
             }
             s.step("my media") { section("My media"); s.shot("37_media"); somewhere("my media"); s.key(OK); delay(1_200); s.shot("38_first"); s.key(BACK); delay(600); s.key(DOWN, 3); somewhere("my media, down"); s.must(s.gone("Podcasts"), "no podcasts") }
             s.step("search") {
-                section("Search"); on("Channels, shows and stations", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
+                section("Search"); s.key(DOWN); on("Channels, shows and stations", "search"); s.key(OK); delay(1_200); s.sh("input text harbor"); s.key(KeyEvent.KEYCODE_ENTER); delay(4_000); s.shot("39_found"); s.key(DOWN); on("Harbor", "search")
             }
             s.step("settings") {
                 section("Settings"); s.shot("40_settings"); somewhere("settings"); s.must(s.gone("Cars"), "no car settings on a TV box")

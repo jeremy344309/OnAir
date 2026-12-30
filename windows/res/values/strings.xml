@@ -37,7 +37,7 @@
     <string name="viz_sound_only">Mood, instruments and singer aren\'t followed now. Click to see why</string>
     <string name="viz_y_honest">These are estimates from the sound, and can be wrong. The app can\'t tell exactly which instrument plays which note, so an instrument moves with the part of the sound it usually makes.</string>
     <string name="lists_lost">OnAir was installed again, and your TV lists are gone. Please add the lists once more; your TV favorites return with them.</string>
-    <string name="show_tv_tab_desc">Off: the channel playing stops and TV leaves the bar at the side. Your lists stay. To bring it back: Settings, Home page.</string>
+    <string name="show_tv_tab_desc">Off: the channel playing stops and TV leaves the bar at the side. Your lists stay. To bring it back: Settings, TV.</string>
     <string name="set_home">Home page</string>
     <string name="tabs_title">Bar at the side</string>
     <string name="win_tray">Keep playing when the window is closed</string>
@@ -80,7 +80,7 @@
     <string name="follow_explained">When you follow an artist, Home says when one of your favorite stations plays them.</string>
     <string name="recordings_where_old">Saved on this computer in Music › OnAir, so other programs can play them too.</string>
     <string name="home_section_title">Rows on the Home page</string>
-    <string name="short_home_hint">Home can be shorter: your favorites, TV and what you played lately. You can bring any row back in Settings → Home page.</string>
+    <string name="short_home_hint">Home can be shorter: your favorites, TV and what you played lately. You can bring any row back in Settings, Look and Home, Home page.</string>
     <string name="live_thumbnails_desc">On Home and in the channel lists, renewed every few minutes, only for channels in view.</string>
     <string name="check_intro">Opens each link for a moment on your own connection. Finds channels that don\'t work and how sharp the others are. It goes on while you use other pages.</string>
     <string name="open_player_short">Open the player at the side when I pick a station</string>
@@ -94,7 +94,7 @@
     <string name="reason_storage">The file couldn\'t be saved. The disk may be full.</string>
     <string name="output_speaker">This computer\'s speakers</string>
     <string name="output_wired">Headphones or another output</string>
-    <string name="watching_desc">Thumbnails, start on the last channel, show TV</string>
+    <string name="watching_desc">Small pictures, start on the last channel</string>
     <string name="show_tv_tab">Show TV in the bar at the side</string>
     <string name="favorites_empty">No favorites yet. Open Radio and press a station\'s star.</string>
     <string name="guide_mobile">Update the guide on a counted connection too</string>
@@ -106,4 +106,5 @@
     <string name="volume_word">Volume</string>
     <string name="place_in_song">Place in the song</string>
     <string name="credits_computer">mpv and FFmpeg play TV and radio (LGPL), ANGLE draws the moving pictures (BSD). Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap, Natural Earth. Flags: flag-icons (MIT). All licences are in the folder “licenses” where OnAir is installed.</string>
+    <string name="tv_tab_off">TV is hidden from the bar at the side. Your lists and choices are all still here.</string>
 </resources>

@@ -95,7 +95,7 @@ fun UpdateNotice(vm: PlayerViewModel, may: Boolean) {
     val quiet = later?.let { (v, at) -> v == r.versionName && System.currentTimeMillis() - at in 0 until QUIET_MS } == true
     if (!going && (s !is Updates.State.Available || quiet || !may || Quiet.on)) return
     fun hush() { going = false; val at = System.currentTimeMillis(); later = r.versionName to at; prefs.edit().putString("later", "${r.versionName}|$at").apply() }
-    val he = isHebrew(); val news = remember(r, he) { News.since(News.inLanguage(r.notes, he), BuildConfig.VERSION_NAME) }
+    val he = isHebrew(); val news = remember(r, he) { News.inLanguage(r.notes, he).let { all -> News.since(all, BuildConfig.VERSION_NAME).ifEmpty { all.take(1) } } }
     AlertDialog(
         onDismissRequest = { hush() }, title = { Text(stringResource(R.string.update_banner_fmt, ltr(r.versionName))) },
         text = {

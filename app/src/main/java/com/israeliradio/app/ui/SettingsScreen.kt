@@ -271,7 +271,7 @@ private val FINDABLE = listOf(
     Findable(R.string.guide_shift, "tv:guide", R.string.tab_tv, "hours wrong time zone earlier later שעות הזזה אזור זמן"),
     Findable(R.string.guide_mobile, "tv:guide", R.string.tab_tv, "data wifi internet נתונים גלישה", "pc"),
     Findable(R.string.watching, "tv:watching", R.string.tab_tv, "tv settings watch צפייה"),
-    Findable(R.string.live_thumbnails, "tv:watching", R.string.tab_tv, "small pictures preview תמונות קטנות"),
+    Findable(R.string.live_thumbnails, "tv:watching", R.string.tab_tv, "small pictures thumbnails preview תמונות קטנות"),
     Findable(R.string.start_on_last, "tv:watching", R.string.tab_tv, "last channel opens ערוץ אחרון פתיחה"),
     Findable(R.string.match_refresh, "tv:watching", R.string.tab_tv, "hz judder smooth הרץ חלק", "b"),
     Findable(R.string.screen_off_sound, "tv:watching", R.string.tab_tv, "background lock screen רקע נעילה מסך כבוי", "p"),

@@ -756,7 +756,7 @@
     <string name="no_guides_short">Your lists name no guide</string>
     <string name="updated_fmt">updated %s</string>
     <string name="watching_desc">Small pictures, mini window, start on the last channel</string>
-    <string name="watching_desc_box">Thumbnails, start on the last channel, screen rate</string>
+    <string name="watching_desc_box">Small pictures, start on the last channel, screen rate</string>
     <string name="check_channels">Check channels</string>
     <string name="checked_fmt">%1$d of %2$d answered, %3$s</string>
     <string name="live_thumbnails">Small live pictures in the lists</string>
@@ -842,7 +842,7 @@
     <string name="not_saved">That couldn\'t be saved. The storage may be full. Free some space and try again.</string>
     <string name="recording_nothing">Nothing was recorded: no sound had arrived yet.</string>
     <string name="play_first_fmt">Play the first %1$d of %2$d</string>
-    <string name="doubles_title">Channels that are there more than once</string>
+    <string name="doubles_title">Repeated channels</string>
     <string name="doubles_desc">Each is shown once. The other links are kept as backup links.</string>
     <string name="remove_older_lists">Remove older lists…</string>
     <string name="see_them">Show these channels</string>

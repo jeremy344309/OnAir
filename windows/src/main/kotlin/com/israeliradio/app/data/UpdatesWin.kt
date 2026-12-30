@@ -28,7 +28,11 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     @Volatile var close: () -> Unit = {}
     init { runCatching { dir.listFiles()?.forEach { it.delete() } } }
     fun resumeIfWaiting() {}
-    suspend fun checkIfDue() { if (System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
+    /** Tests: nothing is looked for unasked. */
+    @Volatile var alone = false
+    /** Tests: as if this had been found. */
+    fun pretend(s: State) { _state.value = s }
+    suspend fun checkIfDue() { if (alone || System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
     suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
         if (_state.value is State.Downloading) return _state.value; val ready = _state.value as? State.Ready; val known = _state.value as? State.Available; if (!byItself) _state.value = State.Checking
         val r = runCatching { latest() }.fold({ x -> if (x != null && x.versionCode > BuildConfig.VERSION_CODE) State.Available(x) else State.UpToDate }, { State.Failed(it.message ?: "error", true) }); if (r !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()

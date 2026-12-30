@@ -37,7 +37,7 @@
     <string name="viz_sound_only">כרגע בלי אווירה, כלים ומי ששר. לחצו כדי לראות למה</string>
     <string name="viz_y_honest">אלה הערכות לפי הצליל, והן עלולות לטעות. האפליקציה לא יכולה לדעת בדיוק איזה כלי מנגן איזה צליל, ולכן כל כלי זז עם חלק הצליל שהוא בדרך כלל מפיק.</string>
     <string name="lists_lost">OnAir הותקן מחדש, ורשימות הטלוויזיה אינן. יש להוסיף את הרשימות שוב, והמועדפים יחזרו איתן.</string>
-    <string name="show_tv_tab_desc">כבוי: הערוץ שמתנגן נעצר והטלוויזיה יורדת מהסרגל בצד. הרשימות נשארות. להחזרה: הגדרות, דף הבית.</string>
+    <string name="show_tv_tab_desc">כבוי: הערוץ שמתנגן נעצר והטלוויזיה יורדת מהסרגל שבצד. הרשימות נשארות. להחזרה: הגדרות, טלוויזיה.</string>
     <string name="set_home">דף הבית</string>
     <string name="tabs_title">הסרגל בצד</string>
     <string name="win_tray">להמשיך לנגן כשהחלון נסגר</string>
@@ -80,7 +80,7 @@
     <string name="follow_explained">כשעוקבים אחרי אמן, דף הבית מראה מתי אחת התחנות המועדפות משמיעה אותו.</string>
     <string name="recordings_where_old">נשמרות במחשב בתיקייה Music › OnAir, כך שגם תוכנות אחרות יכולות לנגן אותן.</string>
     <string name="home_section_title">השורות בדף הבית</string>
-    <string name="short_home_hint">דף הבית יכול להיות קצר יותר: המועדפים, הטלוויזיה ומה ששמעת לאחרונה. אפשר להחזיר כל שורה בהגדרות ← דף הבית.</string>
+    <string name="short_home_hint">מסך הבית יכול להיות קצר יותר: המועדפים, הטלוויזיה ומה ששמעת לאחרונה. אפשר להחזיר כל שורה בהגדרות, עיצוב ומסך הבית.</string>
     <string name="live_thumbnails_desc">בדף הבית וברשימות הערוצים, מתחדשות כל כמה דקות, רק לערוצים שרואים עכשיו.</string>
     <string name="check_intro">פותח כל קישור לרגע בחיבור שלך. מוצא ערוצים שלא עובדים, ומה איכות התמונה של האחרים. הבדיקה נמשכת גם כשעוברים לדף אחר.</string>
     <string name="open_player_short">לפתוח את הנגן בצד בבחירת תחנה</string>
@@ -94,7 +94,7 @@
     <string name="reason_storage">אי אפשר היה לשמור את הקובץ. ייתכן שהדיסק מלא.</string>
     <string name="output_speaker">הרמקולים של המחשב</string>
     <string name="output_wired">אוזניות או יציאה אחרת</string>
-    <string name="watching_desc">תמונות קטנות, פתיחה בערוץ האחרון, הצגת הטלוויזיה</string>
+    <string name="watching_desc">תמונות קטנות, פתיחה בערוץ האחרון</string>
     <string name="show_tv_tab">להציג את הטלוויזיה בסרגל בצד</string>
     <string name="favorites_empty">אין עדיין מועדפים. בדף הרדיו לוחצים על הכוכב ליד התחנה.</string>
     <string name="guide_mobile">לעדכן את הלוח גם בחיבור שנספר</string>
@@ -106,4 +106,5 @@
     <string name="volume_word">עוצמת קול</string>
     <string name="place_in_song">המקום בשיר</string>
     <string name="credits_computer">mpv ו־FFmpeg מנגנים את הטלוויזיה והרדיו (LGPL), ו־ANGLE מצייר את האנימציות (BSD). המפה: תורמי OpenStreetMap, ‏OpenMapTiles, ‏OpenFreeMap, ‏Natural Earth. הדגלים: flag-icons (MIT). כל הרישיונות נמצאים בתיקייה ”licenses” שבה OnAir מותקן.</string>
+    <string name="tv_tab_off">הטלוויזיה מוסתרת מהסרגל שבצד. הרשימות והבחירות שלך עדיין כאן.</string>
 </resources>
