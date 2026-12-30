@@ -113,6 +113,7 @@ class WinPane(private val ears: WebEvents) : WebPane {
     override fun mute(on: Boolean) { WebThread.post { muted = on; if (!gone) view8?.com(84, if (on) 1 else 0) } }
     override fun clean(on: Boolean, byItself: Boolean) { isClean = on; WebStage.apply(); WebThread.post { host?.let { Win.press(it, !on) } }; soon { if (!on && !byItself) controller?.com(12, 0) }; if (on) WebStage.keysBack() }
     override fun leaveFull(): Boolean = full.also { if (it) { full = false; ask("document.exitFullscreen()") } }
+    internal fun tell(): String { val h = host ?: return "none"; return Win.tell(h) + " inside " + inside + " zoom " + zoom }
     override fun close() {
         if (gone) return; gone = true; WebStage.over(this)
         WebThread.post { later.clear(); runCatching { controller?.com(24) }; held.forEach { it.free() }; view?.free(); controller?.free(); view8 = null; view = null; controller = null; host?.let(Win::destroy); host = null }
@@ -159,6 +160,8 @@ object WebStage {
     }
     private var last = ""
     private fun now() { val p = pane ?: return; val s = spot(p); val sign = "${System.identityHashCode(p)} ${Pointer.nativeValue(s.window)} ${s.box.toList()} ${s.page.toList()} ${s.holes.map { it.toList() }}"; if (sign == last) return; last = sign; WebThread.post { p.put(s) } }
+    /** For the tests: where it is thought to be, and where it really is. */
+    fun tell(): String { val p = pane ?: return "no page"; return "places ${places.map { "${it.window.javaClass.simpleName}@${System.identityHashCode(it.window) % 1000} there=${it.there} showing=${it.window.isShowing} ${it.x},${it.y} ${it.w}x${it.h} clip ${it.clip.toList()}" }} holes ${holes.values.map { it.r.toList() }} last $last real ${p.tell()}" }
     /** (Before a window goes away: what stands in it would go with it.) */
     private fun atOnce() { val p = pane ?: return; val s = spot(p); last = ""; val done = CountDownLatch(1); WebThread.post { try { p.put(s) } finally { done.countDown() } }; done.await(2, TimeUnit.SECONDS) }
 
