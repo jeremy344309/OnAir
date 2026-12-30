@@ -401,7 +401,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                 val (state, retry) = rememberLoad("t", r.tag) { c.directory.category(r.tag, null) }
                 StationListState(state, retry, rowFor)
             }
-            BrowseRoute.Map -> Unit
+            BrowseRoute.Map, is BrowseRoute.OnAir -> Unit
         }
     }
 

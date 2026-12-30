@@ -51,7 +51,7 @@ class SongsOnAir(base: OkHttpClient, private val agent: String, private val brow
         val r = try { ask(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         tell { theirs = r.orEmpty().map { h -> h.copy(station = known[h.station.id] ?: h.station) }; failed = r == null; left-- }
         // Then their logos, from the directory (a station that failed its last check there stays as it is).
-        val bare = theirs.map { it.station.id }.filter { it !in known && it.startsWith(RadioBrowserClient.PREFIX) }.distinct()
+        val bare = theirs.map { it.station.id }.filter { !known.containsKey(it) && it.startsWith(RadioBrowserClient.PREFIX) }.distinct()
         if (bare.isNotEmpty()) {
             val full = try { browser.byUuids(bare.map { it.removePrefix(RadioBrowserClient.PREFIX) }) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             if (known.size > 3_000) known.clear(); full.forEach { known[it.id] = it }
