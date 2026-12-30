@@ -1,5 +1,6 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +59,9 @@ private fun Small(text: String) = Text(text, style = MaterialTheme.typography.bo
 
 /** Which stations play a song or an artist at this moment. */
 @Composable
-fun SongsOnAirPage(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, start: String = "") {
+fun SongsOnAirPage(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, q: String, field: @Composable (hint: Int) -> Unit) {
     val c = LocalContext.current.container; val ctx = LocalContext.current; val he = isHebrew()
-    var q by rememberSaveable(start) { mutableStateOf(start) }; val word = q.trim()
+    val word = q.trim()
     var found by remember { mutableStateOf<SongsOnAir.Found?>(null) }; var asked by remember { mutableStateOf("") }; var again by remember { mutableIntStateOf(0) }
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(word, again) {
@@ -79,7 +79,7 @@ fun SongsOnAirPage(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SearchField(q, { q = it }, stringResource(R.string.songs_hint), Modifier.padding(horizontal = 20.dp))
+        field(R.string.songs_hint)
         val f = found; val hits = f?.hits.orEmpty(); val good = hits.filter { it.match >= WordMatch.WORDS }; val like = hits - good.toSet(); val all = remember(hits) { hits.map { it.station } }
         if (word.length >= 3 && (f == null || f.more)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -112,19 +112,19 @@ private fun SongRow(h: SongHit, favorite: Boolean, current: Boolean, he: Boolean
     }
 }
 
-/** The way there, under the search for stations by name. */
+/** Looks like a search field, and leads to the search. */
 @Composable
-fun FindRow(title: Int, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(painterResource(R.drawable.ic_search), null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
-    Column(Modifier.weight(1f)) { Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium); Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+fun SearchDoor(hint: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val line: @Composable () -> Unit = { Icon(painterResource(R.drawable.ic_search), null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(14.dp)); Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (LocalBox.current) BoxCard(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { line() } }
+    else Row(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { line() }
 }
 
 /** What is on TV at this moment that has to do with a word: titles and descriptions, also in other languages. */
 @Composable
-fun TvNowPage(onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+fun TvNowPage(q: String, field: @Composable (hint: Int) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container; val channels by c.tvChannels.channels.collectAsStateWithLifecycle(); val version by c.tvGuide.version.collectAsStateWithLifecycle(); val covered by c.tvGuide.covered.collectAsStateWithLifecycle()
-    var q by rememberSaveable { mutableStateOf("") }; val word = q.trim(); val now = rememberNow(); val minute = now / 60_000; val byId = remember(channels) { channels.associateBy { it.id } }
+    val word = q.trim(); val now = rememberNow(); val minute = now / 60_000; val byId = remember(channels) { channels.associateBy { it.id } }
     var names by remember { mutableStateOf("" to emptyList<String>()) }; var found by remember { mutableStateOf<TvGuide.NowFound?>(null) }; var looked by remember { mutableStateOf("") }; var detail by remember { mutableStateOf<TvProgram?>(null) }
     LaunchedEffect(word) { if (word.length >= 3) { delay(600); names = word to runCatching { c.titleNames.of(word) }.getOrDefault(emptyList()) } }
     LaunchedEffect(word, names, version, minute, channels) {
@@ -134,7 +134,7 @@ fun TvNowPage(onPlay: (TvChannel, List<TvChannel>) -> Unit) {
         found = r; looked = word
     }
     Column(Modifier.fillMaxSize()) {
-        SearchField(q, { q = it }, stringResource(R.string.tvnow_hint), Modifier.padding(horizontal = 20.dp))
+        field(R.string.tvnow_hint)
         val f = found; val list = remember(f, byId) { f?.live.orEmpty().mapNotNull { byId[it.channel] }.distinctBy { it.id } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (covered.isEmpty()) item(key = "noguide") { SettingsNote(stringResource(R.string.tvnow_no_guide)) }

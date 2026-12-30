@@ -217,7 +217,7 @@ private fun CountryChannels(country: String, list: List<TvChannel>, /** the stat
             items(fit, key = { it.id }, contentType = { "channel" }) { ch -> TvRow(ch, ch.id == st.channel?.id, nowNext[ch.id]?.first, now, ch.id in prefs.favorites, Modifier.padding(horizontal = 8.dp), onMore = { menu = ch }) { onPlay(ch) } }
         }
     }
-    menu?.let { ch -> ChannelOptions(ch, false) { menu = null } }
+    menu?.let { ch -> ChannelMenu(ch) { menu = null } }
 }
 
 /** Kind, language and quality; every heading says whether it is about radio, TV or both. */

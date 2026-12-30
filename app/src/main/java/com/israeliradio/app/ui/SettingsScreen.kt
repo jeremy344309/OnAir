@@ -56,8 +56,8 @@ import com.israeliradio.app.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /**
- * Settings: a few clear groups on one page; anything detailed opens a dialog or a page of its own.
- * Every row shows its current value.
+ * Settings: five places, a search over all of them, and what changed lately. Anything detailed opens a dialog or
+ * a page of its own. Every row shows its current value.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,36 +70,38 @@ fun SettingsScreen(
     visualizer: VisualizerStyle,
     peoplePhotos: Boolean,
     peopleYears: Boolean,
-    onTvSettings: (() -> Unit)? = null,
     isBox: Boolean = false,
     onBack: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf("") }
     // Pages one level further down lead back to the page they are on.
-    val up = mapOf("terms" to "help", "diag" to "help", "about" to "help", "pictures" to "player", "viz" to "player")
+    val up = mapOf("terms" to "data", "diag" to "data", "about" to "data", "pictures" to "player", "viz" to "player", "home" to "look")
     // (Found by the search: back leads to the search.)
     var fromSearch by rememberSaveable { mutableStateOf("") }
     fun back() { if (page == fromSearch) { fromSearch = ""; page = "search" } else page = up[page].orEmpty(); if (page.isEmpty()) fromSearch = "" }
     BackHandler { if (page.isEmpty()) onBack() else back() }
-    val open: (String) -> Unit = { if (it == "tv") onTvSettings?.invoke() else page = it }
+    val open: (String) -> Unit = { page = it }
     @Composable fun Page(title: Int, reading: Boolean = false, content: @Composable () -> Unit) = SubPage(stringResource(title), ::back, reading, content)
     when (page) {
-        "player" -> Page(R.string.set_player) { PlayerSettings(vm, songLanguage, songId, visualizer, peoplePhotos, peopleYears) { page = it } }
+        "player" -> Page(R.string.set_player) { SoundSettings(vm, quality, levelerOn); PlayerSettings(vm, songLanguage, songId, visualizer, peoplePhotos, open) }
         // (A list of its own that scrolls: only what is in sight moves.)
         "viz" -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.viz_title), ::back); VizChooser(vm, title = false) }
         "pictures" -> Page(R.string.pictures_title) { PicturesInPlayer(vm, title = false) }
-        "sound" -> Page(R.string.set_sound) { SoundSettings(vm, quality, levelerOn) }
+        "look" -> Page(if (isBox) R.string.language_title else R.string.set_look) {
+            LanguageRow(vm)
+            if (!isBox) { SettingsGroup(null) { SettingsRow(stringResource(R.string.set_home), stringResource(R.string.set_home_about), R.drawable.ic_home, chevron = true) { open("home") } }; Spacer(Modifier.height(Spacing.l)); ThemePage(vm) }
+        }
         "home" -> Page(R.string.set_home) { HomeLayoutPage(vm) }
-        "look" -> Page(if (isBox) R.string.language_title else R.string.set_look) { LanguageRow(vm); if (!isBox) ThemePage(vm) }
         "car" -> Page(R.string.set_car) { CarPage(vm) }
         "computer" -> Page(R.string.set_computer) { ComputerPage() }
-        "data" -> Page(R.string.set_backup) { DataPage(vm) }
-        "help" -> Page(R.string.set_help) { HelpPage(vm) { page = it } }
+        "data" -> Page(R.string.set_backup) { DataPage(vm); HelpGroup(vm, open) }
         "diag" -> Page(R.string.diag_send) { DiagnosticsPage(vm) }
         "terms" -> Page(R.string.terms_title, true) { AllTerms() }
         "about" -> Page(R.string.about_onair, true) { AboutPage() }
-        "search" -> SettingsSearch(isBox, onTvSettings != null, ::back) { fromSearch = if (it == "tv") "" else it; open(it) }
-        else -> SettingsRoot(vm, isBox, onTvSettings != null, onBack, open)
+        "news" -> Page(R.string.news_all, true) { NewsPage() }
+        "search" -> SettingsSearch(isBox, ::back) { fromSearch = it; open(it) }
+        // (TV has pages of its own; the gear in the TV tab opens the same ones.)
+        else -> if (page.startsWith("tv")) androidx.compose.runtime.key(page) { TvSettingsScreen(isBox, page.substringAfter(':', ""), ::back) } else SettingsRoot(vm, isBox, onBack, open)
     }
 }
 
@@ -116,24 +118,21 @@ private fun SubPage(title: String, onBack: () -> Unit, reading: Boolean = false,
 /** One line of the first page: where to go, and what is there. */
 private class Place(val key: String, val title: Int, val about: @Composable () -> String, val icon: Int)
 
-/** The eight places of the settings, each saying what is in it. */
+/** The five places of the settings, each saying what is in it; below them what changed lately. */
 @Composable
-private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
+private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
     val look by vm.look.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle()
     val places = listOfNotNull(
         Place("player", R.string.set_player, { stringResource(R.string.set_player_about) }, R.drawable.ic_play),
-        Place("sound", R.string.set_sound, { stringResource(R.string.set_sound_about) }, R.drawable.sym_volume_up),
-        if (tv) Place("tv", R.string.tab_tv, { stringResource(R.string.set_tv_about) }, R.drawable.ic_tv) else null,
+        Place("tv", R.string.tab_tv, { stringResource(R.string.set_tv_about) }, R.drawable.ic_tv),
         // The word for "language" is there in both, for whoever can't read the other one.
-        if (isBox) Place("look", R.string.language_title, { "English / עברית" }, R.drawable.ic_public) else Place("look", R.string.set_look, { lookName(look) + ", " + "English / עברית" }, R.drawable.ic_public),
-        if (isBox) null else Place("home", R.string.set_home, { stringResource(R.string.set_home_about) }, R.drawable.ic_home),
-        if (Here.COMPUTER) Place("computer", R.string.set_computer, { stringResource(R.string.set_computer_about) }, R.drawable.ic_tv) else if (isBox) null else Place("car", R.string.set_car, { stringResource(R.string.set_car_about) }, R.drawable.sym_directions_car),
-        Place("data", R.string.set_backup, { stringResource(R.string.set_backup_about) }, R.drawable.sym_backup),
-        Place("help", R.string.set_help, { (update as? com.israeliradio.app.data.Updates.State.Available)?.let { stringResource(R.string.update_available_fmt, it.release.versionName) } ?: (stringResource(R.string.diag_send) + ", " + stringResource(R.string.version_fmt, BuildConfig.VERSION_NAME)) }, R.drawable.sym_info),
+        if (isBox) Place("look", R.string.language_title, { "English / עברית" }, R.drawable.ic_public) else Place("look", R.string.set_look, { lookName(look) + ", " + stringResource(R.string.set_home) + ", " + "English / עברית" }, R.drawable.sym_palette),
+        if (Here.COMPUTER) Place("computer", R.string.set_computer, { stringResource(R.string.set_computer_about) }, R.drawable.ic_settings) else if (isBox) null else Place("car", R.string.set_car, { stringResource(R.string.set_car_about) }, R.drawable.sym_directions_car),
+        Place("data", R.string.set_backup, { (update as? com.israeliradio.app.data.Updates.State.Available)?.let { stringResource(R.string.update_available_fmt, it.release.versionName) } ?: stringResource(R.string.set_backup_about) }, R.drawable.sym_backup),
     )
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.tab_settings), if (isBox) null else onBack) {
-            if (!isBox) IconButton(onClick = { open("search") }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_settings)) }
+            IconButton(onClick = { open("search") }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_settings)) }
         }
         val at = rememberScrollState()
         Column(Modifier.fillMaxSize().verticalScroll(at).padding(top = Spacing.xs, bottom = Spacing.xxl)) {
@@ -143,6 +142,7 @@ private fun SettingsRoot(vm: PlayerViewModel, isBox: Boolean, tv: Boolean, onBac
                 Column(Modifier.weight(1f)) { Text(stringResource(p.title), style = MaterialTheme.typography.titleMedium); Text(p.about(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            LatestNews { open("news") }
         }
     }
 }
@@ -151,7 +151,7 @@ private enum class Ask { QUALITY, IDLE, SONG_ID, SONG_LANG, LANG }
 
 /** Pictures, songs, and the player's window. */
 @Composable
-private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, songId: SongIdMode, visualizer: VisualizerStyle, peoplePhotos: Boolean, peopleYears: Boolean, open: (String) -> Unit) {
+private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, songId: SongIdMode, visualizer: VisualizerStyle, peoplePhotos: Boolean, open: (String) -> Unit) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     val layout by vm.playerLayout.collectAsStateWithLifecycle(); val openPlayer by vm.openPlayer.collectAsStateWithLifecycle()
     val insights by vm.musicInsights.collectAsStateWithLifecycle(); val music by vm.music.collectAsStateWithLifecycle(); val lyricsLookup by vm.lyricsLookup.collectAsStateWithLifecycle()
@@ -168,8 +168,6 @@ private fun PlayerSettings(vm: PlayerViewModel, songLanguage: SongLanguage, song
     )
     SettingsGroup(stringResource(R.string.set_pictures)) {
         SettingsValue(stringResource(R.string.pictures_layout), stringResource(if (!peoplePhotos || layout == PlayerLayout.LARGE) PlayerLayout.LARGE.label else if (LocalBox.current) R.string.pic_box_people else layout.label)) { open("pictures") }
-        SettingsSwitch(stringResource(R.string.photos_short), stringResource(R.string.people_photos_desc), null, peoplePhotos, best = true, tip = R.string.tip_photos) { vm.setPeoplePhotos(it) }
-        SettingsSwitch(stringResource(R.string.years_short), stringResource(R.string.years_where), null, peopleYears, best = true, tip = R.string.tip_years) { vm.setPeopleYears(it) }
     }
     SettingsGroup(stringResource(R.string.set_songs)) {
         SettingsValue(stringResource(R.string.song_id_title), songIds.first { it.value == songId }.label) { ask = Ask.SONG_ID }
@@ -205,7 +203,7 @@ private fun SoundSettings(vm: PlayerViewModel, quality: Quality, levelerOn: Bool
     val eqBase by vm.eq.collectAsStateWithLifecycle(); val eqOwn by vm.eqOutputs.collectAsStateWithLifecycle(); val output by vm.audioOutput.collectAsStateWithLifecycle()
     val eq = eqOwn[output.key] ?: eqBase; val idle by vm.idleStopMinutes.collectAsStateWithLifecycle()
     val pauses = com.israeliradio.app.data.UserRepository.IDLE_CHOICES.map { m -> ChoiceOption(m, if (m == 0) stringResource(R.string.idle_stop_never) else stringResource(R.string.idle_stop_after_fmt, m), if (m == 0) stringResource(R.string.idle_never_desc) else null, if (m == 30) stringResource(R.string.idle_best) else null) }
-    SettingsGroup(null) {
+    SettingsGroup(stringResource(R.string.set_sound)) {
         SettingsValue(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label) { ask = Ask.QUALITY }
         SettingsValue(stringResource(R.string.eq_title), outputName(output) + ": " + if (eq.enabled) com.israeliradio.app.playback.EqPresets.byId(eq.preset)?.label(isHebrew()) ?: stringResource(R.string.eq_custom) else stringResource(R.string.eq_off)) { showEq = true }
         SettingsSwitch(stringResource(R.string.leveler_short), stringResource(R.string.leveler_desc), null, levelerOn, best = true, tip = R.string.tip_leveler) { vm.setLeveler(it) }
@@ -234,8 +232,8 @@ private fun LanguageRow(vm: PlayerViewModel) {
 }
 
 @Composable
-private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
-    SettingsGroup(null) {
+private fun HelpGroup(vm: PlayerViewModel, open: (String) -> Unit) {
+    SettingsGroup(stringResource(R.string.set_help)) {
         UpdatesRow(vm)
         val check = androidx.compose.ui.platform.LocalContext.current.container.deviceCheck
         if (!Here.COMPUTER) SettingsRow(stringResource(R.string.ck_title), stringResource(R.string.ck_desc), R.drawable.sym_check, chevron = true) { check.open.value = true }
@@ -245,49 +243,69 @@ private fun HelpPage(vm: PlayerViewModel, open: (String) -> Unit) {
     }
 }
 
-/** Every setting by name, with other words people use for it, and the page it is on. */
-private class Findable(val title: Int, val page: String, val place: Int, val words: String = "", val box: Boolean = true)
+/**
+ * Every setting by name, with other words people use for it (also the names it had before), and the page it is on.
+ * [on]: "p" phones, "b" TV boxes, "c" computers.
+ */
+private class Findable(val title: Int, val page: String, val place: Int, val words: String = "", val on: String = "pbc")
 private val FINDABLE = listOf(
-    Findable(R.string.ck_title, "help", R.string.set_help, "test check device problem report screenshots בדיקה מכשיר תקלה דוח צילומי מסך"),
+    Findable(R.string.quality_title, "player", R.string.set_player, "sound data saver bitrate mobile internet kbps צליל חיסכון נתונים גלישה איכות"),
+    Findable(R.string.eq_title, "player", R.string.set_player, "sound bass treble preset צליל בס טרבל"),
+    Findable(R.string.leveler_short, "player", R.string.set_player, "sound volume normalize loud quiet צליל ווליום עוצמה חזק חלש"),
+    Findable(R.string.stop_after_pause, "player", R.string.set_player, "battery idle close timer סוללה סגירה טיימר", "pb"),
     Findable(R.string.pictures_title, "pictures", R.string.set_player, "layout cover people faces row tiles arrangement תמונות עטיפה פריסה סידור אנשים שורה אריחים"),
-    Findable(R.string.photos_short, "player", R.string.set_player, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
-    Findable(R.string.years_short, "player", R.string.set_player, "age born birth died גיל לידה פטירה"),
+    Findable(R.string.photos_short, "pictures", R.string.pictures_title, "photo artist singer writer host image תמונה אמן זמר יוצר מגיש"),
+    Findable(R.string.years_short, "pictures", R.string.pictures_title, "age born birth died גיל לידה פטירה"),
     Findable(R.string.song_id_title, "player", R.string.set_player, "shazam recognise recognize what song שאזאם זיהוי איזה שיר"),
     Findable(R.string.song_lang_short, "player", R.string.set_player, "hebrew english names עברית אנגלית שמות"),
     Findable(R.string.lyrics_lookup, "player", R.string.set_player, "words text karaoke מילים טקסט"),
     Findable(R.string.music_insights_title, "player", R.string.set_player, "analysis mood key tempo bpm instruments ניתוח קצב סולם כלים אווירה"),
     Findable(R.string.viz_title, "viz", R.string.set_player, "visualizer bars ring wheel needles meter piano kaleidoscope mountains tunnel bicycle runner plane motorcycle light scope animation spectrum ויזואלייזר גל עמודות טבעת אנימציה"),
     Findable(R.string.open_player_short, "player", R.string.set_player, "full screen automatically מסך מלא אוטומטי"),
-    Findable(R.string.quality_title, "sound", R.string.set_sound, "data saver bitrate mobile internet kbps חיסכון נתונים גלישה איכות"),
-    Findable(R.string.eq_title, "sound", R.string.set_sound, "bass treble preset בס טרבל צליל"),
-    Findable(R.string.leveler_short, "sound", R.string.set_sound, "volume normalize loud quiet ווליום עוצמה חזק חלש"),
-    Findable(R.string.stop_after_pause, "sound", R.string.set_sound, "battery idle close timer סוללה סגירה טיימר"),
-    Findable(R.string.tv_settings, "tv", R.string.tab_tv, "channels list m3u guide epg hide order picture mini window ערוצים רשימה לוח הסתרה סדר חלון"),
+    Findable(R.string.channel_lists, "tv:lists", R.string.tab_tv, "settings m3u m3u8 playlist add link file import google drive dropbox update remove undo הגדרות רשימה הוספה קישור קובץ ייבוא דרייב עדכון הסרה"),
+    Findable(R.string.doubles_title, "tv:doubles", R.string.tab_tv, "double duplicate several twice backup links sources כפולים כפילויות גיבוי קישורים מקורות"),
+    Findable(R.string.show_backups, "tv:doubles", R.string.tab_tv, "spare links hidden גיבוי קישורים"),
+    Findable(R.string.arrange_channels, "tv:order", R.string.tab_tv, "sort order hide hidden show number name own מיון סדר הסתרה הצגה מספר שם"),
+    Findable(R.string.group_names, "tv:names", R.string.tab_tv, "category rename קטגוריה שינוי שם"),
+    Findable(R.string.tv_guide, "tv:guide", R.string.tab_tv, "epg xmltv schedule programmes שידורים תוכניות לוח"),
+    Findable(R.string.guide_shift, "tv:guide", R.string.tab_tv, "hours wrong time zone earlier later שעות הזזה אזור זמן"),
+    Findable(R.string.guide_mobile, "tv:guide", R.string.tab_tv, "data wifi internet נתונים גלישה", "pc"),
+    Findable(R.string.watching, "tv:watching", R.string.tab_tv, "tv settings watch צפייה"),
+    Findable(R.string.live_thumbnails, "tv:watching", R.string.tab_tv, "small pictures preview תמונות קטנות"),
+    Findable(R.string.start_on_last, "tv:watching", R.string.tab_tv, "last channel opens ערוץ אחרון פתיחה"),
+    Findable(R.string.match_refresh, "tv:watching", R.string.tab_tv, "hz judder smooth הרץ חלק", "b"),
+    Findable(R.string.screen_off_sound, "tv:watching", R.string.tab_tv, "background lock screen רקע נעילה מסך כבוי", "p"),
+    Findable(R.string.auto_pip, "tv:watching", R.string.tab_tv, "mini window picture in picture pip חלון קטן", "p"),
+    Findable(R.string.web_clear, "tv:watching", R.string.tab_tv, "web cookies browser privacy עוגיות דפדפן פרטיות"),
+    Findable(R.string.check_channels, "tv:test", R.string.tab_tv, "test dead links answer silent בדיקה קישורים מתים"),
     Findable(R.string.language_title, "look", R.string.set_look, "language hebrew english עברית אנגלית שפה"),
-    Findable(R.string.look_title, "look", R.string.set_look, "dark light colors night day retro neon wallpaper font צבעים כהה בהיר לילה יום עיצוב", box = false),
-    Findable(R.string.living_bg, "look", R.string.set_look, "background moving רקע נע", box = false),
-    Findable(R.string.mood_bg, "look", R.string.set_look, "background mood רקע אווירה", box = false),
-    Findable(R.string.home_section_title, "home", R.string.set_home, "rows order hide trending recent start שורות סדר הסתרה פופולריות", box = false),
-    Findable(R.string.tabs_title, "home", R.string.set_home, "tv tab bottom לשונית טלוויזיה", box = false),
-    Findable(R.string.android_auto, "car", R.string.set_car, "car screen מכונית רכב מסך", box = false),
-    Findable(R.string.old_car_title, "car", R.string.set_car, "bluetooth letters hebrew latin בלוטות׳ אותיות", box = false),
-    Findable(R.string.set_computer, "computer", R.string.set_computer, "tray close start windows media keys shortcuts keyboard מגש חלון קיצורים מקלדת הפעלה", box = false),
+    Findable(R.string.look_title, "look", R.string.set_look, "dark light colors night day retro neon wallpaper font צבעים כהה בהיר לילה יום עיצוב", "pc"),
+    Findable(R.string.living_bg, "look", R.string.set_look, "background moving mood follows רקע נע אווירה", "pc"),
+    Findable(R.string.home_section_title, "home", R.string.set_home, "rows order hide trending recent start שורות סדר הסתרה פופולריות", "pc"),
+    Findable(R.string.tabs_title, "home", R.string.set_home, "tv tab bottom show לשונית טלוויזיה", "pc"),
+    Findable(R.string.android_auto, "car", R.string.set_car, "car screen מכונית רכב מסך", "p"),
+    Findable(R.string.old_car_title, "car", R.string.set_car, "bluetooth letters hebrew latin בלוטות׳ אותיות", "p"),
+    Findable(R.string.set_computer, "computer", R.string.set_computer, "tray close start windows media keys shortcuts keyboard מגש חלון קיצורים מקלדת הפעלה", "c"),
     Findable(R.string.backup_row, "data", R.string.set_backup, "export import save file phone new שמירה שחזור קובץ טלפון חדש"),
+    Findable(R.string.keep_lists, "data", R.string.set_backup, "tv lists google account private m3u רשימות טלוויזיה חשבון גוגל", "pb"),
     Findable(R.string.reset_favorites_short, "data", R.string.set_backup, "favorites delete start over מועדפים מחיקה"),
-    Findable(R.string.updates_row, "help", R.string.set_help, "version new download גרסה חדשה הורדה"),
-    Findable(R.string.diag_send, "diag", R.string.set_help, "problem bug log diagnostics help תקלה בעיה דוח עזרה"),
-    Findable(R.string.terms_title, "terms", R.string.set_help, "bitrate buffer hls codec resolution מונחים הסבר"),
-    Findable(R.string.about_onair, "about", R.string.set_help, "credits sources license קרדיטים מקורות"),
+    Findable(R.string.updates_row, "data", R.string.set_backup, "version new download help גרסה חדשה הורדה עזרה"),
+    Findable(R.string.news_all, "news", R.string.tab_settings, "what new changed changes versions release notes מה חדש שינויים גרסאות"),
+    Findable(R.string.ck_title, "data", R.string.set_backup, "test check device problem report screenshots בדיקה מכשיר תקלה דוח צילומי מסך", "pb"),
+    Findable(R.string.diag_send, "diag", R.string.set_backup, "problem bug log diagnostics help תקלה בעיה דוח עזרה"),
+    Findable(R.string.terms_title, "terms", R.string.set_backup, "bitrate buffer hls codec resolution מונחים הסבר"),
+    Findable(R.string.about_onair, "about", R.string.set_backup, "credits sources license קרדיטים מקורות"),
 )
 
 @Composable
-private fun SettingsSearch(isBox: Boolean, tv: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
-    var q by rememberSaveable { mutableStateOf("") }; val word = q.trim().lowercase()
-    val all = FINDABLE.filter { (!Here.COMPUTER || it.page != "car" && it.title != R.string.ck_title && it.title != R.string.stop_after_pause) && (it.page != "computer" || Here.COMPUTER) && (it.box || !isBox) && (tv || it.page != "tv") }.map { it to stringResource(it.title) }
-    val found = if (word.isEmpty()) all else all.filter { (f, t) -> word.split(' ').all { w -> w in t.lowercase() || f.words.split(' ').any { it.startsWith(w) } } }
+private fun SettingsSearch(isBox: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }; val word = q.trim().lowercase(); val here = if (Here.COMPUTER) 'c' else if (isBox) 'b' else 'p'
+    val all = FINDABLE.filter { here in it.on }.map { it to stringResource(it.title) }
+    // (By its name, by other words for it, or by the place it is in: "tv" shows everything about TV.)
+    val found = if (word.isEmpty()) all else { val places = all.associate { (f, _) -> f.place to stringResource(f.place).lowercase() }; all.filter { (f, t) -> word.split(' ').all { w -> w in t.lowercase() || f.words.split(' ').any { it.startsWith(w) } || places[f.place].orEmpty().split(' ').any { it.startsWith(w) } } } }
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(stringResource(R.string.search_settings), onBack)
-        SearchField(q, { q = it }, stringResource(R.string.search_settings), Modifier.padding(horizontal = 16.dp))
+        SearchField(q, { q = it }, stringResource(R.string.search_settings), Modifier.padding(horizontal = 16.dp).readyToWrite())
         if (found.isEmpty()) MessageBox(stringResource(R.string.nothing_found))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Spacing.s)) { for ((f, t) in found) SettingsRow(t, stringResource(f.place), null, chevron = true) { open(f.page) } }
     }
@@ -300,7 +318,7 @@ private fun HomeLayoutPage(vm: PlayerViewModel) {
     val hidden by vm.homeHidden.collectAsStateWithLifecycle()
     val order by vm.homeOrder.collectAsStateWithLifecycle()
     SettingsGroup(stringResource(R.string.tabs_title)) {
-        SettingsSwitch(stringResource(R.string.tab_tv), stringResource(R.string.tab_tv_desc), R.drawable.ic_tv, tvOn, tip = R.string.show_tv_tab_desc) { vm.setSwitch("tab_tv", it) }
+        SettingsSwitch(stringResource(R.string.show_tv_tab), stringResource(R.string.tab_tv_desc), R.drawable.ic_tv, tvOn, tip = R.string.show_tv_tab_desc) { vm.setSwitch("tab_tv", it) }
     }
     val labels = mapOf(
         HomeSection.ARTISTS_ON to R.string.home_artists_on, HomeSection.JUMP_BACK to R.string.jump_back_in, HomeSection.ON_TV to R.string.on_tv_now, HomeSection.FAVORITES to R.string.tab_favorites,
@@ -375,7 +393,11 @@ private fun OlderCarRadio(vm: PlayerViewModel) {
 @Composable
 private fun DataPage(vm: PlayerViewModel) {
     var confirmReset by remember { mutableStateOf(false) }
-    SettingsGroup(null) { BackupSection(vm) }
+    SettingsGroup(stringResource(R.string.backup_group)) {
+        BackupSection(vm)
+        val repo = androidx.compose.ui.platform.LocalContext.current.container.tvChannels; val tv by repo.prefs.collectAsStateWithLifecycle()
+        if (!Here.COMPUTER) SettingsSwitch(stringResource(R.string.keep_lists), stringResource(R.string.keep_lists_desc), R.drawable.ic_tv, tv.keepLists == true, best = true, tip = R.string.keep_lists_tip) { on -> repo.edit { it.copy(keepLists = on) } }
+    }
     SettingsGroup(stringResource(R.string.favorites_section)) {
         SettingsRow(stringResource(R.string.reset_favorites_short), null, R.drawable.ic_star_border, danger = true) { confirmReset = true }
     }

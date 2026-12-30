@@ -119,14 +119,15 @@ fun HomeScreen(
     val update by vm.updateState.collectAsStateWithLifecycle()
     val newer = update as? com.israeliradio.app.data.Updates.State.Available
     Column(Modifier.fillMaxSize()) {
-        OnAirTopBar(stringResource(R.string.app_name)) {
+        // (A computer has both always in sight, in the bar at the side.)
+        OnAirTopBar(stringResource(R.string.app_name)) { if (!com.israeliradio.app.Here.COMPUTER) {
             IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_word)) }
             FilledTonalButton(onClick = onSettings, modifier = Modifier.padding(end = 12.dp)) {
                 // A dot while a newer version waits.
                 androidx.compose.material3.BadgedBox(badge = { if (newer != null) androidx.compose.material3.Badge() }) { Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tab_settings))
             }
-        }
+        } }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "cards") { HomeCards(vm, update) }
             for (section in order) {
@@ -272,6 +273,9 @@ private fun HomeCards(vm: PlayerViewModel, update: com.israeliradio.app.data.Upd
     // Once, after the first time in the car: where the song's details are there.
     var car by remember { mutableStateOf(prefs.getBoolean("car_seen", false) && !prefs.getBoolean("car_hint_done", false)) }
     if (car) HomeCard(stringResource(R.string.car_hint), stringResource(R.string.got_it), { car = false; prefs.edit().putBoolean("car_hint_done", true).apply() }, null)
+    // Once, to whoever had the app before: where things are now.
+    var moved by remember { if (!prefs.contains("moved_211")) prefs.edit().putBoolean("moved_211", prefs.all.isNotEmpty() || vm.user.value.recents.isNotEmpty()).apply(); mutableStateOf(prefs.getBoolean("moved_211", false)) }
+    if (moved) HomeCard(stringResource(R.string.moved_hint), stringResource(R.string.got_it), { moved = false; prefs.edit().putBoolean("moved_211", false).apply() }, null)
     // Without notifications Android can't show the player on the lock screen.
     val playing by vm.ui.collectAsStateWithLifecycle()
     var bell by remember { mutableStateOf(!prefs.getBoolean("bell_hint_done", false)) }

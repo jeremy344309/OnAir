@@ -739,7 +739,8 @@ private fun PlayerActions(vm: PlayerViewModel, player: PlayerUi, station: Statio
             Row(Modifier.wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 val saved = song != null && song.key in savedKeys
                 Action(if (saved) R.drawable.ic_heart else R.drawable.ic_heart_border, stringResource(if (saved) R.string.song_saved else R.string.save_song_short), saved, song != null) { song?.let { vm.toggleSavedSong(it, name) } }
-                if (!isFile) {
+                // (A computer has these two always in the bar at the foot of the window.)
+                if (!isFile && !com.israeliradio.app.Here.COMPUTER) {
                     Action(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(if (isFavorite) R.string.in_favorites_station else R.string.favorite_station), isFavorite, onClick = onFavorite)
                     Action(
                         if (recording) R.drawable.ic_stop else R.drawable.ic_record,
@@ -791,17 +792,21 @@ private fun MoreSheet(vm: PlayerViewModel, player: PlayerUi, station: Station, s
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
-            if (!isFile && !LocalBox.current) SettingsRow(stringResource(R.string.queue_title), stringResource(R.string.queue_desc), R.drawable.ic_skip_next) { page = "queue" }
-            if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
-            SettingsRow(stringResource(R.string.karaoke), stringResource(R.string.karaoke_desc), R.drawable.sym_mic) { onClose(); karaokeOpen = true }
-            SettingsRow(stringResource(R.string.eq_title), stringResource(R.string.eq_more_desc), R.drawable.ic_tune) { page = "eq" }
-            if (!isFile) {
-                SettingsRow(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label, R.drawable.ic_wifi) { page = "quality" }
-                SettingsRow(stringResource(R.string.info_title), stringResource(R.string.info_more_desc), R.drawable.ic_info) { page = "info" }
+            SettingsGroup(stringResource(R.string.menu_look)) {
+                SettingsRow(stringResource(R.string.pictures_title), stringResource(R.string.pictures_desc), R.drawable.sym_photo_library) { page = "pictures" }
+                SettingsRow(stringResource(R.string.viz_title), stringResource(viz.label), R.drawable.ic_graphic_eq) { page = "viz" }
+                // (On a phone a tap on the cover does it; a remote can't get there.)
+                if (LocalBox.current && song?.artworkUrl != null) SettingsRow(stringResource(R.string.see_cover), null, R.drawable.sym_photo_library) { onClose(); onPicture() }
             }
-            SettingsRow(stringResource(R.string.viz_title), stringResource(viz.label), R.drawable.ic_graphic_eq) { page = "viz" }
-            if (song?.artworkUrl != null) SettingsRow(stringResource(R.string.see_cover), null, R.drawable.sym_photo_library) { onClose(); onPicture() }
+            SettingsGroup(stringResource(R.string.set_sound)) {
+                SettingsRow(stringResource(R.string.eq_title), stringResource(R.string.eq_more_desc), R.drawable.ic_tune) { page = "eq" }
+                if (!isFile) SettingsRow(stringResource(R.string.quality_title), qualityOptions().first { it.value == quality }.label, R.drawable.ic_wifi) { page = "quality" }
+            }
+            if (!isFile || song != null) SettingsGroup(stringResource(if (isFile) R.string.menu_song else R.string.menu_station)) {
+                if (!isFile && !LocalBox.current) SettingsRow(stringResource(R.string.queue_title), stringResource(R.string.queue_desc), R.drawable.ic_skip_next) { page = "queue" }
+                if (song != null) SettingsRow(stringResource(R.string.follow_artist), song.displayArtist(vm.songHebrew(song)), R.drawable.sym_person) { onClose(); onArtist() }
+                if (!isFile) SettingsRow(stringResource(R.string.info_title), stringResource(R.string.info_more_desc), R.drawable.ic_info) { page = "info" }
+            }
         }
     }
 }

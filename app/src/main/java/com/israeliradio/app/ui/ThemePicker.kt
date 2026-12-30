@@ -80,19 +80,21 @@ fun ThemePage(vm: PlayerViewModel) {
         ChoiceOption("LIGHT", stringResource(R.string.theme_light)),
         ChoiceOption("DARK", stringResource(R.string.theme_dark)),
     )
+    val backgrounds = listOf(
+        ChoiceOption("mood", stringResource(R.string.bg_mood), stringResource(if (insights) R.string.mood_bg_desc else R.string.mood_bg_needs_insights), stringResource(R.string.bg_best)),
+        ChoiceOption("on", stringResource(R.string.bg_on), stringResource(R.string.living_bg_desc)),
+        ChoiceOption("off", stringResource(R.string.off_word), stringResource(R.string.tip_living)),
+    )
+    val background = if (!living) "off" else if (mood) "mood" else "on"; var askBack by remember { mutableStateOf(false) }
     SettingsGroup(null) {
         // Only "My wallpaper" can be light or dark; the other looks are one or the other by design.
         if (current == Look.WALLPAPER) {
             SettingsRow(stringResource(R.string.theme_title), modeOptions.firstOrNull { it.value == mode }?.label, R.drawable.sym_dark_mode) { askMode = true }
             SettingsDivider()
         }
-        SettingsSwitch(stringResource(R.string.living_bg), stringResource(R.string.living_bg_desc), R.drawable.ic_graphic_eq, living, best = true, tip = R.string.tip_living) { vm.setLivingBackground(it) }
-        SettingsDivider()
-        SettingsSwitch(
-            stringResource(R.string.mood_bg), stringResource(if (insights) R.string.mood_bg_desc else R.string.mood_bg_needs_insights),
-            R.drawable.sym_auto_awesome, mood && living && insights, enabled = living && insights, best = true, tip = R.string.tip_mood,
-        ) { vm.setMoodBackground(it) }
+        SettingsRow(stringResource(R.string.living_bg), backgrounds.first { it.value == background }.label, R.drawable.ic_graphic_eq) { askBack = true }
     }
+    if (askBack) ChoiceDialog(stringResource(R.string.living_bg), backgrounds, background, { askBack = false }) { vm.setLivingBackground(it != "off"); if (it != "off") vm.setMoodBackground(it == "mood") }
     if (askMode) ChoiceDialog(stringResource(R.string.theme_title), modeOptions, mode, { askMode = false }) { vm.setTheme(it) }
 }
 

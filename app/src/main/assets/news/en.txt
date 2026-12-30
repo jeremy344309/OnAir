@@ -1,0 +1,50 @@
+# 2.11.0 2026-12-31
+- Web channels are ordinary TV channels now: in the same lists, on every device, without questions. On Windows they play inside OnAir's own window.
+- The same channel several times in a list is shown once. All its links are kept: the best picture opens first, the others are backup.
+- Channel lists open from a link shared in Google Drive, Dropbox or GitHub.
+- One search from every tab: everything by name, which station plays a song now, and what is on TV now.
+- Settings are in five places, TV included, and every TV setting is found by the search.
+- One menu for a channel, with a page of its own for changing it.
+- Fewer double buttons, and rows without a choice are gone.
+- A newer version is announced as soon as the app opens, with what it brings.
+- This list.
+# 2.10.0 2026-12-29
+- OnAir for Windows 10 and 11: radio, TV, search, map, lyrics, karaoke, recording and your own music.
+- A recording never writes over an older one with the same name.
+# 2.9.0 2026-12-28
+- TV: one sport at a time, from the schedules and the channels' names.
+- Your TV lists can be part of Android's own backup, if you agree.
+- On Android 17 updates open Android's own question.
+- Files for 32-bit devices and for emulators.
+# 2.8.0 2026-12-28
+- Karaoke: the singer is turned down, and the words stand large on the screen.
+- Ages of people and years of bands are back under the photos.
+- Many well-known artists are recognised again.
+# 2.7.0 2026-12-27
+- The moving picture stands under the cover, and follows the song's style, mood and melody.
+- Previous, pause and next have their own bar in every tab.
+- TV: picture and sound quality are always in sight under the picture.
+- Fewer wrong people for songs.
+# 2.6.0 2026-12-26
+- Fifteen moving sound pictures.
+- One world map for radio and TV, with filters.
+# 2.5.0 2026-12-26
+- The sound of TV goes on when the screen turns off.
+- Channels in order by country and number; HD, Full HD and 4K are shown and can be filtered.
+- Previous and Next say which station comes.
+- Every choice says what is recommended, why, and how to undo it.
+# 2.4.0 2026-12-26
+- Test this device: the app goes through itself and says what works here and what doesn't.
+# 2.3.0 2026-12-25
+- The player shows the artist, the writers and the host with their photos.
+- Home begins with your favorites.
+- The TV guide is a list: now and next, tonight, tomorrow or any day.
+# 2.2.1 2026-12-25
+- A channel that is in several of your lists is shown once.
+- A channel that refuses isn't asked again.
+# 2.2.0 2026-12-24
+- TV channels by country, category and language, with small pictures of what is on.
+- A list can be updated without losing favorites, and the update can be undone.
+# 2.1.0 2026-12-24
+- Live TV from your own channel list, on the phone and on a TV box, with a guide.
+- A new player with Song, Lyrics, Insights and Schedule.

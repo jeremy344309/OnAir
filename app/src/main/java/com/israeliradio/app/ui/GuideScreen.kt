@@ -134,6 +134,10 @@ fun dayName(day: LocalDate): String {
 @Composable
 internal fun timesDiffer(): Boolean { val now = Instant.ofEpochMilli(rememberNow(60_000)); return ZoneId.systemDefault().rules.getOffset(now) != ISRAEL.rules.getOffset(now) }
 
+/** Whose clock the guide goes by; a press takes the other one. (Only where the two differ.) */
+@Composable
+private fun ClockPill(israel: Boolean) { val repo = LocalContext.current.container.tvChannels; Pill(stringResource(if (israel) R.string.israel_time else R.string.your_time), false, icon = R.drawable.sym_schedule) { repo.edit { it.copy(israelTime = !it.israelTime) } } }
+
 /** "Now and next", "Tonight" or a day: the choices over a guide. */
 private class GuideChoice(val at: GuideWhen, val day: LocalDate, val zone: ZoneId, val now: Long, /** goes up when "Now" (or the same day) is chosen again */ val again: Int)
 
@@ -250,7 +254,8 @@ fun TvGuidePage(onFilter: () -> Unit, onMore: (TvChannel) -> Unit, onPlay: (TvCh
     val place = listOfNotNull(prefs.guideCountry?.let { placeName(it) }, prefs.guideCategory?.let { k -> prefs.guideSport?.let { subName(it) } ?: categoryName(k, prefs.groupNames) }, filterText(prefs.filter).takeIf { prefs.filter.active })
     val chosen = place.isNotEmpty(); val all = stringResource(R.string.all_channels)
     Column(Modifier.fillMaxSize()) {
-        val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter) }
+        val apart = timesDiffer()
+        val g = guideChoice("tv", prefs.israelTime) { Pill(if (chosen) place.joinToString(", ") else all, chosen, icon = R.drawable.ic_filter, onClick = onFilter); if (apart) ClockPill(prefs.israelTime) }
         GuideWaits(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         val items = tvItems(from, to, channels)
@@ -287,7 +292,7 @@ fun RadioGuidePage(vm: PlayerViewModel) {
     var detail by remember { mutableStateOf<GuideItem?>(null) }
     Column(Modifier.fillMaxSize()) {
         val apart = timesDiffer()
-        val g = guideChoice("radio", prefs.israelTime) { if (apart) Pill(stringResource(if (prefs.israelTime) R.string.israel_time else R.string.your_time), false) { c.tvChannels.edit { it.copy(israelTime = !it.israelTime) } } }
+        val g = guideChoice("radio", prefs.israelTime) { if (apart) ClockPill(prefs.israelTime) }
         val from = remember(g.day, g.zone) { GuideDays.start(g.day, g.zone) }; val to = from + GuideDays.HOURS * 3600_000L
         var tries by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val items = radioItems(stations, from, to, tries)

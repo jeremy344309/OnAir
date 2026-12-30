@@ -112,7 +112,7 @@ fun BoxTvSection(place: BoxPlace, onWatch: (TvChannel, List<TvChannel>) -> Unit)
             else -> if (rememberBrowse().channels.isEmpty() && channels.isNotEmpty()) LoadingBox() else BoxColumns(place, mode == BoxMode.CATEGORY, onHold = { hold = it }, onPlay = onWatch)
         }
     }
-    hold?.let { BoxChannelMenu(it, mode == BoxMode.FAVORITES) { hold = null } }
+    hold?.let { ChannelMenu(it, mode == BoxMode.FAVORITES) { hold = null } }
     if (filtering) FilterSheet(place = true) { filtering = false }
 }
 

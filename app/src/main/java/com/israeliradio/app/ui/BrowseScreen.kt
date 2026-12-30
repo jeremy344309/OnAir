@@ -71,8 +71,6 @@ sealed interface BrowseRoute {
     data class LanguageRoute(val name: String, val label: String) : BrowseRoute
     data object MyStreams : BrowseRoute
     data object Map : BrowseRoute
-    /** Which stations play a song now. */
-    data class OnAir(val q: String) : BrowseRoute
     data class CountryRow(val code: String, val kind: com.israeliradio.app.data.CountryPage.Kind?) : BrowseRoute
 }
 
@@ -108,7 +106,7 @@ fun languageLabel(name: String, iso: String?, locale: Locale): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, /** it opens with the map this once */ onMap: androidx.compose.runtime.MutableState<Boolean>? = null, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
+fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>, myStreams: List<Station>, noMap: Boolean = false, onSearch: () -> Unit, /** a country to open, once */ start: androidx.compose.runtime.MutableState<String?>? = null, /** it opens with the map this once */ onMap: androidx.compose.runtime.MutableState<Boolean>? = null, onMapWatch: () -> Unit = {}, guide: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }) {
     val ctx = LocalContext.current
     val c = ctx.container
     val locale = LocalConfiguration.current.locales[0]
@@ -130,6 +128,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
 
     fun go(r: BrowseRoute) { stack.add(route); route = r }
     fun back() { route = stack.removeLastOrNull() ?: BrowseRoute.Home }
+    androidx.compose.runtime.LaunchedEffect(start?.value) { val cc = start?.value ?: return@LaunchedEffect; start.value = null; guide.value = false; query = ""; stack.clear(); go(if (cc == "IL") BrowseRoute.Israel else BrowseRoute.Country(cc)) }
 
     BackHandler(enabled = query.isNotEmpty() || route != BrowseRoute.Home) {
         if (query.isNotEmpty()) query = "" else back()
@@ -147,7 +146,6 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         is BrowseRoute.LanguageRoute -> r.label
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
         BrowseRoute.Map -> stringResource(if (mapHasTv()) R.string.world_map else R.string.radio_map)
-        is BrowseRoute.OnAir -> stringResource(R.string.songs_title)
         is BrowseRoute.CountryRow -> "${flagEmoji(r.code)} " + kindLabel(r.kind)
     }
 
@@ -165,9 +163,8 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             MediaMapScreen(vm, player, favoriteIds, onWatch = onMapWatch)
             return@Column
         }
-        (route as? BrowseRoute.OnAir)?.let { SongsOnAirPage(vm, player, favoriteIds, it.q); return@Column }
-        SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }
-        if (route == BrowseRoute.Home) { val w = query.trim(); FindRow(R.string.songs_title, if (w.length >= 3) stringResource(R.string.songs_find_fmt, own(w)) else stringResource(R.string.songs_desc)) { focus.clearFocus(); query = ""; go(BrowseRoute.OnAir(if (w.length >= 3) w else "")) } }
+        if (route == BrowseRoute.Home) SearchDoor(stringResource(R.string.search_hint), Modifier.padding(horizontal = 20.dp), onSearch)
+        else SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }
         Spacer(Modifier.height(8.dp))
 
         val rowFor: @Composable (Station) -> Unit = { st ->
@@ -225,7 +222,6 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
                             items(FLAG_ROW, key = { it }) { code ->
                                 FlagBubble(code, countryName(code, locale)) { go(if (code == "IL") BrowseRoute.Israel else BrowseRoute.Country(code)) }
                             }
-                            item(key = "all") { FlagBubble(null, stringResource(R.string.all)) { go(BrowseRoute.Countries) } }
                         }
                     }
                     // Genres: colorful tiles, 2 per row.

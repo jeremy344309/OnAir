@@ -30,7 +30,7 @@ import java.io.IOException
  */
 class Updates(private val context: Context, private val http: OkHttpClient) {
 
-    data class Release(val versionName: String, val versionCode: Int, val apkUrl: String, val sizeBytes: Long, val notes: String)
+    data class Release(val versionName: String, val versionCode: Int, val apkUrl: String, val sizeBytes: Long, /** what changed, for [News.inLanguage] */ val notes: String)
 
     sealed interface State {
         data object Idle : State
@@ -59,29 +59,30 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         if (code > BuildConfig.VERSION_CODE) {
             val r = Release(
                 prefs.getString("found_name", "") ?: "", code, prefs.getString("found_url", "") ?: "",
-                prefs.getLong("found_size", 0L), "",
+                prefs.getLong("found_size", 0L), prefs.getString("found_notes", "") ?: "",
             )
             if (r.apkUrl.isNotEmpty()) _state.value = State.Available(r)
         } else {
             // This version is installed (or newer): the downloaded file is no longer needed.
-            if (code != 0) prefs.edit().remove("found_code").remove("found_name").remove("found_url").remove("found_size").apply()
+            if (code != 0) prefs.edit().remove("found_code").remove("found_name").remove("found_url").remove("found_size").remove("found_notes").apply()
             runCatching { dir.listFiles()?.forEach { it.delete() } }
         }
     }
 
-    /** Checks at most once a day on its own (call on app start). */
+    /** Called whenever the app comes to the screen: a newer version should be known before the app is used. (Not more often than every half hour.) */
     suspend fun checkIfDue() {
-        if (BuildConfig.TRIAL || System.currentTimeMillis() - prefs.getLong("checked", 0L) < 24 * 3600_000L) return
-        if (_state.value is State.Downloading) return
-        check()
+        if (BuildConfig.TRIAL || System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until EVERY_MS) return
+        if (_state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return
+        check(byItself = true)
     }
 
-    suspend fun check(): State {
+    suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
         if (_state.value is State.Downloading) return _state.value
         // (The test app is another app to Android: a release can't replace it.)
         if (BuildConfig.TRIAL) return State.Failed(context.getString(com.israeliradio.app.R.string.trial_no_updates), checking = true).also { _state.value = it }
         val ready = _state.value as? State.Ready
-        _state.value = State.Checking
+        val known = _state.value as? State.Available
+        if (!byItself) _state.value = State.Checking
         val result = runCatching { latest() }.fold(
             onSuccess = { r -> if (r != null && r.versionCode > BuildConfig.VERSION_CODE) State.Available(r) else State.UpToDate },
             onFailure = { State.Failed(it.message ?: "error", checking = true) },
@@ -89,14 +90,16 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         if (result !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
         if (result is State.Available) prefs.edit()
             .putInt("found_code", result.release.versionCode).putString("found_name", result.release.versionName)
-            .putString("found_url", result.release.apkUrl).putLong("found_size", result.release.sizeBytes).apply()
-        com.israeliradio.app.Diag.log("update", "check: $result")
+            .putString("found_url", result.release.apkUrl).putLong("found_size", result.release.sizeBytes).putString("found_notes", result.release.notes).apply()
+        com.israeliradio.app.Diag.log("update", "check: ${if (result is State.Available) "version ${result.release.versionName}" else result}")
         // An update already downloaded stays ready unless a newer one appeared meanwhile.
         if (ready != null && !(result is State.Available && result.release.versionCode > ready.release.versionCode)) {
             _state.value = ready
             return ready
         }
-        _state.value = result
+        // (No internet, or a busy service: no reason to forget what was found, nor to say so unasked.)
+        if (byItself && result is State.Failed) return result
+        if (known == null || result != known) _state.value = result
         return result
     }
 
@@ -122,7 +125,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
             versionCode = code,
             apkUrl = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@withContext null,
             sizeBytes = asset["size"]?.jsonPrimitive?.longOrNull ?: 0L,
-            notes = notes,
+            notes = if (code > BuildConfig.VERSION_CODE) News.of(http, BuildConfig.GITHUB_REPO, name, notes) else "",
         )
     }
 
@@ -306,6 +309,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
             else -> "OnAir.apk"
         }
 
+        private const val EVERY_MS = 30 * 60_000L
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
         /** "2.10.0" → 120, "2.9.0" → 119, "2.8.0" → 118, "2.7.0" → 117, "2.6.0" → 116, "2.5.0" → 115, "2.4.0" → 114, "2.3.0" → 113, "2.2.0" → 111, "2.1.0" → 110, "2.0.7" → 107 (matches the build's versionCode); older "1.0.N" → N; anything else → null. */

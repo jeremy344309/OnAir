@@ -122,8 +122,11 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     val rest = remember { FocusRequester() }
     fun jump() { val n = number.digits.toIntOrNull(); number.digits = ""; if (n != null) TvRepository.byNumber(channels, n)?.let { tv.play(it) } ?: run { note = noChannel.format(n) } }
 
+    val asItIs = st.web?.original == true
     val handler by rememberUpdatedState<(KeyEvent) -> Boolean>({ e ->
         if (e.action != KeyEvent.ACTION_DOWN) false
+        // (A web page shown as it is: the arrows and OK belong to its own buttons.)
+        else if (asItIs && over == null && !bar && (e.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER)) false
         else {
             touched++
             val quiet = over == null && !bar && !st.gaveUp
@@ -159,16 +162,16 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     LaunchedEffect(st.channel?.id) { banner = true; delay(4_500); banner = false }
     LaunchedEffect(bar, touched, st.wantsToPlay) { if (bar && st.wantsToPlay) { delay(7_000); bar = false } }
     // Nothing on the screen to stand on: the picture itself keeps the remote.
-    LaunchedEffect(bar, over, st.gaveUp) { if (!bar && over == null && !st.gaveUp) runCatching { rest.requestFocus() } }
+    LaunchedEffect(bar, over, st.gaveUp, asItIs) { if (!bar && over == null && !st.gaveUp && !asItIs) runCatching { rest.requestFocus() } }
     LaunchedEffect(st.channel == null) { if (st.channel == null) { delay(300); if (tv.state.value.channel == null) onLeave() } }
-    BackHandler { when { over != null -> over = null; bar -> bar = false; number.digits.isNotEmpty() -> number.digits = ""; else -> onLeave() } }
+    BackHandler { when { asItIs && over == null && !bar && st.web?.byItself != true -> tv.web.player.original(false); over != null -> over = null; bar -> bar = false; number.digits.isNotEmpty() -> number.digits = ""; else -> onLeave() } }
     MatchRefreshRate(prefs.matchRefresh, info?.fps)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 TvPicture(Modifier.fillMaxSize())
-                Box(Modifier.size(1.dp).focusRequester(rest).focusProperties { canFocus = !bar && over == null && !st.gaveUp }.focusable())
+                Box(Modifier.size(1.dp).focusRequester(rest).focusProperties { canFocus = !bar && over == null && !st.gaveUp && !asItIs }.focusable())
                 TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = over == null && !bar)
                 androidx.compose.animation.AnimatedVisibility((bar || banner || !st.wantsToPlay && !st.gaveUp) && over == null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                     WatchBar(st, nowNext[st.channel?.id], now, if (st.gaveUp) "" else streamTag(info, st.soundOnly), st.channel?.id in prefs.favorites, buttons = bar) { a ->
@@ -201,30 +204,10 @@ fun BoxWatch(keys: BoxKeys, onLeave: () -> Unit) {
     }
     val close = { dialog = "" }
     when (dialog) {
-        "more" -> BoxMore(st, { p -> if (p == "info") { dialog = ""; bar = false; over = Over.INFO } else dialog = p }, close)
-        "place" -> st.channel?.let { PlaceSheet(repo.find(it.id) ?: it, close) }
-        "schedule" -> st.channel?.let { GuidePicker(it, close) }
+        "more" -> st.channel?.let { ChannelMenu(it, watching = st, onInfo = { dialog = ""; bar = false; over = Over.INFO }, onClose = close) }
         "subs" -> TrackDialog(st, subtitles = true, close)
-        "audio" -> TrackDialog(st, subtitles = false, close)
-        "size" -> ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, close, stringResource(R.string.size_note)) { tv.setSize(it) }
-        "source" -> ChoiceDialog(stringResource(R.string.link_choice), sourceOptions(st), st.source, close, stringResource(R.string.source_note)) { tv.useSource(it) }
-        "quality" -> ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, close, stringResource(R.string.height_note)) { tv.setHeight(it) }
     }
-    hold?.let { BoxChannelMenu(it, holdFav) { hold = null } }
-}
-
-/** Subtitle or sound tracks, as one list. */
-@Composable
-private fun TrackDialog(st: TvState, subtitles: Boolean, onClose: () -> Unit) {
-    val tv = LocalContext.current.container.tv
-    val list = if (subtitles) st.subtitles else st.audio
-    val options = (if (subtitles) listOf(ChoiceOption("", stringResource(R.string.off_word), if (list.isEmpty()) stringResource(R.string.no_subtitles) else null)) else emptyList()) +
-        list.mapIndexed { i, t -> ChoiceOption(t.id, trackName(t, i)) }
-    if (options.isEmpty()) { ChoiceDialog(stringResource(R.string.info_sound), listOf(ChoiceOption("", stringResource(R.string.one_sound))), "", onClose) {}; return }
-    ChoiceDialog(stringResource(if (subtitles) R.string.subtitles_word else R.string.info_sound), options, list.firstOrNull { it.selected }?.id ?: "", onClose) { id ->
-        val t = list.firstOrNull { it.id == id }
-        if (subtitles) tv.setSubtitles(t) else if (t != null) tv.setAudio(t)
-    }
+    hold?.let { ChannelMenu(it, holdFav) { hold = null } }
 }
 
 /** What's on, how far it is, and (after OK) the buttons. */
@@ -263,33 +246,6 @@ private fun WatchBar(st: TvState, on: Pair<TvProgram?, TvProgram?>?, now: Long, 
     }
 }
 
-/** Everything about the channel being watched that has no button of its own in the bar. */
-@Composable
-private fun BoxMore(st: TvState, onPage: (String) -> Unit, onClose: () -> Unit) {
-    val ch = st.channel ?: return onClose(); val repo = LocalContext.current.container.tvChannels; val prefs by repo.prefs.collectAsStateWithLifecycle()
-    val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
-    AlertDialog(
-        onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(R.string.info_sound), st.audio.firstOrNull { it.selected }?.let { trackName(it, st.audio.indexOf(it)) }, R.drawable.sym_volume_up) { onPage("audio") } }
-                SettingsRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label, R.drawable.ic_fullscreen) { onPage("size") }
-                SettingsRow(stringResource(R.string.t_quality), st.chosenHeight?.let { ltr("${it}p") } ?: stringResource(R.string.quality_auto), R.drawable.ic_tune) { onPage("quality") }
-                if (ch.sources.size > 1) SettingsRow(stringResource(R.string.link_choice), if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source), R.drawable.ic_link) { onPage("source") }
-                if (st.subtitles.isEmpty()) SettingsRow(stringResource(R.string.subtitles_word), stringResource(R.string.none_word), R.drawable.sym_lyrics) { onPage("subs") }
-                SettingsRow(stringResource(R.string.stream_details), null, R.drawable.ic_info) { onPage("info") }
-                SettingsRow(stringResource(R.string.country_and_category), null, R.drawable.ic_public) { onPage("place") }
-                SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { onPage("schedule") }
-                if (prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
-                    SettingsRow(stringResource(R.string.move_up_list), placeInList(ch), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, false) }
-                    SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, false) }
-                }
-                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); UndoNotes.say(hidden); onClose() }
-            }
-        },
-    )
-}
-
 @Composable
 private fun WatchButton(icon: Int, label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -298,31 +254,6 @@ private fun WatchButton(icon: Int, label: Int, modifier: Modifier = Modifier, on
         Box(Modifier.size(54.dp).clip(CircleShape).background(if (focused) c.primary else Color.White.copy(alpha = .16f)).then(if (focused) Modifier.border(3.dp, Color.White, CircleShape) else Modifier), contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (focused) c.onPrimary else Color.White) }
         Text(stringResource(label), color = if (focused) Color.White else Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelMedium, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 5.dp))
     }
-}
-
-/** Holding OK on a channel. */
-@Composable
-internal fun BoxChannelMenu(ch: TvChannel, inFavorites: Boolean = false, onClose: () -> Unit) {
-    val repo = LocalContext.current.container.tvChannels
-    val prefs by repo.prefs.collectAsStateWithLifecycle()
-    var page by remember { mutableStateOf("") }
-    when (page) { "guide" -> { GuidePicker(ch, onClose); return }; "place" -> { PlaceSheet(repo.find(ch.id) ?: ch, onClose); return } }
-    val fav = ch.id in prefs.favorites; val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
-    AlertDialog(
-        onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } }, title = { Text(ch.displayName(isHebrew())) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Box(Modifier.boxFirst().clip(RoundedCornerShape(12.dp))) { SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(ch.id); onClose() } }
-                SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(ch.id, true); UndoNotes.say(hidden); onClose() }
-                SettingsRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
-                SettingsRow(stringResource(R.string.choose_schedule), null, R.drawable.ic_guide) { page = "guide" }
-                if (inFavorites || prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
-                    SettingsRow(stringResource(R.string.move_up_list), placeInList(ch, inFavorites), R.drawable.ic_arrow_up) { repo.move(ch.id, -1, inFavorites) }
-                    SettingsRow(stringResource(R.string.move_down_list), null, R.drawable.ic_arrow_down) { repo.move(ch.id, 1, inFavorites) }
-                }
-            }
-        },
-    )
 }
 
 /** The stream's details beside the picture; the line the remote is on is explained below. */

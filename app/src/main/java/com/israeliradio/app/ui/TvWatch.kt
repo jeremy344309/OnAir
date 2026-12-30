@@ -135,8 +135,8 @@ fun WatchPage(st: TvState, picture: @Composable (Modifier) -> Unit, onBack: () -
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 720.dp || maxWidth > maxHeight * 1.2f
         var details by remember { mutableStateOf(false) }
-        val pic: @Composable (Modifier) -> Unit = { m -> PictureBox(st, info, m, picture, onBack, onFull) { details = true } }
-        val more: @Composable () -> Unit = { MoreFrom(ch, onPlay) }; val quality: @Composable () -> Unit = { QualityLine(st, info) { details = true } }
+        val pic: @Composable (Modifier) -> Unit = { m -> PictureBox(st, m, picture, onBack, onFull) }
+        val more: @Composable () -> Unit = { MoreFrom(ch, onPlay) }; val quality: @Composable () -> Unit = { AsItIsLine(st); QualityLine(st, info) { details = true } }
         if (details) TvSheet({ details = false }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { details = false }; TvInfoPanel(info, st.soundOnly) } }
         if (wide) Row(Modifier.fillMaxSize().statusBarsPadding()) {
             Column(Modifier.weight(if (Here.COMPUTER) .68f else .54f).verticalScroll(rememberScrollState())) { pic(Modifier.fillMaxWidth().aspectRatio(16f / 9f)); quality(); OnNow(st, onMini, onOptions) }
@@ -151,19 +151,21 @@ fun WatchPage(st: TvState, picture: @Composable (Modifier) -> Unit, onBack: () -
 
 /** The picture with its controls: they fade while it plays and come back with a tap. */
 @Composable
-private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, picture: @Composable (Modifier) -> Unit, onBack: () -> Unit, onFull: () -> Unit, onDetails: () -> Unit) {
+private fun PictureBox(st: TvState, modifier: Modifier, picture: @Composable (Modifier) -> Unit, onBack: () -> Unit, onFull: () -> Unit) {
     val tv = LocalContext.current.container.tv
     val reader = screenReaderOn()
     var shown by remember { mutableStateOf(true) }; var poke by remember { mutableIntStateOf(0) }
     LaunchedEffect(st.channel?.id) { shown = true }
     LaunchedEffect(shown, poke, st.wantsToPlay, st.picture, st.channel?.id) { if (shown && st.wantsToPlay && (st.picture || st.soundOnly)) { delay(3_500); shown = false } }
-    val controls = shown || !st.wantsToPlay || reader || st.gaveUp
+    // (A web page shown as it is takes the presses itself.)
+    val asItIs = st.web?.original == true
+    val controls = shown || !st.wantsToPlay || reader || st.gaveUp || asItIs
     Box(modifier.mouseHere { shown = true; poke++ }) {
         picture(Modifier.fillMaxSize())
         val showLabel = stringResource(R.string.show_buttons)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) { if (Here.COMPUTER) { tv.togglePlay(); shown = true } else shown = !shown; poke++ } }.semantics { onClick(showLabel) { shown = true; poke++; true } })
+        if (!asItIs) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFull() }) { if (Here.COMPUTER) { tv.togglePlay(); shown = true } else shown = !shown; poke++ } }.semantics { onClick(showLabel) { shown = true; poke++; true } })
         TvTrouble(tv, st, Modifier.align(Alignment.Center).padding(8.dp))
-        androidx.compose.animation.AnimatedVisibility(controls && !st.gaveUp && !st.buffering, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PlayPause(st) { tv.togglePlay(); poke++ } }
+        androidx.compose.animation.AnimatedVisibility(controls && !asItIs && !st.gaveUp && !st.buffering, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PlayPause(st) { tv.togglePlay(); poke++ } }
         androidx.compose.animation.AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             CappedText(1.3f) {
                 Box(Modifier.fillMaxSize()) {
@@ -171,16 +173,20 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
                         Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(22.dp), tint = Color.White); Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.channels_word), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
-                    // (Subtitles are at the bottom of the picture: then the tag goes to the top.)
-                    val subtitles = st.subtitles.any { it.selected }
-                    if (!st.gaveUp) Text(
-                        streamTag(info, st.soundOnly), color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.align(if (subtitles) Alignment.TopEnd else Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
                     Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).overPicture(22.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onFull), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.full_screen), Modifier.size(24.dp), tint = Color.White) }
                 }
             }
         }
+    }
+}
+
+/** A web page that is shown as it is: what to press there, and the way back to the picture alone. */
+@Composable
+private fun AsItIsLine(st: TvState) {
+    if (st.web?.original != true) return; val tv = LocalContext.current.container.tv; val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().background(c.secondaryContainer).padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(if (st.web.byItself) R.string.web_offer else R.string.web_as_it_is), style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, modifier = Modifier.weight(1f))
+        TextButton(onClick = { tv.web.player.original(false) }) { Text(stringResource(R.string.web_clean)) }
     }
 }
 
@@ -215,9 +221,9 @@ private fun OnNow(st: TvState, onMini: (() -> Unit)?, onOptions: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val fav = ch.id in prefs.favorites
                 BigButton(if (fav) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(if (fav) R.string.in_favorites_station else R.string.favorite_word), fav) { c.tvChannels.toggleFavorite(ch.id) }
-                BigButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, stringResource(if (st.soundOnly) R.string.show_picture else R.string.sound_only), st.soundOnly) { c.tv.setSoundOnly(!st.soundOnly) }
+                if (st.web == null) BigButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, stringResource(if (st.soundOnly) R.string.show_picture else R.string.sound_only), st.soundOnly) { c.tv.setSoundOnly(!st.soundOnly) }
                 if (onMini != null && !st.soundOnly) BigButton(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = onMini)
-                BigButton(R.drawable.ic_more_horiz, stringResource(R.string.options_word), onClick = onOptions)
+                BigButton(R.drawable.ic_more_horiz, stringResource(R.string.more), onClick = onOptions)
             }
         }
     }
@@ -288,7 +294,7 @@ internal fun FullScreenTv(
     var note by remember { mutableStateOf<String?>(null) }
     var tracks by remember { mutableStateOf(false) }
     HideSystemBars()
-    val reader = screenReaderOn()
+    val reader = screenReaderOn(); val asItIs = st.web?.original == true
     LaunchedEffect(bars, poke, st.channel?.id, st.wantsToPlay, reader) { if (bars && st.wantsToPlay && !reader) { delay(4_500); bars = false } }
     LaunchedEffect(st.channel?.id) { bars = true }
     LaunchedEffect(unlockShown, unlockAsked) { if (unlockShown) { delay(3_000); unlockShown = false } }
@@ -301,7 +307,7 @@ internal fun FullScreenTv(
         Box(Modifier.weight(1f).fillMaxHeight().mouseHere { if (!locked) { if (!bars) bars = true; poke++ } else if (!unlockShown) unlockShown = true }) {
             picture(Modifier.fillMaxSize())
             val showLabel = stringResource(R.string.show_buttons)
-            Box(
+            if (!asItIs) Box(
                 Modifier.fillMaxSize()
                     .pointerInput(locked) {
                         if (locked) detectTapGestures { unlockShown = true; unlockAsked++ }
@@ -341,7 +347,7 @@ internal fun FullScreenTv(
             )
             TvTrouble(tv, st, Modifier.align(Alignment.Center))
             note?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp).overPicture(50.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .7f)).padding(horizontal = 18.dp, vertical = 8.dp)) }
-            androidx.compose.animation.AnimatedVisibility(bars && !locked && panel == null, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
+            androidx.compose.animation.AnimatedVisibility(bars && !asItIs && !locked && panel == null, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 Row(Modifier.overPicture().fillMaxWidth().background(Color.Black.copy(alpha = .62f)).displayCutoutPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back), tint = Color.White) }
                     Column(Modifier.weight(1f)) { WatchingLines(st, on) }
@@ -351,23 +357,28 @@ internal fun FullScreenTv(
                     )
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(bars && !locked && panel == null && !st.gaveUp && !st.buffering, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PlayPause(st) { tv.togglePlay(); poke++ } }
-            androidx.compose.animation.AnimatedVisibility(bars && !locked && panel == null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            androidx.compose.animation.AnimatedVisibility(bars && !asItIs && !locked && panel == null && !st.gaveUp && !st.buffering, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PlayPause(st) { tv.togglePlay(); poke++ } }
+            androidx.compose.animation.AnimatedVisibility(bars && !asItIs && !locked && panel == null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                 CappedText(1.3f) {
                     BoxWithConstraints(Modifier.overPicture().fillMaxWidth().background(Color.Black.copy(alpha = .72f)).displayCutoutPadding()) {
                         Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween) {
                             BarButton(R.drawable.sym_queue_music, R.string.channels_word) { panel = Panel.CHANNELS }
                             BarButton(R.drawable.ic_replay, R.string.last_channel) { tv.lastChannel(); poke++ }
                             BarButton(R.drawable.ic_guide, R.string.tab_guide) { onExit(); onGuide() }
-                            BarButton(R.drawable.sym_lyrics, R.string.subtitles_word) { tracks = true }
-                            BarButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, if (st.soundOnly) R.string.show_picture else R.string.sound_only) { tv.setSoundOnly(!st.soundOnly); poke++ }
-                            BarButton(R.drawable.ic_fullscreen, if (st.size == PictureSize.FIT) R.string.fill_screen else R.string.fit_screen) { tv.setSize(if (st.size == PictureSize.FIT) PictureSize.FILL else PictureSize.FIT); poke++ }
+                            if (st.subtitles.isNotEmpty()) BarButton(R.drawable.sym_lyrics, R.string.subtitles_word) { tracks = true }
+                            if (st.web == null) BarButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, if (st.soundOnly) R.string.show_picture else R.string.sound_only) { tv.setSoundOnly(!st.soundOnly); poke++ }
+                            if (st.web == null) BarButton(R.drawable.ic_fullscreen, if (st.size == PictureSize.FIT) R.string.fill_screen else R.string.fit_screen) { tv.setSize(if (st.size == PictureSize.FIT) PictureSize.FILL else PictureSize.FIT); poke++ }
                             if (onMini != null && !st.soundOnly) BarButton(R.drawable.ic_pip, R.string.mini_window) { onMini() }
                             if (!Here.COMPUTER) BarButton(R.drawable.ic_lock, R.string.lock_touch) { locked = true; bars = false; unlockShown = true }
-                            BarButton(R.drawable.ic_more_horiz, R.string.options_word) { onMore() }
+                            BarButton(R.drawable.ic_more_horiz, R.string.more) { onMore() }
                         }
                     }
                 }
+            }
+            // (The page takes every press: only the two ways out lie on it.)
+            if (asItIs) Row(Modifier.align(Alignment.TopStart).displayCutoutPadding().padding(12.dp).overPicture(24.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .72f)), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back), tint = Color.White) }
+                TextButton(onClick = { tv.web.player.original(false) }) { Text(stringResource(R.string.web_clean), color = Color.White) }
             }
             if (locked && unlockShown) FilledTonalButton(onClick = { locked = false; unlockShown = false; bars = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(28.dp)) {
                 Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.unlock_touch))
@@ -385,7 +396,7 @@ internal fun FullScreenTv(
             }
         }
     }
-    if (tracks) TracksSheet(st, onClose = { tracks = false })
+    if (tracks) TrackDialog(st, subtitles = true) { tracks = false }
 }
 
 @Composable
@@ -444,50 +455,6 @@ fun rememberFullTv(watching: Boolean): FullTv {
 
 // ---------------------------------------------------------------- sheets
 
-/** Everything about the channel being watched that isn't a button of its own, each with how it is now. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun WatchOptions(st: TvState, onClose: () -> Unit) {
-    val c = LocalContext.current.container; val tv = c.tv; val ch = st.channel ?: return
-    val info by tv.info.collectAsStateWithLifecycle(); val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle()
-    val scheduled = rememberNowNext()[ch.id] != null
-    var page by remember { mutableStateOf("") }; val back = { page = "" }
-    when (page) {
-        "sound" -> { TracksSheet(st, subtitles = false, onClose = back); return }
-        "subtitles" -> { TracksSheet(st, subtitles = true, onClose = back); return }
-        "size" -> { ChoiceDialog(stringResource(R.string.picture_size), sizeOptions(), st.size, back, stringResource(R.string.size_note)) { tv.setSize(it) }; return }
-        "quality" -> { ChoiceDialog(stringResource(R.string.t_quality), heightOptions(st), st.chosenHeight, back, stringResource(R.string.height_note)) { tv.setHeight(it) }; return }
-        "source" -> { ChoiceDialog(stringResource(R.string.link_choice), sourceOptions(st), st.source, back, stringResource(R.string.source_note)) { tv.useSource(it) }; return }
-        "schedule" -> { GuidePicker(ch, back); return }
-        "place" -> { PlaceSheet(ch, back); return }
-        "details" -> { TvSheet(back) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) { PanelTitle(stringResource(R.string.stream_info)) { page = "" }; TvInfoPanel(info, st.soundOnly) } }; return }
-    }
-    TvSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.options_for_fmt, own(ch.displayName(isHebrew()))), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            val auto = info?.height?.let { stringResource(R.string.quality_auto_now_fmt, ltr("${it}p")) } ?: stringResource(R.string.quality_auto)
-            OptionRow(stringResource(R.string.t_quality), if (st.soundOnly) stringResource(R.string.sound_only) else st.chosenHeight?.let { ltr("${it}p") } ?: auto) { page = "quality" }
-            OptionRow(stringResource(R.string.info_sound), (st.audio.firstOrNull { it.selected } ?: st.audio.firstOrNull())?.let { t -> listOfNotNull(trackName(t, st.audio.indexOf(t)), info?.audioChannels?.let { channelsName(it) }).distinct().joinToString(", ") } ?: stringResource(R.string.one_sound_short)) { page = "sound" }
-            OptionRow(stringResource(R.string.subtitles_word), st.subtitles.withIndex().firstOrNull { it.value.selected }?.let { trackName(it.value, it.index) } ?: stringResource(if (st.subtitles.isEmpty()) R.string.none_word else R.string.off_word)) { page = "subtitles" }
-            val spare = ch.sources.size - 1
-            OptionRow(stringResource(R.string.link_choice), if (spare > 0) (if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source)) + ", " + androidx.compose.ui.res.pluralStringResource(R.plurals.backups_n, spare, spare) else stringResource(R.string.one_link)) { page = "source" }
-            OptionRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label) { page = "size" }
-            OptionRow(stringResource(R.string.schedule_word), stringResource(if (prefs.channels[ch.id]?.guideId == "") R.string.schedule_no else if (prefs.channels[ch.id]?.guideId != null) R.string.picked_by_you else if (scheduled) R.string.schedule_found else R.string.none_word)) { page = "schedule" }
-            OptionRow(stringResource(R.string.country_and_category), placeName(ch.country.orEmpty()) + ", " + categoryName(ch.category.orEmpty(), prefs.groupNames)) { page = "place" }
-            OptionRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) } ?: "") { page = "details" }
-            OptionRow(stringResource(R.string.last_channel), stringResource(R.string.last_channel_desc)) { tv.lastChannel(); onClose() }
-            if (prefs.sorting == com.israeliradio.app.tv.TvSort.OWN) {
-                OptionRow(stringResource(R.string.move_up_list), placeInList(ch)) { c.tvChannels.move(ch.id, -1, false) }
-                OptionRow(stringResource(R.string.move_down_list), placeInList(ch)) { c.tvChannels.move(ch.id, 1, false) }
-            }
-            val hidden = stringResource(R.string.channel_hidden_fmt, own(ch.displayName(isHebrew())))
-            OptionRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc)) { c.tvChannels.setHidden(ch.id, true); UndoNotes.say(hidden) { c.tvChannels.setHidden(ch.id, false) }; onClose() }
-            OptionRow(stringResource(R.string.close_channel), stringResource(R.string.close_channel_desc)) { tv.stop(); onClose() }
-            FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.close)) }
-        }
-    }
-}
-
 @Composable
 internal fun OptionRow(title: String, value: String, onClick: () -> Unit) {
     if (LocalBox.current) { SettingsValue(title, value, onClick); return }
@@ -499,58 +466,6 @@ internal fun OptionRow(title: String, value: String, onClick: () -> Unit) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f)))
     }
-}
-
-/** A channel's own menu (long press or "More"): favorite, where it belongs, its schedule, its place in the list. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChannelOptions(c: TvChannel, inFavorites: Boolean, onClose: () -> Unit) {
-    val repo = LocalContext.current.container.tvChannels
-    val prefs by repo.prefs.collectAsStateWithLifecycle()
-    var page by remember { mutableStateOf("") }
-    val moved = stringResource(R.string.moved_fmt, own(c.displayName(isHebrew())))
-    when (page) { "guide" -> { GuidePicker(c, onClose); return }; "place" -> { PlaceSheet(repo.find(c.id) ?: c, onClose); return }; "check" -> { LinksSheet(repo.find(c.id) ?: c, onClose); return }
-        "to" -> { TextDialog(stringResource(R.string.move_to_place), "", stringResource(R.string.move_to_place_note), KeyboardType.Number, stringResource(R.string.ok_word), onClose, stringResource(R.string.move_to_place_note)) { t -> t.toIntOrNull()?.let { val sort = prefs.sort; val was = prefs.order; repo.moveTo(c.id, it - 1); UndoNotes.say(moved) { repo.putOrder(sort, was) } } }; return } }
-    val fav = c.id in prefs.favorites
-    TvSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            Text(c.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            SettingsRow(stringResource(if (fav) R.string.remove_favorite else R.string.add_favorite), null, if (fav) R.drawable.ic_star else R.drawable.ic_star_border) { repo.toggleFavorite(c.id); onClose() }
-            SettingsRow(stringResource(R.string.country_and_category), placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames), R.drawable.ic_public) { page = "place" }
-            SettingsRow(stringResource(R.string.choose_schedule), stringResource(R.string.choose_schedule_desc), R.drawable.ic_guide) { page = "guide" }
-            val dead = c.sources.isNotEmpty() && c.sources.all { repo.links[it]?.ok == false }
-            SettingsRow(stringResource(R.string.check_this), if (dead) stringResource(R.string.source_dead) else stringResource(R.string.check_this_desc), R.drawable.sym_check) { page = "check" }
-            val own = prefs.sorting == com.israeliradio.app.tv.TvSort.OWN; val among = if (inFavorites) stringResource(R.string.tab_favorites) else placeName(c.country.orEmpty()) + ", " + categoryName(c.category.orEmpty(), prefs.groupNames)
-            // (The order of the channels is moved by hand only when it is your own; favorites always are.)
-            if (inFavorites || own) {
-                SettingsRow(stringResource(R.string.move_up_list), stringResource(R.string.move_one_fmt, among) + " (" + placeInList(c, inFavorites) + ")", R.drawable.ic_arrow_up) { repo.move(c.id, -1, inFavorites) }
-                SettingsRow(stringResource(R.string.move_down_list), stringResource(R.string.move_one_fmt, among), R.drawable.ic_arrow_down) { repo.move(c.id, 1, inFavorites) }
-            }
-            if (!inFavorites) SettingsRow(stringResource(R.string.move_to_place), stringResource(if (own) R.string.move_to_place_note else R.string.move_own_note), R.drawable.ic_swap_vert) { page = "to" }
-            val hidden = stringResource(R.string.channel_hidden_fmt, own(c.displayName(isHebrew())))
-            SettingsRow(stringResource(R.string.hide_channel), stringResource(R.string.hide_channel_desc), R.drawable.ic_close) { repo.setHidden(c.id, true); UndoNotes.say(hidden) { repo.setHidden(c.id, false) }; onClose() }
-        }
-    }
-}
-
-/** Tries a channel's links now, and shows for each of them what came of it and when. */
-@Composable
-private fun LinksSheet(c: TvChannel, onClose: () -> Unit) {
-    val con = LocalContext.current.container; val repo = con.tvChannels; val book by repo.links.data.collectAsStateWithLifecycle(); val run by con.tvTest.state.collectAsStateWithLifecycle()
-    var other by remember { mutableStateOf(false) }
-    LaunchedEffect(c.id) { if (run.running) other = true else { con.tv.stop(); con.tvTest.startOne(c) } }
-    TvSheet(onClose) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text(c.displayName(isHebrew()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        if (other) Text(stringResource(R.string.check_other), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-        if (run.running && !other) { Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
-        c.sources.forEachIndexed { i, s -> val l = book.links[repo.links.key(s)]
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text((if (i == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, i)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(when { l == null -> stringResource(R.string.link_unknown); l.ok -> l.height?.let { stringResource(R.string.link_ok_fmt, ltr("${it}p")) } ?: stringResource(R.string.link_ok); else -> whyText(l.why) } + (l?.let { ". " + stringResource(R.string.checked_when_fmt, whenText(it.at)) } ?: ""), style = MaterialTheme.typography.bodyMedium, color = if (l?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).boxFirst()) { Text(stringResource(R.string.done_word)) }
-    } }
 }
 
 /** Corrects where a channel belongs: its country, category and language. */
@@ -589,27 +504,6 @@ internal fun PlaceSheet(c: TvChannel, onClose: () -> Unit) {
             val here = remember(all) { TvBrowse.languages(all) }
             val more = listOf("he", "en", "ar", "ru", "fr", "es", "de", "it", "pt", "tr", "uk", "ro", "pl", "fa", "hi", "zh", "ja", "ko", "am", "el", "nl")
             ChoiceDialog(stringResource(R.string.language_word), listOf(ChoiceOption<String?>(null, auto, best = stringResource(R.string.place_best))) + (here + more.filter { it !in here }).map { ChoiceOption<String?>(it, languageName(it)) }, own?.language, { ask = "" }) { set(language = it) }
-        }
-    }
-}
-
-/** Sound and subtitle tracks. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TracksSheet(st: TvState, subtitles: Boolean? = null, onClose: () -> Unit) {
-    val tv = LocalContext.current.container.tv
-    TvSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            if (subtitles != false) SettingsGroup(stringResource(R.string.subtitles_word)) {
-                if (st.subtitles.isEmpty()) SettingsNote(stringResource(R.string.no_subtitles))
-                else {
-                    PickRow(stringResource(R.string.off_word), st.subtitles.none { it.selected }) { tv.setSubtitles(null); onClose() }
-                    st.subtitles.forEachIndexed { i, t -> PickRow(trackName(t, i), t.selected) { tv.setSubtitles(t); onClose() } }
-                }
-            }
-            if (subtitles != true) SettingsGroup(stringResource(R.string.info_sound)) {
-                if (st.audio.size < 2) SettingsNote(stringResource(R.string.one_sound)) else st.audio.forEachIndexed { i, t -> PickRow(trackName(t, i), t.selected) { tv.setAudio(t); onClose() } }
-            }
         }
     }
 }
@@ -711,7 +605,7 @@ fun TvMiniBar(onOpen: () -> Unit) {
 
 /** The first visit: what to do, in one sentence. */
 @Composable
-internal fun NoChannelsYet(onSettings: () -> Unit) {
+internal fun NoChannelsYet() {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
@@ -721,8 +615,7 @@ internal fun NoChannelsYet(onSettings: () -> Unit) {
             Text(stringResource(R.string.tv_empty), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             AddListButtons()
-            
-            TextButton(onClick = onSettings, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.tv_settings)) }
+
         }
     }
 }

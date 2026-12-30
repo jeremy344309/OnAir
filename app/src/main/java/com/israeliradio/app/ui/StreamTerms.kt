@@ -37,6 +37,7 @@ enum class StreamTerm(val label: Int, val meaning: Int) {
     SOUND_LANGUAGE(R.string.t_sound_lang, R.string.t_sound_lang_m), BITRATE(R.string.info_bitrate, R.string.t_bitrate_m), CONNECTION(R.string.t_connection, R.string.t_connection_m),
     BUFFER(R.string.info_buffer, R.string.t_buffer_m), BEHIND(R.string.t_behind, R.string.t_behind_m), SKIPPED(R.string.t_skipped, R.string.t_skipped_m),
     PAUSES(R.string.t_pauses, R.string.t_pauses_m), SOURCE(R.string.t_source, R.string.t_source_m),
+    LINK_KIND(R.string.t_link_kind, R.string.t_link_kind_m),
     // Radio only.
     DROPOUTS(R.string.info_dropouts, R.string.t_dropouts_m), RECONNECTS(R.string.info_reconnects, R.string.t_reconnects_m), DATA_USED(R.string.info_data, R.string.t_data_m),
     TYPE(R.string.info_type, R.string.t_type_m), SERVER(R.string.info_server, R.string.t_server_m);
@@ -44,7 +45,7 @@ enum class StreamTerm(val label: Int, val meaning: Int) {
     companion object {
         val PICTURE = listOf(RESOLUTION, FRAME_RATE, VIDEO_FORMAT, DECODER, COLORS, QUALITY)
         val SOUND = listOf(AUDIO_FORMAT, CHANNELS, SAMPLE_RATE, SOUND_LANGUAGE)
-        val LINK = listOf(BITRATE, CONNECTION, BUFFER, BEHIND, SKIPPED, PAUSES, SOURCE)
+        val LINK = listOf(LINK_KIND, BITRATE, CONNECTION, BUFFER, BEHIND, SKIPPED, PAUSES, SOURCE)
         val RADIO = listOf(DROPOUTS, RECONNECTS, DATA_USED, TYPE, SERVER)
     }
 }
@@ -56,6 +57,11 @@ class InfoLine(val term: StreamTerm, val value: String)
 fun tvInfoLines(i: TvStreamInfo, soundOnly: Boolean): List<Pair<Int, List<InfoLine>>> {
     val none = stringResource(R.string.not_reported)
     val seconds: @Composable (Int?) -> String = { n -> if (n == null) none else stringResource(R.string.seconds_fmt, n) }
+    // (A web page's own player tells little; what it doesn't tell isn't listed.)
+    if (i.web) return listOf(
+        R.string.group_picture to listOf(InfoLine(StreamTerm.RESOLUTION, if (i.width != null && i.height != null) ltr("${i.width} × ${i.height}") else none)),
+        R.string.info_connection to listOf(InfoLine(StreamTerm.LINK_KIND, stringResource(R.string.link_kind_page)), InfoLine(StreamTerm.SOURCE, stringResource(R.string.source_of_fmt, i.source, i.sources))),
+    )
     val picture = if (soundOnly) emptyList() else listOf(
         InfoLine(StreamTerm.RESOLUTION, if (i.width != null && i.height != null) ltr("${i.width} × ${i.height}") else none),
         InfoLine(StreamTerm.FRAME_RATE, i.fps?.let { stringResource(R.string.per_second_fmt, number(it)) } ?: none),
@@ -79,7 +85,7 @@ fun tvInfoLines(i: TvStreamInfo, soundOnly: Boolean): List<Pair<Int, List<InfoLi
         InfoLine(StreamTerm.SOUND_LANGUAGE, i.audioLanguage?.let { languageName(it) } ?: none),
     )
     val link = listOfNotNull(
-        InfoLine(StreamTerm.BITRATE, i.bitrate?.let { mbps(it) } ?: none),
+        InfoLine(StreamTerm.LINK_KIND, stringResource(R.string.link_kind_broadcast)), InfoLine(StreamTerm.BITRATE, i.bitrate?.let { mbps(it) } ?: none),
         InfoLine(StreamTerm.CONNECTION, i.connection?.let { mbps(it) } ?: stringResource(R.string.measuring)),
         InfoLine(StreamTerm.BUFFER, seconds(i.bufferSec)),
         InfoLine(StreamTerm.BEHIND, seconds(i.behindSec)),

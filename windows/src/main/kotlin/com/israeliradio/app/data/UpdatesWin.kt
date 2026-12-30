@@ -28,11 +28,11 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     @Volatile var close: () -> Unit = {}
     init { runCatching { dir.listFiles()?.forEach { it.delete() } } }
     fun resumeIfWaiting() {}
-    suspend fun checkIfDue() { if (System.currentTimeMillis() - prefs.getLong("checked", 0L) < 24 * 3600_000L || _state.value is State.Downloading) return; check() }
-    suspend fun check(): State {
-        if (_state.value is State.Downloading) return _state.value; val ready = _state.value as? State.Ready; _state.value = State.Checking
+    suspend fun checkIfDue() { if (System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
+    suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
+        if (_state.value is State.Downloading) return _state.value; val ready = _state.value as? State.Ready; val known = _state.value as? State.Available; if (!byItself) _state.value = State.Checking
         val r = runCatching { latest() }.fold({ x -> if (x != null && x.versionCode > BuildConfig.VERSION_CODE) State.Available(x) else State.UpToDate }, { State.Failed(it.message ?: "error", true) }); if (r !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
-        Diag.log("update", "check: ${if (r is State.Available) "version ${r.release.versionName}" else r}"); _state.value = if (ready != null && !(r is State.Available && r.release.versionCode > ready.release.versionCode)) ready else r; return _state.value
+        Diag.log("update", "check: ${if (r is State.Available) "version ${r.release.versionName}" else r}"); if (byItself && r is State.Failed || r == known) return r; _state.value = if (ready != null && !(r is State.Available && r.release.versionCode > ready.release.versionCode)) ready else r; return _state.value
     }
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val t = http.newCall(Request.Builder().url("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest").header("Accept", "application/vnd.github+json").build()).execute().use { r -> if (r.code == 404) throw IOException("no public releases"); if (!r.isSuccessful) throw IOException("HTTP ${r.code}"); r.body?.string() ?: throw IOException("empty") }
@@ -40,7 +40,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         val code = Regex("(?im)^versionCode:\\s*(\\d{1,9})\\s*$").findAll(notes).lastOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: throw IOException("the latest release has no version number")
         val all = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }; fun find(n: String) = all.firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == n }
         val a = find(FILE) ?: if (code > BuildConfig.VERSION_CODE) throw IOException("the new version's installer isn't ready yet; try later") else return@withContext null
-        Release(name, code, a["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@withContext null, a["size"]?.jsonPrimitive?.longOrNull ?: 0, notes, find("$FILE.sig")?.get("browser_download_url")?.jsonPrimitive?.contentOrNull)
+        Release(name, code, a["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@withContext null, a["size"]?.jsonPrimitive?.longOrNull ?: 0, if (code > BuildConfig.VERSION_CODE) News.of(http, BuildConfig.GITHUB_REPO, name, notes) else "", find("$FILE.sig")?.get("browser_download_url")?.jsonPrimitive?.contentOrNull)
     }
     private val busy = kotlinx.coroutines.sync.Mutex()
     suspend fun downloadAndInstall(r: Release) = withContext(kotlinx.coroutines.NonCancellable) {

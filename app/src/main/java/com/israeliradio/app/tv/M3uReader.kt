@@ -21,8 +21,8 @@ object M3uReader {
         var skipped = 0
         var name: String? = null; var attrs: Map<String, String> = emptyMap()
         var group: String? = null; var agent: String? = null; var referrer: String? = null
-        var allWeb = false; var nextWeb = false; var web = false; var frame = ""; var alt = ""; val sites = LinkedHashSet<String>(); val bad = ArrayList<Int>(); var line = 0; var nameAt = 0
-        fun clear() { name = null; attrs = emptyMap(); group = null; agent = null; referrer = null; web = false; frame = ""; alt = "" }
+        var allWeb = false; var nextWeb: Boolean? = null; var web: Boolean? = null; var frame = ""; var alt = ""; val sites = LinkedHashSet<String>(); val bad = ArrayList<Int>(); var line = 0; var nameAt = 0
+        fun clear() { name = null; attrs = emptyMap(); group = null; agent = null; referrer = null; web = null; frame = ""; alt = "" }
         for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val l = raw.trim().removePrefix("\uFEFF"); line++
             when {
@@ -32,7 +32,7 @@ object M3uReader {
                 }
                 l.startsWith("#EXTINF", true) -> {
                     if (name != null) { skipped++; bad += nameAt } // an entry without a link
-                    clear(); nameAt = line; web = nextWeb; nextWeb = false
+                    clear(); nameAt = line; web = nextWeb; nextWeb = null
                     val body = l.substringAfter(':', "")
                     val cut = nameStart(body)
                     attrs = attributes(if (cut >= 0) body.substring(0, cut) else body)
@@ -46,15 +46,15 @@ object M3uReader {
                         "http-referrer", "http-referer", "referrer", "referer" -> referrer = v
                     }
                 }
-                l.startsWith("#ONAIR-WEB", true) -> { val v = l.substring(10).trim(':', ' '); if (v == "1" && name == null && out.isEmpty()) allWeb = true else if (name != null) web = v != "0" else nextWeb = true }
+                l.startsWith("#ONAIR-WEB", true) -> { val v = l.substring(10).trim(':', ' '); if (v == "1" && name == null && out.isEmpty()) allWeb = true else if (name != null) web = v != "0" else nextWeb = v != "0" }
                 l.startsWith("#ONAIR-ORIGIN:", true) -> if (sites.size < WebRules.MAX_SITES) WebRules.site(l.substringAfter(':'))?.let { sites += it }
                 l.startsWith("#ONAIR-FRAME:", true) -> frame = WebRules.path(l.substringAfter(':')).orEmpty()
                 l.startsWith("#ONAIR-ALT:", true) -> alt = WebRules.path(l.substringAfter(':')).orEmpty()
                 l.startsWith("#") -> Unit
-                isPage(attrs, web || nextWeb, allWeb) -> {
+                isPage(attrs, web ?: nextWeb, allWeb) -> {
                     val a = attrs; val url = WebRules.tidy(l)
-                    if (url == null) { skipped++; bad += line; clear(); nextWeb = false; continue }
-                    out += entry(a, name, out.size, url, group).copy(web = WebPage(frame, alt)); clear(); nextWeb = false
+                    if (url == null) { skipped++; bad += line; clear(); nextWeb = null; continue }
+                    out += entry(a, name, out.size, url, group).copy(web = WebPage(frame, alt)); clear(); nextWeb = null
                 }
                 else -> {
                     // "link|User-Agent=…&Referer=…" as some players write it.
@@ -86,7 +86,7 @@ object M3uReader {
     )
 
     /** Whether the entry is a web page: its own word counts most, then the line above it, then the file's. */
-    private fun isPage(a: Map<String, String>, marked: Boolean, all: Boolean): Boolean = when ((a["onair"] ?: a["type"])?.trim()?.lowercase()) { "web" -> true; "tv", "stream" -> false; else -> marked || all }
+    private fun isPage(a: Map<String, String>, marked: Boolean?, all: Boolean): Boolean = when ((a["onair"] ?: a["type"])?.trim()?.lowercase()) { "web" -> true; "tv", "stream" -> false; else -> marked ?: all }
 
     private val QUALITY = listOf("x-quality", "tvg-quality", "quality", "resolution", "tvg-resolution")
 

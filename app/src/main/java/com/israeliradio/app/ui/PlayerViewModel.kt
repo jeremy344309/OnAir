@@ -91,7 +91,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun openInstaller(s: com.israeliradio.app.data.Updates.State.Ready) = c.updates.install(s.file, s.release)
 
     init {
-        // Once a day, quietly: the Home screen shows a banner if there's a newer version.
+        // Quietly, whenever the app is opened ([UpdateNotice] says it).
         viewModelScope.launch { runCatching { c.updates.checkIfDue() } }
     }
 

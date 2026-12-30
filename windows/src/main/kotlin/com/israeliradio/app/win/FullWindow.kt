@@ -32,7 +32,7 @@ import com.israeliradio.app.RadioApp
 import com.israeliradio.app.ui.FullScreenTv
 import com.israeliradio.app.ui.PlayerViewModel
 import com.israeliradio.app.ui.TvPicture
-import com.israeliradio.app.ui.WatchOptions
+import com.israeliradio.app.ui.ChannelMenu
 import com.israeliradio.app.ui.rememberNowNext
 import kotlinx.coroutines.delay
 import java.awt.Point
@@ -54,7 +54,7 @@ fun FullWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, on: java.awt.Win
             Box(Modifier.fillMaxSize().background(Color.Black).focusable().onPointerEvent(PointerEventType.Move) { moved++ }.onPointerEvent(PointerEventType.Scroll) { e -> val d = e.changes.first().scrollDelta.y; if (d != 0f && !e.changes.first().isConsumed) tv.volume = (tv.volume - d * .04f).coerceIn(0f, 1f) }.pointerHoverIcon(if (still) NONE else PointerIcon.Default, overrideDescendants = still)) {
                 val ch = st.channel; if (ch != null) { val list = remember(channels, tv.zapList) { val m = channels.associateBy { it.id }; tv.zapList.mapNotNull { m[it] }.ifEmpty { channels } }
                     FullScreenTv(st, nowNext[ch.id], list, nowNext, { TvPicture(it) }, onExit = { acts.setFull(false) }, onPlay = { x -> tv.play(x) }, onGuide = { acts.setFull(false); onGuide() }, onMini = { acts.setFull(false); acts.mini() }, onMore = { options = true })
-                    if (options) WatchOptions(st) { options = false } }
+                    if (options) ChannelMenu(ch, watching = st) { options = false } }
             }
         } }
     }

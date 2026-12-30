@@ -88,7 +88,6 @@ fun BoxMain(vm: PlayerViewModel) {
     var leaving by remember { mutableStateOf(false) }
     val place = rememberBoxPlace()
     LaunchedEffect(Unit) { if (section == BoxSection.GUIDE) { place.mode = BoxMode.GUIDE; section = BoxSection.TV } }
-    var tvSettings by rememberSaveable { mutableStateOf(false) }
     val keys = vm.boxKeys
     HideSystemBars(); RecordingEnds(vm)
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { watching = false; radio = true } }
@@ -130,6 +129,7 @@ fun BoxMain(vm: PlayerViewModel) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // (Drawn above every page; a remote can't reach a button in time, so it only says what was done.)
         Box(Modifier.fillMaxSize().zIndex(5f), contentAlignment = Alignment.BottomCenter) { UndoBar(button = false) }
+        UpdateNotice(vm, may = !(watching && st.channel != null) && !radio)
         if (watching && st.channel != null) { BoxWatch(keys) { watching = false }; return@Box }
         if (radio && player.station != null) { BoxRadioPlayer(vm, player) { radio = false }; return@Box }
         LaunchedEffect(enter) {
@@ -146,7 +146,7 @@ fun BoxMain(vm: PlayerViewModel) {
                     if (it.hasFocus && !onMenu) { if (toMenu || lastKey in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT || lastKey == 0) toMenu = false else enter++ }
                     onMenu = it.hasFocus
                 }.focusGroup().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (s in BoxSection.entries.filter { it != BoxSection.GUIDE }) androidx.compose.runtime.key(s) { BoxCard({ if (s != section) { tvSettings = false; inContent = false }; section = s; enter++ }, Modifier.fillMaxWidth().then(if (s == section) Modifier.focusRequester(selected) else Modifier), selected = s == section, plain = true, shape = RoundedCornerShape(16.dp)) {
+                    for (s in BoxSection.entries.filter { it != BoxSection.GUIDE }) androidx.compose.runtime.key(s) { BoxCard({ if (s != section) inContent = false; section = s; enter++ }, Modifier.fillMaxWidth().then(if (s == section) Modifier.focusRequester(selected) else Modifier), selected = s == section, plain = true, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(painterResource(s.icon), null, Modifier.size(24.dp))
                             Text(stringResource(s.label), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
@@ -175,22 +175,22 @@ fun BoxMain(vm: PlayerViewModel) {
                 androidx.compose.runtime.key(section) {
                     when (section) {
                         BoxSection.HOME -> BoxHome(vm, player, onWatch = watch, onRadio = { vm.play(it) }, onTv = { section = BoxSection.TV; enter++ }, onRadioPlayer = { radio = true })
-                        BoxSection.RADIO -> { val u by vm.user.collectAsStateWithLifecycle(); BrowseScreen(vm, player, u.favorites.map { it.id }.toSet(), u.myStreams, noMap = true) }
+                        BoxSection.RADIO -> { val u by vm.user.collectAsStateWithLifecycle(); BrowseScreen(vm, player, u.favorites.map { it.id }.toSet(), u.myStreams, noMap = true, onSearch = { section = BoxSection.SEARCH; enter++ }) }
                         BoxSection.TV, BoxSection.GUIDE -> BoxTvSection(place) { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }
                         BoxSection.LIBRARY -> LibraryScreen(vm, player)
-                        BoxSection.SEARCH -> { var kind by rememberSaveable { mutableIntStateOf(0) }; val u by vm.user.collectAsStateWithLifecycle()
+                        BoxSection.SEARCH -> { var kind by rememberSaveable { mutableIntStateOf(0) }; var q by rememberSaveable { mutableStateOf("") }; val field: @Composable (Int) -> Unit = { hint -> SearchField(q, { q = it }, stringResource(hint)) }; val u by vm.user.collectAsStateWithLifecycle()
                             Column(Modifier.fillMaxSize()) {
-                                Row(Modifier.padding(bottom = 10.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(R.string.search_every, R.string.songs_title, R.string.tvnow_title).forEachIndexed { i, t -> BoxChip(stringResource(t), kind == i) { kind = i } } }
-                                when (kind) { 1 -> SongsOnAirPage(vm, player, u.favorites.map { it.id }.toSet()); 2 -> TvNowPage { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }; else -> BoxSearch(vm, watch) }
+                                Row(Modifier.padding(bottom = 10.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(R.string.search_every, R.string.search_song, R.string.tvnow_title).forEachIndexed { i, t -> BoxChip(stringResource(t), kind == i) { kind = i } } }
+                                when (kind) { 1 -> SongsOnAirPage(vm, player, u.favorites.map { it.id }.toSet(), q, field); 2 -> TvNowPage(q, field) { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }; else -> BoxSearch(vm, q.trim(), field, watch) }
                             } }
-                        BoxSection.SETTINGS -> BoxSettings(vm, tvSettings, { tvSettings = it }) { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else section = BoxSection.HOME }
+                        BoxSection.SETTINGS -> BoxSettings(vm) { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else section = BoxSection.HOME }
                     }
                 }
             } }
         }
         BoxNumber(number.digits, Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 27.dp))
     }
-    hold?.let { BoxChannelMenu(it) { hold = null } }
+    hold?.let { ChannelMenu(it) { hold = null } }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false }, title = { Text(stringResource(R.string.leave_title)) }, text = { Text(stringResource(R.string.leave_text)) },
         confirmButton = { TextButton(onClick = { leaving = false; ctx.activity()?.let { it.moveTaskToBack(true) } }) { Text(stringResource(R.string.leave_word)) } },
@@ -199,11 +199,10 @@ fun BoxMain(vm: PlayerViewModel) {
 }
 
 @Composable
-private fun BoxSettings(vm: PlayerViewModel, tv: Boolean, onTv: (Boolean) -> Unit, onBack: () -> Unit) {
-    if (tv) { TvSettingsScreen(isBox = true) { onTv(false) }; return }
+private fun BoxSettings(vm: PlayerViewModel, onBack: () -> Unit) {
     val quality by vm.quality.collectAsStateWithLifecycle(); val lang by vm.songLanguage.collectAsStateWithLifecycle(); val lev by vm.leveler.collectAsStateWithLifecycle()
     val id by vm.songIdMode.collectAsStateWithLifecycle(); val viz by vm.visualizer.collectAsStateWithLifecycle(); val ph by vm.peoplePhotos.collectAsStateWithLifecycle(); val yr by vm.peopleYears.collectAsStateWithLifecycle()
-    SettingsScreen(vm, quality, lang, lev, id, viz, ph, yr, onTvSettings = { onTv(true) }, isBox = true, onBack = onBack)
+    SettingsScreen(vm, quality, lang, lev, id, viz, ph, yr, isBox = true, onBack = onBack)
 }
 
 @Composable
@@ -273,7 +272,7 @@ private fun BoxHome(vm: PlayerViewModel, player: PlayerUi, onWatch: (TvChannel) 
             LazyRow(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(user.recents.take(15), key = { it.id }) { s -> BoxStation(s, null) { onRadio(s) } } }
         }
     }
-    hold?.let { BoxChannelMenu(it) { hold = null } }
+    hold?.let { ChannelMenu(it) { hold = null } }
 }
 
 @Composable
@@ -305,9 +304,8 @@ private fun BoxUpdate(vm: PlayerViewModel) {
 
 /** Channels, programmes and radio stations by name. */
 @Composable
-private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
+private fun BoxSearch(vm: PlayerViewModel, q: String, field: @Composable (Int) -> Unit, onWatch: (TvChannel) -> Unit) {
     val c = LocalContext.current.container
-    var q by rememberSaveable { mutableStateOf("") }
     val channels by c.tvChannels.channels.collectAsStateWithLifecycle()
     val nowNext = rememberNowNext(); val now = rememberNow(); val hebrew = isHebrew()
     val found = remember(q, channels) { com.israeliradio.app.tv.TvBrowse.search(channels, q) }
@@ -322,7 +320,7 @@ private fun BoxSearch(vm: PlayerViewModel, onWatch: (TvChannel) -> Unit) {
         dismissButton = { TextButton(onClick = { later = null }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.close)) } },
     ) }
     Column(Modifier.fillMaxSize()) {
-        SearchField(q, { q = it.trim() }, stringResource(R.string.box_search_hint))
+        field(R.string.box_search_hint)
         LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (found.isNotEmpty() || programs.isNotEmpty()) item { Text(stringResource(R.string.tab_tv), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
             items(found, key = { it.id }) { ch -> BoxLine(listOfNotNull(ch.number?.toString(), ch.displayName(hebrew)).joinToString("  "), nowNext[ch.id]?.first?.title) { onWatch(ch) } }

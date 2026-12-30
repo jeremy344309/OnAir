@@ -86,7 +86,7 @@ fun rememberTvNav(): TvNav { val a = rememberSaveable { mutableStateOf(false) };
  * With the phone on its side the picture fills the screen.
  */
 @Composable
-fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, onMini: (() -> Unit)?, /** the map of the world, without its bar */ map: @Composable (com.israeliradio.app.data.MapFilter) -> Unit = {}) {
+fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -> Unit, /** the search over everything */ onSearch: () -> Unit, onMini: (() -> Unit)?, /** the map of the world, without its bar */ map: @Composable (com.israeliradio.app.data.MapFilter) -> Unit = {}) {
     val c = LocalContext.current.container; val tv = c.tv; val repo = c.tvChannels
     val lists by repo.lists.collectAsStateWithLifecycle(); val loaded by repo.loaded.collectAsStateWithLifecycle()
     val all by repo.all.collectAsStateWithLifecycle()
@@ -96,10 +96,9 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var menu by remember { mutableStateOf<Pair<TvChannel, Boolean>?>(null) }
     var options by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
-    var onNow by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running) { tv.play(last); watching = true } }
-    if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
+    if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet() else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.
     val play: (TvChannel, List<TvChannel>) -> Unit = { ch, from ->
@@ -124,7 +123,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
             BackHandler { leave() }
             WatchPage(st, picture, onBack = leave, onFull = { onFull(true) }, onMini = onMini, onOptions = { options = true }, onGuide = toGuide, onPlay = play)
         }
-        if (options) WatchOptions(st) { options = false }
+        if (options) ChannelMenu(channel, watching = st) { options = false }
     } else {
         LaunchedEffect(channel == null) { if (channel == null) { delay(400); if (tv.state.value.channel == null) { watching = false; nav.back = null } } }
         val key = if (searching) "search:$place" else if (place.isNotEmpty()) place else if (guide) "guide" else ""
@@ -132,23 +131,22 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         // Every list keeps its place for when you come back from watching.
         holder.SaveableStateProvider("tv:$key") {
             when {
-                searching && onNow && place.isEmpty() -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.search_word), { searching = false }); PillSwitch(listOf(stringResource(R.string.search_every), stringResource(R.string.tvnow_title)), 1, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { onNow = it == 1 }; TvNowPage(play) }
-                searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onPlace = { place = it; searching = false }, onMore = more, onNow = { onNow = true }, onPlay = play)
+                searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onMore = more, onPlay = play)
                 place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); val p by repo.prefs.collectAsStateWithLifecycle(); map(com.israeliradio.app.data.MapFilter(languages = p.filter.languages, picture = p.filter.picture)) }
-                place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
+                place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
                     OnAirTopBar(stringResource(if (Here.COMPUTER && guide) R.string.tab_guide else R.string.tab_tv)) {
-                        IconButton(onClick = { onNow = false; searching = true }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
-                        WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
+                        if (!Here.COMPUTER) IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_word)) }
+                        IconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.tv_settings)) }
                     }
                     if (!Here.COMPUTER) PillSwitch(listOf(stringResource(R.string.channels_word), stringResource(R.string.tab_guide)), if (guide) 1 else 0, Modifier.padding(horizontal = 20.dp)) { guide = it == 1 }
-                    if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onNow = { onNow = true; searching = true }, onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
+                    if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
                 }
             }
         }
         if (filtering) FilterSheet(place = !guide || place.isNotEmpty()) { filtering = false }
     }
-    menu?.let { (ch, fav) -> ChannelOptions(ch, fav) { menu = null } }
+    menu?.let { (ch, fav) -> ChannelMenu(ch, fav) { menu = null } }
 }
 
 /** Always says what is being filtered. */
@@ -160,7 +158,7 @@ fun FilterButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 @Composable
 fun filterText(f: TvFilter): String {
-    val parts = f.languages.map { languageName(it) } + listOfNotNull(if (f.picture > 0) pictureShort(f.picture) else null, if (f.scheduled) stringResource(R.string.filter_scheduled_short) else null, if (f.answering) stringResource(R.string.filter_answering_short) else null)
+    val parts = f.languages.map { languageName(it) } + listOfNotNull(if (f.picture > 0) pictureShort(f.picture) else null, if (f.scheduled) stringResource(R.string.filter_scheduled_short) else null, if (f.answering) stringResource(R.string.filter_answering_short) else null, f.web?.let { stringResource(if (it) R.string.link_kind_web else R.string.link_kind_tv) })
     return if (parts.isEmpty()) stringResource(R.string.any_language) else if (parts.size <= 2) parts.joinToString(", ") else parts.take(2).joinToString(", ") + " +" + (parts.size - 2)
 }
 
@@ -177,7 +175,7 @@ private const val MANY_COUNTRIES = 12
 /** The first page: your favorites, then every country or category. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TvHome(onNow: () -> Unit, onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val channels by repo.channels.collectAsStateWithLifecycle()
@@ -193,7 +191,6 @@ private fun TvHome(onNow: () -> Unit, onPlace: (String) -> Unit, onFilter: () ->
     val many = rememberBrowse(false).countries.size > 2; val cards = cardColumns(); val wide = cardColumns(330)
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "keep") { KeepLists() }
-        item(key = "now") { FindRow(R.string.tvnow_title, stringResource(R.string.tvnow_desc), onClick = onNow) }
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
             Column {
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp))
@@ -285,7 +282,7 @@ private fun KeepLists() {
 
 /** One country (its categories as choices) or one category (its countries as choices). */
 @Composable
-private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onSettings: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val b = rememberBrowse(); val nowNext = rememberNowNext(); val now = rememberNow(); val own = prefs.groupNames
@@ -306,7 +303,6 @@ private fun TvPlacePage(place: String, onBack: () -> Unit, onSearch: () -> Unit,
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (isCountry) placeName(key) else categoryName(key, own), onBack) {
             IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
-            WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
         }
         // What to show: the language first, then the categories (or countries), each with how many there are.
         ChipRow(if (choices.size > 1) listOf(null to stringResource(R.string.all) + " " + (here?.count ?: 0)) + choices.map { it.key to (if (isCountry) categoryName(it.key, own) else placeChip(it.key)) + " " + it.count } else emptyList(), pick, first = { FilterButton(onClick = onFilter) }) { chosen = it; sub = null }
@@ -362,9 +358,9 @@ internal object HoldHints {
     fun done(ctx: android.content.Context) { if (on(ctx).value) { on(ctx).value = false; store(ctx).edit().putBoolean("hold_hint_done", true).apply() } }
 }
 
-/** Search over channels and programmes; inside a country or a category only there. */
+/** Search inside a country or a category: its channels and their programmes. */
 @Composable
-private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Unit, onPlace: (String) -> Unit, onMore: (TvChannel, Boolean) -> Unit, onNow: () -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     var q by rememberSaveable { mutableStateOf("") }
@@ -372,20 +368,15 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Uni
     val channels = remember(b, place) { when { place.startsWith("c:") -> b.list(place.substring(2), null); place.startsWith("k:") -> b.list(null, place.substring(2)); else -> b.shown } }
     val byId = remember(channels) { channels.associateBy { it.id } }
     val found by produceState(emptyList<TvChannel>(), q, channels) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { TvBrowse.search(channels, q) } }
-    // A country or a category of that name: one press opens it.
-    val own = prefs.groupNames; val t = q.trim(); val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val places = if (place.isNotEmpty() || t.length < 2) emptyList() else b.countries.filter { p -> p.key.length == 2 && (countryName(p.key, locale).contains(t, true) || countryName(p.key, java.util.Locale.ENGLISH).contains(t, true)) }.take(4).map { it to true } + b.categories.map { it to categoryName(it.key, own) }.filter { it.first.key.isNotEmpty() && it.second.contains(t, true) }.take(3).map { it.first to false }
     var looked by remember { mutableStateOf("") }
     val programs by produceState(emptyList<TvProgram>(), q, byId) { val r = if (q.trim().length < 2) emptyList() else { delay(250); runCatching { c.tvGuide.search(q.trim(), 120) }.getOrDefault(emptyList()).filter { it.channel in byId }.take(60) }; ensureActive(); value = r; looked = q }
     var detail by remember { mutableStateOf<TvProgram?>(null) }
     val where = if (place.startsWith("c:")) placeName(place.substring(2)) else if (place.startsWith("k:")) categoryName(place.substring(2), prefs.groupNames) else null
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (where != null) stringResource(R.string.search_in_fmt, where) else stringResource(R.string.search_word), onClose) { if (prefs.filter.active) FilterButton(Modifier.padding(end = 12.dp), onFilter) }
-        if (place.isEmpty()) PillSwitch(listOf(stringResource(R.string.search_every), stringResource(R.string.tvnow_title)), 0, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { if (it == 1) onNow() }
         SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 20.dp))
-        if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty() && places.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
+        if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
-            items(places, key = { (p, country) -> (if (country) "c:" else "k:") + p.key }) { (p, country) -> PlaceRow(p, country, own) { onPlace((if (country) "c:" else "k:") + p.key) } }
             if (found.isNotEmpty()) item(key = "hold") { HoldHint() }
             channelRows(found, st.channel?.id, nowNext, now, prefs.favorites, onMore) { onPlay(it, found) }
             itemsIndexed(programs, key = { _, p -> "p:${p.channel}:${p.start}" }) { _, p -> byId[p.channel]?.let { ch -> ProgramRow(p, ch, now) { if (p.on(now)) onPlay(ch, channels) else detail = p } } }
@@ -456,14 +447,6 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
                 }
             }
         }
-        // (Only where the two times differ.)
-        if (!place && timesDiffer()) {
-            Heading(R.string.clock_word)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.your_time), !prefs.israelTime, min = 44.dp) { repo.edit { it.copy(israelTime = false) } }
-                Pill(stringResource(R.string.israel_time), prefs.israelTime, min = 44.dp) { repo.edit { it.copy(israelTime = true) } }
-            }
-        }
         Heading(R.string.language_word)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(stringResource(R.string.any_word), f.languages.isEmpty(), if (place) Modifier.boxFirst() else Modifier, min = 44.dp) { set(f.copy(languages = emptySet())) }
@@ -480,6 +463,12 @@ private fun FilterBody(place: Boolean, onClose: () -> Unit) {
         Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)))
         SwitchLine(stringResource(R.string.filter_scheduled), stringResource(R.string.filter_scheduled_desc), f.scheduled) { set(f.copy(scheduled = it)) }
         SwitchLine(stringResource(R.string.filter_answering), if (prefs.checkedAt > 0) stringResource(R.string.filter_answering_fmt, clockTime(prefs.checkedAt)) else stringResource(R.string.filter_not_checked), f.answering, prefs.checkedAt > 0) { set(f.copy(answering = it)) }
+        // (Only for whoever wants to look at one kind of links by itself: nobody else needs to know that there are two.)
+        val both = remember(channels) { channels.any { it.isWeb } && channels.any { !it.isWeb } }
+        if (both || f.web != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.link_kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            for ((v, t) in listOf(null to R.string.picture_any, false to R.string.link_kind_tv, true to R.string.link_kind_web)) Text(stringResource(t), style = MaterialTheme.typography.labelMedium, fontWeight = if (f.web == v) FontWeight.Bold else FontWeight.Normal, color = if (f.web == v) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton) { set(f.copy(web = v)) }.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = f.web == v }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 13.dp))
+        }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledTonalButton(onClick = { repo.edit { it.copy(filter = TvFilter(), guideCountry = if (place) it.guideCountry else null, guideCategory = if (place) it.guideCategory else null, guideSport = if (place) it.guideSport else null) } }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(stringResource(R.string.show_all_channels), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }

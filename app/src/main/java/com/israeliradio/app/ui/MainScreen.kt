@@ -69,7 +69,9 @@ fun MainScreen(vm: PlayerViewModel) {
     val libraryPage = rememberSaveable { mutableStateOf<LibraryPage?>(null) }
     val nav = rememberTvNav()
     val radioGuide = rememberSaveable { mutableStateOf(false) }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    // The search, the same from every tab: the tab it was opened on (null: it isn't open). Back leads there again.
+    var searchFrom by rememberSaveable { mutableStateOf<Tab?>(null) }
+    val radioCountry = rememberSaveable { mutableStateOf<String?>(null) }
     val savedKeys = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     var tab by rememberSaveable { mutableStateOf(Tab.FAVORITES) }
     val tv = ctx.container.tv
@@ -85,7 +87,7 @@ fun MainScreen(vm: PlayerViewModel) {
     val radioOnMap = remember { mutableStateOf(false) }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
-    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; if (ctx.container.user.tvTab.value) { nav.watching.value = true; tab = Tab.TV } } }
+    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { nav.watching.value = true; tab = Tab.TV } } }
     val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
@@ -120,7 +122,8 @@ fun MainScreen(vm: PlayerViewModel) {
                 }
                 OnAirNavigationBar(visibleTabs, tab) { t ->
                     // Tapping Home closes Settings.
-                    if (t == Tab.FAVORITES || t != tab) { showSettings = false; searching = false }
+                    if (t == Tab.FAVORITES || t != tab) showSettings = false
+                    searchFrom = null
                     if (t == Tab.TV) { showTvSettings = false; if (tab == t) { if (nav.place.value.isEmpty() && !nav.searching.value) nav.guide.value = false; nav.home() } }
                     if (t == Tab.BROWSE && tab == t) radioGuide.value = false
                     // Tapping My media while in it goes back to its list.
@@ -133,14 +136,19 @@ fun MainScreen(vm: PlayerViewModel) {
         // The bars inside each screen already make room for the status bar: don't add it twice.
         val backdrop = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.backdrop
         Box((if (fullTv.on) Modifier.fillMaxSize() else if (onWatchPage) Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier) else Modifier.fillMaxSize().then(if (backdrop != null) Modifier.background(backdrop) else Modifier).padding(padding).consumeWindowInsets(padding))) {
-            tabStates.SaveableStateProvider(tab.name) { when (tab) {
-                Tab.FAVORITES -> if (showSettings) androidx.compose.runtime.key(visit) { SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onTvSettings = { visit++; showTvSettings = true; tab = Tab.TV }.takeIf { tvOn }, onBack = { showSettings = false }) }
-                    else if (searching) SearchEverywhere(vm, player, favoriteIds, tvOn, onPlayTv = playTv) { searching = false }
-                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searching = true })
+            val from = searchFrom
+            if (from != null && !onWatchPage) tabStates.SaveableStateProvider("search") {
+                SearchEverywhere(
+                    vm, player, favoriteIds, tvOn, onPlayTv = playTv, from = when (from) { Tab.BROWSE, Tab.GUIDE -> "radio"; Tab.TV -> "tv"; else -> "" },
+                    onTvPlace = { searchFrom = null; showTvSettings = false; nav.home(); nav.guide.value = false; nav.place.value = it; tab = Tab.TV }, onCountry = { searchFrom = null; radioCountry.value = it; tab = Tab.BROWSE },
+                ) { tab = from; searchFrom = null; tabStates.removeState("search") }
+            } else tabStates.SaveableStateProvider(tab.name) { when (tab) {
+                Tab.FAVORITES -> if (showSettings) androidx.compose.runtime.key(visit) { SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onBack = { showSettings = false }) }
+                    else HomeScreen(vm, player, user, favNow, homeHidden, homeOrder, tvOn, onBrowse = { tab = Tab.BROWSE }, onSettings = { visit++; showSettings = true }, onTv = { showTvSettings = false; nav.home(); nav.guide.value = false; tab = Tab.TV }, onPlayTv = playTv, onSearch = { searchFrom = tab })
                 Tab.LIBRARY -> LibraryScreen(vm, player, libraryPage)
-                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, guide = radioGuide, onMap = radioOnMap, onMapWatch = { nav.back = { radioOnMap.value = true; tab = Tab.BROWSE } })
+                Tab.BROWSE, Tab.GUIDE -> BrowseScreen(vm, player, favoriteIds, user.myStreams, onSearch = { searchFrom = tab }, start = radioCountry, guide = radioGuide, onMap = radioOnMap, onMapWatch = { nav.back = { radioOnMap.value = true; tab = Tab.BROWSE } })
                 Tab.TV -> if (showTvSettings) androidx.compose.runtime.key(visit) { TvSettingsScreen(isBox = false) { showTvSettings = false } }
-                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
+                    else TvTab(nav, fullTv.on, fullTv.set, onSettings = { visit++; showTvSettings = true }, onSearch = { searchFrom = tab }, onMini = { vm.askPip() }.takeIf { vm.canPip }, map = { MediaMapScreen(vm, player, favoriteIds, it) })
             } }
         }
     }
@@ -161,6 +169,7 @@ fun MainScreen(vm: PlayerViewModel) {
             more = more, onMoreDone = { more = false },
         )
     }
+    UpdateNotice(vm, may = !playerOpen && !fullTv.on && !pip)
     UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerOpen || onWatchPage) 12.dp else 84.dp))
     }
 }

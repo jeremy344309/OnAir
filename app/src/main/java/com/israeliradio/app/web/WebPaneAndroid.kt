@@ -157,9 +157,9 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
         fun old() = runCatching { !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(true)
 
         /** Forgets what the pages stored: cookies, saved data, and their files. */
-        fun clear(activity: Activity) = runCatching {
+        fun clear(c: Context) = runCatching {
             val p = if (apart()) ProfileStore.getInstance().getOrCreateProfile(PROFILE) else null
-            val w = WebView(activity); if (p != null) WebViewCompat.setProfile(w, PROFILE)
+            val w = WebView(c); if (p != null) WebViewCompat.setProfile(w, PROFILE)
             (p?.cookieManager ?: CookieManager.getInstance()).let { it.removeAllCookies(null); it.flush() }
             (p?.webStorage ?: WebStorage.getInstance()).deleteAllData()
             w.clearCache(true); w.destroy()
@@ -192,3 +192,6 @@ class PictureWindow(context: Context, private val web: WebView) : ViewGroup(cont
     /** Touches reach the page only while it is shown as it is, and only where it is seen. */
     override fun dispatchTouchEvent(e: MotionEvent): Boolean = if (clean || e.actionMasked == MotionEvent.ACTION_DOWN && g?.includes(e.x, e.y) != true) false else super.dispatchTouchEvent(e)
 }
+
+/** Forgets what the web channels' pages stored on this device. */
+suspend fun clearWebData(c: Context): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { AndroidPane.clear(c) }

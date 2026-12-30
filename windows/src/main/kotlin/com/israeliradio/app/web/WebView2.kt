@@ -108,9 +108,11 @@ internal object WebView2 {
     }
     private var spare: Pair<Pointer, Pointer>? = null
     /** The browser takes a moment to start (the very first time much longer): it is started when web channels are in sight, and rests when they aren't. */
-    fun warm(on: Boolean) = WebThread.post {
-        if (!on) { spare?.let { (c, h) -> c.com(24); c.free(); Win.destroy(h) }; spare = null; return@post }
-        if (spare != null || version() == null) return@post
+    fun warm(on: Boolean) = WebThread.post { warmNow(on) }
+    /** (On the web thread.) */
+    internal fun warmNow(on: Boolean) {
+        if (!on) { spare?.let { (c, h) -> c.com(24); c.free(); Win.destroy(h) }; spare = null; return }
+        if (spare != null || version() == null) return
         environment { e -> if (e == null || spare != null) return@environment; val h = Win.child()
             val made = Told("6c4819f3c9b742608127c9f5bde7f68c") { _, c -> if (c == null) Win.destroy(h) else { c.com(1); c.com(4, 0); spare = c to h } }; e.com(3, h, made.me); made.handed() }
     }
@@ -159,3 +161,11 @@ internal object Win {
 fun version2(): String? = WebView2.version()
 /** Starts the browser before it is needed, or lets it rest. */
 fun warmBrowser(on: Boolean) { if (Windows.here) WebView2.warm(on) }
+/** Forgets what the web channels' pages stored on this computer: the browser is closed and its folder deleted. */
+suspend fun clearWebData(c: android.content.Context): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    if (!Windows.here) return@withContext false
+    WebThread.post { WebView2.warmNow(false); WebView2.lost() }
+    // (Its processes need a moment to go.)
+    for (i in 0 until 24) { kotlinx.coroutines.delay(500); if (!WebView2.folder.exists() || WebView2.folder.deleteRecursively()) return@withContext true }
+    false
+}
