@@ -69,7 +69,7 @@ object TvFacts {
         val said = channels.map { c ->
             val r = raw(c); val listed = TvPlaces.code(r.country)
             val g = TvPlaces.group(c.group, listed)
-            Triple(r, g, listed ?: g.country)
+            Triple(r, g, listed ?: g.country ?: CountryPrefix.of(c.name).first)
         }
         val facts = find(table, channels.mapIndexed { i, c -> Want(c.names, c.guideId, said[i].third) })
         return channels.mapIndexed { i, c ->

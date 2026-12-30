@@ -149,4 +149,75 @@ class Build2110TvTest {
         for (bad in listOf("intent://x", "file:///etc/x", "http://plain.example.org/", "https://127.0.0.1/", "https://me:pw@example.org/", "https://box.local/")) assertFalse(bad, WebRules.mayGo(own, p, bad, true))
         assertEquals("https://example.org/%D7%90", WebRules.tidy("http://example.org/א")); assertNull(WebRules.tidy("https://localhost/x"))
     }
+
+    /** What docs/M3U-FORMAT.txt promises to whoever writes a list. */
+    @Test fun theGuideForListsIsTrue() {
+        val t = java.io.File("../docs/M3U-FORMAT.txt").readText(); val r = M3uReader.parse(t.substringAfter("--- example begins ---").substringBefore("--- example ends ---").trim())
+        assertEquals(0, r.skipped); assertEquals(5, r.channels.size); assertEquals(listOf("https://guide.example.org/guide.xml.gz"), r.guides)
+        val j = Joined.of(listOf(TvList("A", "A", null, 1, M3uReader.channels(r.channels), emptyList()))); assertEquals(listOf("Harbor News | חדשות הנמל", "Kite Kids", "Goal Line HD"), j.channels.map { it.name })
+        val h = j.channels[0]; assertEquals(3, h.sources.size); val order = fallbackOrder(h.sources, LinkBook.first(h, 0) { null }).map { h.sources[it] }; assertEquals(listOf(1080, 720, null), order.map { it.quality }); assertNotNull(order[2].web); assertEquals(11, h.number)
+        // Every category word of the table, in both languages.
+        val table = t.substringAfter("Category   Best one of these").substringBefore("Any other word"); val known = com.israeliradio.app.tv.TvPlaces.CATEGORIES
+        val words = table.lines().drop(1).flatMap { it.trim().split(Regex("\\s{2,}")) }.filter { it.isNotBlank() }; assertEquals(26, words.size)
+        for (w in words) assertTrue(w, com.israeliradio.app.tv.TvPlaces.category(w) in known)
+        for (c in listOf("Israel", "USA", "UK", "International", "United States", "ישראל")) assertNotNull(c, com.israeliradio.app.tv.TvPlaces.country(c))
+        // The words at the end of a name that don't matter, and those that do.
+        val same = listOf("Harbor", "HARBOR SD", "Harbor HD", "Harbor FHD", "Harbor UHD", "Harbor 4K", "Harbor 1080p", "Harbor 720p", "Harbor HEVC", "Harbor H265", "Harbor 50 fps", "Harbor backup", "Harbor spare", "Harbor alt", "Harbor mirror", "Harbor source 2", "Harbor server 3", "Harbor link 2", "Harbor (720p)", "Harbor [Backup 2]")
+        fun one(l: List<String>) = joined(l.withIndex().joinToString("\n") { (i, n) -> "#EXTINF:-1,$n\nhttps://h$i.example.org/a.m3u8" }).channels.map { it.name }
+        assertEquals(listOf("Harbor"), one(same)); assertEquals(5, one(listOf("Harbor", "Harbor 1", "Harbor 2", "Harbor+", "Harbor Kids")).size)
+        for (q in listOf("1920x1080" to 1080, "1080p" to 1080, "4K" to 2160, "FHD" to 1080, "HD" to 720, "SD" to 480, "2160" to 2160)) assertEquals(q.first, q.second, com.israeliradio.app.tv.TvQuality.read(q.first))
+        val asked = M3uReader.parse("#EXTM3U\n#EXTINF:-1,A\nhttps://live.example.org/a.m3u8|User-Agent=Some&Referer=https://www.example.org/\n#EXTINF:-1,B\n#EXTVLCOPT:http-user-agent=Some\n#EXTVLCOPT:http-referrer=https://www.example.org/\nhttps://live.example.org/b.m3u8")
+        assertEquals(listOf("Some" to "https://www.example.org/", "Some" to "https://www.example.org/"), asked.channels.map { it.userAgent to it.referrer })
+    }
+
+    private fun names(vararg n: String) = joined(n.withIndex().joinToString("\n") { (i, x) -> val a = x.substringBefore("::", ""); "#EXTINF:-1 $a,${x.substringAfter("::")}\nhttps://h$i.example.org/a.m3u8" }).channels
+
+    @Test fun aCountryBeforeTheNameTellsChannelsApart() {
+        assertEquals(2, names("US| Harbor", "UK| Harbor").size); assertEquals(1, names("US: Harbor", "US| Harbor HD").size); assertEquals(1, names("US| Harbor", "Harbor HD").size)
+    }
+    @Test fun bothHalvesOfANameHaveToAgree() {
+        assertEquals(2, names("News 5 | חדשות 5", "News 5 | חדשות אחרות").size); assertEquals(1, names("News 5 | חדשות 5", "חדשות 5 | News 5 HD").size)
+        assertEquals(1, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל").size); assertEquals(3, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל", "tvg-id=\"n.il\"::Lighthouse").size)
+    }
+    @Test fun townsWithTheSameNameStayApart() { assertEquals(2, names("group-title=\"Bay\"::Local", "group-title=\"Hill\"::Local").size) }
+    @Test fun aLongNameTakesNoTime() {
+        val t = System.nanoTime(); Joined.shortName("Harbor (" + "HD ".repeat(20_000) + "x"); Joined.shortName("a" + " -".repeat(40_000)); assertTrue((System.nanoTime() - t) / 1_000_000 < 1_500)
+    }
+    @Test fun theBestOfTwoListsOpensFirst() {
+        fun list(id: String, n: String, at: Long) = TvList(id, id, null, at, M3uReader.channels(read("#EXTINF:-1,$n\nhttps://$id.example.org/a.m3u8").channels).map { it.copy(id = it.id + id) }, emptyList())
+        val c = Joined.of(listOf(list("one", "Harbor FHD", 1), list("two", "Harbor SD", 2))).channels.single(); assertEquals("Harbor", c.name)
+        assertEquals("https://one.example.org/a.m3u8", c.sources[fallbackOrder(c.sources, LinkBook.first(c, 0) { null })[0]].url)
+    }
+    @Test fun aGuessedPageKeepsTheAddressOfTheList() {
+        val l = TvSource("https://watch.example.org/a", web = WebPage(guessed = true), listed = "http://watch.example.org/a"); assertEquals(com.israeliradio.app.tv.linkKey(TvSource("http://watch.example.org/a")), com.israeliradio.app.tv.linkKey(l))
+    }
+
+    /** No browser on the device: the channel's next link has its turn at once, and the turn that failed is over. */
+    @Test fun withoutABrowserTheNextLinkHasItsTurn() = kotlinx.coroutines.runBlocking {
+        val st = kotlinx.coroutines.flow.MutableStateFlow(com.israeliradio.app.tv.TvState(channel = TvChannel("c", null, "Harbor", null, null, "", listOf(TvSource("https://watch.example.org/a", web = WebPage()))))); var over = 0
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob())
+        val w = com.israeliradio.app.tv.WebTurn(scope, { "" }, { throw com.israeliradio.app.web.WebPlayer.NoBrowser(R.string.web_no_webview) }, st, kotlinx.coroutines.flow.MutableStateFlow(null), {}, { false }) { over++ }
+        w.open(st.value.channel!!.sources[0], false); assertEquals(1, over); assertFalse(w.on); assertEquals(R.string.web_no_webview, st.value.web?.why)
+        w.open(st.value.channel!!.sources[0], false); assertEquals(2, over); assertFalse(w.on)
+    }
+
+    private class Pane(val ears: com.israeliradio.app.web.WebEvents) : com.israeliradio.app.web.WebPane {
+        val asked = ArrayList<String>(); override val mutes = true
+        override fun load(url: String, script: String, sample: ByteArray?) {}
+        override fun ask(js: String, then: (String?) -> Unit) { asked += js }
+        override fun mute(on: Boolean) {}
+        override fun clean(on: Boolean, byItself: Boolean) {}
+        override fun leaveFull() = false
+        override fun close() {}
+    }
+    /** Nothing plays on what was only taken for a page; and Pause holds although the picture isn't there yet. */
+    @Test fun aGuessThatWasWrongGivesWayAndPauseHolds() = kotlinx.coroutines.runBlocking {
+        val st = kotlinx.coroutines.flow.MutableStateFlow(com.israeliradio.app.tv.TvState(channel = TvChannel("c", null, "Harbor", null, null, "", emptyList()))); var doubts = 0; var pane: Pane? = null
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob())
+        val w = com.israeliradio.app.tv.WebTurn(scope, { "" }, { Pane(it).also { p -> pane = p } }, st, kotlinx.coroutines.flow.MutableStateFlow(null), {}, { doubts++; true }) {}
+        w.open(TvSource("https://watch.example.org/a", web = WebPage(guessed = true)), false); w.player.original(true, byItself = true); assertEquals(1, doubts)
+        w.open(TvSource("https://watch.example.org/a", web = WebPage()), false); w.player.original(true, byItself = true); assertEquals(1, doubts)
+        w.open(TvSource("https://watch.example.org/a", web = WebPage()), false); w.player.pause(); assertEquals(com.israeliradio.app.web.WebShow.Step.PAUSED, w.player.state.value.step); assertFalse(st.value.wantsToPlay)
+        pane!!.ears.done(); assertTrue(pane!!.asked.last().contains("pause")); w.player.play(); assertEquals(com.israeliradio.app.web.WebShow.Step.OPENING, w.player.state.value.step); w.close(); scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+    }
 }

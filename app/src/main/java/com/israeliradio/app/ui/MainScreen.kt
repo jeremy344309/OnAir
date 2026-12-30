@@ -123,7 +123,7 @@ fun MainScreen(vm: PlayerViewModel) {
                 OnAirNavigationBar(visibleTabs, tab) { t ->
                     // Tapping Home closes Settings.
                     if (t == Tab.FAVORITES || t != tab) showSettings = false
-                    searchFrom = null
+                    if (searchFrom != null) { searchFrom = null; tabStates.removeState("search") }
                     if (t == Tab.TV) { showTvSettings = false; if (tab == t) { if (nav.place.value.isEmpty() && !nav.searching.value) nav.guide.value = false; nav.home() } }
                     if (t == Tab.BROWSE && tab == t) radioGuide.value = false
                     // Tapping My media while in it goes back to its list.
@@ -140,7 +140,7 @@ fun MainScreen(vm: PlayerViewModel) {
             if (from != null && !onWatchPage) tabStates.SaveableStateProvider("search") {
                 SearchEverywhere(
                     vm, player, favoriteIds, tvOn, onPlayTv = playTv, from = when (from) { Tab.BROWSE, Tab.GUIDE -> "radio"; Tab.TV -> "tv"; else -> "" },
-                    onTvPlace = { searchFrom = null; showTvSettings = false; nav.home(); nav.guide.value = false; nav.place.value = it; tab = Tab.TV }, onCountry = { searchFrom = null; radioCountry.value = it; tab = Tab.BROWSE },
+                    onTvPlace = { searchFrom = null; tabStates.removeState("search"); showTvSettings = false; nav.home(); nav.guide.value = false; nav.place.value = it; tab = Tab.TV }, onCountry = { searchFrom = null; tabStates.removeState("search"); radioCountry.value = it; tab = Tab.BROWSE },
                 ) { tab = from; searchFrom = null; tabStates.removeState("search") }
             } else tabStates.SaveableStateProvider(tab.name) { when (tab) {
                 Tab.FAVORITES -> if (showSettings) androidx.compose.runtime.key(visit) { SettingsScreen(vm, quality, songLang, levelerOn, songId, viz, peoplePhotos, peopleYears, onBack = { showSettings = false }) }

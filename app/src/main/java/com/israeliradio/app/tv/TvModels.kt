@@ -17,6 +17,8 @@ data class TvSource(
     val quality: Int? = null,
     /** The link is a web page: its website's own player shows the channel. Null: an ordinary broadcast. */
     val web: com.israeliradio.app.web.WebPage? = null,
+    /** The address as the list has it, when another one is opened: what is remembered about the link hangs on this one. */
+    val listed: String? = null,
 ) {
     override fun toString() = "TvSource(…)"
 }
@@ -63,7 +65,8 @@ data class TvChannel(
     val logo2: String? = null,
 ) {
     override fun toString() = "TvChannel($id)"
-    private val sides: List<String> get() = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+    // (A country before the name isn't a name.)
+    private val sides: List<String> get() = if ('|' !in name) listOf(name.trim()).filter { it.isNotEmpty() } else CountryPrefix.of(name).second
     /** The name in the app's language, when the list has both. */
     fun displayName(hebrew: Boolean): String = sides.firstOrNull { hasHebrew(it) == hebrew } ?: sides.firstOrNull() ?: name
     val names: List<String> get() = sides.ifEmpty { listOf(name) }
@@ -99,7 +102,7 @@ data class TvLists(
 enum class PictureSize { FIT, FILL, STRETCH }
 
 /** A link's stand-in for remembering things about it: it stays the same when the list's order changes, and the link can't be read out of it. */
-fun linkKey(s: TvSource): String = M3uReader.hash(s.url)
+fun linkKey(s: TvSource): String = M3uReader.hash(s.listed ?: s.url)
 
 /** What is remembered for one channel. */
 @Serializable

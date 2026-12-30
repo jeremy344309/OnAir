@@ -28,7 +28,7 @@ data class LinkResult(val channel: TvChannel, val source: Int, val ok: Boolean, 
 /** What trying one link came to. */
 sealed interface Tried {
     data class Fine(val height: Int?) : Tried
-    data class Bad(val why: LinkResult.Why) : Tried
+    data class Bad(val why: LinkResult.Why, /** it is a real page of its website */ val page: Boolean = false) : Tried
     /** No answer at all: the link may be dead, or this device had no internet just then. */
     data class Silence(/** there is no such website */ val nowhere: Boolean = false) : Tried
     /** "Too many requests": the website is left alone, and its links stay unchecked. */
@@ -176,7 +176,7 @@ class ChannelTest(
                     when (t) {
                         is Tried.Fine -> { fine++; fresh[l.key] = LinkState(true, null, t.height, now) }
                         // (Not a broadcast but a page, and its address doesn't say otherwise: from now on it is shown as one.)
-                        is Tried.Bad -> if (t.why == LinkResult.Why.WEB_PAGE && couldBePage(l.s.url)) { whys.merge("opened as pages from now on", 1, Int::plus); fine++; r.links.page(l.s, true) } else { whys.merge(t.why.name.lowercase().replace('_', ' '), 1, Int::plus); fresh[l.key] = LinkState(false, t.why, null, now) }
+                        is Tried.Bad -> if (t.page && couldBePage(l.s.url)) { whys.merge("opened as pages from now on", 1, Int::plus); fine++; r.links.page(l.s, true) } else { whys.merge(t.why.name.lowercase().replace('_', ' '), 1, Int::plus); fresh[l.key] = LinkState(false, t.why, null, now) }
                         else -> whys.merge("left for later", 1, Int::plus)
                     }
                     if (now - told > 3_000) { tell(); if (now - saved > 15_000) { saved = now; r.links.save() } }
@@ -202,7 +202,7 @@ class ChannelTest(
     private suspend fun check(s: TvSource): Tried = withContext(Dispatchers.IO) {
         try {
             when (val a = fetch(s.url, s)) {
-                is Answer.Bad -> Tried.Bad(a.why)
+                is Answer.Bad -> Tried.Bad(a.why, a.page)
                 is Answer.Data -> Tried.Fine(null)
                 is Answer.Playlist -> if (HlsText.isMaster(a.text)) {
                     // One broken version doesn't make a channel silent: the next ones are tried as well.
@@ -231,7 +231,7 @@ class ChannelTest(
         /** [url]: where it really came from, after any forwarding (the links in it start from there). */
         class Playlist(val text: String, val url: String) : Answer
         object Data : Answer
-        class Bad(val why: LinkResult.Why) : Answer
+        class Bad(val why: LinkResult.Why, /** a real page of the website that was asked: not the sign-in page of a hotel, nor data */ val page: Boolean = false) : Answer
     }
 
     private suspend fun fetch(url: String, s: TvSource): Answer = withCalls { calls ->
@@ -245,14 +245,14 @@ class ChannelTest(
             when {
                 head.isEmpty() -> Answer.Bad(LinkResult.Why.NO_BROADCAST)
                 HlsText.isPlaylist(head) -> { src.request(1024 * 1024); Answer.Playlist(String(src.buffer.clone().readByteArray(minOf(src.buffer.size, 1024 * 1024L)), Charsets.UTF_8), r.request.url.toString()) }
-                HlsText.isWebPage(head, r.header("Content-Type")) -> Answer.Bad(LinkResult.Why.WEB_PAGE)
+                HlsText.isWebPage(head, r.header("Content-Type")) -> Answer.Bad(LinkResult.Why.WEB_PAGE, page = !HlsText.isData(head) && TvGuide.siteOf(r.request.url.toString()) == TvGuide.siteOf(url))
                 else -> Answer.Data
             }
         }
     }
 
     /** Whether a link that didn't play is a web page. (One request; nothing of it is kept.) */
-    suspend fun isPage(s: TvSource): Boolean = couldBePage(s.url) && withContext(Dispatchers.IO) { try { (fetch(s.url, s) as? Answer.Bad)?.why == LinkResult.Why.WEB_PAGE } catch (e: CancellationException) { throw e } catch (_: Exception) { false } }
+    suspend fun isPage(s: TvSource): Boolean = couldBePage(s.url) && withContext(Dispatchers.IO) { try { (fetch(s.url, s) as? Answer.Bad)?.page == true } catch (e: CancellationException) { throw e } catch (_: Exception) { false } }
 
     companion object {
         /** An address that ends like a broadcast or a film never means a page, whatever its server answers (that is an error page then). */

@@ -1688,4 +1688,5 @@
         <item quantity="two">שני ערוצים מופיעים יותר מפעם אחת: כל אחד יוצג פעם אחת, והקישורים האחרים יישמרו כגיבוי.</item>
         <item quantity="other">%d ערוצים מופיעים יותר מפעם אחת: כל אחד יוצג פעם אחת, והקישורים האחרים יישמרו כגיבוי.</item>
     </plurals>
+    <string name="get_webview">להורדה מ-Microsoft</string>
 </resources>

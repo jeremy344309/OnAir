@@ -1,8 +1,9 @@
 package com.israeliradio.app.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -44,8 +45,11 @@ object News {
      * its page does.
      */
     suspend fun of(http: OkHttpClient, repo: String, name: String, page: String): String {
-        val files = withTimeoutOrNull(6_000) { withContext(Dispatchers.IO) { listOf("en", "he").map { l -> runCatching { http.newCall(Request.Builder().url("https://raw.githubusercontent.com/$repo/v$name/app/src/main/assets/news/$l.txt").build()).execute().use { r -> if (r.isSuccessful) r.body?.string()?.take(60_000) else null } }.getOrNull().orEmpty() } } }
-        return if (files != null && parse(files[0]).isNotEmpty()) files.joinToString(BETWEEN) else fromPage(name, page)
+        // (Not waited for long: that there is a new version is what counts.)
+        val quick = http.newBuilder().callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
+        fun file(l: String) = runCatching { quick.newCall(Request.Builder().url("https://raw.githubusercontent.com/$repo/v$name/app/src/main/assets/news/$l.txt").build()).execute().use { r -> if (r.isSuccessful) r.body?.string()?.take(60_000) else null } }.getOrNull().orEmpty()
+        val files = coroutineScope { listOf("en", "he").map { l -> async(Dispatchers.IO) { file(l) } }.awaitAll() }
+        return if (parse(files[0]).isNotEmpty()) files.joinToString(BETWEEN) else fromPage(name, page)
     }
     fun fromPage(name: String, page: String): String = "# $name\n" + page.lineSequence().map { it.trim() }.filter { it.startsWith("- ") }.joinToString("\n")
 }

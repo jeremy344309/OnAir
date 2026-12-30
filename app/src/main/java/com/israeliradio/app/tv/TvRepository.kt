@@ -104,6 +104,11 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** Every channel once, backups included, in the lists' order. */
     val all: StateFlow<List<TvChannel>> = settled.map { it.second }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    init { scope.launch(Dispatchers.Default) { all.collect { a ->
+        // (Web channels stay out of every report: their websites, and the names of those that are nothing else.)
+        val web = a.filter { c -> c.sources.any { it.web != null } }; if (web.isNotEmpty()) Diag.webWords = (web.flatMap { c -> c.sources.mapNotNull { s -> s.web?.let { TvGuide.hostOf(s.url) } } } + web.filter { it.isWeb }.flatMap { it.names }.filter { it.length > 3 }).distinct().sortedByDescending { it.length }.take(1_000)
+    } } }
+
     /** What the check says about the channels: when, how many were tried on every link, and which of them never answered. */
     private data class Checked(val at: Long = 0, val count: Int = 0, val silent: Set<String> = emptySet())
     private val checked = combine(all, links.data.map { it.links }.distinctUntilChanged()) { a, l ->
@@ -255,7 +260,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** Reads the playlist behind [link]. Nothing is saved yet. */
     suspend fun previewLink(link: String): ListPreview {
         val url = link.trim().let { if ("://" in it) it else "https://$it" }
-        return preview(download(url), nameOf(url), url)
+        val text = download(url); return preview(text, nameOf(url), url)
     }
 
     /** Downloads a playlist added from a link again, to see what changed. */
@@ -264,16 +269,20 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         return preview(download(l.url ?: return null), l.name, l.url, l.id)
     }
 
-    private fun nameOf(url: String) = runCatching { java.net.URI(url) }.getOrNull()?.let { u ->
+    private fun nameOf(url: String) = named?.takeIf { it.first == url }?.second ?: ShareLinks.service(url) ?: runCatching { java.net.URI(url) }.getOrNull()?.let { u ->
         u.path?.substringAfterLast('/')?.substringBeforeLast('.')?.replace('_', ' ')?.takeIf { it.length in 2..40 && !it.contains("get", true) } ?: u.host?.removePrefix("www.")
     } ?: "TV"
 
+    /** What the file is called where it came from (a shared link itself doesn't say). */
+    @Volatile private var named: Pair<String, String>? = null
     private suspend fun download(link: String): String = withContext(Dispatchers.IO) {
         // (A link to share a file leads to a page about it; the file itself is at another address.)
         val url = ShareLinks.direct(link); val req = runCatching { Request.Builder().url(url).header("Cache-Control", "no-cache").build() }.getOrNull() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED)
         try {
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw ListProblem(if (r.code in 400..499) (if (ShareLinks.isShared(link)) ListProblem.Kind.NOT_SHARED else ListProblem.Kind.REFUSED) else ListProblem.Kind.NOT_REACHED)
+                named = r.header("Content-Disposition")?.let { d -> Regex("filename\\*=UTF-8''([^;]+)").find(d)?.groupValues?.get(1)?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() } ?: Regex("filename=\"?([^\";]+)").find(d)?.groupValues?.get(1) }
+                    ?.substringBeforeLast('.')?.replace('_', ' ')?.trim()?.take(40)?.takeIf { it.length >= 2 }?.let { link to it }
                 val text = readText(r.body?.byteStream() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED))
                 // (Drive, Dropbox and the like answer with a page to sign in when a file isn't shared with everyone.)
                 if (ShareLinks.isShared(link) && HlsText.isWebPage(text, null)) throw ListProblem(ListProblem.Kind.NOT_SHARED)
@@ -502,7 +511,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         private val ChannelMemory.placed get() = country != null || category != null || language != null
 
         /** Links that turned out to be web pages are opened as pages. */
-        fun asPages(all: List<TvChannel>, pages: Set<String>, key: (TvSource) -> String = ::linkKey): List<TvChannel> = if (pages.isEmpty()) all else all.map { c -> if (c.sources.none { it.web == null && key(it) in pages }) c else c.copy(sources = c.sources.map { s -> if (s.web == null && key(s) in pages) com.israeliradio.app.web.WebRules.tidy(s.url)?.let { s.copy(url = it, web = com.israeliradio.app.web.WebPage()) } ?: s else s }) }
+        fun asPages(all: List<TvChannel>, pages: Set<String>, key: (TvSource) -> String = ::linkKey): List<TvChannel> = if (pages.isEmpty()) all else all.map { c -> if (c.sources.none { it.web == null && key(it) in pages }) c else c.copy(sources = c.sources.map { s -> if (s.web == null && key(s) in pages) com.israeliradio.app.web.WebRules.tidy(s.url)?.let { s.copy(url = it, web = com.israeliradio.app.web.WebPage(guessed = true), listed = s.url) } ?: s else s }) }
 
         /** The channels with your own words on where they belong. */
         fun corrected(all: List<TvChannel>, own: Map<String, ChannelMemory>): List<TvChannel> = if (own.isEmpty()) all else all.map { c ->

@@ -92,7 +92,7 @@ fun ThemePage(vm: PlayerViewModel) {
             SettingsRow(stringResource(R.string.theme_title), modeOptions.firstOrNull { it.value == mode }?.label, R.drawable.sym_dark_mode) { askMode = true }
             SettingsDivider()
         }
-        SettingsRow(stringResource(R.string.living_bg), backgrounds.first { it.value == background }.label, R.drawable.ic_graphic_eq) { askBack = true }
+        SettingsRow(stringResource(R.string.living_bg), if (background == "mood" && !insights) stringResource(R.string.bg_on) + ". " + stringResource(R.string.mood_bg_needs_insights) else backgrounds.first { it.value == background }.label, R.drawable.ic_graphic_eq) { askBack = true }
     }
     if (askBack) ChoiceDialog(stringResource(R.string.living_bg), backgrounds, background, { askBack = false }) { vm.setLivingBackground(it != "off"); if (it != "off") vm.setMoodBackground(it == "mood") }
     if (askMode) ChoiceDialog(stringResource(R.string.theme_title), modeOptions, mode, { askMode = false }) { vm.setTheme(it) }

@@ -110,6 +110,10 @@ fun ApplicationScope.OnAirWindow(a: RadioApp, onClose: () -> Unit, quiet: Boolea
     val closing = { full = false; if (!plays && rec == null || tray == false && rec == null) onClose() else if (tray == true) away = true else { state.isMinimized = false; asking = true } }
     val back = { away = false; mini = false; state.isMinimized = false }
     val open = remember { mutableStateOf<java.awt.Window?>(null) }; val front = { back(); scope.launch { delay(80); open.value?.let { w -> w.toFront(); w.requestFocus() } } }
+    // Esc and F11 while a web page has the keys.
+    val pageKeys by androidx.compose.runtime.rememberUpdatedState<(Int) -> Unit> { k -> val p = a.container.tv.web.player; val s = p.state.value
+        if (k == 122) { if (!mini) full = !full } else if (p.leaveFull()) Unit else if (full) full = false else if (mini) mini = false else if (s.original && !s.byItself) p.original(false) else stack.back() }
+    LaunchedEffect(Unit) { com.israeliradio.app.web.WebStage.key = { k -> pageKeys(k) } }
     LaunchedEffect(Unit) { called.collect { if (it > 0) front() } }; LaunchedEffect(Unit) { for (l in opened) dropped(a, acts, l) }
     remember { NowKeys(a.container, vm, a.player, scope) }; remember { Windows.watch({ scope.launch { a.player.retryNow(); a.container.tv.connectionBack() } }, { scope.launch { a.player.wokeUp(); a.container.tv.wokeUp() } }) }
     Window(onCloseRequest = closing, state = state, visible = !mini && !away, title = name, icon = icon, onPreviewKeyEvent = { e -> keys(e, a, vm, acts) }, onKeyEvent = { e -> plainKeys(e, a, vm, acts, stack) }) {

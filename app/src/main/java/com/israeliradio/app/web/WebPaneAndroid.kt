@@ -88,7 +88,9 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
     }
     override fun ask(js: String, then: (String?) -> Unit) { if (!gone) web.evaluateJavascript(js) { if (!gone) then(it) } }
     override fun mute(on: Boolean) { if (mutes && !gone) runCatching { WebViewCompat.setAudioMuted(web, on) } }
-    override fun clean(on: Boolean) { original = !on; window.setClean(on); reachable(!on); if (!on) web.requestFocus() else web.clearFocus() }
+    override fun clean(on: Boolean, byItself: Boolean) { original = !on; window.setClean(on); reachable(!on); if (on) web.clearFocus() else if (!byItself || box) web.requestFocus() }
+    /** (A remote has nothing else to press the page's button with.) */
+    private val box = app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
     override fun leaveFull(): Boolean = (full != null).also { if (it) endFull() }
     private fun endFull() { val v = full; val d = fullDone; full = null; fullDone = null; (v?.parent as? ViewGroup)?.removeView(v); runCatching { d?.onCustomViewHidden() } }
     override fun close() {
@@ -133,7 +135,12 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
             if (s == null) return WebPlayer.testPages?.let { t -> (t(r.url.toString()) ?: WebPlayer.Companion.Answer(ByteArray(0))).let { WebResourceResponse(it.type, "utf-8", it.code, if (it.code == 200) "OK" else "No", mapOf("Access-Control-Allow-Origin" to "*"), it.body.inputStream()) } }
             return if (r.url.toString() == WebPlayer.SAMPLE) WebResourceResponse("text/html", "utf-8", s.inputStream()) else WebResourceResponse("text/plain", "utf-8", ByteArray(0).inputStream())
         }
-        override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) { if (!gone) ears.begun() }
+        override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
+            if (gone) return
+            // (A form that the page sends off isn't asked about before: it is stopped here.)
+            if (sample == null && url != "about:blank" && !ears.mayGo(url)) { v.stopLoading(); later { ears.failed(R.string.web_page_error) }; return }
+            ears.begun()
+        }
         override fun onPageFinished(v: WebView, url: String) { if (gone) return; v.evaluateJavascript(script, null); ears.done() }
         override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, a: WebResourceResponse) {
             val code = a.statusCode

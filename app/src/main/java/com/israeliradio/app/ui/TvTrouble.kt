@@ -64,6 +64,8 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
             val acts = listOfNotNull(
                 stringResource(R.string.retry) to { tv.retry() }, st.otherLink?.let { o -> stringResource(R.string.try_other_link) to { tv.useSource(o); Unit } }, stringResource(R.string.next_channel) to { tv.zap(1); Unit },
             ).let { l -> if (st.step == Step.REFUSED) l.reversed() else if (st.otherLink != null) listOf(l[1], l[0], l[2]) else l }
+            // (Windows 11 has it, and nearly every Windows 10.)
+            if (com.israeliradio.app.Here.COMPUTER && st.web?.why == R.string.web_no_webview) { val ctx = LocalContext.current; Button(colors = mainButton(), onClick = { openUrl(ctx, "https://go.microsoft.com/fwlink/p/?LinkId=2124703") }) { Text(stringResource(R.string.get_webview)) } }
             acts.forEachIndexed { i, (word, act) -> if (i == 0) Button(colors = mainButton(), onClick = act, modifier = Modifier.boxFirst()) { Text(word) } else FilledTonalButton(onClick = act) { Text(word) } }
         }
         if (st.gaveUp && buttons && st.otherLink != null) Text(stringResource(R.string.source_note), color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)

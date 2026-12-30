@@ -30,7 +30,7 @@ class LinkBook(private val file: File?) {
     val data: StateFlow<LinkBookData> = _data.asStateFlow()
     private val keys = ConcurrentHashMap<String, String>()
     /** [linkKey], worked out once for each link. */
-    fun key(s: TvSource): String = keys.getOrPut(s.url) { linkKey(s) }
+    fun key(s: TvSource): String = keys.getOrPut(s.listed ?: s.url) { linkKey(s) }
     operator fun get(s: TvSource): LinkState? = _data.value.links[key(s)]
 
     fun load() {

@@ -1648,4 +1648,5 @@
         <item quantity="one">%d channel is there more than once: shown once, its other links are kept as backup.</item>
         <item quantity="other">%d channels are there more than once: each is shown once, its other links are kept as backup.</item>
     </plurals>
+    <string name="get_webview">Get it from Microsoft</string>
 </resources>

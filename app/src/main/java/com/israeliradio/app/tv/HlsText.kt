@@ -21,6 +21,8 @@ object HlsText {
         val t = head.trimStart('\uFEFF', ' ', '\r', '\n', '\t').take(300).lowercase()
         return type?.contains("text/html", true) == true || t.startsWith("<!doctype") || t.startsWith("<html") || t.startsWith("<head") || t.startsWith("<?xml") && "<html" in t || t.startsWith("{") || t.startsWith("[{")
     }
+    /** Data, not a page (an account that has run out answers like this). */
+    fun isData(head: String) = head.trimStart('\uFEFF', ' ', '\r', '\n', '\t').let { it.startsWith("{") || it.startsWith("[") }
     fun isMaster(text: String) = text.contains("#EXT-X-STREAM-INF")
 
     private fun lines(text: String) = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }

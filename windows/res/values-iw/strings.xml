@@ -107,4 +107,6 @@
     <string name="place_in_song">המקום בשיר</string>
     <string name="credits_computer">mpv ו־FFmpeg מנגנים את הטלוויזיה והרדיו (LGPL), ו־ANGLE מצייר את האנימציות (BSD). המפה: תורמי OpenStreetMap, ‏OpenMapTiles, ‏OpenFreeMap, ‏Natural Earth. הדגלים: flag-icons (MIT). כל הרישיונות נמצאים בתיקייה ”licenses” שבה OnAir מותקן.</string>
     <string name="tv_tab_off">הטלוויזיה מוסתרת מהסרגל שבצד. הרשימות והבחירות שלך עדיין כאן.</string>
+    <string name="web_no_webview">הערוץ הזה הוא דף אינטרנט, ובמחשב הזה חסר רכיב הדפדפן שמציג אותו (Microsoft Edge WebView2, בחינם מ-Microsoft).</string>
+    <string name="web_crashed">הדף נסגר. אולי הוא כבד מדי למחשב הזה.</string>
 </resources>

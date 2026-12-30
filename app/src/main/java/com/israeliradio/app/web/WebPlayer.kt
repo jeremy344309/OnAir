@@ -45,7 +45,7 @@ interface WebPane {
     fun ask(js: String, then: (String?) -> Unit = {})
     fun mute(on: Boolean)
     /** The picture alone (the page is higher than its window), or the page as it is. */
-    fun clean(on: Boolean)
+    fun clean(on: Boolean, /** nobody pressed for it: the keys stay where they are */ byItself: Boolean = false)
     /** Out of the website's own full screen; false: it wasn't in it. */
     fun leaveFull(): Boolean
     fun close()
@@ -103,7 +103,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     private var watch: Job? = null
     private var url = ""; private var page = WebPage(); private var sample: ByteArray? = null; private var volume = 1f
 
-    @Volatile private var loaded = false; @Volatile private var ready = false; private var shown = false; private var paused = false; private var asking = false; private var askedAt = 0L
+    @Volatile private var loaded = false; @Volatile private var ready = false; private var shown = false; private var paused = false; /** you pressed Pause before the picture came: nothing begins until you say so */ private var held = false; private var asking = false; private var askedAt = 0L
     private var requests = 0; private var tries = 0; private var lastSeq = -1; private var moves = 0; private var lastMove = 0L; private var lastOpen = -1L; private var canOpen = false; private var lastAsk = 0L
     private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var steadySince = 0L; private var errorSince = 0L; private var startedAt = 0L; @Volatile private var loadedAt = 0L
 
@@ -116,7 +116,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
 
     private fun load() {
         drop(); tries++; steadySince = 0; errorSince = 0; startedAt = now(); lastAsk = 0
-        loaded = false; ready = false; shown = false; paused = false; asking = false; requests = 0; lastSeq = -1; moves = 0; lastMove = now(); lastOpen = -1; canOpen = false; said = "waiting"; frameCode = 0; retried = false
+        loaded = false; ready = false; shown = false; paused = false; held = false; asking = false; requests = 0; lastSeq = -1; moves = 0; lastMove = now(); lastOpen = -1; canOpen = false; said = "waiting"; frameCode = 0; retried = false
         set { WebShow(muted = it.muted) }
         val ears = Ears(); val p = try { browser(ears) } catch (e: Throwable) { fail(if (e is NoBrowser) e.why else R.string.web_no_webview); return }
         ears.of = p; _pane.value = p; set { it.copy(canMute = p.mutes) }
@@ -141,7 +141,8 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         }
         override fun done() { if (!mine) return; loaded = true; loadedAt = now(); if (!ready) lastMove = now()
             // A page that loaded itself anew hears again how things stand.
-            if (shown || ready) { say("present"); say(if (_state.value.muted) "mute" else "sound"); if (volume < 1f) say("volume:$volume"); if (_state.value.original) say("bare") } }
+            if (shown || ready) { say("present"); say(if (_state.value.muted) "mute" else "sound"); if (volume < 1f) say("volume:$volume"); if (_state.value.original) say("bare") }
+            if (held) say("pause") }
         override fun failed(why: Int, code: Int) { if (mine) fail(why, code) }
         override fun frameRefused(path: String, code: Int) { if (mine && page.frame.isNotEmpty() && path.removeSuffix("/") == page.frame) frameCode = code }
     }
@@ -155,6 +156,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         val p = _pane.value ?: return
         // (Asked once at a time: a page that is busy isn't buried in questions.)
         if (now() - lastAsk > 3_000) { lastAsk = now(); p.ask("window.__oaWeb?window.__oaWeb():null") { r -> lastAsk = 0; if (_pane.value === p) told(read(r)) } }
+        if (held) { lastMove = now(); return }
         val waited = now() - lastMove; val st = _state.value
         if (asking && now() - askedAt > 4_000) asking = false
         val frame = canOpen && lastOpen >= 0 && now() - lastOpen < 4_500
@@ -191,6 +193,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
         fun word(k: String) = (s?.get(k) as? JsonPrimitive)?.contentOrNull
         fun yes(k: String) = (s?.get(k) as? JsonPrimitive)?.booleanOrNull
         fun num(k: String, max: Int) = (s?.get(k) as? JsonPrimitive)?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(0.0, max.toDouble())?.toInt() ?: 0
+        if (held) return
         val p = word("phase")?.takeIf { it in PHASES } ?: return
         errorSince = if (p != "error") 0 else if (errorSince == 0L) now() else errorSince
         said = p; canOpen = yes("open") == true; if (canOpen) lastOpen = now()
@@ -216,15 +219,15 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     fun setSound(muted: Boolean) { soundAt = now(); retried = false; set { it.copy(muted = muted) }; _pane.value?.mute(muted); say(if (muted) "mute" else "sound") }
     /** 0..1: of the page's own player (a computer's app has a volume of its own). */
     fun volume(v: Float) { volume = v.coerceIn(0f, 1f); say("volume:${"%.3f".format(java.util.Locale.ROOT, volume)}") }
-    fun play() { lastMove = now(); say("play") }
-    fun pause() { say("pause") }
+    fun play() { lastMove = now(); if (held) { held = false; set { it.copy(step = WebShow.Step.OPENING) } }; say("play") }
+    fun pause() { say("pause"); if (!ready && !_state.value.original) { held = true; _pane.value?.mute(true); set { it.copy(step = WebShow.Step.PAUSED) } } }
 
     /** The page as its website shows it, to press its own buttons; and back, without loading it again. */
     fun original(on: Boolean, byItself: Boolean = false) {
         val p = _pane.value ?: return
         if (_state.value.original == on) return
         if (!on) p.leaveFull()
-        p.clean(!on); say(if (on) "bare" else "clean")
+        p.clean(!on, byItself); say(if (on) "bare" else "clean")
         if (on && !shown && !ready) { shown = true; setSound(_state.value.muted) }
         lastMove = now(); set { it.copy(original = on, byItself = on && byItself, step = if (paused) WebShow.Step.PAUSED else WebShow.Step.SHOWN) }
     }

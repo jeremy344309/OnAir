@@ -92,10 +92,12 @@ fun BoxMain(vm: PlayerViewModel) {
     HideSystemBars(); RecordingEnds(vm)
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { watching = false; radio = true } }
     LaunchedEffect(Unit) { vm.openTvEvents.collect { radio = false; watching = tv.state.value.channel != null } }
+    // (The channel that starts by itself doesn't keep back word of a newer version.)
+    var byItself by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val last = c.tvChannels.lastToStart() ?: return@LaunchedEffect
         // (Unless something else was started, or another page opened, in the meantime.)
-        if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running && section == BoxSection.HOME) { tv.play(last); watching = true }
+        if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running && section == BoxSection.HOME) { tv.play(last); watching = true; byItself = true; delay(20_000); byItself = false }
     }
     val watch: (TvChannel) -> Unit = { ch -> if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); radio = false; watching = true }
 
@@ -119,17 +121,19 @@ fun BoxMain(vm: PlayerViewModel) {
     DisposableEffect(Unit) { val h: (KeyEvent) -> Boolean = { handler(it) }; keys.push(h); onDispose { keys.pop(h) } }
     LaunchedEffect(number.digits) { if (number.digits.isNotEmpty()) { delay(1_800); val n = number.digits.toIntOrNull(); number.digits = ""; if (n != null) TvRepository.byNumber(channels, n)?.let(watch) } }
 
+    // The search keeps its word while a channel it found is watched; from Radio's own field Back leads to Radio again.
+    var kind by rememberSaveable { mutableIntStateOf(0) }; var q by rememberSaveable { mutableStateOf("") }; var fromRadio by rememberSaveable { mutableStateOf(false) }
     val menu = remember { FocusRequester() }; val selected = remember { FocusRequester() }; val content = remember { FocusRequester() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var onMenu by remember { mutableStateOf(false) }; var inContent by remember { mutableStateOf(false) }
     var enter by remember { mutableIntStateOf(0) }
     // First of all handlers: everything inside a page closes before this one is asked.
-    BackHandler { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else if (section != BoxSection.HOME) section = BoxSection.HOME else leaving = true }
+    BackHandler { if (fromRadio && section == BoxSection.SEARCH && !onMenu) { fromRadio = false; section = BoxSection.RADIO; enter++ } else if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else if (section != BoxSection.HOME) section = BoxSection.HOME else leaving = true }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // (Drawn above every page; a remote can't reach a button in time, so it only says what was done.)
         Box(Modifier.fillMaxSize().zIndex(5f), contentAlignment = Alignment.BottomCenter) { UndoBar(button = false) }
-        UpdateNotice(vm, may = !(watching && st.channel != null) && !radio)
+        UpdateNotice(vm, may = !(watching && st.channel != null && !byItself) && !radio)
         if (watching && st.channel != null) { BoxWatch(keys) { watching = false }; return@Box }
         if (radio && player.station != null) { BoxRadioPlayer(vm, player) { radio = false }; return@Box }
         LaunchedEffect(enter) {
@@ -146,7 +150,7 @@ fun BoxMain(vm: PlayerViewModel) {
                     if (it.hasFocus && !onMenu) { if (toMenu || lastKey in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT || lastKey == 0) toMenu = false else enter++ }
                     onMenu = it.hasFocus
                 }.focusGroup().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (s in BoxSection.entries.filter { it != BoxSection.GUIDE }) androidx.compose.runtime.key(s) { BoxCard({ if (s != section) inContent = false; section = s; enter++ }, Modifier.fillMaxWidth().then(if (s == section) Modifier.focusRequester(selected) else Modifier), selected = s == section, plain = true, shape = RoundedCornerShape(16.dp)) {
+                    for (s in BoxSection.entries.filter { it != BoxSection.GUIDE }) androidx.compose.runtime.key(s) { BoxCard({ if (s != section) inContent = false; fromRadio = false; section = s; enter++ }, Modifier.fillMaxWidth().then(if (s == section) Modifier.focusRequester(selected) else Modifier), selected = s == section, plain = true, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(painterResource(s.icon), null, Modifier.size(24.dp))
                             Text(stringResource(s.label), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
@@ -175,10 +179,10 @@ fun BoxMain(vm: PlayerViewModel) {
                 androidx.compose.runtime.key(section) {
                     when (section) {
                         BoxSection.HOME -> BoxHome(vm, player, onWatch = watch, onRadio = { vm.play(it) }, onTv = { section = BoxSection.TV; enter++ }, onRadioPlayer = { radio = true })
-                        BoxSection.RADIO -> { val u by vm.user.collectAsStateWithLifecycle(); BrowseScreen(vm, player, u.favorites.map { it.id }.toSet(), u.myStreams, noMap = true, onSearch = { section = BoxSection.SEARCH; enter++ }) }
+                        BoxSection.RADIO -> { val u by vm.user.collectAsStateWithLifecycle(); BrowseScreen(vm, player, u.favorites.map { it.id }.toSet(), u.myStreams, noMap = true, onSearch = { fromRadio = true; section = BoxSection.SEARCH; enter++ }) }
                         BoxSection.TV, BoxSection.GUIDE -> BoxTvSection(place) { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }
                         BoxSection.LIBRARY -> LibraryScreen(vm, player)
-                        BoxSection.SEARCH -> { var kind by rememberSaveable { mutableIntStateOf(0) }; var q by rememberSaveable { mutableStateOf("") }; val field: @Composable (Int) -> Unit = { hint -> SearchField(q, { q = it }, stringResource(hint)) }; val u by vm.user.collectAsStateWithLifecycle()
+                        BoxSection.SEARCH -> { val field: @Composable (Int) -> Unit = { hint -> SearchField(q, { q = it }, stringResource(hint)) }; val u by vm.user.collectAsStateWithLifecycle()
                             Column(Modifier.fillMaxSize()) {
                                 Row(Modifier.padding(bottom = 10.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(R.string.search_every, R.string.search_song, R.string.tvnow_title).forEachIndexed { i, t -> BoxChip(stringResource(t), kind == i) { kind = i } } }
                                 when (kind) { 1 -> SongsOnAirPage(vm, player, u.favorites.map { it.id }.toSet(), q, field); 2 -> TvNowPage(q, field) { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }; else -> BoxSearch(vm, q.trim(), field, watch) }

@@ -116,6 +116,9 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if (Step = usPostUninstall) and not UninstallSilent then
-    if MsgBox(CustomMessage('Data'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox(CustomMessage('Data'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
       DelTree(ExpandConstant('{userappdata}\OnAir'), True, True, True);
+      { (What web channels stored: cookies and files of their pages.) }
+      DelTree(ExpandConstant('{localappdata}\OnAir\web'), True, True, True);
+    end;
 end;

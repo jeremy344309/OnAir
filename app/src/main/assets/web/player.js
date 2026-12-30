@@ -93,10 +93,13 @@
 
   // ---- sound and play, also for the player inside
   function tell(what) { const f = child && child.isConnected ? child : playerFrame(), u = f && address(f); if (u && fine(u.origin) && f.contentWindow) try { f.contentWindow.postMessage({oaDo: what}, any ? '*' : u.origin); } catch (_) {} }
-  function go(v) { tried = now(); try { const p = v.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && v === leaf) phase = 'blocked'; }); } catch (_) { phase = 'blocked'; } }
+  let halted = false; // (Pause was pressed before its first picture: nothing begins by itself.)
+  try { window.print = () => {}; } catch (_) {}
+  function go(v) { if (halted) return; tried = now(); try { const p = v.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && v === leaf) phase = 'blocked'; }); } catch (_) { phase = 'blocked'; } }
   function apply(what) {
     if (what === 'mute') quiet = true; if (what === 'sound') quiet = false;
     if (what === 'present') shown = true;
+    if (what === 'pause') halted = true; if (what === 'play') { halted = false; tried = 0; }
     if (/^volume:/.test(what)) { volume = Math.min(1, Math.max(0, +what.slice(7) || 0)); if (leaf && leaf.tagName === 'VIDEO') leaf.volume = volume; else tell(what); return; }
     if (what === 'bare') { bare = true; release(); } if (what === 'clean') bare = false;
     if (leaf && leaf.tagName === 'VIDEO') {
@@ -151,6 +154,7 @@
         if (leaf !== v) { release(); leaf = v; prev = -1; moved = t; started = false; tried = 0; phase = 'waiting'; v.setAttribute('playsinline', ''); v.muted = quiet; if (!quiet && (!v.volume || volume < 1)) v.volume = volume; }
         // (A site's own start button stays in sight until its video plays.)
         if (!bare && (started || !v.paused)) fit(v);
+        if (halted && !v.paused) v.pause();
         if (!started && v.paused && (!tried || t - tried > 5000)) go(v);
         if (!v.paused && v.readyState >= 2 && prev >= 0 && Math.abs(v.currentTime - prev) > 1e-4) { moved = t; started = true; seq = (seq + 1) % 1e6; phase = 'playing'; }
         prev = v.currentTime;

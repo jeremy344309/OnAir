@@ -21,7 +21,7 @@ import java.io.IOException
 /** Looks for a newer version on the app's page on GitHub, fetches its installer, makes sure it is really the app's (it is signed with the app's own key), and starts it. */
 class Updates(private val context: Context, private val http: OkHttpClient) {
     data class Release(val versionName: String, val versionCode: Int, val apkUrl: String, val sizeBytes: Long, val notes: String, val signUrl: String? = null)
-    sealed interface State { data object Idle : State; data object Checking : State; data object UpToDate : State; data class Available(val release: Release) : State; data class Downloading(val release: Release, val fraction: Float) : State; data class Ready(val release: Release, val file: File) : State; data class Failed(val message: String, val checking: Boolean = false) : State }
+    sealed interface State { data object Idle : State; data object Checking : State; data object UpToDate : State; data class Available(val release: Release) : State; data class Downloading(val release: Release, val fraction: Float) : State; data class Ready(val release: Release, val file: File) : State; data class Failed(val message: String, val checking: Boolean = false, /** what couldn't be fetched: it is still there */ val release: Release? = null) : State }
     private val _state = MutableStateFlow<State>(State.Idle); val state: StateFlow<State> = _state
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE); private val dir = File(context.cacheDir, "updates"); @Volatile var foreground = true
     /** Set by the window: the app closes so that its files can be replaced. */
@@ -34,10 +34,21 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     fun pretend(s: State) { _state.value = s }
     suspend fun checkIfDue() { if (alone || System.currentTimeMillis() - prefs.getLong("checked", 0L) in 0 until 30 * 60_000L && _state.value !is State.Idle || _state.value is State.Downloading || _state.value is State.Checking || _state.value is State.Ready) return; check(byItself = true) }
     suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
-        if (_state.value is State.Downloading) return _state.value; val ready = _state.value as? State.Ready; val known = _state.value as? State.Available; if (!byItself) _state.value = State.Checking
-        val r = runCatching { latest() }.fold({ x -> if (x != null && x.versionCode > BuildConfig.VERSION_CODE) State.Available(x) else State.UpToDate }, { State.Failed(it.message ?: "error", true) }); if (r !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
-        Diag.log("update", "check: ${if (r is State.Available) "version ${r.release.versionName}" else r}"); if (byItself && r is State.Failed || r == known) return r; _state.value = if (ready != null && !(r is State.Available && r.release.versionCode > ready.release.versionCode)) ready else r; return _state.value
+        if (_state.value is State.Downloading || !asking.compareAndSet(false, true)) return _state.value
+        try {
+            val known = _state.value as? State.Available; if (!byItself) _state.value = State.Checking
+            val r = runCatching { latest() }.fold({ x -> if (x != null && x.versionCode > BuildConfig.VERSION_CODE) State.Available(x) else State.UpToDate }, { State.Failed(it.message ?: "error", true) }); if (r !is State.Failed) prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
+            Diag.log("update", "check: ${if (r is State.Available) "version ${r.release.versionName}" else r}")
+            // (Meanwhile the update may have been started: that isn't disturbed. And what was found isn't forgotten for want of internet.)
+            val now = _state.value; if (now is State.Downloading) return now
+            if (now is State.Ready && !(r is State.Available && r.release.versionCode > now.release.versionCode)) return now
+            if (r is State.Failed && known != null) { _state.value = known; return r }
+            if (byItself && r is State.Failed || r == known) { if (r == known && r != null) _state.value = r; return r }
+            _state.value = r; return r
+        } finally { asking.set(false) }
     }
+    /** One look at a time. */
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val t = http.newCall(Request.Builder().url("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest").header("Accept", "application/vnd.github+json").build()).execute().use { r -> if (r.code == 404) throw IOException("no public releases"); if (!r.isSuccessful) throw IOException("HTTP ${r.code}"); r.body?.string() ?: throw IOException("empty") }
         val o = Json.parseToJsonElement(t) as JsonObject; val name = o["tag_name"]?.jsonPrimitive?.contentOrNull?.removePrefix("v") ?: return@withContext null; val notes = o["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -49,7 +60,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     private val busy = kotlinx.coroutines.sync.Mutex()
     suspend fun downloadAndInstall(r: Release) = withContext(kotlinx.coroutines.NonCancellable) {
         if (!busy.tryLock()) return@withContext
-        try { _state.value = State.Downloading(r, 0f); val f = runCatching { download(r) }.getOrElse { Diag.log("update", "download failed: ${it.message}"); _state.value = State.Failed(it.message ?: "download failed"); return@withContext }; _state.value = State.Ready(r, f); install(f, r) } finally { busy.unlock() }
+        try { _state.value = State.Downloading(r, 0f); val f = runCatching { download(r) }.getOrElse { Diag.log("update", "download failed: ${it.message}"); _state.value = State.Failed(it.message ?: "download failed", release = r); return@withContext }; _state.value = State.Ready(r, f); install(f, r) } finally { busy.unlock() }
     }
     private suspend fun download(r: Release): File = withContext(Dispatchers.IO) {
         dir.mkdirs(); dir.listFiles()?.forEach { it.delete() }; val part = File(dir, "download.part"); val sign = http.newCall(Request.Builder().url(r.signUrl ?: throw IOException("the release isn't signed")).build()).execute().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); it.body!!.bytes() }
@@ -58,7 +69,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         val out = File(dir, FILE); if (!part.renameTo(out)) throw IOException("couldn't save the download"); File(out.path + ".sig").writeBytes(sign); out
     }
     /** Starts the installer, which waits for the app to close and opens it again afterwards. */
-    fun install(file: File, r: Release) { val sign = runCatching { File(file.path + ".sig").readBytes() }.getOrNull(); if (!file.exists() || sign == null || !Signature.good(file, sign, r.versionCode)) { _state.value = State.Failed("the download is gone; check again"); return }; runCatching { ProcessBuilder(file.absolutePath, "/SILENT", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/NORESTART", "/OPEN=1", "/WAITPID=${ProcessHandle.current().pid()}").start() }.onSuccess { close() }.onFailure { Diag.log("update", "installer: ${it.message}"); _state.value = State.Failed(it.message ?: "couldn't open the installer") } }
+    fun install(file: File, r: Release) { val sign = runCatching { File(file.path + ".sig").readBytes() }.getOrNull(); if (!file.exists() || sign == null || !Signature.good(file, sign, r.versionCode)) { _state.value = State.Failed("the download is gone; check again", release = r); return }; runCatching { ProcessBuilder(file.absolutePath, "/SILENT", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/NORESTART", "/OPEN=1", "/WAITPID=${ProcessHandle.current().pid()}").start() }.onSuccess { close() }.onFailure { Diag.log("update", "installer: ${it.message}"); _state.value = State.Failed(it.message ?: "couldn't open the installer") } }
     companion object { const val FILE = "OnAir-Setup.exe"; private const val MAX = 500L * 1024 * 1024 }
 }
 /** The app's own signature on an installer: a text of two lines, the version's number and the signature on "OnAir-Setup", that number and the file's SHA-256. So an old one can't be passed off as new. */

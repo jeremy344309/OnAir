@@ -55,7 +55,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     private var mpv: Mpv? = null; private var session: Relay.Session? = null
     /** Channels that are web pages. */
-    val web = WebTurn(scope, { TvEngine::class.java.getResourceAsStream("/assets/web/player.js")!!.use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.WinPane(it) }, _state, _info) { webEnded() }
+    val web = WebTurn(scope, { TvEngine::class.java.getResourceAsStream("/assets/web/player.js")!!.use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.WinPane(it) }, _state, _info, { keepPicked() }, { webDoubted() }) { webEnded() }
     /** Whether a link leads to a web page after all (set by the app). */
     var isPage: suspend (TvSource) -> Boolean = { false }; private var askedPage: String? = null
     private val recovery = Recovery(); private val freeze = FreezeGuard()
@@ -92,12 +92,17 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     /** The link is a web page: its website's player shows it. The app's own player rests meanwhile. */
-    private fun openPage() { val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return; ticker?.cancel(); opens++; session?.close(); session = null; mpv?.later { command("stop") }; _frame.show(null); web.open(l, muted, volume) }
+    private fun openPage() { val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return; ticker?.cancel(); stepJob?.cancel(); opens++; val before = session; session = null; val p = mpv; if (p != null) p.later { command("stop"); before?.close() } else before?.close(); _frame.show(null); web.open(l, muted, volume) }
     /** The page can't be shown: the next link that hasn't had its turn, or that was it. */
     private fun webEnded() {
         val s = _state.value; val c = s.channel ?: return; val l = c.sources.getOrNull(s.source)
         if (l != null && repo.links.key(l).let { it in repo.links.data.value.pages }) { repo.links.page(l, false); scope.launch { repo.links.save() } }
         turn(order.drop(order.indexOf(s.source) + 1).firstOrNull { it !in s.tried })
+    }
+    /** Nothing plays on what was taken for a page: the mark goes, and another link has its turn if there is one. */
+    private fun webDoubted(): Boolean {
+        val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return false; repo.links.page(l, false); scope.launch { repo.links.save() }
+        val next = order.drop(order.indexOf(s.source) + 1).firstOrNull { it !in s.tried } ?: return false; turn(next); return true
     }
     /** Another link of the channel has its turn, of whichever kind it is; null: there is none left. */
     private fun turn(next: Int?) {
@@ -109,7 +114,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** The link of the open channel is a web page: it is opened as one, now and from now on. */
     private fun becomesPage(l: TvSource) {
         repo.links.page(l, true); scope.launch { repo.links.save() }; Diag.log("tv", "a link leads to a web page: it is opened as one"); val c = _state.value.channel ?: return; val url = com.israeliradio.app.web.WebRules.tidy(l.url) ?: return
-        _state.update { s -> s.copy(channel = c.copy(sources = c.sources.map { if (it.url == l.url && it.web == null) it.copy(url = url, web = com.israeliradio.app.web.WebPage()) else it }), step = null) }; openPage()
+        _state.update { s -> s.copy(channel = c.copy(sources = c.sources.map { if (it.url == l.url && it.web == null) it.copy(url = url, web = com.israeliradio.app.web.WebPage(guessed = true), listed = l.url) else it }), step = null) }; openPage()
     }
 
     private fun player(): Mpv? = mpv ?: try { Mpv(mapOf("volume" to (if (muted) 0f else volume * 100).toString(), "user-agent" to AGENT)).also { p -> mpv = p; wire(p) } } catch (e: Throwable) { Diag.log("error", "TV player: ${e.message}"); null }
@@ -122,6 +127,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         p.onEnd = { why -> scope.launch(Dispatchers.Main) { if (p === mpv) { if (why == null) trouble(Trouble.ENDED) else failed(why, p.lastError) } } }
     }
     private fun failed(why: String, detail: String?) {
+        if (web.on) return // (what the player before the page still had to say)
         val s = session; if (s?.refused != null) return // (told already)
         val l = _state.value.let { x -> x.channel?.sources?.getOrNull(x.source) }
         if (l != null && l.web == null && askedPage != l.url && s?.missing == null && !_state.value.let { it.picture || it.playing }) {
@@ -133,7 +139,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     private fun load(): Boolean {
-        val c = _state.value.channel ?: return false; val s = c.sources.getOrNull(_state.value.source) ?: return false; val p = player()
+        val c = _state.value.channel ?: return false; val s = c.sources.getOrNull(_state.value.source) ?: return false; if (web.on || s.web != null) return false; val p = player()
         if (p == null) { _state.update { it.copy(step = Step.GIVE_UP, buffering = false, playing = false) }; return false }
         val before = session; session = null; soundDone = false; textDone = false; wasReady = false; val n = ++opens
         val web = s.url.startsWith("http://", true) || s.url.startsWith("https://", true)
@@ -189,6 +195,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun online() = ConnectivityManager.online
     private fun nextLower(): Int? { val cur = _state.value.videoHeight.takeIf { it > 0 } ?: session?.now?.height ?: return null; return _state.value.heights.filter { it < cur }.maxOrNull() }
     private fun trouble(why: Trouble, detail: String = "", waitMs: Long = 0) {
+        if (web.on) return
         val s = _state.value; if (s.channel == null || !s.wantsToPlay || stepJob?.isActive == true && why != Trouble.REFUSED || s.gaveUp) return; val lower = nextLower()
         val step = if (waitMs > 30_000) Step.GIVE_UP else recovery.trouble(why, now(), online(), lower != null); Diag.log("tv", "${label(s.channel)}: ${why.name.lowercase()}${if (detail.isEmpty()) "" else " ($detail)"} → ${step.name.lowercase()}")
         _state.update { it.copy(step = step, playing = false) }; freeze.reset(); val ended = step == Step.GIVE_UP || step == Step.REFUSED; bufferingSince = if (ended || step == Step.WAIT_FOR_INTERNET) 0 else now() + waitMs; stepJob?.cancel()
@@ -240,6 +247,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
     private var wireAt = 0L; private var wire = 0L
     private fun look(x: Look) {
+        if (web.on) return
         val s = _state.value; val c = s.channel ?: return; val t = now(); session?.ahead = x.ahead ?: 0.0; val going = s.wantsToPlay && wasReady && !x.wait && !x.idle && x.at != null && !s.gaveUp
         if (x.wait && s.playing && s.wantsToPlay && wasReady) { pauses++; pauseTimes.addLast(t); while (pauseTimes.size > 20) pauseTimes.removeFirst() }
         val waiting = s.wantsToPlay && !going && !s.gaveUp; if (waiting) { if (bufferingSince == 0L) bufferingSince = t } else bufferingSince = 0

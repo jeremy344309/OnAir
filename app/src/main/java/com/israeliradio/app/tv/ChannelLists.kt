@@ -50,7 +50,7 @@ object ChannelLists {
             { c -> spare(c) + "|" + name(c) },
             // Another name for the same guide channel, or half of the name ("News 5 | חדשות 5" → "News 5").
             { c -> c.guideId?.let { spare(c) + "|g|" + it.lowercase() } },
-            { c -> spare(c) + "|h|" + normalizeName(c.names.first()) },
+            { c -> if (c.names.size > 1) spare(c) + "|h|" + normalizeName(c.names.first()) else if ('|' in c.name) null else spare(c) + "|h|" + normalizeName(c.name) },
             // The same name but for a quality word ("News 5 HD"), then the same name with another country beside it.
             { c -> Joined.withoutQuality(c.name).ifEmpty { null }?.let { spare(c) + "|q|" + it } },
             { c -> spare(c) + "|" + name(c) },

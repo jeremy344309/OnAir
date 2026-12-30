@@ -84,7 +84,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     private var exo: ExoPlayer? = null
     /** Channels that are web pages. */
-    val web = WebTurn(scope, { context.assets.open("web/player.js").use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.AndroidPane(context, it) }, _state, _info) { webEnded() }
+    val web = WebTurn(scope, { context.assets.open("web/player.js").use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.AndroidPane(context, it) }, _state, _info, { keepPicked() }, { webDoubted() }) { webEnded() }
     /** Whether a link leads to a web page after all (set by the app). */
     var isPage: suspend (TvSource) -> Boolean = { false }
     var session: MediaSession? = null
@@ -146,6 +146,12 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         // (A link that was only taken for a page is asked about again the next time.)
         if (l != null && repo.links.key(l).let { it in repo.links.data.value.pages }) { repo.links.page(l, false); scope.launch { repo.links.save() } }
         turn(order.drop(order.indexOf(s.source) + 1).firstOrNull { it !in s.tried })
+    }
+
+    /** Nothing plays on what was taken for a page: the mark goes, and another link has its turn if there is one. */
+    private fun webDoubted(): Boolean {
+        val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return false; repo.links.page(l, false); scope.launch { repo.links.save() }
+        val next = order.drop(order.indexOf(s.source) + 1).firstOrNull { it !in s.tried } ?: return false; turn(next); return true
     }
 
     /** Another link of the channel has its turn, of whichever kind it is; null: there is none left. */
@@ -588,7 +594,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun becomesPage(l: TvSource) {
         repo.links.page(l, true); scope.launch { repo.links.save() }; Diag.log("tv", "a link leads to a web page: it is opened as one")
         val c = _state.value.channel ?: return; val url = com.israeliradio.app.web.WebRules.tidy(l.url) ?: return
-        _state.update { s -> s.copy(channel = c.copy(sources = c.sources.map { if (it.url == l.url && it.web == null) it.copy(url = url, web = com.israeliradio.app.web.WebPage()) else it }), step = null) }
+        _state.update { s -> s.copy(channel = c.copy(sources = c.sources.map { if (it.url == l.url && it.web == null) it.copy(url = url, web = com.israeliradio.app.web.WebPage(guessed = true), listed = l.url) else it }), step = null) }
         openPage()
     }
 

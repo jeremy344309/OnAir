@@ -113,6 +113,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     val ctx = LocalContext.current
     val more: (TvChannel, Boolean) -> Unit = { ch, fav -> menu = ch to fav; HoldHints.done(ctx) }
 
+    LaunchedEffect(channel == null) { if (channel == null) options = false }
     if (watching && channel != null) {
         val nowNext = rememberNowNext()
         if (full) {

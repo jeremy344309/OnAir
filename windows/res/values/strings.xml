@@ -107,4 +107,6 @@
     <string name="place_in_song">Place in the song</string>
     <string name="credits_computer">mpv and FFmpeg play TV and radio (LGPL), ANGLE draws the moving pictures (BSD). Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap, Natural Earth. Flags: flag-icons (MIT). All licences are in the folder “licenses” where OnAir is installed.</string>
     <string name="tv_tab_off">TV is hidden from the bar at the side. Your lists and choices are all still here.</string>
+    <string name="web_no_webview">This channel is a web page, and this computer has no browser part for it (Microsoft Edge WebView2, free from Microsoft).</string>
+    <string name="web_crashed">The page was closed. It may be too heavy for this computer.</string>
 </resources>

@@ -109,15 +109,20 @@ internal object WebView2 {
     private var spare: Pair<Pointer, Pointer>? = null
     /** The browser takes a moment to start (the very first time much longer): it is started when web channels are in sight, and rests when they aren't. */
     fun warm(on: Boolean) = WebThread.post { warmNow(on) }
+    private var wanted = false; private var warming = false
     /** (On the web thread.) */
     internal fun warmNow(on: Boolean) {
-        if (!on) { spare?.let { (c, h) -> c.com(24); c.free(); Win.destroy(h) }; spare = null; return }
-        if (spare != null || version() == null) return
-        environment { e -> if (e == null || spare != null) return@environment; val h = Win.child()
-            val made = Told("6c4819f3c9b742608127c9f5bde7f68c") { _, c -> if (c == null) Win.destroy(h) else { c.com(1); c.com(4, 0); spare = c to h } }; e.com(3, h, made.me); made.handed() }
+        wanted = on
+        if (!on) { cool(); return }
+        if (spare != null || warming || version() == null) return; warming = true
+        environment { e -> if (e == null) { warming = false; return@environment }; val h = Win.child()
+            val made = Told("6c4819f3c9b742608127c9f5bde7f68c") { _, c -> warming = false
+                if (c == null) Win.destroy(h) else { c.com(1); if (wanted && spare == null) { c.com(4, 0); spare = c to h } else { c.com(24); c.free(); Win.destroy(h) } } }
+            val r = e.com(3, h, made.me); made.handed(); if (r != 0) { warming = false; Win.destroy(h) } }
     }
+    private fun cool() { spare?.let { (c, h) -> runCatching { c.com(24) }; c.free(); Win.destroy(h) }; spare = null }
     /** The browser stopped as a whole: the next page starts a new one. */
-    fun lost() { around?.free(); around = null; spare = null }
+    fun lost() { cool(); around?.free(); around = null }
 }
 
 /** The child window the page stands in, and what Windows can do with it. (On the web thread, but for [Holes].) */

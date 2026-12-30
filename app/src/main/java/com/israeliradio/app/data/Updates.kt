@@ -39,7 +39,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val fraction: Float) : State
         data class Ready(val release: Release, val file: File) : State
-        data class Failed(val message: String, /** looking for a new version, not fetching it */ val checking: Boolean = false) : State
+        data class Failed(val message: String, /** looking for a new version, not fetching it */ val checking: Boolean = false, /** what couldn't be fetched: it is still there */ val release: Release? = null) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -78,9 +78,15 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
 
     suspend fun check(/** nobody asked: what is known already stays in sight meanwhile */ byItself: Boolean = false): State {
         if (_state.value is State.Downloading) return _state.value
+        if (!asking.compareAndSet(false, true)) return _state.value
+        try { return look(byItself) } finally { asking.set(false) }
+    }
+    /** One look at a time. */
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun look(byItself: Boolean): State {
         // (The test app is another app to Android: a release can't replace it.)
         if (BuildConfig.TRIAL) return State.Failed(context.getString(com.israeliradio.app.R.string.trial_no_updates), checking = true).also { _state.value = it }
-        val ready = _state.value as? State.Ready
         val known = _state.value as? State.Available
         if (!byItself) _state.value = State.Checking
         val result = runCatching { latest() }.fold(
@@ -92,12 +98,16 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
             .putInt("found_code", result.release.versionCode).putString("found_name", result.release.versionName)
             .putString("found_url", result.release.apkUrl).putLong("found_size", result.release.sizeBytes).putString("found_notes", result.release.notes).apply()
         com.israeliradio.app.Diag.log("update", "check: ${if (result is State.Available) "version ${result.release.versionName}" else result}")
+        // (Meanwhile the update may have been started: that isn't disturbed.)
+        if (_state.value is State.Downloading) return _state.value
+        val ready = _state.value as? State.Ready
         // An update already downloaded stays ready unless a newer one appeared meanwhile.
         if (ready != null && !(result is State.Available && result.release.versionCode > ready.release.versionCode)) {
             _state.value = ready
             return ready
         }
         // (No internet, or a busy service: no reason to forget what was found, nor to say so unasked.)
+        if (result is State.Failed && known != null) { _state.value = known; return result }
         if (byItself && result is State.Failed) return result
         if (known == null || result != known) _state.value = result
         return result
@@ -152,7 +162,7 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
             val file = runCatching { download(r) }.getOrElse {
                 com.israeliradio.app.Diag.log("update", "download failed: ${it.message}")
                 runCatching { dir.listFiles()?.forEach { f -> f.delete() } }
-                _state.value = State.Failed(it.message ?: "download failed"); return@withContext
+                _state.value = State.Failed(it.message ?: "download failed", release = r); return@withContext
             }
             _state.value = State.Ready(r, file)
             install(file, r)
@@ -247,12 +257,12 @@ class Updates(private val context: Context, private val http: OkHttpClient) {
     /** Opens Android's installer (first, if needed, the setting that lets this app install updates). */
     fun install(file: File, r: Release) {
         ui.launch {
-            if (!file.exists()) { _state.value = State.Failed("the download is gone; check again"); return@launch }
+            if (!file.exists()) { _state.value = State.Failed("the download is gone; check again", release = r); return@launch }
             // Every way into the installer checks the file again (off the screen's thread).
             val bad = withContext(Dispatchers.IO) { runCatching { checkApk(file, r) }.exceptionOrNull() }
             if (bad != null) {
                 runCatching { file.delete() }
-                _state.value = State.Failed(bad.message ?: "the downloaded file isn't valid")
+                _state.value = State.Failed(bad.message ?: "the downloaded file isn't valid", release = r)
                 return@launch
             }
             openInstaller(file)

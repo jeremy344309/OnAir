@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  * [sites]: further websites the page may lead to. All three are only hints from your list, and mostly empty.
  */
 @Serializable
-data class WebPage(val frame: String = "", val alt: String = "", val sites: List<String> = emptyList()) {
+data class WebPage(val frame: String = "", val alt: String = "", val sites: List<String> = emptyList(), /** the list doesn't say that it is a page: its answer looked like one */ val guessed: Boolean = false) {
     override fun toString() = "WebPage"
 }
 

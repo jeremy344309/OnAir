@@ -77,7 +77,7 @@ fun SettingsScreen(
     // Pages one level further down lead back to the page they are on.
     val up = mapOf("terms" to "data", "diag" to "data", "about" to "data", "pictures" to "player", "viz" to "player", "home" to "look")
     // (Found by the search: back leads to the search.)
-    var fromSearch by rememberSaveable { mutableStateOf("") }
+    var fromSearch by rememberSaveable { mutableStateOf("") }; val word = rememberSaveable { mutableStateOf("") }
     fun back() { if (page == fromSearch) { fromSearch = ""; page = "search" } else page = up[page].orEmpty(); if (page.isEmpty()) fromSearch = "" }
     BackHandler { if (page.isEmpty()) onBack() else back() }
     val open: (String) -> Unit = { page = it }
@@ -99,7 +99,7 @@ fun SettingsScreen(
         "terms" -> Page(R.string.terms_title, true) { AllTerms() }
         "about" -> Page(R.string.about_onair, true) { AboutPage() }
         "news" -> Page(R.string.news_all, true) { NewsPage() }
-        "search" -> SettingsSearch(isBox, ::back) { fromSearch = it; open(it) }
+        "search" -> SettingsSearch(isBox, word, { word.value = ""; back() }) { fromSearch = it; open(it) }
         // (TV has pages of its own; the gear in the TV tab opens the same ones.)
         else -> if (page.startsWith("tv")) androidx.compose.runtime.key(page) { TvSettingsScreen(isBox, page.substringAfter(':', ""), ::back) } else SettingsRoot(vm, isBox, onBack, open)
     }
@@ -282,8 +282,13 @@ private val FINDABLE = listOf(
     Findable(R.string.look_title, "look", R.string.set_look, "dark light colors night day retro neon wallpaper font צבעים כהה בהיר לילה יום עיצוב", "pc"),
     Findable(R.string.living_bg, "look", R.string.set_look, "background moving mood follows רקע נע אווירה", "pc"),
     Findable(R.string.home_section_title, "home", R.string.set_home, "rows order hide trending recent start שורות סדר הסתרה פופולריות", "pc"),
+    Findable(R.string.home_now_on_favs, "home", R.string.set_home, "now playing on favorites מתנגן עכשיו מועדפים", "pc"),
     Findable(R.string.tabs_title, "home", R.string.set_home, "tv tab bottom show לשונית טלוויזיה", "pc"),
     Findable(R.string.android_auto, "car", R.string.set_car, "car screen מכונית רכב מסך", "p"),
+    Findable(R.string.car_info_setting, "car", R.string.set_car, "song details tab שיר פרטים", "p"),
+    Findable(R.string.car_quality_setting, "car", R.string.set_car, "sound quality bitrate איכות", "p"),
+    Findable(R.string.car_photos_setting, "car", R.string.set_car, "photos people artist תמונות אנשים אמן", "p"),
+    Findable(R.string.car_writers_setting, "car", R.string.set_car, "writers composers songwriters יוצרים מלחין כותב", "p"),
     Findable(R.string.old_car_title, "car", R.string.set_car, "bluetooth letters hebrew latin בלוטות׳ אותיות", "p"),
     Findable(R.string.set_computer, "computer", R.string.set_computer, "tray close start windows media keys shortcuts keyboard מגש חלון קיצורים מקלדת הפעלה", "c"),
     Findable(R.string.backup_row, "data", R.string.set_backup, "export import save file phone new שמירה שחזור קובץ טלפון חדש"),
@@ -298,9 +303,11 @@ private val FINDABLE = listOf(
 )
 
 @Composable
-private fun SettingsSearch(isBox: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
-    var q by rememberSaveable { mutableStateOf("") }; val word = q.trim().lowercase(); val here = if (Here.COMPUTER) 'c' else if (isBox) 'b' else 'p'
-    val all = FINDABLE.filter { here in it.on }.map { it to stringResource(it.title) }
+private fun SettingsSearch(isBox: Boolean, words: androidx.compose.runtime.MutableState<String>, onBack: () -> Unit, open: (String) -> Unit) {
+    var q by words; val word = q.trim().lowercase(); val here = if (Here.COMPUTER) 'c' else if (isBox) 'b' else 'p'
+    val channels by androidx.compose.ui.platform.LocalContext.current.container.tvChannels.all.collectAsStateWithLifecycle(); val pages = remember(channels) { channels.any { ch -> ch.sources.any { it.web != null } } }
+    // (That row is only there for who has such channels.)
+    val all = FINDABLE.filter { here in it.on && (it.title != R.string.web_clear || pages) }.map { it to stringResource(it.title) }
     // (By its name, by other words for it, or by the place it is in: "tv" shows everything about TV.)
     val found = if (word.isEmpty()) all else { val places = all.associate { (f, _) -> f.place to stringResource(f.place).lowercase() }; all.filter { (f, t) -> word.split(' ').all { w -> w in t.lowercase() || f.words.split(' ').any { it.startsWith(w) } || places[f.place].orEmpty().split(' ').any { it.startsWith(w) } } } }
     Column(Modifier.fillMaxSize()) {
@@ -467,6 +474,7 @@ private fun UpdatesRow(vm: PlayerViewModel) {
             when (val s = st) {
                 is com.israeliradio.app.data.Updates.State.Available -> scope.launch { vm.installUpdate(s.release) }
                 is com.israeliradio.app.data.Updates.State.Ready -> vm.openInstaller(s)
+                is com.israeliradio.app.data.Updates.State.Failed -> scope.launch { s.release?.let { vm.installUpdate(it) } ?: vm.checkForUpdate() }
                 com.israeliradio.app.data.Updates.State.Checking, is com.israeliradio.app.data.Updates.State.Downloading -> Unit
                 else -> scope.launch { vm.checkForUpdate() }
             }

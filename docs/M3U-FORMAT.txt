@@ -1,0 +1,225 @@
+ONAIR - HOW TO WRITE THE CHANNEL LIST (M3U FILE)
+For OnAir 2.11 and later, on Android phones, TV boxes and Windows.
+You can give this whole file to another AI or person who prepares the list.
+All names and addresses below are made up.
+
+
+1. IN SHORT
+-----------
+- One plain text file, saved as UTF-8, name ending in .m3u or .m3u8, up to 20 MB.
+- First line: #EXTM3U
+- Then two lines for each channel: a line that begins with #EXTINF, and under it the address.
+- Ordinary broadcasts and web pages stand together in the same file.
+- A channel that is a web page needs one mark: onair="web"
+- The same channel may be there many times. Write all of them; OnAir shows it once, opens the
+  best picture first and keeps the others as backup.
+
+
+2. A SMALL COMPLETE FILE
+------------------------
+--- example begins ---
+#EXTM3U url-tvg="https://guide.example.org/guide.xml.gz"
+
+#EXTINF:-1 tvg-id="harbor.il" tvg-chno="11" tvg-logo="https://img.example.org/harbor.png" group-title="Israel - News" x-quality="1080",Harbor News | חדשות הנמל
+https://live.example.org/harbor/index.m3u8
+
+#EXTINF:-1 tvg-id="harbor.il" group-title="Israel - News" x-quality="720",Harbor News | חדשות הנמל
+https://other.example.net/harbor.m3u8
+
+#EXTINF:-1 tvg-id="harbor.il" group-title="Israel - News" onair="web",Harbor News | חדשות הנמל
+https://www.example.org/harbor/live
+
+#EXTINF:-1 group-title="Israel - Kids" onair="web",Kite Kids
+https://kids.example.org/watch
+
+#EXTINF:-1 tvg-id="goal.us" tvg-chno="205" group-title="United States - Sports - Soccer",Goal Line HD
+https://sport.example.org/goal.m3u8
+--- example ends ---
+
+OnAir shows three channels: "Harbor News" with three links (Full HD first, then HD, then the web
+page), "Kite Kids" (a web page), and "Goal Line HD".
+
+
+3. THE #EXTINF LINE
+-------------------
+#EXTINF:-1 name="value" name="value" ...,Name of the channel
+
+Rules
+- Everything about the channel stands before the comma, the name after it.
+- Use straight quotes "like these", never curly ones, and no quotes inside a value.
+- One line, not broken in two.
+- Leave out what you don't know. Never write a guess, "N/A" or an empty value.
+
+What can stand there
+  group-title   Where it belongs. The most important one; see 4.
+  tvg-id        The channel's id in the TV guide file, such as "harbor.il".
+                Give two entries the same id only if they are the same channel.
+  tvg-chno      Channel number, 0 to 99999. (channel-number and ch-number also work.)
+  tvg-logo      Address of a picture, beginning with https:// or http://
+  x-quality     Height of the picture: 2160, 1080, 720 or 480.
+                "1920x1080", "1080p", "4K", "FHD", "HD" and "SD" are understood too.
+                (tvg-quality, quality and resolution also work.)
+  tvg-language  Language of the sound: "Hebrew", "he" or "עברית". Several: "Hebrew;English".
+  tvg-country   Country: "IL", "US" or "Israel". Only needed when group-title doesn't say it.
+  tvg-name      Used only when there is no name after the comma.
+  onair="web"   The address is a web page; see 5.
+
+The name
+- Two languages: English | עברית   with a | between them. Each user sees the name in the
+  language of the app.
+- Keep what tells channels apart in the name: "Harbor 2", "Harbor+", "Harbor Kids".
+- Don't add the country, a group name, emojis or advertising to the name.
+
+
+4. COUNTRY, CATEGORY AND PART: group-title
+------------------------------------------
+Write it like this, with a space on both sides of each hyphen:
+    group-title="Country - Category"
+    group-title="Country - Category - Part"
+
+Country    Its English or Hebrew name, or USA, UK. For the whole world: International
+Category   Best one of these (English or Hebrew):
+             General        כללי            Music          מוזיקה
+             News           חדשות           Lifestyle      לייף סטייל
+             Entertainment  בידור           Culture        תרבות
+             Movies         סרטים           Religion       דת
+             Kids           ילדים           Weather        מזג אוויר
+             Sports         ספורט           Shopping       קניות
+             Documentary    תיעודי
+           Any other word becomes a category of its own.
+Part       Optional, any word: Soccer, Basketball, Hebrew, Drama ...
+
+Several groups in one title ("News;Sports"): only the first is used.
+
+
+5. CHANNELS THAT ARE WEB PAGES
+------------------------------
+Use this when there is no direct link to a broadcast (.m3u8, .mpd, .ts, .mp4), only a page on
+which a video plays. OnAir opens the page inside the app and shows only its video.
+
+Mark each such channel in ONE of these ways:
+  a) onair="web" in its #EXTINF line (recommended)
+  b) a line  #ONAIR-WEB  just above its address, or just above its #EXTINF line
+  c) for a file that holds only web pages: the line  #ONAIR-WEB:1  right after #EXTM3U.
+     A single broadcast in such a file is then marked onair="tv"
+
+The address
+- The page on which the video itself plays, not the website's front page or a search page.
+- Complete, beginning with https:// (http:// is changed to https://).
+- A public website: no home network addresses, no user name or password in it.
+- If the player stands in a frame of the page, the frame's own address often works better and
+  opens faster. Try both; both may stand in the list as two entries of the channel.
+- OnAir only shows what the page itself plays. A page that needs a sign-in, or refuses to be
+  shown, can't be made to work by the list.
+
+If a web page isn't marked, OnAir usually notices it when the channel is opened or checked, but
+the first opening is slower. So mark it.
+
+Only for difficult pages, and rarely needed:
+  #ONAIR-FRAME:/path/of/player    the player's frame, when the page has several.
+                                  It stands between the #EXTINF line and the address.
+  #ONAIR-ORIGIN:https://other.example.com    another website the page moves on to.
+                                  It stands anywhere in the file and counts for all its web pages.
+
+
+6. THE SAME CHANNEL SEVERAL TIMES (BACKUP LINKS)
+------------------------------------------------
+Write the channel again, with the same name (and the same tvg-id, if it has one) and the other
+address. The entries needn't stand together. OnAir makes one channel of them.
+
+What counts as the same channel
+- The same name. Capital letters, accents and these words at its end don't matter:
+  SD, HD, FHD, UHD, 4K, 1080p, 720p, HEVC, H265, 50 fps, backup, spare, alt, mirror,
+  "source 2", "server 3", "link 2", also in brackets: "Harbor (720p)", "Harbor [Backup 2]"
+- The same tvg-id, when one entry has a Hebrew name and the other an English one.
+
+What stays apart
+- Another number, plus sign or word in the name: "Harbor 1" and "Harbor 2", "Harbor" and
+  "Harbor+", "Harbor" and "Harbor Kids".
+- The same name with different tvg-ids, different countries or different languages. So two
+  different channels that happen to have the same name need different tvg-ids or countries.
+
+Which link opens first
+1. The best picture. A link without x-quality (and no word such as HD in its name) counts as HD.
+2. A web page comes after the broadcasts, unless its x-quality is better than theirs.
+3. Of equals, the one that stands higher in the file.
+4. A link that didn't answer in the last channel check comes last.
+If a link fails while you watch, the next one steps in. If a channel refuses, OnAir doesn't go on
+by itself: it asks you.
+
+The most useful thing you can add for this is a true x-quality on every entry.
+
+The older way also works: backups in a group that ends in "- Backups", such as
+group-title="Israel - News - Backups". They need the same tvg-id or the same name as the main
+entry.
+
+
+7. TV GUIDE (SCHEDULES)
+-----------------------
+In the first line: #EXTM3U url-tvg="https://guide.example.org/guide.xml.gz"
+- Several guides: put commas between them.
+- XMLTV files, plain or .gz.
+- The tvg-id must be the channel id in that guide, letter for letter. Without one OnAir compares
+  the names, which is less sure.
+
+
+8. LINKS THAT NEED A SPECIAL BROWSER NAME OR REFERRING PAGE
+-----------------------------------------------------------
+Only for broadcasts whose provider asks for it. Between the #EXTINF line and the address:
+    #EXTVLCOPT:http-user-agent=NameOfTheBrowser
+    #EXTVLCOPT:http-referrer=https://www.example.org/
+or behind the address:
+    https://live.example.org/a.m3u8|User-Agent=NameOfTheBrowser&Referer=https://www.example.org/
+
+
+9. GETTING THE LIST INTO ONAIR
+------------------------------
+Settings > TV > Channel lists > Enter a link, or Choose a file.
+- Google Drive: upload the file, Share, "Anyone with the link", Copy link, and paste that link.
+- Dropbox, a GitHub file or Gist, Pastebin: paste the share link as it is.
+- Any direct address of the file works. OneDrive often gives no direct link: use another service.
+- Whoever has the link can read the list. Don't share it if it holds private links.
+
+Changing it later: in Google Drive choose "Manage versions" on the same file and upload the new
+one, so the link stays the same. Then in OnAir press "Look for a newer list". Favorites, order and
+hidden channels stay. They belong to a channel's name, so don't rename channels without need.
+
+Before anything is saved OnAir shows how many channels there are, which are repeated, and the
+numbers of lines it couldn't read.
+
+
+10. MISTAKES THAT MAKE A CHANNEL DISAPPEAR
+------------------------------------------
+- No address under the #EXTINF line, or a space inside the address.
+- An address without https:// or http://
+- Curly quotes, or a quote that isn't closed.
+- A page on http:// that has no https:// version.
+- Links to rtmp://, udp:// or files on the computer: they aren't supported.
+- The file saved by a word processor (.docx) instead of as plain text.
+
+
+11. INSTRUCTIONS FOR AN AI THAT PREPARES THE FILE
+-------------------------------------------------
+Task: turn the material you are given into one M3U file that follows this document.
+1. Never invent a channel, address, tvg-id, logo or quality. Leave out what isn't known.
+2. Copy every address exactly, also its long ending after "?". Don't shorten, "clean" or decode it.
+3. Keep every different address. If two entries have the same address, keep one.
+4. Give entries of the same channel exactly the same name, tvg-id and group-title.
+5. Give different channels that share a name different tvg-ids, or at least different countries.
+6. Mark every address that is a web page with onair="web". An address that ends in .m3u8, .mpd,
+   .ts or .mp4 is a broadcast and gets no mark. If you can't tell, say so in your answer.
+7. Put x-quality only where the material says the quality.
+8. Order: by country, then category, then channel; the entries of one channel together, the best
+   first.
+9. Write group-title as "Country - Category" with the words of section 4.
+10. Give back the complete file as plain UTF-8 text, without comments of your own inside it. Then
+    list separately: entries you joined, entries you left out and why, and anything you weren't
+    sure about.
+
+Check before you hand it over
+[ ] The first line is #EXTM3U
+[ ] Every #EXTINF line has a comma and a name, and an address under it
+[ ] As many addresses as #EXTINF lines
+[ ] Every web page is marked, and its address begins with https://
+[ ] Only straight quotes, every one closed
+[ ] No channel has two different spellings

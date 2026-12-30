@@ -52,7 +52,7 @@ object M3uReader {
                 l.startsWith("#ONAIR-ALT:", true) -> alt = WebRules.path(l.substringAfter(':')).orEmpty()
                 l.startsWith("#") -> Unit
                 isPage(attrs, web ?: nextWeb, allWeb) -> {
-                    val a = attrs; val url = WebRules.tidy(l)
+                    val a = attrs; val url = WebRules.tidy(if (l.contains("|User-Agent=", true) || l.contains("|Refer", true)) l.substringBefore('|') else l)
                     if (url == null) { skipped++; bad += line; clear(); nextWeb = null; continue }
                     out += entry(a, name, out.size, url, group).copy(web = WebPage(frame, alt)); clear(); nextWeb = null
                 }
@@ -63,10 +63,10 @@ object M3uReader {
                         val v = runCatching { java.net.URLDecoder.decode(p.substringAfter('=', ""), "UTF-8") }.getOrDefault("")
                         when (p.substringBefore('=').trim().lowercase()) { "user-agent" -> agent = v.ifEmpty { agent }; "referer", "referrer" -> referrer = v.ifEmpty { referrer } }
                     }
-                    if (!isWeb(url)) { skipped++; bad += line; clear(); continue }
+                    if (!isWeb(url)) { skipped++; bad += line; clear(); nextWeb = null; continue }
                     val a = attrs
                     out += entry(a, name, out.size, url, group).copy(userAgent = agent ?: a["user-agent"] ?: a["http-user-agent"], referrer = referrer ?: a["referrer"] ?: a["http-referrer"])
-                    clear()
+                    clear(); nextWeb = null
                 }
             }
         }
@@ -129,7 +129,7 @@ object M3uReader {
             onId(id, e)
             return id
         }
-        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special, e.quality ?: if (TvPlaces.isBackupGroup(e.group)) TvQuality.inName(e.name) else null, e.web)
+        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special, e.quality ?: TvQuality.inName(e.name), e.web)
         val (spare, main) = entries.partition { TvPlaces.isBackupGroup(it.group) }
         val channels = main.map { e -> TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false))) }.toMutableList()
         val byGuide = HashMap<String, Int>(); val byName = HashMap<String, Int>()

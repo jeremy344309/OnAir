@@ -86,6 +86,9 @@ class WinPane(private val ears: WebEvents) : WebPane {
         on(v, 25, "79e0aea4990b42d9aa1d0fcc2e5bc7f1") { _, a -> when (a?.number(3)) { 0 -> { WebView2.lost(); screen { ears.failed(R.string.web_crashed) } }; 1 -> screen { ears.failed(R.string.web_crashed) }; else -> Unit } }
         v.with("20d02d596df242dcbd06f98a694b1302") { on(it, 75, "efedc989c39641ca83f707f845a55724") { _, a -> a?.com(5, 1); a?.com(9, 1) } }
         v.with("7a62601728be49b2b8653ba2b3522d90") { on(it, 117, "74f712e0816543a9a13f0cce597e75df") { _, a -> a?.com(7, 1) } }
+        // (No sign-in window and no choosing of screens over the app.)
+        v.with("b16905646f5a49838e4831d1143fecdb") { on(it, 97, "58b4d6c218d4497eb39b9a96533fa278") { _, a -> a?.com(7, 1) } }
+        v.with("00fbe33b8c07517caa230ddd4b5f6fa0") { on(it, 133, "e24ff05a1db559d989f33c864268db4a") { _, a -> a?.com(4, 1); a?.com(6, 1) } }
         on(v, 52, "e45d98b1afef45be8baf6c7728867f73") { _, _ -> val f = v.number(54) != 0; screen { full = f } }
         on(c, 19, "b29c7e28fa7941a88e4465811c76dcb2") { _, a -> a ?: return@on; val down = a.number(3).let { it == 0 || it == 2 }; val key = a.number(4); if (key == 27 || key == 122) { a.com(8, 1); if (down) screen { WebStage.key?.invoke(key) } } }
         // (A frame the website doesn't give is only of interest when the list names the player's frame.)
@@ -108,7 +111,7 @@ class WinPane(private val ears: WebEvents) : WebPane {
 
     override fun ask(js: String, then: (String?) -> Unit) = WebThread.post { val v = view; if (!gone && v != null) { val t = Told("49511172cc674bca9923137112f4c4cc") { code, r -> val s = if (Pointer.nativeValue(code) == 0L) r?.getWideString(0) else null; screen { then(s) } }; v.com(29, WString(js), t.me); t.handed() } else if (!gone) screen { then(null) } }
     override fun mute(on: Boolean) { WebThread.post { muted = on; if (!gone) view8?.com(84, if (on) 1 else 0) } }
-    override fun clean(on: Boolean) { isClean = on; WebStage.apply(); WebThread.post { host?.let { Win.press(it, !on) } }; soon { if (!on) controller?.com(12, 0) }; if (on) WebStage.keysBack() }
+    override fun clean(on: Boolean, byItself: Boolean) { isClean = on; WebStage.apply(); WebThread.post { host?.let { Win.press(it, !on) } }; soon { if (!on && !byItself) controller?.com(12, 0) }; if (on) WebStage.keysBack() }
     override fun leaveFull(): Boolean = full.also { if (it) { full = false; ask("document.exitFullscreen()") } }
     override fun close() {
         if (gone) return; gone = true; WebStage.over(this)
@@ -163,7 +166,11 @@ object WebStage {
     @Composable
     fun place(): Modifier {
         val w = LocalOwnWindow.current ?: return Modifier; val a = remember(w) { Place(w) }
-        DisposableEffect(a) { places += a; apply(); onDispose { places -= a; atOnce() } }
+        DisposableEffect(a) {
+            // (A window that comes back says nothing about places that are as they were.)
+            val seen = object : java.awt.event.ComponentAdapter() { override fun componentShown(e: java.awt.event.ComponentEvent?) = apply(); override fun componentHidden(e: java.awt.event.ComponentEvent?) = apply() }
+            w.addComponentListener(seen); places += a; apply(); onDispose { w.removeComponentListener(seen); places -= a; atOnce() }
+        }
         return Modifier.onGloballyPositioned { c -> val p = c.positionInWindow(); a.x = p.x.roundToInt(); a.y = p.y.roundToInt(); a.w = c.size.width; a.h = c.size.height; a.clip = edges(c); a.there = true; apply() }
     }
     private fun edges(c: LayoutCoordinates): IntArray = c.boundsInWindow().let { intArrayOf(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt()) }
