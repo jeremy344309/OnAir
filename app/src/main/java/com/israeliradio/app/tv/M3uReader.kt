@@ -2,9 +2,15 @@ package com.israeliradio.app.tv
 
 import com.israeliradio.app.songinfo.hasHebrew
 import com.israeliradio.app.songinfo.normalizeName
+import com.israeliradio.app.web.WebPage
+import com.israeliradio.app.web.WebRules
 import java.security.MessageDigest
 
-/** Reads TV playlists (M3U with the usual tvg-… attributes). Pure text work: no network, nothing logged. */
+/**
+ * Reads TV playlists (M3U with the usual tvg-… attributes). Pure text work: no network, nothing logged.
+ * A channel that is a web page is marked: by the line "#ONAIR-WEB" above its address, by onair="web" (or type="web") in its
+ * #EXTINF line, or for a whole file by "#ONAIR-WEB:1" before the first channel (a single one of it is taken out by onair="tv").
+ */
 object M3uReader {
     private val ATTR = Regex("([A-Za-z][A-Za-z0-9_-]*)\\s*=\\s*\"([^\"]*)\"")
     private val BARE = Regex("([A-Za-z][A-Za-z0-9_-]*)=([^\\s\",]+)")
@@ -15,17 +21,18 @@ object M3uReader {
         var skipped = 0
         var name: String? = null; var attrs: Map<String, String> = emptyMap()
         var group: String? = null; var agent: String? = null; var referrer: String? = null
-        fun clear() { name = null; attrs = emptyMap(); group = null; agent = null; referrer = null }
+        var allWeb = false; var nextWeb = false; var web = false; var frame = ""; var alt = ""; val sites = LinkedHashSet<String>(); val bad = ArrayList<Int>(); var line = 0; var nameAt = 0
+        fun clear() { name = null; attrs = emptyMap(); group = null; agent = null; referrer = null; web = false; frame = ""; alt = "" }
         for (raw in text.removePrefix("\uFEFF").lineSequence()) {
-            val l = raw.trim().removePrefix("\uFEFF")
+            val l = raw.trim().removePrefix("\uFEFF"); line++
             when {
                 l.isEmpty() -> Unit
                 l.startsWith("#EXTM3U", true) -> attributes(l.drop(7)).let { a ->
                     for (k in listOf("url-tvg", "x-tvg-url", "tvg-url")) a[k]?.split(',')?.map { it.trim() }?.filter(::isWeb)?.let { guides += it }
                 }
                 l.startsWith("#EXTINF", true) -> {
-                    if (name != null) skipped++ // an entry without a link
-                    clear()
+                    if (name != null) { skipped++; bad += nameAt } // an entry without a link
+                    clear(); nameAt = line; web = nextWeb; nextWeb = false
                     val body = l.substringAfter(':', "")
                     val cut = nameStart(body)
                     attrs = attributes(if (cut >= 0) body.substring(0, cut) else body)
@@ -39,7 +46,16 @@ object M3uReader {
                         "http-referrer", "http-referer", "referrer", "referer" -> referrer = v
                     }
                 }
+                l.startsWith("#ONAIR-WEB", true) -> { val v = l.substring(10).trim(':', ' '); if (v == "1" && name == null && out.isEmpty()) allWeb = true else if (name != null) web = v != "0" else nextWeb = true }
+                l.startsWith("#ONAIR-ORIGIN:", true) -> if (sites.size < WebRules.MAX_SITES) WebRules.site(l.substringAfter(':'))?.let { sites += it }
+                l.startsWith("#ONAIR-FRAME:", true) -> frame = WebRules.path(l.substringAfter(':')).orEmpty()
+                l.startsWith("#ONAIR-ALT:", true) -> alt = WebRules.path(l.substringAfter(':')).orEmpty()
                 l.startsWith("#") -> Unit
+                isPage(attrs, web || nextWeb, allWeb) -> {
+                    val a = attrs; val url = WebRules.tidy(l)
+                    if (url == null) { skipped++; bad += line; clear(); nextWeb = false; continue }
+                    out += entry(a, name, out.size, url, group).copy(web = WebPage(frame, alt)); clear(); nextWeb = false
+                }
                 else -> {
                     // "link|User-Agent=…&Referer=…" as some players write it.
                     val url = l.substringBefore('|').trim()
@@ -47,24 +63,30 @@ object M3uReader {
                         val v = runCatching { java.net.URLDecoder.decode(p.substringAfter('=', ""), "UTF-8") }.getOrDefault("")
                         when (p.substringBefore('=').trim().lowercase()) { "user-agent" -> agent = v.ifEmpty { agent }; "referer", "referrer" -> referrer = v.ifEmpty { referrer } }
                     }
-                    if (!isWeb(url)) { skipped++; clear(); continue }
+                    if (!isWeb(url)) { skipped++; bad += line; clear(); continue }
                     val a = attrs
-                    out += RawChannel(
-                        name = name?.takeIf { it.isNotEmpty() } ?: a["tvg-id"]?.takeIf { it.isNotBlank() } ?: "TV ${out.size + 1}",
-                        url = url, guideId = a["tvg-id"]?.trim()?.ifEmpty { null },
-                        number = (a["tvg-chno"] ?: a["channel-number"] ?: a["ch-number"])?.trim()?.substringBefore('.')?.toIntOrNull()?.takeIf { it in 0..99_999 },
-                        logo = a["tvg-logo"]?.trim()?.takeIf(::isWeb), group = (a["group-title"]?.trim()?.ifEmpty { null } ?: group)?.substringBefore(';'),
-                        userAgent = agent ?: a["user-agent"] ?: a["http-user-agent"], referrer = referrer ?: a["referrer"] ?: a["http-referrer"],
-                        country = a["tvg-country"]?.trim()?.ifEmpty { null }, language = a["tvg-language"]?.trim()?.ifEmpty { null },
-                        quality = QUALITY.firstNotNullOfOrNull { TvQuality.read(a[it]) },
-                    )
+                    out += entry(a, name, out.size, url, group).copy(userAgent = agent ?: a["user-agent"] ?: a["http-user-agent"], referrer = referrer ?: a["referrer"] ?: a["http-referrer"])
                     clear()
                 }
             }
         }
-        if (name != null) skipped++ // the last entry had no link
-        return RawList(out, guides.toList(), skipped)
+        if (name != null) { skipped++; bad += nameAt } // the last entry had no link
+        val more = sites.toList()
+        return RawList(if (more.isEmpty()) out else out.map { c -> if (c.web == null) c else c.copy(web = c.web.copy(sites = more)) }, guides.toList(), skipped, bad)
     }
+
+    /** What an entry says about itself. */
+    private fun entry(a: Map<String, String>, name: String?, n: Int, url: String, group: String?) = RawChannel(
+        name = name?.takeIf { it.isNotEmpty() } ?: a["tvg-id"]?.takeIf { it.isNotBlank() } ?: "TV ${n + 1}",
+        url = url, guideId = a["tvg-id"]?.trim()?.ifEmpty { null },
+        number = (a["tvg-chno"] ?: a["channel-number"] ?: a["ch-number"])?.trim()?.substringBefore('.')?.toIntOrNull()?.takeIf { it in 0..99_999 },
+        logo = a["tvg-logo"]?.trim()?.takeIf(::isWeb), group = (a["group-title"]?.trim()?.ifEmpty { null } ?: group)?.substringBefore(';'),
+        country = a["tvg-country"]?.trim()?.ifEmpty { null }, language = a["tvg-language"]?.trim()?.ifEmpty { null },
+        quality = QUALITY.firstNotNullOfOrNull { TvQuality.read(a[it]) },
+    )
+
+    /** Whether the entry is a web page: its own word counts most, then the line above it, then the file's. */
+    private fun isPage(a: Map<String, String>, marked: Boolean, all: Boolean): Boolean = when ((a["onair"] ?: a["type"])?.trim()?.lowercase()) { "web" -> true; "tv", "stream" -> false; else -> marked || all }
 
     private val QUALITY = listOf("x-quality", "tvg-quality", "quality", "resolution", "tvg-resolution")
 
@@ -107,7 +129,7 @@ object M3uReader {
             onId(id, e)
             return id
         }
-        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special, e.quality ?: if (TvPlaces.isBackupGroup(e.group)) TvQuality.inName(e.name) else null)
+        fun source(e: RawChannel, name: String?, special: Boolean) = TvSource(e.url, name, e.userAgent, e.referrer, special, e.quality ?: if (TvPlaces.isBackupGroup(e.group)) TvQuality.inName(e.name) else null, e.web)
         val (spare, main) = entries.partition { TvPlaces.isBackupGroup(it.group) }
         val channels = main.map { e -> TvChannel(idOf(e), e.number, e.name, e.guideId, e.logo, e.group.orEmpty(), listOf(source(e, null, false))) }.toMutableList()
         val byGuide = HashMap<String, Int>(); val byName = HashMap<String, Int>()

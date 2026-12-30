@@ -1708,7 +1708,7 @@
     <string name="web_video_error">אי אפשר היה לנגן את הווידאו שבדף.</string>
     <string name="web_stopped">הווידאו נעצר. אולי הוא הסתיים, או שהדף מחכה ללחיצה על כפתור ההפעלה שלו.</string>
     <string name="web_no_video">לא נמצא וידאו בדף הזה.</string>
-    <string name="list_is_web">זו רשימה של דפי אינטרנט. אפשר להוסיף אותה רק מקובץ, בערוצי האינטרנט.</string>
+    <string name="list_not_shared">הקובץ הזה לא משותף עם כולם. ב-Google Drive או ב-Dropbox: שיתוף, \"כל מי שיש לו את הקישור\", ולהעתיק שוב את הקישור. (ב-OneDrive לרוב אין קישור ישיר לקובץ: אפשר להשתמש בשירות אחר, או ב\"מקובץ\".)</string>
     <plurals name="web_found">
         <item quantity="one">נמצא דף אחד</item>
         <item quantity="two">נמצאו שני דפים</item>

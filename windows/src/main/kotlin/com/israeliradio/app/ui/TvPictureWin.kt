@@ -46,6 +46,8 @@ fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
     val me = androidx.compose.runtime.remember { "tv" + ids.incrementAndGet() }
     DisposableEffect(Unit) { tv.surfaceShown(true); onDispose { tv.surfaceShown(false); tv.seen(me, 0) } }
     val awake = st.wantsToPlay && !st.soundOnly && !st.gaveUp; DisposableEffect(awake) { Windows.awake(me, awake, screen = true); onDispose { Windows.awake(me, false, screen = true) } }
+    // A channel that is a web page stands in a small window of its own, exactly in this place.
+    if (st.web != null) { Box(modifier.background(Color.Black)) { if (st.web?.step != com.israeliradio.app.web.WebShow.Step.FAILED) Box(Modifier.fillMaxSize().then(com.israeliradio.app.web.WebStage.place())); WebCover(st) }; return }
     Box(modifier.background(Color.Black).clipToBounds().onSizeChanged { tv.seen(me, it.height) }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val i = tv.frame.value?.image ?: return@Canvas; if (i.isClosed) return@Canvas; val w = this.size.width; val h = this.size.height; val iw = i.width.toFloat(); val ih = i.height.toFloat()

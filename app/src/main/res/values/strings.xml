@@ -1672,7 +1672,7 @@
     <string name="web_video_error">The page\'s video couldn\'t be played.</string>
     <string name="web_stopped">The video stopped. It may have ended, or the page needs a press on its own Play button.</string>
     <string name="web_no_video">No video was found on this page.</string>
-    <string name="list_is_web">This is a list of web pages. It can only be added from a file, under Web channels.</string>
+    <string name="list_not_shared">This file isn\'t shared with everyone. In Google Drive or Dropbox open Share, choose \"Anyone with the link\", and copy the link again. (OneDrive often gives no direct link to a file: then use another service, or \"From a file\".)</string>
     <plurals name="web_found">
         <item quantity="one">%d web page found</item>
         <item quantity="other">%d web pages found</item>

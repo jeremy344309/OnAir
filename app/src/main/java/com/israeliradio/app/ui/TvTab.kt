@@ -98,7 +98,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var filtering by rememberSaveable { mutableStateOf(false) }
     var onNow by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying() && c.stopWeb == null && !c.tvTest.state.value.running) { tv.play(last); watching = true } }
+    LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running) { tv.play(last); watching = true } }
     if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.
@@ -194,7 +194,6 @@ private fun TvHome(onNow: () -> Unit, onPlace: (String) -> Unit, onFilter: () ->
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "keep") { KeepLists() }
         item(key = "now") { FindRow(R.string.tvnow_title, stringResource(R.string.tvnow_desc), onClick = onNow) }
-        item(key = "web") { WebEntry() }
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
             Column {
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 10.dp))

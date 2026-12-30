@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.israeliradio.app.ui.overPicture
 import com.israeliradio.app.R
 import com.israeliradio.app.RadioApp
 import com.israeliradio.app.ui.PlayerViewModel
@@ -60,9 +61,9 @@ fun MiniWindow(a: RadioApp, vm: PlayerViewModel, icon: Painter, onBack: () -> Un
             WindowDraggableArea(Modifier.fillMaxSize()) { Surface(Modifier.fillMaxSize().hoverable(over), color = if (picture) Color.Black else c.surfaceContainer) {
                 if (picture) Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
                     if (here || !st.wantsToPlay) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent, Color.Black.copy(alpha = .65f))))) {
-                        Text(st.channel?.displayName(com.israeliradio.app.ui.isHebrew()).orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White, style = MaterialTheme.typography.titleSmall)
-                        Row(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Tool(R.drawable.ic_fullscreen, stringResource(R.string.back_to_app), tint = Color.White, onClick = onBack); Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White) { tv.stop(); onBack() } }
-                        Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tool(R.drawable.ic_skip_previous, stringResource(R.string.previous_channel), tint = Color.White) { tv.zap(-1) }; Tool(if (st.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (st.wantsToPlay) R.string.pause else R.string.play), size = 44.dp, tint = Color.White) { tv.togglePlay() }; Tool(R.drawable.ic_skip_next, stringResource(R.string.next_channel), tint = Color.White) { tv.zap(1) } }
+                        Text(st.channel?.displayName(com.israeliradio.app.ui.isHebrew()).orEmpty(), Modifier.align(Alignment.TopStart).padding(6.dp).overPicture().padding(6.dp), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.align(Alignment.TopEnd).padding(6.dp).overPicture()) { Tool(R.drawable.ic_fullscreen, stringResource(R.string.back_to_app), tint = Color.White, onClick = onBack); Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White) { tv.stop(); onBack() } }
+                        Row(Modifier.align(Alignment.BottomCenter).padding(8.dp).overPicture(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tool(R.drawable.ic_skip_previous, stringResource(R.string.previous_channel), tint = Color.White) { tv.zap(-1) }; Tool(if (st.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (st.wantsToPlay) R.string.pause else R.string.play), size = 44.dp, tint = Color.White) { tv.togglePlay() }; Tool(R.drawable.ic_skip_next, stringResource(R.string.next_channel), tint = Color.White) { tv.zap(1) } }
                     }
                 } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SongArt(now?.takeIf { it.stationId == p.station?.id }?.song, p.station, 88.dp, corner = 12.dp)

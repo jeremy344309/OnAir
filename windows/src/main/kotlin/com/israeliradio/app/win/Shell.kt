@@ -75,6 +75,7 @@ import com.israeliradio.app.ui.TvPicture
 import com.israeliradio.app.ui.TvSettingsScreen
 import com.israeliradio.app.ui.TvTab
 import com.israeliradio.app.ui.UndoBar
+import com.israeliradio.app.ui.overPicture
 import com.israeliradio.app.ui.rememberTvNav
 
 /** The places in the bar at the side. */
@@ -189,7 +190,7 @@ private fun SideItem(p: Place, on: Boolean, wide: Boolean, go: () -> Unit) {
 /** The name of a button, a moment after the mouse came to rest on it. */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = { Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelMedium) } }, delayMillis = 450, content = content)
+fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = { Surface(Modifier.overPicture(), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelMedium) } }, delayMillis = 450, content = content)
 
 /** The channel's picture in the corner while you are elsewhere in the app. */
 @Composable
@@ -197,7 +198,7 @@ private fun SmallPicture(modifier: Modifier, st: com.israeliradio.app.tv.TvState
     val tv = LocalContext.current.container.tv
     Surface(modifier.width(320.dp).height(180.dp), shape = RoundedCornerShape(16.dp), shadowElevation = 14.dp, color = Color.Black) {
         Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen)); com.israeliradio.app.ui.TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
-            Row(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White, back = Color.Black.copy(alpha = .55f), onClick = onClose) } }
+            Row(Modifier.align(Alignment.TopEnd).padding(6.dp).overPicture()) { Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White, back = Color.Black.copy(alpha = .55f), onClick = onClose) } }
     }
 }
 
@@ -206,5 +207,5 @@ private fun SmallPicture(modifier: Modifier, st: com.israeliradio.app.tv.TvState
 private fun Notes(modifier: Modifier) {
     var text by remember { mutableStateOf<String?>(null) }; var last by remember { mutableStateOf("") }; var n by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { android.widget.Toast.shower = java.util.function.Consumer { text = it; last = it; n++ } }; LaunchedEffect(n) { if (text != null) { kotlinx.coroutines.delay(4_000); text = null } }
-    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) { Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp) { Text(last, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium) } }
+    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) { Surface(Modifier.overPicture(), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp) { Text(last, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium) } }
 }

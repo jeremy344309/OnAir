@@ -33,6 +33,8 @@ data class TvState(
     val videoHeight: Int = 0,
     /** The links that had their turn since you opened the channel. */
     val tried: Set<Int> = emptySet(),
+    /** The channel is a web page: what its player says. Null: an ordinary broadcast. */
+    val web: com.israeliradio.app.web.WebShow? = null,
 ) {
     /** Nothing more is tried by itself: nothing helped, or the channel refused. */
     val gaveUp: Boolean get() = step == Step.GIVE_UP || refused
@@ -58,6 +60,8 @@ data class TvStreamInfo(
     val skipped: Int? = null, val pauses: Int = 0,
     val source: Int = 1, val sources: Int = 1, val host: String? = null,
     val health: Health = Health.STEADY, val reason: Reason? = null,
+    /** The picture comes from a web page: most of the rest isn't known then. */
+    val web: Boolean = false,
 ) {
     /** STOPPED: nothing is loading, so nothing else here is live. */
     enum class Health { STEADY, CATCHING_UP, WEAK, STOPPED }

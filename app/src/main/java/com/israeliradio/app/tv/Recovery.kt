@@ -112,9 +112,9 @@ class FreezeGuard(private val limitMs: Long = 8_000) {
     }
 }
 
-/** The order in which a channel's links are tried by themselves: [first], then the ordinary ones, special versions last. [dead]: links that didn't answer in the last check, tried after those that may. */
-fun fallbackOrder(sources: List<TvSource>, first: Int, dead: (Int) -> Boolean = { false }): List<Int> {
+/** The order in which a channel's links are tried by themselves: [first], then the ordinary ones, special versions last. [dead]: links that didn't answer in the last check, tried after those that may. The better picture first ([height]). */
+fun fallbackOrder(sources: List<TvSource>, first: Int, height: (Int) -> Int? = { sources[it].quality }, dead: (Int) -> Boolean = { false }): List<Int> {
     if (sources.isEmpty()) return emptyList()
     val f = first.coerceIn(0, sources.lastIndex)
-    return listOf(f) + sources.indices.filter { it != f }.sortedWith(compareBy({ sources[it].special }, { dead(it) }))
+    return listOf(f) + sources.indices.filter { it != f }.sortedWith(compareBy({ sources[it].special }, { dead(it) }, { -LinkBook.worth(sources[it], height(it)) }))
 }

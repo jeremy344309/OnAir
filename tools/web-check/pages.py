@@ -12,9 +12,9 @@ MAIN = '<video id=main muted loop playsinline autoplay style="width:90vw;height:
 EXTRA = '<video id=extra muted loop playsinline autoplay style="position:fixed;bottom:0;left:0;width:25vw;height:18vh" src="/film.webm"></video>'
 SAY = "window.__oaWeb()"
 
-def run(b, name, pages, sites, test, frame="", size=(412, 915)):
+def run(b, name, pages, sites, test, frame="", size=(412, 915), any=False):
     ctx = b.new_context(viewport=dict(width=size[0], height=size[1]), service_workers="block")
-    ctx.add_init_script(JS.replace("__OA_CONFIG__", json.dumps(dict(sites=sites, frame=frame))))
+    ctx.add_init_script(JS.replace("__OA_CONFIG__", json.dumps(dict(sites=sites, frame=frame, any=any))))
     asked = []
     def answer(r):
         u = r.request.url; asked.append(u)
@@ -76,5 +76,19 @@ with sync_playwright() as pw:
     run(b, "what a frame says is checked", {APP + "/show": inner, VIEW + "/room/": liar}, [APP, VIEW], lies, frame="/room")
     def stranger(p, _): until(p, SAY + ".phase==='playing'"); p.wait_for_timeout(900); assert p.evaluate("main.muted")
     run(b, "a website that isn't allowed gives no orders", {APP + "/show": HEAD + MAIN + f'<iframe src="{FAR}/x"></iframe>', FAR + "/x": liar}, [APP], stranger)
+
+    # As the app does it: the channels are the owner's own choice, so their players may come from anywhere.
+    run(b, "any website: a player two frames deep plays, late video and all", deep, [APP], three, any=True)
+    def second(p, _):
+        until(p, SAY + ".open"); p.evaluate("window.__oaWeb('open')"); until(p, SAY + ".phase==='playing'"); f = p.frame(url=VIEW + "/b"); full(p, "iframe >> nth=1", 412, 915); full(f, "#main", 412, 915)
+        p.evaluate("window.__oaWeb('sound')"); f.wait_for_function("!main.muted"); assert p.frame(url=VIEW + "/a").evaluate("document.querySelector('video')===null")
+        p.evaluate("window.__oaWeb('volume:0.25')"); f.wait_for_function("main.volume===0.25"); p.evaluate("window.__oaWeb('mute')"); f.wait_for_function("main.muted"); p.evaluate("window.__oaWeb('sound')"); f.wait_for_function("!main.muted && main.volume===0.25")
+        p.wait_for_timeout(5200); assert p.evaluate(SAY)["phase"] == "playing"; full(p, "iframe >> nth=1", 412, 915)
+    run(b, "any website: of two frames the one with a video is taken; its volume", {APP + "/show": HEAD + f'<iframe allowfullscreen src="{VIEW}/a"></iframe><iframe allowfullscreen src="{VIEW}/b"></iframe>', VIEW + "/b": HEAD + MAIN}, [APP], second, any=True)
+    def advert(p, _): until(p, SAY + ".phase==='playing'"); s = p.evaluate(SAY); assert s["depth"] == 0, s; full(p, "#main", 412, 915); p.wait_for_timeout(2500); assert p.evaluate(SAY)["depth"] == 0
+    run(b, "any website: an advertisement with a video isn't the channel", {APP + "/show": HEAD + MAIN + f'<iframe id=ad-1 allowfullscreen src="{FAR}/banner"></iframe>', FAR + "/banner": HEAD + MAIN}, [APP], advert, any=True)
+    written = HEAD + "<iframe id=own allowfullscreen></iframe><script>own.srcdoc=" + json.dumps(HEAD + MAIN).replace("</", "<\\/") + "</script>"
+    def inside(p, _): until(p, SAY + ".open"); p.evaluate("window.__oaWeb('open')"); until(p, SAY + ".phase==='playing'"); p.evaluate("window.__oaWeb('sound')"); until(p, "!" + SAY + ".muted"); full(p, "#own", 412, 915)
+    run(b, "any website: a player the page writes itself", {APP + "/show": written}, [APP], inside, any=True)
     b.close()
 print("all ok")

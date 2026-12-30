@@ -49,6 +49,12 @@ fun TvPicture(modifier: Modifier = Modifier, forceFit: Boolean = false) {
     val view = LocalView.current
     val awake = st.wantsToPlay && !st.soundOnly && !st.gaveUp
     DisposableEffect(awake) { view.keepScreenOn = awake; onDispose { view.keepScreenOn = false } }
+    // A channel that is a web page: its page takes the place of the player's picture. One page, which moves along from place to place.
+    if (st.web != null) { val pane by tv.web.player.pane.collectAsStateWithLifecycle(); val act = LocalContext.current.activity()
+        Box(modifier.background(Color.Black)) { (pane as? com.israeliradio.app.web.AndroidPane)?.let { p -> androidx.compose.runtime.key(p) {
+            AndroidView({ c -> android.widget.FrameLayout(c).also { it.setBackgroundColor(android.graphics.Color.BLACK) } }, Modifier.fillMaxSize(), update = { f -> if (p.screen.parent !== f) { (p.screen.parent as? ViewGroup)?.removeView(p.screen); p.showIn(act); f.addView(p.screen, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) } }, onRelease = { f -> f.removeAllViews() })
+        } }; WebCover(st) }
+        return }
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx: Context ->

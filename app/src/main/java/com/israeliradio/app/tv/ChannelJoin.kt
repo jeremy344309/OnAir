@@ -1,9 +1,11 @@
 package com.israeliradio.app.tv
 
+import com.israeliradio.app.songinfo.hasHebrew
 import com.israeliradio.app.songinfo.normalizeName
 
 /**
- * One channel that is in several of your lists is shown once. The lists themselves stay as they are:
+ * One channel that is in several of your lists, or several times in one of them, is shown once, with every
+ * link it has as a backup. The lists themselves stay as they are:
  * this says which of their entries belong together, what the one shown looks like, and how your
  * choices, which may be stored under any of the entries, read and are written.
  */
@@ -12,7 +14,7 @@ class Joined(
     val of: List<TvList>,
     /** The channels, each once, in the lists' order. Your own corrections aren't in them yet. */
     val channels: List<TvChannel>,
-    /** The ids of every channel that is in more than one list: the shown one first. */
+    /** The ids of every channel that is there more than once: the shown one first. */
     private val groups: Map<String, List<String>>,
 ) {
     /** A copy's id → the id it is shown under. (Channels that are only once aren't in it.) */
@@ -22,9 +24,12 @@ class Joined(
     fun shown(id: String): String = to[id] ?: id
     /** Every id that means the same channel, the shown one first. */
     fun copies(id: String): List<String> = shown(id).let { groups[it] ?: listOf(it) }
-    /** Shown ids of the channels that are in more than one list. */
+    /** Shown ids of the channels that are there more than once (in several lists, or several times in one). */
     val doubles: Set<String> get() = groups.keys
     override fun toString() = "Joined(${channels.size}, ${groups.size} in several)"
+
+    /** An entry's id → the place of its list. */
+    private fun where(): Map<String, Int> = HashMap<String, Int>().apply { of.forEachIndexed { i, l -> l.channels.forEach { putIfAbsent(it.id, i) } } }
 
     private fun List<String>.once() = if (to.isEmpty()) this else map(::shown).distinct()
     /** Marks that only count when every copy has them. */
@@ -102,41 +107,98 @@ class Joined(
             w.dropLastWhile { it in QUALITY }.ifEmpty { w }.joinToString(" ")
         }.filter { it.isNotEmpty() }.joinToString("|")
 
-        private class Entry(val c: TvChannel, val list: Int, /** the country you gave this very entry */ val own: String?) {
+        private const val PICTURE = "sd|hd|fhd|uhd|4k|8k|full ?hd|ultra ?hd|2160p?|1080[pi]|720p|576[pi]|480[pi]|360p|hevc|h\\.?26[45]|x26[45]|avc|[2-6]0 ?fps"
+        // ("Link TV" is a channel; "News 5 link 2" and "News 5 (alt)" are a second way to News 5.)
+        private const val SPARE = "back-?up|spare|גיבוי"
+        private const val SOURCE = "mirror|alt|alternative|source|server|link|feed|מקור|שרת"
+        private val IN_BRACKETS = Regex("(?i)[(\\[]\\s*(?:(?:$PICTURE|(?:$SPARE|$SOURCE)\\s*#?\\d*)[\\s,/]*)+[)\\]]")
+        private val AT_THE_END = Regex("(?i)(?<=[\\p{L}\\p{N})+])[\\s\\-–_.:,]+(?:$PICTURE|(?:$SPARE)(?:\\s*#?\\d+)?|(?:$SOURCE)\\s*#?\\d+)$")
+        /** A name without what it says at its end about the picture or that it is a spare. Never empty when the name isn't. */
+        private fun stem(side: String): String {
+            var t = side.replace(IN_BRACKETS, " ").trim(); if (t.none { it.isLetterOrDigit() }) return side.trim()
+            while (true) { val n = t.replace(AT_THE_END, "").trim(); if (n == t || n.none { it.isLetterOrDigit() }) return t; t = n }
+        }
+        /** "US| Harbor" and "English | עברית" are written the same way: a country or a word about the picture beside the name isn't a name. */
+        private fun sides(name: String): List<String> { val l = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }; return if (l.size < 2) l else l.filter { x -> TvPlaces.code(x) == null && !Regex("(?i)$PICTURE").matches(x) }.ifEmpty { l } }
+        /** What a channel is called, to compare by: each side of "English | עברית", else the whole name. */
+        internal fun core(name: String): Set<String> {
+            val l = sides(name).map { plain(stem(it)) }.filter { it.isNotEmpty() }; if (l.isEmpty()) return emptySet()
+            return if (l.any(::hasHebrew) && l.any { !hasHebrew(it) }) l.toSet() else setOf(l.joinToString(" "))
+        }
+        /** The name as it is shown when several entries are one channel. */
+        internal fun shortName(name: String): String = name.split('|').joinToString(" | ") { stem(it).ifEmpty { it.trim() } }
+        /** A guide id without what it says about the picture ("news5hd.il", "News5.il@HD" → "news5.il"). */
+        private fun coreId(id: String?): String? = id?.trim()?.lowercase()?.substringBefore('@')?.ifEmpty { null }?.let { x -> val dot = x.lastIndexOf('.').takeIf { it > 0 } ?: x.length
+            x.substring(0, dot).replace(Regex("[^\\p{L}\\p{N}+]"), "").let { n -> n.replace(Regex("(uhd|fhd|hd|sd|4k)$"), "").ifEmpty { n } } + x.substring(dot) }
+        private fun digits(s: String) = s.filter { it.isDigit() || it == '+' }
+
+        /**
+         * Entries of one list that are surely the same channel: the same name but for words about the picture or a
+         * number of the source, and nothing that says otherwise (another country, another guide channel, another language).
+         * Also the same guide channel when one entry has its name in Hebrew letters and the other in Latin ones.
+         * @return for each entry the place of the first entry of its channel
+         */
+        internal fun repeats(l: List<TvChannel>, own: (TvChannel) -> String? = { null }): IntArray {
+            val first = IntArray(l.size) { it }; val byName = HashMap<String, ArrayList<Int>>(); val byGuide = HashMap<String, ArrayList<Int>>()
+            // What each channel's entries have said so far.
+            class Known(var country: String?, var own: String?, var id: String?, var language: String?)
+            val known = arrayOfNulls<Known>(l.size); val ids = l.map { coreId(it.guideId) }; val shared = ids.filterNotNull().groupingBy { it }.eachCount()
+            for ((i, c) in l.withIndex()) {
+                val spare = c.backupOf != null || TvPlaces.isBackupGroup(c.group); val names = core(c.name); val mine = own(c); val lang = c.languages.firstOrNull()
+                fun agrees(k: Known) = (k.country == null || c.country == null || k.country == c.country) && (k.own == null || mine == null || k.own == mine) && (k.language == null || lang == null || k.language == lang || k.id != null && k.id == ids[i])
+                var at = -1
+                if (!spare) {
+                    at = names.firstNotNullOfOrNull { n -> byName[n]?.firstOrNull { j -> val k = known[j]!!; agrees(k) && (k.id == null || ids[i] == null || k.id == ids[i]) } } ?: -1
+                    // (An id that many entries have is only carelessly filled in: it says nothing.)
+                    if (at < 0) ids[i]?.takeIf { (shared[it] ?: 0) <= 6 }?.let { id -> at = byGuide[id]?.firstOrNull { j -> agrees(known[j]!!) && hasHebrew(l[j].name) != hasHebrew(c.name) && digits(core(l[j].name).firstOrNull().orEmpty()) == digits(names.firstOrNull().orEmpty()) } ?: -1 }
+                }
+                if (at < 0) { if (!spare) { known[i] = Known(c.country, mine, ids[i], lang); names.forEach { byName.getOrPut(it) { ArrayList(1) } += i }; ids[i]?.let { byGuide.getOrPut(it) { ArrayList(1) } += i } } }
+                else { first[i] = at; val k = known[at]!!; if (k.country == null) k.country = c.country; if (k.own == null) k.own = mine; if (k.id == null) k.id = ids[i]; if (k.language == null) k.language = lang; names.forEach { n -> byName.getOrPut(n) { ArrayList(1) }.let { if (at !in it) it += at } } }
+            }
+            return first
+        }
+
+        /** An entry of a list, or several of the same list that are one channel ([more]). */
+        private class Entry(val c: TvChannel, val list: Int, /** the country you gave this very entry */ val own: String?, val more: List<TvChannel> = emptyList()) {
             val name = plain(c.name)
             private val kind = if (c.backupOf != null || TvPlaces.isBackupGroup(c.group)) "b|" else "m|"
             private val guide = c.guideId?.trim()?.lowercase()?.ifEmpty { null }
             /** From the surest to the least sure; null: can't be told by this. */
-            val keys: Array<String?> = if (name.isEmpty()) arrayOfNulls(5) else arrayOf(
+            val keys: Array<String?> = if (name.isEmpty()) arrayOfNulls(6) else arrayOf(
                 if (guide != null && c.number != null) "$kind$name|$guide|${c.number}" else null,
                 if (guide != null) "$kind$name|$guide" else null,
                 if (c.number != null) "$kind$name|#${c.number}" else null,
                 kind + name,
                 if (guide != null) "$kind${withoutQuality(c.name)}|$guide" else null,
+                "$kind~${core(c.name).joinToString("|")}",
             )
         }
         private class Group(first: Entry) {
             val all = arrayListOf(first)
             var country: String? = first.c.country; var own: String? = first.own
+            val entries: List<TvChannel> get() = all.flatMap { listOf(it.c) + it.more }
             fun fits(e: Entry) = (country == null || e.c.country == null || country == e.c.country) && (own == null || e.own == null || own == e.own)
             fun add(e: Entry) { all += e; if (country == null) country = e.c.country; if (own == null) own = e.own }
         }
 
         /**
-         * Joins entries of different lists that are surely the same channel: the same name (or the
-         * same guide channel with a name that differs only in a quality word) and no two different
-         * countries. At most one entry of each list goes into a channel; where two would do, none does.
+         * Joins entries that are surely the same channel. First inside each list ([repeats]); then across the lists: the same
+         * name (or the same guide channel with a name that differs only in a quality word) and no two different
+         * countries. At most one channel of each list goes into another list's; where two would do, none does.
          * @param choices to keep apart two entries that you gave different countries yourself
          */
         fun of(lists: List<TvList>, choices: Map<String, ChannelMemory> = emptyMap()): Joined {
-            if (lists.size < 2) return Joined(lists, lists.flatMap { it.channels }.distinctBy { it.id }, emptyMap())
             val groups = ArrayList<Group>(); val seen = HashSet<String>()
             for ((n, list) in lists.withIndex()) {
-                val mine = list.channels.filter { seen.add(it.id) }.map { Entry(it, n, choices[it.id]?.country?.ifEmpty { null }) }
+                val every = list.channels.filter { seen.add(it.id) }
+                fun own(c: TvChannel) = choices[c.id]?.country?.ifEmpty { null }
+                val same = repeats(every, ::own)
+                val more = HashMap<Int, ArrayList<TvChannel>>(); for (i in same.indices) if (same[i] != i) more.getOrPut(same[i]) { ArrayList(1) } += every[i]
+                val mine = every.indices.filter { same[it] == it }.map { i -> val l = more[i].orEmpty(); Entry(if (l.isEmpty()) every[i] else every[i].let { c -> c.copy(country = c.country ?: l.firstNotNullOfOrNull { it.country }) }, n, own(every[i]) ?: l.firstNotNullOfOrNull(::own), l) }
                 val home = arrayOfNulls<Group>(mine.size)
                 if (n > 0) {
                     val taken = HashSet<Group>()
-                    for (level in 0..4) {
+                    for (level in 0..5) {
                         val open = HashMap<String, ArrayList<Group>>()
                         for (g in groups) if (g !in taken) for (k in g.all.mapNotNullTo(LinkedHashSet()) { it.keys[level] }) open.getOrPut(k) { ArrayList(1) } += g
                         val asks = HashMap<String, ArrayList<Entry>>()
@@ -153,21 +215,23 @@ class Joined(
                 for (i in mine.indices) { val g = home[i]; if (g == null) groups += Group(mine[i]) else g.add(mine[i]) }
             }
             val several = LinkedHashMap<String, List<String>>()
-            for (g in groups) if (g.all.size > 1) several[g.all[0].c.id] = g.all.map { it.c.id }
+            for (g in groups) if (g.entries.size > 1) several[g.all[0].c.id] = g.entries.map { it.id }
             if (several.isEmpty()) return Joined(lists, groups.map { it.all[0].c }, emptyMap())
             val to = HashMap<String, String>(); for ((s, l) in several) for (id in l) to[id] = s
             return Joined(lists, groups.map { g ->
-                val c = if (g.all.size == 1) g.all[0].c else one(g.all.sortedByDescending { it.list }.sortedByDescending { lists[it.list].updatedAt }.map { it.c }, g.all[0].c.id)
+                val c = if (g.entries.size == 1) g.all[0].c else one(g.all.sortedByDescending { it.list }.sortedByDescending { lists[it.list].updatedAt }.flatMap { listOf(it.c) + it.more }, g.all[0].c.id, g.all.any { it.more.isNotEmpty() })
                 if (c.backupOf != null && c.backupOf in to) c.copy(backupOf = to[c.backupOf]) else c
             }, several)
         }
 
         /** One channel out of its copies, the newest list's first: that one speaks, the others fill gaps and add their links. */
-        private fun one(l: List<TvChannel>, id: String): TvChannel {
-            fun <T> first(f: (TvChannel) -> T?): T? = l.firstNotNullOfOrNull(f)
+        private fun one(all: List<TvChannel>, id: String, repeated: Boolean): TvChannel {
+            fun <T> first(f: (TvChannel) -> T?): T? = all.firstNotNullOfOrNull(f)
+            // (Each link keeps what its own entry said about the picture: "News 5 HD" and "News 5 SD" are one channel then.)
+            val l = if (!repeated) all else all.map { c -> val q = TvQuality.inName(c.name); if (q == null) c else c.copy(sources = c.sources.map { s -> if (s.quality != null) s else s.copy(quality = q) }) }
             val logo = first { it.logo }; val placed = l.firstOrNull { it.category != null }
             return l[0].copy(
-                id = id, number = first { it.number }, guideId = first { it.guideId }, logo = logo,
+                id = id, name = if (repeated) (l.firstOrNull { '|' in it.name } ?: l[0]).name.let(::shortName) else l[0].name, number = first { it.number }, guideId = first { it.guideId }, logo = logo,
                 logo2 = first { it.logo2 } ?: l.mapNotNull { it.logo }.firstOrNull { it != logo },
                 country = first { it.country }, category = placed?.category, sub = placed?.sub, languages = l.firstOrNull { it.languages.isNotEmpty() }?.languages.orEmpty(),
                 sources = l.flatMap { it.sources }.groupBy { it.url }.values.map { s -> if (s.size == 1 || s[0].quality != null) s[0] else s[0].copy(quality = s.firstNotNullOfOrNull { it.quality }) }.sortedBy { it.special }, backupOf = first { it.backupOf },
@@ -216,7 +280,9 @@ class Joined(
         }
 
         /** The channels that are in more than one list (backups aside), by their shown ids. */
-        fun doublesIn(j: Joined): List<String> = j.doubles.let { d -> if (d.isEmpty()) emptyList() else j.channels.filter { it.id in d && it.backupOf == null && !TvPlaces.isBackupGroup(it.group) }.map { it.id } }
+        fun doublesIn(j: Joined): List<String> = j.doubles.let { d -> if (d.isEmpty()) emptyList() else j.where().let { w -> j.channels.filter { it.id in d && it.backupOf == null && !TvPlaces.isBackupGroup(it.group) && j.copies(it.id).mapNotNullTo(HashSet()) { x -> w[x] }.size > 1 }.map { it.id } } }
+        /** The channels that one list has several times, by their shown ids. */
+        fun repeatedIn(j: Joined): List<String> = j.doubles.let { d -> if (d.isEmpty()) emptyList() else j.where().let { w -> j.channels.filter { it.id in d }.map { it.id }.filter { id -> j.copies(id).groupBy { x -> w[x] }.any { it.value.size > 1 } } } }
 
         /** Lists that hold nothing the newest one doesn't have: they can go without losing a channel. */
         fun olderLists(j: Joined): List<TvList> {

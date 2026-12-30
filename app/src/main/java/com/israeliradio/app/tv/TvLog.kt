@@ -21,11 +21,13 @@ object TvLog {
     )
 
     /** A channel as the log names it: its first name and its number. Anything like an address is cut out of it. */
-    fun name(c: TvChannel?): String = if (c == null) "-" else c.names.first().replace(Regex("\\S*(://|www\\.|@)\\S*"), "…").replace('|', '/').take(40) + (c.number?.let { " ($it)" } ?: "")
+    fun name(c: TvChannel?): String = if (c == null) "-" else if (c.isWeb) "a web channel" else c.names.first().replace(Regex("\\S*(://|www\\.|@)\\S*"), "…").replace('|', '/').take(40) + (c.number?.let { " ($it)" } ?: "")
 
     fun place(c: TvChannel): String = (c.country ?: "no country") + "/" + (c.category?.take(30) ?: "no category") + (if (c.languages.isEmpty()) "" else "/" + c.languages.joinToString("+"))
 
-    fun opened(c: TvChannel, source: Int): String = "open: ${name(c)}, ${place(c)}, link ${source + 1} of ${c.sources.size} (${c.sources.getOrNull(source)?.url?.let(TvGuide::hostOf) ?: "?"})"
+    fun opened(c: TvChannel, source: Int): String = "open: ${name(c)}, ${place(c)}, link ${source + 1} of ${c.sources.size} (${c.sources.getOrNull(source)?.let(::site) ?: "?"})"
+    /** The website of a link; of a web page never. */
+    fun site(s: TvSource): String = if (s.web != null) "a web page" else TvGuide.hostOf(s.url)
 
     fun rate(bits: Number?): String? = bits?.toLong()?.takeIf { it > 0 }?.let { if (it >= 1_000_000) String.format(Locale.US, "%.1fM", it / 1e6) else "${it / 1000}k" }
 

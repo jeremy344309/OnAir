@@ -15,6 +15,8 @@ data class TvSource(
     val special: Boolean = false,
     /** What the list says about its picture, in lines (1080); null: nothing. */
     val quality: Int? = null,
+    /** The link is a web page: its website's own player shows the channel. Null: an ordinary broadcast. */
+    val web: com.israeliradio.app.web.WebPage? = null,
 ) {
     override fun toString() = "TvSource(…)"
 }
@@ -27,12 +29,14 @@ data class RawChannel(
     val country: String? = null, val language: String? = null,
     /** Lines of the picture, when the list says. */
     val quality: Int? = null,
+    /** The address is a web page. */
+    val web: com.israeliradio.app.web.WebPage? = null,
 ) {
     override fun toString() = "RawChannel($number)"
 }
 
 /** A playlist as read: its channels, the guide links it names, and how many lines couldn't be used. */
-class RawList(val channels: List<RawChannel>, val guides: List<String>, val skipped: Int)
+class RawList(val channels: List<RawChannel>, val guides: List<String>, val skipped: Int, /** the numbers of those lines */ val badLines: List<Int> = emptyList())
 
 @Serializable
 data class TvChannel(
@@ -63,6 +67,8 @@ data class TvChannel(
     /** The name in the app's language, when the list has both. */
     fun displayName(hebrew: Boolean): String = sides.firstOrNull { hasHebrew(it) == hebrew } ?: sides.firstOrNull() ?: name
     val names: List<String> get() = sides.ifEmpty { listOf(name) }
+    /** Every link of it is a web page. */
+    val isWeb: Boolean get() = sources.isNotEmpty() && sources.all { it.web != null }
 }
 
 /** A playlist you added: from a file ([url] null) or a link. */
@@ -120,8 +126,8 @@ data class ChannelMemory(
 
 /** The languages and kinds of channels to show. Empty: everything. */
 @Serializable
-data class TvFilter(val languages: Set<String> = emptySet(), val scheduled: Boolean = false, val answering: Boolean = false, /** the least picture height wanted ([TvQuality.HD] …), 0: any */ val picture: Int = 0) {
-    val active: Boolean get() = languages.isNotEmpty() || scheduled || answering || picture > 0
+data class TvFilter(val languages: Set<String> = emptySet(), val scheduled: Boolean = false, val answering: Boolean = false, /** the least picture height wanted ([TvQuality.HD] …), 0: any */ val picture: Int = 0, /** only broadcasts (false), only web pages (true); null: both */ val web: Boolean? = null) {
+    val active: Boolean get() = languages.isNotEmpty() || scheduled || answering || picture > 0 || web != null
 }
 
 /** Everything about TV that you chose. Holds no links, so it can go into a backup file. */

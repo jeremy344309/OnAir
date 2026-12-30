@@ -142,7 +142,7 @@ fun StationCard(
                     ) { Icon(painterResource(R.drawable.ic_star), null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.overPicture()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)) },
                     leadingIcon = { Icon(painterResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border), null) },

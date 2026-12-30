@@ -298,7 +298,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { ctx.contentResolver.openInputStream(uri)?.use { s -> com.israeliradio.app.data.PlaylistImport.readAll(s) } }
         }.getOrElse { return Imported.Problem(if (it is com.israeliradio.app.data.PlaylistImport.TooBig) R.string.import_too_big else R.string.import_unreadable) } ?: return Imported.Problem(R.string.import_unreadable)
         val text = bytes.toString(Charsets.UTF_8)
-        if (com.israeliradio.app.web.WebRules.isWebList(text)) return Imported.Problem(R.string.list_is_web)
         if (com.israeliradio.app.data.PlaylistImport.looksLikeTv(text)) return Imported.Problem(R.string.import_is_tv)
         val entries = com.israeliradio.app.data.PlaylistImport.parse(text)
         if (entries.isEmpty()) return Imported.Problem(R.string.import_none)

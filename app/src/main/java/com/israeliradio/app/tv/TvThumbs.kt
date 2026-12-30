@@ -94,7 +94,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
                     for (id in due) {
                         if (busy.size >= limit()) break
                         val c = repo.find(id) ?: continue
-                        val at = c.sources.getOrNull(repo.opens(c))?.url?.let(TvGuide::siteOf) ?: continue
+                        val at = c.sources.getOrNull(repo.opens(c))?.takeIf { it.web == null }?.url?.let(TvGuide::siteOf) ?: continue
                         if (at in playingAt || at in busyAt.values || left(at, t)) continue
                         busyAt[id] = at
                         busy[id] = launch {
@@ -168,7 +168,7 @@ class TvThumbs(private val context: Context, http: OkHttpClient, private val rep
     // ---------------------------------------------------------------- one picture
 
     private suspend fun make(c: TvChannel): File? {
-        val s = c.sources.getOrNull(repo.opens(c)) ?: return null
+        val s = c.sources.getOrNull(repo.opens(c))?.takeIf { it.web == null } ?: return null
         dir.mkdirs()
         val piece = File(dir, M3uReader.hash(c.id) + "-" + System.nanoTime().toString(36) + ".part")
         return try {

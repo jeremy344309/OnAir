@@ -83,6 +83,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     var guideNote: suspend (String) -> String? = { null }
 
     private var exo: ExoPlayer? = null
+    /** Channels that are web pages. */
+    val web = WebTurn(scope, { context.assets.open("web/player.js").use { it.readBytes() }.decodeToString() }, { com.israeliradio.app.web.AndroidPane(context, it) }, _state, _info) { webEnded() }
+    /** Whether a link leads to a web page after all (set by the app). */
+    var isPage: suspend (TvSource) -> Boolean = { false }
     var session: MediaSession? = null
         private set
     private val recovery = Recovery()
@@ -113,7 +117,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly) {
         if (channel.sources.isEmpty()) return
         val mem = repo.memory(channel.id)
-        order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel)) { i -> repo.isDead(channel.sources[i]) }
+        order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel), { repo.height(channel, it) }) { i -> repo.isDead(channel.sources[i]) }
         opening(channel, order.first())
         pauseRadio()
         val before = _state.value.channel
@@ -121,9 +125,41 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         if (before != null) report.close(before)
         waitForInternet(false)
         recovery.opened(order.size - 1)
-        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; readAsHls = null; picked = null; newLink()
-        _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly, size = mem.size)
+        stepJob?.cancel(); autoPaused = false; pausedAt = 0; undTried = false; readAsHls = null; asked = null; picked = null; newLink()
+        val page = channel.sources[order.first()].web != null
+        _state.value = TvState(channel = channel, source = order.first(), wantsToPlay = true, buffering = true, soundOnly = soundOnly && !page, size = mem.size)
         stats.reset(); freeze.reset(); bufferingSince = 0
+        repo.watched(channel.id); report.open(channel, order.first())
+        if (page) openPage() else openStream(channel, mem, _state.value.soundOnly)
+    }
+
+    /** The link is a web page: its website's player shows it. The app's own player goes meanwhile, and its place in Android's media controls. */
+    private fun openPage() {
+        val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return
+        ticker?.cancel(); wake.release(); waitForInternet(false); stopService(); session?.release(); session = null; _player.value = null; exo?.release(); exo = null
+        web.open(l, muted = false)
+    }
+
+    /** The page can't be shown: the next link that hasn't had its turn, or that was it. */
+    private fun webEnded() {
+        val s = _state.value; val c = s.channel ?: return; val l = c.sources.getOrNull(s.source)
+        // (A link that was only taken for a page is asked about again the next time.)
+        if (l != null && repo.links.key(l).let { it in repo.links.data.value.pages }) { repo.links.page(l, false); scope.launch { repo.links.save() } }
+        turn(order.drop(order.indexOf(s.source) + 1).firstOrNull { it !in s.tried })
+    }
+
+    /** Another link of the channel has its turn, of whichever kind it is; null: there is none left. */
+    private fun turn(next: Int?) {
+        val s = _state.value; val c = s.channel ?: return
+        if (next == null) { _state.update { it.copy(step = Step.GIVE_UP, buffering = false, playing = false) }; return }
+        web.close(); val page = c.sources[next].web != null
+        _state.value = TvState(channel = c, source = next, wantsToPlay = true, buffering = true, soundOnly = s.soundOnly && !page, size = s.size, tried = s.tried + s.source, step = Step.BACKUP)
+        report.link(next); stats.reset(); newLink(); _info.value = null
+        if (page) openPage() else { recovery.opened(order.drop(order.indexOf(next) + 1).count { c.sources[it].web == null }); openStream(c, repo.memory(c.id), _state.value.soundOnly) }
+    }
+
+    private fun openStream(channel: TvChannel, mem: ChannelMemory, soundOnly: Boolean) {
+        web.close()
         val p = exo ?: build().also { exo = it }
         openSession(p)
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
@@ -135,8 +171,6 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             .build()
         load(p)
         p.playWhenReady = true
-        repo.watched(channel.id)
-        report.open(channel, order.first())
         startTicking()
         if (soundOnly || staysOn()) startService()
     }
@@ -258,6 +292,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     fun pause() {
+        if (web.on) { web.player.pause(); _state.update { it.copy(wantsToPlay = false, playing = false) }; return }
         val p = exo ?: return
         // Whatever was about to be tried isn't tried any more.
         dropStep()
@@ -267,7 +302,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun dropStep() { if (stepJob?.isActive == true) { stepJob?.cancel(); if (!_state.value.gaveUp) _state.update { it.copy(step = null) } } }
 
     fun resume() {
-        val p = exo ?: return
+        if (web.on) { pauseRadio(); _state.update { it.copy(wantsToPlay = true) }; web.player.play(); return }
+        val p = exo ?: return retry()
         if (_state.value.gaveUp || p.playbackState == Player.STATE_IDLE) { retry(); return }
         pauseRadio()
         // Live TV isn't paused for later: after a moment it goes on with what is on now.
@@ -290,7 +326,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
     private var picked: Int? = null
     private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return
-        picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == 0 && !repo.isDead(l)) null else linkKey(l)) } } }
+        picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == repo.best(c)) null else linkKey(l)) } } }
 
     fun setSoundOnly(on: Boolean) { asleep = false; soundOnly(on) }
     private fun soundOnly(on: Boolean) {
@@ -355,6 +391,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val s = _state.value
         if (s.channel == null || (s.soundOnly && !isBox)) return
         if (isBox) { stop(); return }
+        // (A web page plays only while it is seen: no sound from the background.)
+        if (web.on) { left(); return }
         if (staysOn() && s.wantsToPlay && !s.gaveUp) {
             // Only the screen went off. (Now and then Android says so a moment later.)
             if (!screenOn()) { sleep(); return }
@@ -378,6 +416,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         pausedAt = now(); awayAt = pausedAt
         // Nobody sees it: nothing loads, nothing ticks, nothing is tried again, and a headset's button goes to the radio.
         ticker?.cancel(); stepJob?.cancel(); waitForInternet(false); wake.release()
+        if (web.on) { web.close(); _state.update { it.copy(web = null, playing = false, buffering = false, picture = false, wantsToPlay = autoPaused, step = null) } }
         exo?.let { it.playWhenReady = false; it.stop() }
         stopService()
         session?.release(); session = null
@@ -409,7 +448,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         ticker?.cancel(); stepJob?.cancel(); autoPaused = false; wake.release()
         stopService()
         session?.release(); session = null
-        _player.value = null
+        _player.value = null; web.close()
         exo?.release(); exo = null
         _state.value = TvState(); _info.value = null
         waitForInternet(false)
@@ -448,9 +487,13 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                     val at = order.indexOf(_state.value.source)
                     val next = order.getOrNull(at + 1)
                     delay(waitMs)
+                    if (next != null && _state.value.channel?.sources?.getOrNull(next)?.web != null) { turn(next); return@launch }
                     if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; stats.reset(); newLink(); load(p); report.link(next) }
                 }
-                Step.GIVE_UP, Step.REFUSED -> { p.stop(); _state.update { it.copy(buffering = false, playing = false) } }
+                Step.GIVE_UP, Step.REFUSED -> { // (A web page may still be left among its links.)
+                    val rest = order.drop(order.indexOf(_state.value.source) + 1).firstOrNull { i -> _state.value.channel?.sources?.getOrNull(i)?.web != null }
+                    if (step == Step.GIVE_UP && rest != null) { turn(rest); return@launch }
+                    p.stop(); _state.update { it.copy(buffering = false, playing = false) } }
                 Step.WAIT_FOR_INTERNET -> waitForInternet(true)
             }
         }
@@ -527,9 +570,26 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 e.errorCode in 3000..4999 -> Trouble.UNREADABLE
                 else -> Trouble.OTHER
             }
+            // What came isn't a broadcast: it may be a web page that the list didn't mark. Asked once for a link; then it is known.
+            val l = _state.value.let { s -> s.channel?.sources?.getOrNull(s.source) }
+            if (why == Trouble.UNREADABLE && l != null && asked != l.url && !_state.value.let { it.picture || it.playing }) {
+                asked = l.url; val id = _state.value.channel?.id
+                scope.launch { val page = isPage(l); if (_state.value.let { it.channel?.id != id || it.channel?.sources?.getOrNull(it.source)?.url != l.url }) return@launch
+                    if (page) becomesPage(l) else trouble(why, e.errorCodeName.removePrefix("ERROR_CODE_").lowercase()) }
+                return
+            }
             // (Only the kind of error: messages can hold the link.)
             trouble(why, listOfNotNull(e.errorCodeName.removePrefix("ERROR_CODE_").lowercase(), http?.let { "HTTP $it" }).joinToString(" "), if (http == 429) Politely.askedToWait(answer) ?: 0 else 0)
         }
+    }
+
+    private var asked: String? = null
+    /** The link of the open channel is a web page: it is opened as one, now and from now on. */
+    private fun becomesPage(l: TvSource) {
+        repo.links.page(l, true); scope.launch { repo.links.save() }; Diag.log("tv", "a link leads to a web page: it is opened as one")
+        val c = _state.value.channel ?: return; val url = com.israeliradio.app.web.WebRules.tidy(l.url) ?: return
+        _state.update { s -> s.copy(channel = c.copy(sources = c.sources.map { if (it.url == l.url && it.web == null) it.copy(url = url, web = com.israeliradio.app.web.WebPage()) else it }), step = null) }
+        openPage()
     }
 
     private fun readTracks(tracks: Tracks) {
@@ -661,7 +721,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             Diag.log("tv", TvLog.opened(c, source))
             scope.launch { runCatching { guideNote(c.id) }.getOrNull()?.let { if (_state.value.channel?.id == c.id) Diag.log("tv", "${label(c)}: schedule $it") } }
         }
-        fun link(i: Int) { val c = _state.value.channel ?: return; Diag.log("tv", "${label(c)}: now on link ${i + 1} of ${c.sources.size} (${TvGuide.hostOf(c.sources[i].url)})") }
+        fun link(i: Int) { val c = _state.value.channel ?: return; Diag.log("tv", "${label(c)}: now on link ${i + 1} of ${c.sources.size} (${TvLog.site(c.sources[i])})") }
         fun picture() { if (pictureAt == 0L) { pictureAt = now(); Diag.log("tv", "${label(_state.value.channel)}: first picture after ${(pictureAt - openedAt) / 100 / 10.0} s") } }
         fun trouble(why: Trouble, detail: String, s: Step) {
             if (troubleAt == 0L) troubleAt = now(); step = s

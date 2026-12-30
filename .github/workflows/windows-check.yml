@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           (cd beside-src && sha256sum -c SHA256SUMS && diff SHA256SUMS ../windows/libraries.sha256)
-          mkdir -p windows/beside/common && cp -r beside-src/models beside-src/native windows/beside/common/
+          mkdir -p windows/beside/common && cp -r beside-src/models beside-src/native windows/beside/common/ && cp windows/src/main/native/*.dll windows/beside/common/native/
       - name: Build and try out
         shell: bash
         working-directory: windows

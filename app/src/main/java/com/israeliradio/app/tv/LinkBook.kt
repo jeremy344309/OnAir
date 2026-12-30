@@ -18,7 +18,7 @@ data class LinkState(val ok: Boolean, val why: LinkResult.Why? = null, /** the b
 
 /** The results of the channel check by [linkKey], and which links were still waiting when it was stopped. Holds no link itself. */
 @Serializable
-data class LinkBookData(val links: Map<String, LinkState> = emptyMap(), val waiting: List<String> = emptyList(), val asked: Int = 0, /** links of channels that you hid because they didn't answer */ val hidden: Set<String> = emptySet())
+data class LinkBookData(val links: Map<String, LinkState> = emptyMap(), val waiting: List<String> = emptyList(), val asked: Int = 0, /** links of channels that you hid because they didn't answer */ val hidden: Set<String> = emptySet(), /** links that turned out to be web pages */ val pages: Set<String> = emptySet())
 
 /**
  * Remembers what the channel check found, link by link, so a check can go on where it stopped and
@@ -45,14 +45,17 @@ class LinkBook(private val file: File?) {
 
     @Synchronized fun hid(keys: Collection<String>) { _data.value = _data.value.let { it.copy(hidden = it.hidden + keys) } }
 
+    /** The link leads to a web page and not to a broadcast (or it doesn't after all): from now on it is opened as one. */
+    @Synchronized fun page(s: TvSource, on: Boolean) { val k = key(s); _data.value = _data.value.let { d -> if (on) d.copy(pages = d.pages + k, links = d.links - k) else if (k in d.pages) d.copy(pages = d.pages - k) else d } }
+
     /** The link just played: whatever the check said about it is out of date. */
     @Synchronized fun played(s: TvSource): Boolean { val k = key(s); val was = _data.value.links[k] ?: return false; if (was.ok) return false; _data.value = _data.value.let { it.copy(links = it.links - k) }; return true }
 
     /** Only what is known about links that are still in a list. False: nothing to forget. */
     @Synchronized fun keep(there: Set<String>): Boolean {
-        val d = _data.value; val l = d.links.filterKeys { it in there }; val w = d.waiting.filter { it in there }; val h = d.hidden.filterTo(HashSet()) { it in there }
-        if (l.size == d.links.size && w.size == d.waiting.size && h.size == d.hidden.size) return false
-        _data.value = d.copy(links = l, waiting = w, hidden = h); return true
+        val d = _data.value; val l = d.links.filterKeys { it in there }; val w = d.waiting.filter { it in there }; val h = d.hidden.filterTo(HashSet()) { it in there }; val p = d.pages.filterTo(HashSet()) { it in there }
+        if (l.size == d.links.size && w.size == d.waiting.size && h.size == d.hidden.size && p.size == d.pages.size) return false
+        _data.value = d.copy(links = l, waiting = w, hidden = h, pages = p); return true
     }
 
     companion object {
@@ -64,7 +67,17 @@ class LinkBook(private val file: File?) {
         fun silent(channels: List<TvChannel>, links: Map<String, LinkState>, key: (TvSource) -> String): Set<String> =
             if (links.isEmpty()) emptySet() else channels.filterTo(ArrayList()) { c -> c.sources.isNotEmpty() && c.sources.all { s -> links[key(s)]?.ok == false } }.mapTo(HashSet()) { it.id }
 
-        /** Which link of a channel to begin with: the first that isn't known to be dead. */
-        fun first(c: TvChannel, now: Long, state: (TvSource) -> LinkState?): Int = c.sources.indices.firstOrNull { i -> !c.sources[i].special && !dead(state(c.sources[i]), now) } ?: 0
+        /**
+         * How good a link is likely to be, to put the best first: by the picture it is known to have. One of which nothing is
+         * known counts as HD, so it stands behind a sure Full HD and before a sure low one. A web page comes after a
+         * broadcast (which can do more: sound alone, subtitles, statistics), unless its picture is said to be better.
+         */
+        fun worth(s: TvSource, height: Int?): Int = if (s.web != null) (s.quality?.let { TvQuality.step(it) } ?: 0) * 10 - 1 else height.let { if (it == null) TvQuality.HD else maxOf(TvQuality.step(it), 1) } * 10
+
+        /** Which link of a channel to begin with: the best one that isn't known to be dead; of equals the first. */
+        fun first(c: TvChannel, now: Long, height: (TvSource) -> Int? = { it.quality }, state: (TvSource) -> LinkState?): Int {
+            val fine = c.sources.indices.filter { i -> !c.sources[i].special && !dead(state(c.sources[i]), now) }
+            return fine.maxByOrNull { worth(c.sources[it], height(c.sources[it])) } ?: 0
+        }
     }
 }

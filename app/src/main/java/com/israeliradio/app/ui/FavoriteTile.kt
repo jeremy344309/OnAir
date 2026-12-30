@@ -136,7 +136,7 @@ internal fun FavoriteTile(
                     ) { Equalizer() }
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.overPicture()) {
                 if (canMoveEarlier) DropdownMenuItem(
                     text = { Text(stringResource(R.string.move_earlier)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_arrow_up), null) },
@@ -243,7 +243,7 @@ internal fun FavoriteRow(
                 else -> Icon(painterResource(R.drawable.ic_play), null, tint = cs.primary, modifier = Modifier.size(22.dp))
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.overPicture()) {
             if (canMoveEarlier) DropdownMenuItem(text = { Text(earlier) }, leadingIcon = { Icon(painterResource(R.drawable.ic_arrow_up), null) }, onClick = { menu = false; onMove(-1) })
             if (canMoveLater) DropdownMenuItem(text = { Text(later) }, leadingIcon = { Icon(painterResource(R.drawable.ic_arrow_down), null) }, onClick = { menu = false; onMove(1) })
             DropdownMenuItem(text = { Text(removeLabel) }, leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) }, onClick = { menu = false; onRemove() })

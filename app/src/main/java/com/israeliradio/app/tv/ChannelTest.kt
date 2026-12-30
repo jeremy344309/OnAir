@@ -130,7 +130,7 @@ class ChannelTest(
 
     private fun links(channels: List<TvChannel>, fits: (LinkState?) -> Boolean): List<Link> {
         val r = repo ?: return emptyList(); val seen = HashSet<String>()
-        return channels.flatMap { c -> c.sources.indices.mapNotNull { i -> val k = r.links.key(c.sources[i]); if (fits(r.links[c.sources[i]]) && seen.add(k)) Link(c, i, k) else null } }
+        return channels.flatMap { c -> c.sources.indices.mapNotNull { i -> val k = r.links.key(c.sources[i]); if (c.sources[i].web == null && fits(r.links[c.sources[i]]) && seen.add(k)) Link(c, i, k) else null } }
     }
 
     /** Which links of a channel to try. */
@@ -149,7 +149,7 @@ class ChannelTest(
     /** Goes on with the links a stopped check didn't get to. */
     fun goOn() {
         val r = repo ?: return; val d = r.links.data.value; if (d.waiting.isEmpty()) return
-        val by = HashMap<String, Link>(); for (c in r.all.value) for (i in c.sources.indices) r.links.key(c.sources[i]).let { k -> by.putIfAbsent(k, Link(c, i, k)) }
+        val by = HashMap<String, Link>(); for (c in r.all.value) for (i in c.sources.indices) if (c.sources[i].web == null) r.links.key(c.sources[i]).let { k -> by.putIfAbsent(k, Link(c, i, k)) }
         begin(d.waiting.mapNotNull { by[it] }, maxOf(d.asked, d.waiting.size))
     }
 
@@ -175,7 +175,8 @@ class ChannelTest(
                     val now = System.currentTimeMillis(); left -= l.key; done++
                     when (t) {
                         is Tried.Fine -> { fine++; fresh[l.key] = LinkState(true, null, t.height, now) }
-                        is Tried.Bad -> { whys.merge(t.why.name.lowercase().replace('_', ' '), 1, Int::plus); fresh[l.key] = LinkState(false, t.why, null, now) }
+                        // (Not a broadcast but a page, and its address doesn't say otherwise: from now on it is shown as one.)
+                        is Tried.Bad -> if (t.why == LinkResult.Why.WEB_PAGE && couldBePage(l.s.url)) { whys.merge("opened as pages from now on", 1, Int::plus); fine++; r.links.page(l.s, true) } else { whys.merge(t.why.name.lowercase().replace('_', ' '), 1, Int::plus); fresh[l.key] = LinkState(false, t.why, null, now) }
                         else -> whys.merge("left for later", 1, Int::plus)
                     }
                     if (now - told > 3_000) { tell(); if (now - saved > 15_000) { saved = now; r.links.save() } }
@@ -250,9 +251,15 @@ class ChannelTest(
         }
     }
 
-    private companion object {
+    /** Whether a link that didn't play is a web page. (One request; nothing of it is kept.) */
+    suspend fun isPage(s: TvSource): Boolean = couldBePage(s.url) && withContext(Dispatchers.IO) { try { (fetch(s.url, s) as? Answer.Bad)?.why == LinkResult.Why.WEB_PAGE } catch (e: CancellationException) { throw e } catch (_: Exception) { false } }
+
+    companion object {
+        /** An address that ends like a broadcast or a film never means a page, whatever its server answers (that is an error page then). */
+        fun couldBePage(url: String): Boolean = com.israeliradio.app.web.WebRules.tidy(url) != null && url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase() !in MEDIA
+        private val MEDIA = setOf("m3u8", "m3u", "mpd", "ts", "m2ts", "mp4", "m4s", "m4v", "mkv", "webm", "flv", "avi", "mov", "aac", "mp3", "ism", "isml")
         /** Android gives an app six hours a day in the background, for all such work together. */
-        const val LONGEST_AWAY_MS = 2 * 3600_000L
-        val CONTROL = listOf("https://connectivitycheck.gstatic.com/generate_204", "https://www.google.com/generate_204")
+        private const val LONGEST_AWAY_MS = 2 * 3600_000L
+        private val CONTROL = listOf("https://connectivitycheck.gstatic.com/generate_204", "https://www.google.com/generate_204")
     }
 }

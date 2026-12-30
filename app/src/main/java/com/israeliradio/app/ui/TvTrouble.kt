@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,11 +53,11 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
     val waiting = st.buffering || st.step != null && !st.playing
     if (!waiting && !st.gaveUp) return
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = if (late || st.gaveUp) .66f else 0f)).padding(horizontal = 20.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier.overPicture().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = if (late || st.gaveUp) .66f else 0f)).padding(horizontal = 20.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
     ) {
         if (!st.gaveUp) CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
-        if (st.gaveUp || late) Text(stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        if (st.gaveUp || late) Text(if (st.gaveUp && st.web?.why != null) stringResource(st.web.why) + (if (st.web.code > 0) " (" + ltr("HTTP ${st.web.code}") + ")" else "") else stepText(st.step), color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         if (st.gaveUp && buttons) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
             // The strong button is the one most likely to help: the same link was just tried several times, and a refusal seldom changes.
             // Another link only by your word: after a refusal nothing goes on by itself.
@@ -68,6 +69,10 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
         if (st.gaveUp && buttons && st.otherLink != null) Text(stringResource(R.string.source_note), color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
+
+/** While a web page is building itself the picture's place stays dark: it comes as a picture, not as a page. */
+@Composable
+internal fun WebCover(st: TvState) { val s = st.web ?: return; if (!s.original && (s.step == com.israeliradio.app.web.WebShow.Step.OPENING || s.step == com.israeliradio.app.web.WebShow.Step.WAITING)) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().overPicture().background(Color.Black)) }
 
 @Composable
 fun stepText(s: Step?): String = stringResource(when (s) {

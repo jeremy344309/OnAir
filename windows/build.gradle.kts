@@ -60,7 +60,7 @@ val words by tasks.registering {
     }
 }
 /** The phone's data that is read from inside the program; the networks lie beside it as files. */
-val data by tasks.registering(Sync::class) { from(phone.resolve("assets")) { exclude("models/**", "map/**", "web/**"); into("assets") }; from(phone.resolve("assets/models")) { include("*.json", "*.txt"); into("assets/models") }; into(layout.buildDirectory.dir("data")) }
+val data by tasks.registering(Sync::class) { from(phone.resolve("assets")) { exclude("models/**", "map/**"); into("assets") }; from(phone.resolve("assets/models")) { include("*.json", "*.txt"); into("assets/models") }; into(layout.buildDirectory.dir("data")) }
 
 sourceSets { main {
     java.srcDirs("src/compat/java", shared); kotlin.srcDirs("src/compat/kotlin", "src/main/kotlin", shared, words.map { layout.buildDirectory.dir("words/code") })

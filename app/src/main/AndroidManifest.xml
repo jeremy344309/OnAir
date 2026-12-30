@@ -51,15 +51,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Web pages of your own as channels. Nobody else can open it. -->
-        <activity
-            android:name=".ui.WebChannelsActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:label="@string/web_channels"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
-            android:windowSoftInputMode="adjustResize" />
-
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

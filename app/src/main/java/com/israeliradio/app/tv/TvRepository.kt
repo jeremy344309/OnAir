@@ -33,7 +33,7 @@ import java.io.InputStream
 
 /** Why a playlist couldn't be added (shown in plain words). */
 class ListProblem(val kind: Kind) : IOException(kind.name) {
-    enum class Kind { NOT_A_LIST, ONE_STREAM, NO_CHANNELS, NOT_REACHED, REFUSED, TOO_BIG, WEB_PAGES }
+    enum class Kind { NOT_A_LIST, ONE_STREAM, NO_CHANNELS, NOT_REACHED, REFUSED, TOO_BIG, NOT_SHARED }
 }
 
 /** What came out of adding or updating a playlist. */
@@ -46,9 +46,15 @@ class ListPreview(
     val replaces: List<TvList>, val change: ChannelLists.Difference?,
     /** The link is one broadcast, not a list: it can be added as a single channel. */
     val oneStream: Boolean = false,
+    /** Lines of the file that couldn't be used. */
+    val badLines: List<Int> = emptyList(),
 ) {
-    val main: Int = channels.count { it.backupOf == null }
-    val backups: Int get() = channels.size - main
+    private val firsts = channels.filter { it.backupOf == null }.let { l -> val at = Joined.repeats(l); l.indices.map { at[it] == it } }
+    /** Channels, each once. */
+    val main: Int = firsts.count { it }
+    /** Entries of channels that are in the list several times: they became backups of the first. */
+    val repeated: Int = firsts.size - main
+    val backups: Int get() = channels.size - firsts.size
     override fun toString() = "ListPreview($main)"
 }
 
@@ -94,15 +100,14 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** The language the app is shown in: names are put in order by it. */
     fun shownIn(hebrew: Boolean) { this.hebrew.value = hebrew }
 
-    private val settled = combine(_joined, _prefs) { j, p -> j to j.view(p).channels.filterValues { it.placed } }.distinctUntilChanged()
-        .map { (j, own) -> j to corrected(j.channels, own) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Joined.NONE to emptyList())
+    private val settled = combine(combine(_joined, _prefs) { j, p -> j to j.view(p).channels.filterValues { it.placed } }.distinctUntilChanged(), links.data.map { it.pages }.distinctUntilChanged()) { (j, own), pages -> j to asPages(corrected(j.channels, own), pages, links::key) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Joined.NONE to emptyList())
     /** Every channel once, backups included, in the lists' order. */
     val all: StateFlow<List<TvChannel>> = settled.map { it.second }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** What the check says about the channels: when, how many were tried on every link, and which of them never answered. */
     private data class Checked(val at: Long = 0, val count: Int = 0, val silent: Set<String> = emptySet())
     private val checked = combine(all, links.data.map { it.links }.distinctUntilChanged()) { a, l ->
-        if (l.isEmpty()) Checked() else Checked(l.values.maxOf { it.at }, a.count { c -> c.backupOf == null && c.sources.isNotEmpty() && c.sources.all { links.key(it) in l } }, LinkBook.silent(a, l, links::key))
+        if (l.isEmpty()) Checked() else Checked(l.values.maxOf { it.at }, a.count { c -> c.backupOf == null && c.sources.any { it.web == null } && c.sources.all { it.web != null || links.key(it) in l } }, LinkBook.silent(a, l, links::key))
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Checked())
 
     /** What you chose, each channel under the id it is shown with. */
@@ -111,12 +116,18 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** Channel id → the height of its picture, as far as anyone knows: of the link that opens by itself. */
     val picture: StateFlow<Map<String, Int>> = combine(all, links.data.map { it.links }.distinctUntilChanged(), prefs.map { it.channels }.distinctUntilChanged()) { a, l, m ->
         val now = System.currentTimeMillis(); val out = HashMap<String, Int>()
-        for (c in a) { val s = c.sources.getOrNull(opens(c, m[c.id], now)) ?: continue; val k = links.key(s); val mem = m[c.id]
+        for (c in a) { val s = c.sources.getOrNull(opens(c, m[c.id], now)) ?: continue; val k = links.key(s); val mem = m[c.id]; if (s.web != null) { s.quality?.let { out[c.id] = it }; continue }
             TvQuality.of(s, c.name, l[k]?.height, mem?.seenBy?.get(k) ?: mem?.seenHeight?.takeIf { mem.seenBy.isEmpty() })?.let { out[c.id] = it } }
         out as Map<String, Int>
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    private fun opens(c: TvChannel, m: ChannelMemory?, now: Long): Int = m?.link?.let { k -> c.sources.indexOfFirst { links.key(it) == k }.takeIf { it >= 0 } } ?: LinkBook.first(c, now) { links[it] }
+    private fun opens(c: TvChannel, m: ChannelMemory?, now: Long): Int = m?.link?.let { k -> c.sources.indexOfFirst { links.key(it) == k }.takeIf { it >= 0 } } ?: best(c, m, now)
+    private fun best(c: TvChannel, m: ChannelMemory?, now: Long): Int = LinkBook.first(c, now, { height(c, it, m) }) { links[it] }
+    /** How tall a link's picture is, as far as anyone knows. */
+    private fun height(c: TvChannel, s: TvSource, m: ChannelMemory?): Int? = TvQuality.of(s, if (c.sources.size == 1) c.name else "", links[s]?.height, m?.seenBy?.get(links.key(s)))
+    fun height(c: TvChannel, i: Int): Int? = c.sources.getOrNull(i)?.let { height(c, it, memory(c.id)) }
+    /** The link a channel opens with when none was picked by hand: the best that is known to answer. */
+    fun best(c: TvChannel): Int = best(c, memory(c.id), System.currentTimeMillis())
     /** The link a channel opens with: the one you picked for it, else the first that isn't known to be dead. */
     fun opens(c: TvChannel): Int = opens(c, memory(c.id), System.currentTimeMillis())
     fun isDead(s: TvSource): Boolean = LinkBook.dead(links[s], System.currentTimeMillis())
@@ -257,12 +268,16 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         u.path?.substringAfterLast('/')?.substringBeforeLast('.')?.replace('_', ' ')?.takeIf { it.length in 2..40 && !it.contains("get", true) } ?: u.host?.removePrefix("www.")
     } ?: "TV"
 
-    private suspend fun download(url: String): String = withContext(Dispatchers.IO) {
-        val req = runCatching { Request.Builder().url(url).build() }.getOrNull() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED)
+    private suspend fun download(link: String): String = withContext(Dispatchers.IO) {
+        // (A link to share a file leads to a page about it; the file itself is at another address.)
+        val url = ShareLinks.direct(link); val req = runCatching { Request.Builder().url(url).header("Cache-Control", "no-cache").build() }.getOrNull() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED)
         try {
             http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw ListProblem(if (r.code in 400..499) ListProblem.Kind.REFUSED else ListProblem.Kind.NOT_REACHED)
-                readText(r.body?.byteStream() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED))
+                if (!r.isSuccessful) throw ListProblem(if (r.code in 400..499) (if (ShareLinks.isShared(link)) ListProblem.Kind.NOT_SHARED else ListProblem.Kind.REFUSED) else ListProblem.Kind.NOT_REACHED)
+                val text = readText(r.body?.byteStream() ?: throw ListProblem(ListProblem.Kind.NOT_REACHED))
+                // (Drive, Dropbox and the like answer with a page to sign in when a file isn't shared with everyone.)
+                if (ShareLinks.isShared(link) && HlsText.isWebPage(text, null)) throw ListProblem(ListProblem.Kind.NOT_SHARED)
+                text
             }
         } catch (e: ListProblem) { throw e } catch (e: IOException) { throw ListProblem(ListProblem.Kind.NOT_REACHED) }
     }
@@ -277,8 +292,6 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     suspend fun preview(text: String, name: String, url: String?, of: String? = null): ListPreview {
         ready.await()
         return withContext(Dispatchers.Default) {
-            // (Its links are pages, not broadcasts: nothing here could play them.)
-            if (com.israeliradio.app.web.WebRules.isWebList(text)) throw ListProblem(ListProblem.Kind.WEB_PAGES)
             if (M3uReader.isOneStream(text)) {
                 if (url == null) throw ListProblem(ListProblem.Kind.ONE_STREAM)
                 // (Named after its website: the end of such a link is often a private key.)
@@ -294,7 +307,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val channels = placed(plain) { said[it.id] ?: TvFacts.RawPlace(null, null) }
             val same = _lists.value.filter { it.id == of }.ifEmpty { ChannelLists.replacedBy(_lists.value, channels, name, url) }
             val change = if (same.isEmpty()) null else ChannelLists.carry(same.map { it.channels }, channels, emptySet(), same[0].id).let { ChannelLists.difference(same.flatMap { l -> l.channels }, it.channels, it.renamed.keys) }
-            ListPreview(name, url, channels, raw.guides, raw.skipped, same, change)
+            ListPreview(name, url, channels, raw.guides, raw.skipped, same, change, badLines = raw.badLines)
         }
     }
 
@@ -487,6 +500,9 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
         fun merge(lists: List<TvList>): List<TvChannel> = lists.flatMap { it.channels }.distinctBy { it.id }
 
         private val ChannelMemory.placed get() = country != null || category != null || language != null
+
+        /** Links that turned out to be web pages are opened as pages. */
+        fun asPages(all: List<TvChannel>, pages: Set<String>, key: (TvSource) -> String = ::linkKey): List<TvChannel> = if (pages.isEmpty()) all else all.map { c -> if (c.sources.none { it.web == null && key(it) in pages }) c else c.copy(sources = c.sources.map { s -> if (s.web == null && key(s) in pages) com.israeliradio.app.web.WebRules.tidy(s.url)?.let { s.copy(url = it, web = com.israeliradio.app.web.WebPage()) } ?: s else s }) }
 
         /** The channels with your own words on where they belong. */
         fun corrected(all: List<TvChannel>, own: Map<String, ChannelMemory>): List<TvChannel> = if (own.isEmpty()) all else all.map { c ->

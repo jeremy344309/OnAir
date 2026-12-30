@@ -40,8 +40,6 @@ ui/BoxBrowse.kt
 ui/BoxGuide.kt
 ui/CheckPage.kt
 ui/ComputerPage.kt
-ui/WebChannelsActivity.kt
-ui/WebEntry.kt
-web/WebPlayer.kt
-web/WebView16x9.kt
+web/WebPaneAndroid.kt
+ui/OverPicture.kt
 ui/theme/AppFont.kt

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes OnAir-Setup.exe (Git Bash on Windows). VERSION_NAME and VERSION_CODE come from outside; the libraries lie in windows/beside.
 set -eo pipefail; cd "$(dirname "$0")/.."
-(cd ../beside-src && sha256sum -c SHA256SUMS && diff SHA256SUMS ../windows/libraries.sha256); mkdir -p beside/common; cp -r ../beside-src/models ../beside-src/native beside/common/
+(cd ../beside-src && sha256sum -c SHA256SUMS && diff SHA256SUMS ../windows/libraries.sha256); mkdir -p beside/common; cp -r ../beside-src/models ../beside-src/native beside/common/; cp src/main/native/*.dll beside/common/native/
 ./gradlew --no-daemon createDistributable 2>&1 | grep -v "^w:" | tail -40
 app=build/compose/binaries/main/app/OnAir; test -f $app/OnAir.exe
 # Java's own classes, ready to use: the app starts faster, and after its first closing (start.jsa) faster still.

@@ -49,6 +49,7 @@ class Tester(private val app: RadioApp, private val w: ComposeWindow, private va
     fun sees(t: String) = nodes().any { x -> words(x).any { it.contains(t, true) } }
     fun press(t: String, exact: Boolean = false): Boolean { val ok = until(6.0) { nodes().any { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } } }; if (ok) ui { nodes().last { x -> x.config.contains(SemanticsActions.OnClick) && words(x).any { if (exact) it == t else it.contains(t, true) } }.config[SemanticsActions.OnClick].action?.invoke() } else say("PROBLEM  no button \"$t\" (there are: ${ui { nodes().filter { it.config.contains(SemanticsActions.OnClick) }.flatMap(::words).distinct().take(60).joinToString(" | ") }})").also { bad++ }; Thread.sleep(350); return ok }
     fun go(p: Place) { ui { acts().go(p) }; Thread.sleep(700) }
+    val window: java.awt.Window get() = w
     private val robot = Robot()
     /** A real click on the title bar: then the keys come to the window. */
     fun focus() { val b = w.bounds; ui { w.toFront() }; robot.mouseMove(b.x + b.width / 2, b.y + 14); robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(150); if (!ui { w.isFocused }) say("(the window has no keys)") }

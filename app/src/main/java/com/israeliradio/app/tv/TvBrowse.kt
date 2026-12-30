@@ -57,7 +57,7 @@ class TvBrowse(val channels: List<TvChannel>, val filter: TvFilter = TvFilter(),
         private val CATEGORY_ORDER = compareBy<Place>({ p -> TvPlaces.CATEGORIES.indexOf(p.key).let { if (it >= 0) it else if (p.key.isEmpty()) Int.MAX_VALUE else 1_000 } }, { it.key.lowercase() })
 
         fun passes(c: TvChannel, f: TvFilter, scheduled: Set<String>, silent: Set<String>): Boolean =
-            (f.languages.isEmpty() || c.languages.any { it in f.languages }) && (!f.scheduled || c.id in scheduled) && (!f.answering || c.id !in silent)
+            (f.languages.isEmpty() || c.languages.any { it in f.languages }) && (!f.scheduled || c.id in scheduled) && (!f.answering || c.id !in silent) && (f.web == null || c.isWeb == f.web)
 
         /** The languages there are to choose from, the most common first; [first] (the app's own) before all. */
         fun languages(channels: List<TvChannel>, first: String? = null): List<String> {
