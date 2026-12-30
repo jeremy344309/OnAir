@@ -51,7 +51,7 @@ class ArtworkProvider : ContentProvider() {
             // Only links this app made (signed with this install's key), and only web images.
             if (segments.firstOrNull() != "img" || !(url.startsWith("https://") || url.startsWith("http://")) ||
                 segments.getOrNull(1) != sign(ctx, url)) throw FileNotFoundException()
-            remoteFile(ctx, url)
+            remoteFile(ctx, url, uri.getQueryParameter("q") != null)
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
@@ -71,7 +71,7 @@ class ArtworkProvider : ContentProvider() {
         return f
     }
 
-    private fun remoteFile(ctx: Context, url: String): File {
+    private fun remoteFile(ctx: Context, url: String, unsaid: Boolean = false): File {
         val dir = File(ctx.cacheDir, "artwork").apply { mkdirs() }
         val file = File(dir, sha1(url))
         if (file.exists() && file.length() > 0L) return file
@@ -88,7 +88,7 @@ class ArtworkProvider : ContentProvider() {
             }
             .build()
         try {
-            client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            client.newCall(Request.Builder().url(url).apply { if (unsaid) tag(com.israeliradio.app.Unsaid::class.java, com.israeliradio.app.Unsaid) }.build()).execute().use { r ->
                 val type = r.header("Content-Type") ?: ""
                 if (!r.isSuccessful || type.contains("svg") || type.contains("html")) throw FileNotFoundException("bad image")
                 val body = r.body ?: throw FileNotFoundException("empty")
@@ -204,6 +204,8 @@ class ArtworkProvider : ContentProvider() {
             return Uri.Builder().scheme("content").authority(authority(context)).appendPath("tag").appendPath(sign(context, name)).appendPath(name).build()
         }
 
+        /** The logo of a TV channel: its website stays out of the report. */
+        fun channelUri(context: Context, url: String): Uri = remoteUri(context, url).buildUpon().appendQueryParameter("q", "1").build()
         fun remoteUri(context: Context, url: String): Uri =
             Uri.Builder().scheme("content").authority(authority(context))
                 .appendPath("img").appendPath(sign(context, url)).appendQueryParameter("u", url).build()

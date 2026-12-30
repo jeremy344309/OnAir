@@ -60,6 +60,14 @@ class Build2110NextTest {
         assertEquals(12, got.size); assertEquals(4, got.values.count { it is Tried.NotNow })
     }
 
+    @Test fun aChannelThatOpensHasItsWebsiteForItself() = runBlocking {
+        // The link that is being asked is broken off at once, and has its turn again later.
+        val got = HashMap<String, Tried>(); var asked = 0; var watched = emptySet<String>(); lateinit var r: LinkRound<String>
+        r = LinkRound<String>({ it.substringBefore('/') }, { it.substringBefore('/') }, waitMs = 5, leave = { watched }, control = { true }) { l -> if (l.startsWith("mine")) { asked++; if (asked == 1) { watched = setOf("mine"); r.makeWay("mine"); kotlinx.coroutines.delay(60_000) } } else kotlinx.coroutines.delay(20); Tried.Fine(720) }
+        val t = System.currentTimeMillis(); r.run(listOf("mine/1", "mine/2") + (0 until 20).map { "s$it/1" }) { l, x -> got[l] = x; if (got.size == 20) watched = emptySet() }
+        assertTrue(System.currentTimeMillis() - t < 20_000); assertEquals(22, got.size); assertTrue(got.values.all { it is Tried.Fine }); assertEquals(3, asked)
+    }
+
     // ---- small things
 
     @Test fun aBigGuideIsReadWithTheLimitsOfANewJava() {

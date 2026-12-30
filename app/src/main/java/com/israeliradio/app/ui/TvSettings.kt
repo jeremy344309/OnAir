@@ -126,7 +126,7 @@ fun AddListButtons() {
 fun PasswordDialog(tag: String) {
     val repo = LocalContext.current.container.tvChannels; val asking by repo.asking.collectAsStateWithLifecycle()
     val l = asking?.takeIf { it.first == tag }?.second ?: return
-    var t by rememberSaveable(l.of, l.url) { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var wrong by remember(l) { mutableStateOf(if (l.wrong) R.string.lock_changed else null) }; val scope = rememberCoroutineScope()
+    var t by remember(l.of, l.url) { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var wrong by remember(l) { mutableStateOf(if (l.wrong) R.string.lock_changed else null) }; val scope = rememberCoroutineScope()
     fun open() { if (t.isBlank() || busy) return; busy = true; wrong = null
         scope.launch { try { val p = repo.unlock(l, t); repo.asking.value = null; repo.looked.value = tag to p } catch (e: CancellationException) { throw e } catch (_: com.israeliradio.app.tv.LockedList) { wrong = R.string.lock_wrong } catch (e: Exception) { wrong = problemText(e) } finally { busy = false } } }
     AlertDialog(
@@ -145,19 +145,20 @@ private fun PasswordField(t: String, onText: (String) -> Unit, onDone: () -> Uni
 @Composable
 private fun LockListRow() {
     val c = LocalContext.current.container; val ctx = LocalContext.current; val repo = c.tvChannels; val lists by repo.lists.collectAsStateWithLifecycle(); val scope = rememberCoroutineScope()
-    var file by remember { mutableStateOf<Triple<String, String, Int>?>(null) }; var note by remember { mutableStateOf<Int?>(null) }; var saved by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
-    val known = remember(lists) { lists.firstNotNullOfOrNull { it.lock } }; var same by remember(known) { mutableStateOf(known != null) }; var t by remember { mutableStateOf("") }; var locked by remember { mutableStateOf<String?>(null) }
+    var file by remember { mutableStateOf<Triple<String, String, Int>?>(null) }; var its by remember { mutableStateOf<String?>(null) }; var note by remember { mutableStateOf<Int?>(null) }; var saved by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    // (With several locked lists: the password of the one this file is a newer copy of.)
+    val known = its ?: remember(lists) { lists.firstNotNullOfOrNull { it.lock } }; var same by remember(known) { mutableStateOf(known != null) }; var t by remember { mutableStateOf("") }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val l = locked; locked = null; if (uri == null || l == null) return@rememberLauncherForActivityResult
+        val l = repo.toSave; repo.toSave = null; if (uri == null) return@rememberLauncherForActivityResult; if (l == null) { note = R.string.lock_not_saved; return@rememberLauncherForActivityResult }
         scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(l.toByteArray()) } }.isSuccess }; if (ok) { file = null; t = ""; saved = true; note = null } else note = R.string.lock_not_saved }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch {
-        note = null; try { val (text, name) = repo.readFile(uri); if (com.israeliradio.app.tv.ListLock.isLocked(text)) { note = R.string.lock_already; return@launch }; file = Triple(text, name, repo.preview(text, name, null).main) } catch (e: CancellationException) { throw e } catch (e: Exception) { note = problemText(e) } } }
+        note = null; try { val (text, name) = repo.readFile(uri); if (com.israeliradio.app.tv.ListLock.isLocked(text)) { note = R.string.lock_already; return@launch }; val p = repo.preview(text, name, null); its = lists.filter { it.lock != null }.maxByOrNull { l -> com.israeliradio.app.tv.ChannelLists.overlap(l.channels, p.channels) }?.lock; file = Triple(text, name, p.main) } catch (e: CancellationException) { throw e } catch (e: Exception) { note = problemText(e) } } }
     SettingsRow(stringResource(R.string.lock_list), stringResource(note ?: R.string.lock_list_desc), R.drawable.ic_lock) { note = null; pick.tryLaunch(ctx, arrayOf("*/*")) }
     file?.let { (text, name, n) ->
         val ready = same && known != null || t.trim().length >= com.israeliradio.app.tv.ListLock.SHORTEST
         fun go() { if (!ready || busy) return; busy = true
-            scope.launch { locked = withContext(Dispatchers.Default) { com.israeliradio.app.tv.ListLock.lock(text, if (same && known != null) known else com.israeliradio.app.tv.ListLock.keyOf(t)) }; busy = false; save.tryLaunch(ctx, "$name locked.m3u") } }
+            scope.launch { repo.toSave = withContext(Dispatchers.Default) { com.israeliradio.app.tv.ListLock.lock(text, if (same && known != null) known else com.israeliradio.app.tv.ListLock.keyOf(t)) }; busy = false; save.tryLaunch(ctx, "$name locked.m3u") } }
         AlertDialog(
             onDismissRequest = { file = null }, title = { Text(stringResource(R.string.lock_list)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,7 +636,7 @@ private fun TestPage(ofList: String? = null) {
 /** One line while channels are being checked, or when a locked list waits for its new password: a press leads there. */
 @Composable
 fun WorkLine(modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
-    val c = LocalContext.current.container; val run by c.tvTest.state.collectAsStateWithLifecycle(); val lock by c.tvChannels.newLock.collectAsStateWithLifecycle()
+    val c = LocalContext.current.container; val run by c.tvTest.state.collectAsStateWithLifecycle(); val locks by c.tvChannels.newLock.collectAsStateWithLifecycle(); val lists by c.tvChannels.lists.collectAsStateWithLifecycle(); val lock = locks?.takeIf { x -> lists.any { it.id == x.of } }
     val check = run.running && run.total > 1; if (!check && lock == null) return
     val col = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().background(col.surfaceContainer).clickable(role = androidx.compose.ui.semantics.Role.Button) { onOpen(if (check) "test" else "lists") }) {

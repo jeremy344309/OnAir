@@ -102,7 +102,7 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
     val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.from.value = if (place == Place.TV) "" else place.name; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
     var tvSettingsAt by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { nav.from.value = ""; nav.watching.value = true; place = Place.TV } }
+    LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { if (nav.from.value != "map") nav.from.value = ""; nav.watching.value = true; place = Place.TV } }
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
     // (The search leads back to where it was opened.)
     var before by rememberSaveable { mutableStateOf(Place.HOME) }; val radioCountry = rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,10 +116,12 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     }
     // The way you came: Esc, Alt+Left and the mouse's side button lead back along it, as far as Home.
     var trail by rememberSaveable { mutableStateOf(Place.HOME.name) }
-    LaunchedEffect(place) { val t = trail.split(','); val i = t.indexOf(place.name); trail = (if (place == Place.HOME) listOf(place.name) else if (i >= 0) t.take(i + 1) else (t + place.name).takeLast(8)).joinToString(",") }
-    val goBack = { nav.from.value = ""; place = trail.split(',').dropLast(1).lastOrNull()?.let { n -> Place.entries.firstOrNull { it.name == n } }?.takeIf { it != Place.TV || tvOn } ?: Place.HOME }
+    LaunchedEffect(place) { val t = trail.split(','); if (t.last() != place.name) trail = (if (place == Place.HOME) listOf(place.name) else (t - place.name + place.name).takeLast(8)).joinToString(",") }
+    /** Back to a page: what was opened after it is forgotten. */
+    fun backTo(p: Place) { val t = trail.split(','); val i = t.indexOf(p.name); if (i >= 0) trail = t.take(i + 1).joinToString(","); place = p }
+    val goBack = { nav.from.value = ""; trail.split(',').dropLast(1).lastOrNull()?.let { n -> Place.entries.firstOrNull { it.name == n } }?.takeIf { it != Place.TV || tvOn }.let { backTo(it ?: Place.HOME) } }
     androidx.activity.compose.BackHandler(place != Place.HOME) { goBack() }
-    nav.leaveTo = { f -> if (f == "map") { onMap.value = true; place = Place.RADIO } else Place.entries.firstOrNull { it.name == f }?.let { place = it } }
+    nav.leaveTo = { f -> if (f == "map") { onMap.value = true; place = Place.RADIO } else Place.entries.firstOrNull { it.name == f }?.let(::backTo) }
     val goes by androidx.compose.runtime.rememberUpdatedState(go); LaunchedEffect(Unit) { acts.asked.collect { goes(it) } }
     val looked by c.tvChannels.looked.collectAsStateWithLifecycle(); val notSaved = stringResource(R.string.list_not_saved); val added = stringResource(R.string.list_added); val updated = stringResource(R.string.list_updated)
     com.israeliradio.app.ui.PasswordDialog("drop")
@@ -149,7 +151,7 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
                         Place.SEARCH -> SearchEverywhere(
                             vm, player, favorites, tvOn, playTv, from = when (before) { Place.RADIO -> "radio"; Place.TV, Place.GUIDE -> "tv"; else -> "" },
                             onTvPlace = { go(Place.TV); nav.home(); nav.place.value = it }, onCountry = { go(Place.RADIO); radioCountry.value = it },
-                        ) { place = before }
+                        ) { goBack() }
                         Place.SETTINGS -> androidx.compose.runtime.key(visit) { SettingsPage(vm) { goBack() } }
                     } } } }
                     // A channel that plays while another page is open: its picture stays in sight.

@@ -13,7 +13,7 @@
 - Fewer rows and shorter texts: My songs, Player look, and one place for help. The small "i" explains a setting.
 - Windows: "Test this computer" goes through the whole app, and large TV guides are read.
 - Sound and picture can be moved against each other for a channel, under Stream details.
-- The car shows the TV programme and the channel.
+- Android Auto has a TV tab: choose a channel and listen to it. The screen shows the programme and the channel.
 - This list.
 # 2.10.0 2026-12-29
 - OnAir for Windows 10 and 11: radio, TV, search, map, lyrics, karaoke, recording and your own music.

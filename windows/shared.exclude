@@ -6,6 +6,7 @@ widget/**
 check/ScreenWalker.kt
 check/DeviceCheck.kt
 playback/PlaybackService.kt
+playback/CarTv.kt
 playback/ArtworkProvider.kt
 playback/CarArt.kt
 playback/AppShortcuts.kt

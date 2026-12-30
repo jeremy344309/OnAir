@@ -88,7 +88,7 @@ fun MainScreen(vm: PlayerViewModel) {
     val radioOnMap = remember { mutableStateOf(false) }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
-    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { nav.from.value = ""; nav.watching.value = true; tab = Tab.TV } } }
+    LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { if (nav.from.value != "map") nav.from.value = ""; nav.watching.value = true; tab = Tab.TV } } }
     val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()

@@ -139,6 +139,9 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         return PageFacts(merged.sumOf { n -> words(n).count { it.isNotBlank() } }, press.size, press.count { n -> all(n).flatMap(::words).none { it.isNotBlank() } && SemanticsProperties.StateDescription !in n.config && SemanticsProperties.ToggleableState !in n.config }, 0, cut.distinct())
     }
 
+    /** Where the buttons without a name are. */
+    private fun unnamed() = nodes().filter { seen(it) && pressable(it) && all(it).flatMap(::words).none { w -> w.isNotBlank() } && SemanticsProperties.StateDescription !in it.config && SemanticsProperties.ToggleableState !in it.config }.take(3).joinToString("") { n -> " (at ${n.boundsInRoot.left.toInt()},${n.boundsInRoot.top.toInt()}, ${n.boundsInRoot.width.toInt()}×${n.boundsInRoot.height.toInt()})" }
+
     /** What is in the app's window, also when another one lies over it; private words are covered. Null: Windows gives none. */
     private fun shot(private: PrivateWords): BufferedImage? {
         val w = window ?: return null; if (!Windows.here || !w.isShowing || w.extendedState and java.awt.Frame.ICONIFIED != 0) return null
@@ -151,7 +154,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             val info = com.sun.jna.platform.win32.WinGDI.BITMAPINFO(); info.bmiHeader.biWidth = wide; info.bmiHeader.biHeight = -high; info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32; info.bmiHeader.biCompression = com.sun.jna.platform.win32.WinGDI.BI_RGB
             val buf = com.sun.jna.Memory(wide * high * 4L); if (g.GetDIBits(dc, bmp, 0, high, buf, info, com.sun.jna.platform.win32.WinGDI.DIB_RGB_COLORS) == 0) return null
             val i = BufferedImage(wide, high, BufferedImage.TYPE_INT_RGB); i.setRGB(0, 0, wide, high, buf.getIntArray(0, wide * high), 0, wide)
-            val p = i.createGraphics(); p.color = java.awt.Color(40, 40, 40); for (n in nodes(false)) if (words(n).any(private::has)) n.boundsInWindow.let { b -> p.fillRect(b.left.toInt(), b.top.toInt(), b.width.toInt() + 1, b.height.toInt() + 1) }; p.dispose()
+            val p = i.createGraphics(); p.color = java.awt.Color(40, 40, 40); for (n in nodes(false)) if (SemanticsActions.SetText in n.config || words(n).any(private::has)) n.boundsInWindow.let { b -> p.fillRect(b.left.toInt(), b.top.toInt(), b.width.toInt() + 1, b.height.toInt() + 1) }; p.dispose()
             val to = minOf(wide, 1280); if (to == wide) return i
             return BufferedImage(to, high * to / wide, BufferedImage.TYPE_INT_RGB).also { x -> val q = x.createGraphics(); q.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC); q.drawImage(i, 0, 0, x.width, x.height, null); q.dispose() }
         } finally { g.SelectObject(mem, was); g.DeleteObject(bmp); g.DeleteDC(mem); u.ReleaseDC(h, dc) }
@@ -177,6 +180,7 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
             step(Say(R.string.ck_device)) { computer() }
             step(Say(R.string.ck_internet)) { internet() }
             for ((i, s) in stations.withIndex()) step(Say(R.string.ck_station_fmt, s.displayName(hebrew()))) { radio(s, i == stations.lastIndex) }
+            if (pages.any { it.player }) { a.go(Place.HOME); vm.showPlayer(); delay(700) }
             for (p in pages.filter { it.player }) step(p.title) { page(p, false) }
             if (vm.ui.value.wantsToPlay) vm.togglePlay()
             tv(); val before = memory()
@@ -257,29 +261,29 @@ class DeviceCheck(private val context: Context, private val c: AppContainer) {
         }
 
         // ---- the pages
-        private inner class Page(val title: Say, val place: Place, val path: List<Int>, val expect: Int?, val shot: Boolean, val player: Boolean)
-        private fun p(place: Place, vararg path: Int, title: Say = Say(path.lastOrNull() ?: place.label), expect: Int? = null, shot: Boolean = true, player: Boolean = false) = Page(title, place, path.toList(), expect, shot, player)
+        private inner class Page(val title: Say, val place: Place, val path: List<Int>, val expect: Int?, val shot: Boolean, val player: Boolean, /** how many times back until the first of the path is there again */ val levels: Int)
+        private fun p(place: Place, vararg path: Int, title: Say = Say(path.lastOrNull() ?: place.label), expect: Int? = null, shot: Boolean = true, player: Boolean = false, levels: Int = path.size) = Page(title, place, path.toList(), expect, shot, player, levels)
         private fun pages(): List<Page> {
             val set = Place.SETTINGS; val tvSet = R.string.set_tv_about; val tvOn = c.user.tvTab.value; val any = c.tvChannels.channels.value.isNotEmpty(); val own = c.localFiles.files.value.isNotEmpty(); val wide = (window?.width ?: 0) >= 1_040
             return listOfNotNull(
                 if (wide) p(Place.HOME, R.string.lyrics, player = true) else null, if (wide) p(Place.HOME, R.string.player_options, expect = R.string.eq_title, player = true) else null, if (wide) p(Place.HOME, R.string.player_options, R.string.player_look, expect = R.string.pic_row, player = true) else null, if (wide) p(Place.HOME, R.string.player_options, R.string.eq_title, player = true) else null, if (wide) p(Place.HOME, R.string.player_options, R.string.info_title, player = true) else null,
                 p(Place.HOME), p(Place.RADIO, expect = R.string.countries), p(Place.RADIO, R.string.tab_guide, title = Say(R.string.ck_radio_guide)), if (tvOn) p(Place.TV) else null, if (tvOn) p(Place.GUIDE, title = Say(R.string.tv_guide)) else null,
-                p(Place.MEDIA, expect = R.string.my_files), p(Place.MEDIA, R.string.my_files, shot = false), p(Place.MEDIA, R.string.recordings, shot = false), p(Place.MEDIA, R.string.my_songs, shot = !own), p(Place.MEDIA, R.string.my_songs, R.string.songs_heard_short, title = Say(R.string.my_listening), shot = !own), p(Place.MEDIA, R.string.my_songs, R.string.songs_artists_short, title = Say(R.string.followed_artists)), p(Place.SEARCH),
+                p(Place.MEDIA, expect = R.string.my_files), p(Place.MEDIA, R.string.my_files, shot = false), p(Place.MEDIA, R.string.recordings, shot = false), p(Place.MEDIA, R.string.my_songs, shot = !own), p(Place.MEDIA, R.string.my_songs, R.string.songs_heard_short, title = Say(R.string.my_listening), shot = !own, levels = 1), p(Place.MEDIA, R.string.my_songs, R.string.songs_artists_short, title = Say(R.string.followed_artists), levels = 1), p(Place.SEARCH),
                 p(set, expect = R.string.set_player), p(set, R.string.set_player), p(set, R.string.set_player, R.string.player_look), p(set, R.string.set_look, expect = R.string.set_home), p(set, R.string.set_look, R.string.set_home), p(set, R.string.set_computer), p(set, R.string.set_backup, expect = R.string.backup_save), p(set, R.string.set_backup, R.string.help_wrong, expect = R.string.ck_title), p(set, R.string.set_backup, R.string.about_onair), p(set, R.string.news_all),
                 p(set, tvSet, title = Say(R.string.tv_settings), expect = R.string.channel_lists), if (any) p(set, tvSet, R.string.watching) else null, if (any) p(set, tvSet, R.string.arrange_channels) else null, if (any) p(set, tvSet, R.string.check_channels) else null, p(set, tvSet, R.string.channel_lists, shot = false),
             )
         }
         private suspend fun page(p: Page, again: Boolean): Found {
-            val from = System.nanoTime(); a.go(Place.HOME); delay(250); if (p.place != Place.HOME) { a.go(p.place); delay(150); if (p.place == Place.RADIO || p.place == Place.MEDIA || p.place == Place.TV) a.go(p.place) }
+            val from = System.nanoTime(); a.go(Place.HOME); delay(250); if (p.place != Place.HOME) { a.go(p.place); delay(150); if (p.place == Place.RADIO || p.place == Place.MEDIA || p.place == Place.TV) { a.go(p.place); delay(250) } }
             // How long the window can't answer: a page that takes too long to come.
             var longest = 0L; val beat = c.appScope.launch(Dispatchers.Main) { var t = System.nanoTime(); while (true) { delay(30); val n = System.nanoTime(); longest = maxOf(longest, (n - t) / 1_000_000 - 30); t = n } }
             try {
                 for (x in p.path) { if (!press(word(x))) return Found(Verdict.PROBLEM, Say(R.string.ck_page_lost_fmt, Say(x)), "\"${english(x)}\" not found", true); delay(150) }
                 val calm = settle(if (again) 1_500 else 3_500); val took = (System.nanoTime() - from) / 1_000_000; val here = p.expect == null || wait(2_500) { shows(word(p.expect)) }; val f = facts(private)
-                val d = "opened in $took ms, calm after $calm ms; longest stop $longest ms; ${f.texts} texts, ${f.pressable} buttons, without a name ${f.nameless}; cut off ${f.cut.size}: ${(if (p.shot) f.cut else emptyList()).take(6).joinToString(" | ") { it.take(40) }.ifEmpty { "-" }}"
+                val d = "opened in $took ms, calm after $calm ms; longest stop $longest ms; ${f.texts} texts, ${f.pressable} buttons, without a name ${f.nameless}${unnamed().ifEmpty { "" }}; cut off ${f.cut.size}: ${(if (p.shot) f.cut else emptyList()).take(6).joinToString(" | ") { it.take(40) }.ifEmpty { "-" }}"
                 val pic = if (p.shot && !again && shoot) try { take(p.title.english()) } catch (e: Exception) { if (e is CancellationException) throw e; null } else null
                 // Esc leads back, one page at a time.
-                var backs = true; if (p.path.isNotEmpty() && !again) { repeat(p.path.size) { back(); delay(350) }; backs = wait(1_500) { find(word(p.path[0])) != null } } else if (p.path.isEmpty() && p.place != Place.HOME && !again) { back(); delay(350); backs = a.place.value == Place.HOME }
+                var backs = true; if (p.path.isNotEmpty() && !again) { repeat(p.levels) { back(); delay(350) }; backs = wait(1_500) { nodes().any { word(p.path[0]) in words(it) } && a.place.value == p.place } } else if (p.path.isEmpty() && p.place != Place.HOME && !again) { back(); delay(350); backs = a.place.value == Place.HOME }
                 val short = ownCut(f.cut, app)
                 fun found(v: Verdict, s: Say?) = Found(v, s, d + if (backs) "" else "; Esc did NOT lead back").also { taken = pic }
                 return when { !here -> found(Verdict.PROBLEM, Say(R.string.ck_page_other_fmt, Say(p.expect!!))); f.texts == 0 -> found(Verdict.PROBLEM, Say(R.string.ck_page_empty)); !backs -> found(Verdict.PROBLEM, Say(R.string.ck_page_back)); longest > 1_500 -> found(Verdict.PROBLEM, Say(R.string.ck_page_stuck_fmt, "%.1f".format(Locale.ROOT, longest / 1000.0)))

@@ -197,6 +197,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refresh() {
         val p = controller ?: return
+        // (A TV channel has the player's place in the car: the radio rests meanwhile.)
+        if (p.currentMediaItem?.mediaMetadata?.mediaType == androidx.media3.common.MediaMetadata.MEDIA_TYPE_TV_CHANNEL) { _ui.value = _ui.value.copy(playing = false, wantsToPlay = false, buffering = false, error = null); return }
         val id = p.currentMediaItem?.mediaId
         val st = id?.let { c.registry[it] }
         val meta = p.mediaMetadata
@@ -593,6 +595,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun clearListening() = viewModelScope.launch { c.listening.clear() }
 
     fun togglePlay() = withController { mc ->
+        if (c.tvHasThePlayer()) { c.stopTvForRadio(); (_ui.value.station?.id ?: c.user.state.value.lastStationId)?.let { mc.setMediaItem(MediaItem.Builder().setMediaId(it).build()); mc.prepare(); mc.play() }; return@withController }
         if (mc.playWhenReady) mc.pause()
         else {
             if (mc.mediaItemCount == 0) {
@@ -604,8 +607,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun next() = withController { it.seekToNextMediaItem() }
-    fun previous() = withController { it.seekToPreviousMediaItem() }
+    fun next() = withController { if (!c.tvHasThePlayer()) it.seekToNextMediaItem() }
+    fun previous() = withController { if (!c.tvHasThePlayer()) it.seekToPreviousMediaItem() }
 
     /** What was just done, in the app's language, with the way back. */
     private fun note(text: Int, vararg args: Any, undo: (suspend () -> Unit)?) = UndoNotes.say(com.israeliradio.app.playback.AppLanguage.wrap(getApplication()).getString(text, *args), undo?.let { u -> { viewModelScope.launch { u() } } })

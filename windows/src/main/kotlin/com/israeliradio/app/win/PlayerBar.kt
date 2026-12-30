@@ -114,7 +114,7 @@ fun PlayerBar(vm: PlayerViewModel, acts: WindowActs, player: PlayerUi, now: NowP
 private fun RadioNow(vm: PlayerViewModel, player: PlayerUi, now: NowPlaying?, user: UserState, onOpen: () -> Unit) {
     val st = player.station ?: return; val song = now?.takeIf { it.stationId == st.id }?.song; val c = MaterialTheme.colorScheme; val fav = user.favorites.any { it.id == st.id }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen)) { SongArt(song, st, 58.dp, corner = 10.dp) }
+        val opens = stringResource(R.string.open_player); Box(Modifier.semantics { contentDescription = opens }.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = opens, onClick = onOpen)) { SongArt(song, st, 58.dp, corner = 10.dp) }
         Column(Modifier.weight(1f, false).padding(horizontal = 12.dp)) {
             Text(player.title.orEmpty(), style = MaterialTheme.typography.titleSmall.byContent(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = player.error ?: if (player.buffering) stringResource(R.string.buffering) else listOfNotNull(player.subtitle, st.displayName(isHebrew()).takeIf { it != player.subtitle && it != player.title }).joinToString(" · ")

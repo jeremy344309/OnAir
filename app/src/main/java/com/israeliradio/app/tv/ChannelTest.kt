@@ -33,6 +33,8 @@ sealed interface Tried {
     data class Silence(/** there is no such website */ val nowhere: Boolean = false) : Tried
     /** "Too many requests": the website gets a rest and is then asked more slowly; when that doesn't help, its links stay unchecked. */
     data class NotNow(/** how long it asked for */ val waitMs: Long? = null) : Tried
+    /** Broken off by the app: the website is wanted for something else just now. */
+    data object BrokenOff : Tried
 }
 
 /**
@@ -55,6 +57,10 @@ class LinkRound<L>(
     /** The internet didn't come back. */
     class Offline : Exception()
     private class Answer<L>(val link: L, val what: Tried, val began: Long, val ended: Long)
+
+    private val running = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    /** The website is wanted now: what is being asked of it stops, and that link has its turn later. */
+    fun makeWay(site: String) { running[site]?.cancel() }
 
     /** @param onWait true while the round waits for the internet */
     suspend fun run(links: List<L>, onWait: (Boolean) -> Unit = {}, onDone: suspend (L, Tried) -> Unit) = coroutineScope {
@@ -90,7 +96,8 @@ class LinkRound<L>(
                 if (host(l) != "?" && (nowhere[host(l)] ?: 0) >= 3) { onDone(l, Tried.Bad(LinkResult.Why.NOT_THERE)); continue }
                 if ((tooMany[s] ?: 0) >= mostRests) { onDone(l, Tried.NotNow()); continue }
                 busy += s; active++
-                launch { val t = now(); answers.send(Answer(l, check(l), t, now())) }
+                leftSince = 0
+                launch { val t = now(); var r: Tried? = null; val ask = launch { r = check(l) }; running[s] = ask; ask.join(); running.remove(s); answers.send(Answer(l, r ?: Tried.BrokenOff, t, now())) }
             }
             if (active == 0) {
                 if (silent.isNotEmpty()) { settle(); continue }
@@ -103,6 +110,7 @@ class LinkRound<L>(
             val from = site(a.link); pause[from]?.let { free[from] = now() + it }
             when (a.what) {
                 is Tried.Silence -> if (a.began <= blockedUntil) queue.addFirst(a.link) else { silent += a; if (silent.size >= SILENCES) settle() }
+                Tried.BrokenOff -> queue.addFirst(a.link)
                 is Tried.NotNow -> {
                     val n = tooMany.merge(from, 1, Int::plus)!!; val rest = maxOf(a.what.waitMs ?: 0, restMs shl (n - 1).coerceAtMost(6))
                     pause[from] = ((pause[from] ?: (restMs / 20)) * 2).coerceAtMost(restMs / 2)
@@ -148,6 +156,10 @@ class ChannelTest(
     private inline fun say(me: Int, crossinline f: (Run) -> Run) = _run.update { if (me == number) f(it) else it }
     /** Since when the app isn't on the screen (0: it is). */
     @Volatile var awaySince = 0L
+
+    @Volatile private var round: LinkRound<Link>? = null
+    /** A channel opens: its service is asked nothing more from this moment on. */
+    fun makeWay(url: String?) { if (url != null) round?.makeWay(TvGuide.siteOf(url)) }
 
     private class Link(val channel: TvChannel, val source: Int, val key: String) { val s get() = channel.sources[source]; val site by lazy(LazyThreadSafetyMode.NONE) { TvGuide.siteOf(s.url) }; val host by lazy(LazyThreadSafetyMode.NONE) { TvGuide.hostOf(s.url) } }
 
@@ -195,8 +207,10 @@ class ChannelTest(
             fun tell() { val got = HashMap(fresh); if (aside) r.links.put(got, r.links.data.value.waiting.filter { it !in got }) else r.links.put(got, left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
             tell(); var end: Stopped? = null
             try {
-                LinkRound<Link>({ it.site }, { it.host }, leave = { watched()?.let { setOf(TvGuide.siteOf(it)) } ?: emptySet() }, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
-                    val now = System.currentTimeMillis(); left -= l.key; done++
+                LinkRound<Link>({ it.site }, { it.host }, leave = { watched()?.let { setOf(TvGuide.siteOf(it)) } ?: emptySet() }, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.also { round = it }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
+                    val now = System.currentTimeMillis(); done++
+                    // (What couldn't be asked now stays on the list of what is left: "Continue" takes it up again.)
+                    if (t !is Tried.NotNow) left -= l.key
                     when (t) {
                         is Tried.Fine -> { fine++; fresh[l.key] = LinkState(true, null, t.height, now) }
                         // (Not a broadcast but a page, and its address doesn't say otherwise: from now on it is shown as one.)
@@ -207,7 +221,8 @@ class ChannelTest(
                     if (awaySince.let { it > 0 && now - it > LONGEST_AWAY_MS }) { end = Stopped.TOO_LONG; throw CancellationException("long enough") }
                 }
                 r.forgetOldCheck()
-            } catch (e: LinkRound.Offline) { end = Stopped.OFFLINE } catch (e: CancellationException) { if (end == null && _run.value.running) end = Stopped.BY_YOU } finally {
+            } catch (e: LinkRound.Offline) { end = Stopped.OFFLINE } catch (e: CancellationException) { if (end == null && _run.value.running) end = Stopped.BY_YOU } catch (e: Exception) { end = Stopped.OFFLINE; Diag.log("error", "channel check: $e") } finally {
+                round = null
                 withContext(NonCancellable) { tell(); r.links.save() }
             }
             say(me) { it.copy(running = false, waiting = false, finishedAt = System.currentTimeMillis(), stopped = it.stopped ?: end, leftMs = null) }

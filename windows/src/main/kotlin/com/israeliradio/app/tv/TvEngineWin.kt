@@ -181,7 +181,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     private fun later(p: Mpv) { scope.launch { delay(400); if (p === mpv) readTracks(p) } }
     fun setSize(s: PictureSize) { _state.update { it.copy(size = s) }; _state.value.channel?.let { c -> repo.remember(c.id) { it.copy(size = s) } } }
     fun surfaceShown(on: Boolean) { surface = (surface + if (on) 1 else -1).coerceAtLeast(0); freeze.reset() }
-    fun setProgram(title: String?) {}; var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
+    interface CarHost; val inCarNow = false; var carHost: () -> CarHost? = { null }; fun setProgram(title: String?) {}; var carLetters: () -> Pair<com.israeliradio.app.playback.CarLineMode, Int>? = { null }
     /** Sound moved against the picture. */
     val sync = SoundSync(context, repo)
     fun applySync() { val s = sync.of(_state.value.channel?.id) / 1000.0; mpv?.later { set("audio-delay", s.toString()) }; freeze.reset() }

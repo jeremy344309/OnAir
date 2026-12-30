@@ -73,6 +73,19 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var resolver: StreamResolver
+    /** The radio as the car and the phone's controls see it. */
+    private lateinit var radioPlayer: Player
+    private val carTv by lazy { CarTv(this, c) }
+    /** A TV channel has the player's place (for the ears only, in the car): its own player answers the car then. */
+    private var tvPlayer: Player? = null
+    private val tvTitles = object : Player.Listener { override fun onMediaMetadataChanged(m: androidx.media3.common.MediaMetadata) = notifyInfo(force = true); override fun onMediaItemTransition(i: MediaItem?, reason: Int) = updateCustomLayout() }
+    private val tvPlace = object : com.israeliradio.app.tv.TvEngine.CarHost {
+        override fun inCar() = this@PlaybackService.inCar
+        override fun take(p: Player) { tvPlayer = p; idleJob?.cancel(); p.addListener(tvTitles); session.player = p; updateCustomLayout(); notifyInfo(force = true); com.israeliradio.app.Diag.event(this@PlaybackService, "TV plays in the car") }
+        override fun leave() { val p = tvPlayer ?: return; tvPlayer = null; p.removeListener(tvTitles); session.player = radioPlayer; updateCustomLayout(); notifyInfo(force = true); if (!player.playWhenReady) scheduleIdleStop() }
+    }
+    /** The radio is wanted again: TV gives the place back at once. */
+    private fun radioAgain() { if (tvPlayer != null) c.tv.stopForRadio() }
     private lateinit var tracker: NowPlayingTracker
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
@@ -131,7 +144,8 @@ class PlaybackService : MediaLibraryService() {
         resolver = c.resolver
         alive = true
         player = buildPlayer()
-        session = MediaLibrarySession.Builder(this, SessionPlayer(player), LibraryCallback())
+        radioPlayer = SessionPlayer(player)
+        session = MediaLibrarySession.Builder(this, radioPlayer, LibraryCallback())
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java),
@@ -150,6 +164,10 @@ class PlaybackService : MediaLibraryService() {
                     .build().apply { setSmallIcon(R.drawable.ic_stat_radio) },
             ),
         )
+        c.inCar = { inCar }; c.carHost = tvPlace
+        // The star in the car follows your TV favorites too, and so does the list.
+        scope.launch { c.tvChannels.prefs.map { it.favorites }.distinctUntilChanged().collect { f -> updateCustomLayout(); session.notifyChildrenChanged(CarTv.ROOT, f.size, null) } }
+        scope.launch { c.tvChannels.channels.map { l -> l.isNotEmpty() }.distinctUntilChanged().collect { session.notifyChildrenChanged(MediaIds.ROOT, 4, null) } }
         tracker = NowPlayingTracker(
             scope, c.schedules, c.songs, c.history,
             identifier = identifier,
@@ -312,13 +330,14 @@ class PlaybackService : MediaLibraryService() {
         if (ms <= 0) return
         idleJob = scope.launch {
             delay(ms)
-            if (player.playWhenReady || inCar) return@launch
+            if (player.playWhenReady || inCar || tvPlayer != null) return@launch
             com.israeliradio.app.Diag.event(this@PlaybackService, "closed after $minutes min paused")
             stopSelf()
         }
     }
 
     override fun onDestroy() {
+        c.radioOn = false; if (tvPlayer != null) runCatching { c.tv.stop() }; c.carHost = null; c.inCar = { false }
         runCatching { meter.finish() }
         runCatching { playReport.leave() }
         alive = false
@@ -977,6 +996,11 @@ class PlaybackService : MediaLibraryService() {
     /** Rows for the car's "Song info" tab: the song, each person with photo and years, the stream. */
     private suspend fun nowInfoItems(): List<MediaItem> {
         val ui = isHebrewUi(this)
+        if (tvPlayer != null) c.tv.state.value.channel?.let { ch ->
+            // What the channel shows now, and what comes next.
+            val now = System.currentTimeMillis(); val l = runCatching { c.tvGuide.programs(now, now + 6 * 3600_000L, listOf(ch.id), texts = false)[ch.id] }.getOrNull().orEmpty(); val art = carTv.logo(ch); val clock = android.text.format.DateFormat.getTimeFormat(this)
+            return listOfNotNull(infoItem("program", l.firstOrNull { it.start <= now }?.title ?: ch.displayName(ui), ch.displayName(ui), art)) + l.filter { it.start > now }.take(4).mapIndexed { i, p -> infoItem("next$i", p.title, clock.format(java.util.Date(p.start)), art) }
+        }
         val st = currentStation() ?: return listOf(infoItem("none", getString(R.string.car_info_nothing), null, null))
         if (st.isOnDemand && (st.kind != com.israeliradio.app.data.LocalFiles.KIND || c.nowPlaying.value?.takeIf { it.stationId == st.id }?.song == null)) return listOf(infoItem("episode", st.name, st.show, ArtworkProvider.artworkUri(this, st)))
         val np = c.nowPlaying.value?.takeIf { it.stationId == st.id }
@@ -1201,6 +1225,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            c.radioOn = playWhenReady
             val st = currentStation()
             if (playWhenReady) {
                 wake("playback")
@@ -1295,8 +1320,8 @@ class PlaybackService : MediaLibraryService() {
     // ------------------------------------------------------------- favorites button
 
     private fun favoriteButton(): CommandButton {
-        val id = player.currentMediaItem?.mediaId
-        val fav = id != null && c.user.isFavorite(id)
+        val tv = tvPlayer?.let { c.tv.state.value.channel?.id }; val id = player.currentMediaItem?.mediaId
+        val fav = if (tv != null) tv in c.tvChannels.prefs.value.favorites else id != null && c.user.isFavorite(id)
         @Suppress("DEPRECATION")
         return CommandButton.Builder()
             .setDisplayName(getString(if (fav) R.string.remove_favorite else R.string.add_favorite))
@@ -1309,7 +1334,7 @@ class PlaybackService : MediaLibraryService() {
         if (!::session.isInitialized) return
         val st = currentStation()
         @Suppress("DEPRECATION")
-        if (st?.isOnDemand == true) {
+        if (st?.isOnDemand == true && tvPlayer == null) {
             // Files and recordings: back 15 s / forward 30 s (also in the car).
             session.setCustomLayout(
                 ImmutableList.of(
@@ -1335,15 +1360,18 @@ class PlaybackService : MediaLibraryService() {
             parentId == MediaIds.ROOT -> listOfNotNull(
                 browsableItem(MediaIds.FAVORITES, getString(R.string.tab_favorites), grid = true),
                 if (c.user.carInfoTab.value) browsableItem(MediaIds.NOW_INFO, getString(R.string.car_info_tab)) else null,
-                browsableItem(MediaIds.RECENT, getString(R.string.tab_recent)),
+                // (A car shows four tabs at most: with TV, the stations played lately are the first thing under Browse.)
+                if (carTv.channels().isNotEmpty()) browsableItem(CarTv.ROOT, getString(R.string.tab_tv)) else browsableItem(MediaIds.RECENT, getString(R.string.tab_recent)),
                 browsableItem(MediaIds.BROWSE, getString(R.string.tab_browse)),
             )
+            CarTv.isPlace(parentId) -> carTv.children(parentId)
             parentId == MediaIds.NOW_INFO -> nowInfoItems()
             parentId == MediaIds.MY_STREAMS -> stations(userState().myStreams)
             parentId == MediaIds.FAVORITES -> stations(userState().favorites)
             parentId == MediaIds.RECENT -> stations(userState().recents)
             parentId == MediaIds.ISRAEL -> stations(c.directory.israel())
             parentId == MediaIds.BROWSE -> listOfNotNull(
+                if (carTv.channels().isNotEmpty()) browsableItem(MediaIds.RECENT, getString(R.string.tab_recent)) else null,
                 browsableItem(MediaIds.ISRAEL, "${flagEmoji("IL")} " + getString(R.string.israel)),
                 browsableItem(MediaIds.USA, "${flagEmoji("US")} " + getString(R.string.usa)),
                 if (userState().myStreams.isNotEmpty()) browsableItem(MediaIds.MY_STREAMS, getString(R.string.my_streams)) else null,
@@ -1447,6 +1475,19 @@ class PlaybackService : MediaLibraryService() {
     }
     private fun servedWith(who: MediaSession.ControllerInfo, id: String): List<String>? = served[who.packageName]?.entries?.filter { id in it.value }?.let { l -> (l.lastOrNull { it.key != MediaIds.RECENT } ?: l.lastOrNull())?.value }
 
+    /** A TV channel was asked for, from a list or by voice: it opens in its own player, which takes this one's place. Null: something else was. */
+    private suspend fun tvFor(item: MediaItem, who: MediaSession.ControllerInfo): MediaItem? {
+        // (A line about the programme that is on: it plays on.)
+        if (item.mediaId.startsWith(MediaIds.INFO_PREFIX)) return tvPlayer?.currentMediaItem
+        val asked = item.requestMetadata.searchQuery?.takeIf { it.isNotBlank() && item.mediaId.isBlank() }
+        val ch = when { item.mediaId.startsWith(CarTv.ITEM) -> carTv.find(item.mediaId.removePrefix(CarTv.ITEM)) ?: throw IllegalArgumentException("Unknown channel")
+            asked != null -> carTv.named(asked, loose = false) ?: if (c.directory.findForVoice(asked, userState().favorites) == null) carTv.named(asked, loose = true) else null
+            else -> null } ?: return null
+        val list = servedWith(who, CarTv.ITEM + ch.id)?.filter { it.startsWith(CarTv.ITEM) }?.map { it.removePrefix(CarTv.ITEM) } ?: carTv.channels().filter { it.country == ch.country && it.category == ch.category }.map { it.id }
+        c.tv.playInCar(ch, list)
+        return c.tv.player.value?.currentMediaItem ?: carTv.item(ch, null)
+    }
+
     private suspend fun stationForRequest(item: MediaItem): Station? {
         if (item.mediaId.startsWith(MediaIds.INFO_PREFIX)) {
             // A row in "Song info": keep playing what's on.
@@ -1536,7 +1577,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_TOGGLE_FAVORITE) {
                 return scope.future {
-                    currentStation()?.let { c.user.toggleFavorite(it) }
+                    if (tvPlayer != null) c.tv.state.value.channel?.let { c.tvChannels.toggleFavorite(it.id) } else currentStation()?.let { c.user.toggleFavorite(it) }
                     updateCustomLayout()
                     SessionResult(SessionResult.RESULT_SUCCESS)
                 }
@@ -1563,6 +1604,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            if (mediaId.startsWith(CarTv.ITEM)) return@future carTv.find(mediaId.removePrefix(CarTv.ITEM))?.let { LibraryResult.ofItem(carTv.item(it, null), null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             val st = if (OwnFiles.isPrivate(mediaId) && !mayKnowFiles(session, browser)) null else resolveStation(mediaId)
             if (st != null) LibraryResult.ofItem(stationItem(this@PlaybackService, st), null)
             else LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
@@ -1599,7 +1641,7 @@ class PlaybackService : MediaLibraryService() {
             searchResults[query] = results
             // Keep only a few recent searches.
             if (searchResults.size > 5) searchResults.keys.filter { it != query }.take(searchResults.size - 5).forEach { searchResults.remove(it) }
-            session.notifySearchResultChanged(browser, query, results.size, params)
+            session.notifySearchResultChanged(browser, query, results.size + runCatching { carTv.search(query) }.getOrDefault(emptyList()).size, params)
             LibraryResult.ofVoid()
         }
 
@@ -1612,9 +1654,9 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
             val results = searchResults[query] ?: runCatching { c.directory.search(query) }.getOrElse { emptyList() }
-            val paged = if (pageSize in 1 until Int.MAX_VALUE) results.drop(page * pageSize).take(pageSize) else results
-            remember(browser, "search:$query", results.map { stationItem(this@PlaybackService, it) })
-            LibraryResult.ofItemList(paged.map { stationItem(this@PlaybackService, it) }, params)
+            val tv = runCatching { carTv.items(carTv.search(query)) }.getOrDefault(emptyList()); val radio = results.map { stationItem(this@PlaybackService, it) }; val all = tv + radio
+            remember(browser, "search:tv:$query", tv); remember(browser, "search:$query", radio)
+            LibraryResult.ofItemList(if (pageSize in 1 until Int.MAX_VALUE) all.drop(page * pageSize).take(pageSize) else all, params)
         }
 
         override fun onAddMediaItems(
@@ -1622,6 +1664,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = scope.future {
+            mediaItems.singleOrNull()?.let { tvFor(it, controller) }?.let { return@future mutableListOf(it) }; radioAgain()
             hiddenFirst(mediaItems.filter { mayKnowFiles(mediaSession, controller) || !OwnFiles.isPrivate(it.mediaId) }.mapNotNull { stationForRequest(it)?.let { st -> playable(st) } }.toMutableList())
         }
 
@@ -1633,6 +1676,7 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             if (mediaItems.any { OwnFiles.isPrivate(it.mediaId) } && !mayKnowFiles(mediaSession, controller)) throw IllegalArgumentException("Unknown station")
+            mediaItems.singleOrNull()?.let { tvFor(it, controller) }?.let { return@future MediaSession.MediaItemsWithStartPosition(listOf(it), 0, C.TIME_UNSET) }; radioAgain()
             val exact = mediaItems.firstOrNull()?.requestMetadata?.extras?.getBoolean(MediaIds.EXACT) == true
             if (mediaItems.size == 1 && !exact) {
                 val st = stationForRequest(mediaItems[0]) ?: throw IllegalArgumentException("Unknown station")

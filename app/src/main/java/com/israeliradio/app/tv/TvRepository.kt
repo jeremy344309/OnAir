@@ -281,24 +281,29 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
     /** A list whose new copy has another password. It stays as it was until you type that. */
     val newLock = MutableStateFlow<LockedList?>(null)
+    /** A locked copy on its way into a file you choose. */
+    @Volatile var toSave: String? = null
     private val looking = Mutex()
     /** Once a day, when the app opens: newer copies of lists that came from a link. */
     suspend fun updateIfDue(busy: () -> Boolean, now: Long = System.currentTimeMillis()) {
         ready.await(); val p = _prefs.value
         if (!p.listsByThemselves || now - p.listsLookedAt in 0 until LOOK_EVERY_MS || busy() || com.israeliradio.app.data.Quiet.on || !looking.tryLock()) return
         try {
-            var reached = false
+            var looked = true
             for (l in _lists.value) {
                 if (l.url == null || l.channels.singleOrNull()?.sources?.firstOrNull()?.url == l.url) continue
                 try {
-                    val n = previewUpdate(l.id) ?: continue; reached = true; newLock.value = newLock.value?.takeIf { it.of != l.id }
-                    if (n.print == l.print || busy()) continue
-                    // (Half a file, or another one by mistake: nothing is thrown away without you.)
-                    if (n.replaces.none { it.id == l.id } || n.oneStream || n.channels.size * 2 < l.channels.size) { Diag.log("tv", "a newer copy of a list looks too different (${n.channels.size} instead of ${l.channels.size}): left for you"); continue }
-                    apply(n, true)
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: LockedList) { reached = true; newLock.value = e; Diag.log("tv", "a newer copy of a list has another password") } catch (e: Exception) { Diag.log("tv", "a list couldn't be looked at again: ${(e as? ListProblem)?.kind ?: e.javaClass.simpleName}") }
+                    val n = previewUpdate(l.id) ?: continue; newLock.value = newLock.value?.takeIf { it.of != l.id }
+                    if (n.print == l.print) continue
+                    if (busy()) { looked = false; break }
+                    // (Another list by mistake, half a file, or one that isn't locked any more: nothing is thrown away without you.)
+                    val main = l.channels.count { it.backupOf == null }; val kept = n.change?.kept ?: 0
+                    if (n.replaces.none { it.id == l.id } || n.oneStream || kept * 2 < main || l.lock != null && n.lock == null) { Diag.log("tv", "a newer copy of a list looks too different ($kept of $main channels in it${if (l.lock != null && n.lock == null) ", not locked" else ""}): left for you"); continue }
+                    apply(n, true, byItself = true)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: LockedList) { newLock.value = e; Diag.log("tv", "a newer copy of a list has another password") }
+                catch (e: Exception) { val k = (e as? ListProblem)?.kind; if (k == null || k == ListProblem.Kind.NOT_REACHED) looked = false; Diag.log("tv", "a list couldn't be looked at again: ${k ?: e.javaClass.simpleName}") }
             }
-            if (reached) edit { it.copy(listsLookedAt = now) }
+            if (looked) edit { it.copy(listsLookedAt = now) }
         } finally { looking.unlock() }
     }
 
@@ -372,7 +377,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     }
 
     /** Saves a list that was looked at: in the place of the ones it is a new copy of ([update]), or beside them. */
-    suspend fun apply(p: ListPreview, update: Boolean): ListResult {
+    suspend fun apply(p: ListPreview, update: Boolean, byItself: Boolean = false): ListResult {
         ready.await()
         var renamed = emptyMap<String, String>()
         lock.withLock {
@@ -389,7 +394,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
             val list = TvList(id, if (p.url == null && old.isNotEmpty()) old[0].name else p.name, p.url, System.currentTimeMillis(), channels, p.guides, (old.flatMap { it.kept } - p.guides.toSet()).distinct(), p.lock, p.print)
             val at = old.firstOrNull()?.let { o -> lists.indexOfFirst { it.id == o.id } } ?: lists.size
             val next = lists.take(at).filter { it in stay } + list + lists.drop(at).filter { it in stay }
-            change(next, renamed, added = if (old.isEmpty()) list else null)
+            change(next, renamed, added = if (old.isEmpty()) list else null, byItself = byItself)
         }
         newLock.value = newLock.value?.takeIf { n -> !update || p.replaces.none { it.id == n.of } }
         Diag.log("tv", "channel list ${if (p.url != null) "from a link" else "from a file"} ${if (update && p.replaces.isNotEmpty()) "updated (${p.replaces.size} replaced: ${p.change?.kept} kept, ${p.change?.added?.size} new, ${p.change?.gone?.size} gone)" else "added"}: ${p.main} channels, ${p.backups} backups, ${p.skipped} lines not usable, ${p.guides.size} guides")
@@ -405,18 +410,17 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
      * gone go over to another copy of the channel, if there is one. Inside the lock.
      * @param added a list that wasn't there: choices left over from an earlier copy of it are its own again
      */
-    private suspend fun change(next: List<TvList>, renamed: Map<String, String> = emptyMap(), added: TvList? = null) {
+    private suspend fun change(next: List<TvList>, renamed: Map<String, String> = emptyMap(), added: TvList? = null, /** a daily update: the step back stays the one to before your own last change */ byItself: Boolean = false) {
         val was = _joined.value; val j = join(next); val to = Joined.moves(was, j, renamed); val before = _prefs.value
         val prefs = withContext(Dispatchers.Default) {
             val p = Joined.hideNewCopies(ChannelLists.renamed(was.tidy(before), to), was, j)
             if (added != null) j.adopt(p, added.channels.mapTo(HashSet()) { it.id }) else p
         }
         try {
-            write(nextBefore, Before.serializer(), if (prefs == before) Before(_lists.value) else Before(_lists.value, before, prefs, to))
+            if (!byItself) write(nextBefore, Before.serializer(), if (prefs == before) Before(_lists.value) else Before(_lists.value, before, prefs, to))
             store(next, prefs, j)
         } catch (e: Throwable) { nextBefore.delete(); throw e }
-        withContext(Dispatchers.IO) { runCatching { beforeFile.replaceWith(nextBefore) } }
-        _before.value = System.currentTimeMillis(); moved.value = Moved(to, j)
+        if (!byItself) { withContext(Dispatchers.IO) { runCatching { beforeFile.replaceWith(nextBefore) } }; _before.value = System.currentTimeMillis() }; moved.value = Moved(to, j)
     }
 
     @kotlinx.serialization.Serializable
@@ -447,7 +451,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
      * names go over to the newest one: schedules don't disappear with the list.
      */
     suspend fun remove(ids: Set<String>, keepGuides: Boolean = false) {
-        ready.await()
+        ready.await(); newLock.value = newLock.value?.takeIf { it.of !in ids }
         lock.withLock {
             val (gone, stay) = _lists.value.partition { it.id in ids }
             if (gone.isEmpty()) return@withLock

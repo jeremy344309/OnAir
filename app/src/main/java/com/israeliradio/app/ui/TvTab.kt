@@ -171,7 +171,7 @@ private fun pictureShort(h: Int): String = when (h) { com.israeliradio.app.tv.Tv
 /** The map's place in [TvNav.place]. */
 private const val MAP_PLACE = "map"
 
-/** With this many countries a name is quicker typed than looked for. */
+/** The filter offers this many countries at once; more are behind a search. */
 private const val MANY_COUNTRIES = 12
 
 /** The first page: your favorites, then every country or category. */

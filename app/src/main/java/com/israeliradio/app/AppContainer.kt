@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
+/** On a request for the logo of a TV channel: the report keeps quiet about your channels' websites. */
+object Unsaid
+
 /** Simple manual dependency container shared by the UI, the player service and the widget. */
 class AppContainer(context: Context) {
     /** Background work for the whole app; an unexpected error is logged instead of crashing the app. */
@@ -63,10 +66,10 @@ class AppContainer(context: Context) {
             val host = chain.request().url.host
             try {
                 chain.proceed(chain.request()).also { r ->
-                    Diag.source(host, r.isSuccessful || r.code == 304, if (r.isSuccessful) "" else "HTTP ${r.code}")
+                    if (chain.request().tag(Unsaid::class.java) == null) Diag.source(host, r.isSuccessful || r.code == 304, if (r.isSuccessful) "" else "HTTP ${r.code}")
                 }
             } catch (e: java.io.IOException) {
-                Diag.source(host, false, e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""))
+                if (chain.request().tag(Unsaid::class.java) == null) Diag.source(host, false, e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""))
                 throw e
             }
         }
@@ -139,12 +142,13 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine: Lazy<com.israeliradio.app.tv.TvEngine> = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }; e.isPage = { tvTest.isPage(it) }
-        e.opening = { ch, source -> tvThumbs.channelOpened(ch, source) }
+        e.opening = { ch, source -> tvTest.makeWay(ch.sources.getOrNull(source)?.url); tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) { e.state.map { it.channel?.id to it.source }.distinctUntilChanged().collectLatest { (id, source) -> if (id != null) { tvThumbs.channelOpened(e.state.value.channel, source) } else tvThumbs.channelClosed() } }
         // The notification, the lock screen and a car's screen say what's on.
-        e.carLetters = { outputs.output.value.let { o -> if (o.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH && o.name != null && o.name in user.latinDevices.value) user.carLine.value to user.carLetters.value else null } }
+        e.carHost = { carHost }
+        e.carLetters = { outputs.output.value.let { o -> if (!inCar() && o.kind == com.israeliradio.app.playback.AudioOutput.Kind.BLUETOOTH && o.name != null && o.name in user.latinDevices.value) user.carLine.value to user.carLetters.value else null } }
         appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             e.state.map { it.channel?.id.takeIf { _ -> it.web == null } }.distinctUntilChanged().collectLatest { id ->
                 while (id != null) {
@@ -156,7 +160,7 @@ class AppContainer(context: Context) {
         }
     } }
     val tvTest: com.israeliradio.app.tv.ChannelTest by lazy { com.israeliradio.app.tv.ChannelTest(tvHttp, tvChannels, appScope, recording = { recorder.state.value != null }, onStart = { com.israeliradio.app.tv.ChannelCheckService.start(app) },
-        watched = { if (!tvEngine.isInitialized()) null else tv.state.value.let { s -> s.channel?.sources?.getOrNull(s.source)?.url.takeIf { s.wantsToPlay } } }, plays = { isRadioPlaying() || tvEngine.isInitialized() && tv.state.value.wantsToPlay }, network = {
+        watched = { if (!tvEngine.isInitialized()) null else tv.state.value.let { s -> s.channel?.sources?.getOrNull(s.source)?.url.takeIf { s.wantsToPlay } } }, plays = { (if (Here.COMPUTER) isRadioPlaying() else radioOn) || tvEngine.isInitialized() && tv.state.value.wantsToPlay }, network = {
         runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } }.getOrDefault(true)
     }) }
     /** Newer copies of lists from a link, once a day; not while a check goes through the lists, or while you look at one. */
@@ -166,6 +170,12 @@ class AppContainer(context: Context) {
     /** "Test this device". */
     val deviceCheck by lazy { com.israeliradio.app.check.DeviceCheck(context.applicationContext, this) }
     val tv: com.israeliradio.app.tv.TvEngine by tvEngine
+    /** The radio's player offers its place in the car to TV while it runs. */
+    @Volatile var carHost: com.israeliradio.app.tv.TvEngine.CarHost? = null
+    /** Android Auto is connected (set by the radio's player). */
+    @Volatile var inCar: () -> Boolean = { false }
+    /** The radio wants to play or plays, to be read from any thread. */
+    @Volatile var radioOn = false
     /** Set by the radio's player while it runs. */
     @Volatile var pausePlayer: (() -> Unit)? = null
     @Volatile var radioWantsToPlay: (() -> Boolean)? = null
@@ -179,6 +189,8 @@ class AppContainer(context: Context) {
     /** Sends numbered lines to the car radio; false when nothing is playing. */
     @Volatile var testCarDisplay: (() -> Boolean)? = null
     /** The radio starts: a TV channel that is on stops. */
+    /** A TV channel plays in the radio player's place (in the car). */
+    fun tvHasThePlayer() = !Here.COMPUTER && tvEngine.isInitialized() && tv.inCarNow
     fun stopTvForRadio() { if (tvEngine.isInitialized()) tv.stopForRadio() }
 
     /** Which speaker, headphones or car the sound goes to. */

@@ -140,7 +140,7 @@ class ScreenWalker(private val activity: () -> Activity?) {
         }
         for (v in listOf(main) + over()) {
             v.getLocationOnScreen(at); val dx = at[0] - x0; val dy = at[1] - y0
-            for (r in compose(v)) for (n in runCatching { all(r.semanticsOwner.unmergedRootSemanticsNode) }.getOrDefault(emptyList())) if (words(n).any(private::has)) n.boundsInWindow.let { b -> c.drawRect(b.left + dx, b.top + dy, b.right + dx, b.bottom + dy, black) }
+            for (r in compose(v)) for (n in runCatching { all(r.semanticsOwner.unmergedRootSemanticsNode) }.getOrDefault(emptyList())) if (SemanticsActions.SetText in n.config || words(n).any(private::has)) n.boundsInWindow.let { b -> c.drawRect(b.left + dx, b.top + dy, b.right + dx, b.bottom + dy, black) }
         }
         val w = minOf(whole.width, if (whole.width > whole.height) 1280 else 640)
         return if (w == whole.width) whole else Bitmap.createScaledBitmap(whole, w, whole.height * w / whole.width, true)

@@ -71,6 +71,15 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** The player for the picture; null when no channel is open. */
     val player: StateFlow<Player?> = _player.asStateFlow()
 
+    /** The player's place in the car (Android Auto knows one player of an app: the radio's). While a channel is there, it needs no session and no service of its own. */
+    interface CarHost { fun inCar(): Boolean; fun take(p: Player); fun leave() }
+    @Volatile var carHost: () -> CarHost? = { null }
+    private var hosted: CarHost? = null; /** started from the car's own screen: sound only, and no web pages */ private var fromCar = false
+    val inCarNow: Boolean get() = hosted != null
+    private fun leaveHost() { val h = hosted ?: return; hosted = null; fromCar = false; h.leave() }
+    /** A channel chosen in the car. */
+    fun playInCar(channel: TvChannel, list: List<String>) { zapList = list; start(channel, null, soundOnly = true, car = true) }
+
     /** Pauses the radio (set by the app). */
     var pauseRadio: () -> Unit = {}
     /** The channels CH+ and CH− go through, in order (set by the screen; the group being watched). */
@@ -122,8 +131,11 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     // ---------------------------------------------------------------- opening a channel
 
     /** @param source one of its links; null: the one you picked for it once, else the first */
-    fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly) {
-        if (channel.sources.isEmpty()) return
+    fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly && !fromCar) = start(channel, source, soundOnly, false)
+    private fun start(chosen: TvChannel, source: Int?, soundOnly: Boolean, car: Boolean) {
+        // (A web page plays only while it is seen.)
+        val channel = if (car) chosen.copy(sources = chosen.sources.filter { it.web == null }) else chosen
+        if (channel.sources.isEmpty()) return; fromCar = car
         val mem = repo.memory(channel.id)
         order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel), { repo.height(channel, it) }) { i -> repo.isDead(channel.sources[i]) }
         opening(channel, order.first())
@@ -145,7 +157,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** The link is a web page: its website's player shows it. The app's own player goes meanwhile, and its place in Android's media controls. */
     private fun openPage() {
         val s = _state.value; val l = s.channel?.sources?.getOrNull(s.source) ?: return
-        ticker?.cancel(); wake.release(); waitForInternet(false); stopService(); session?.release(); session = null; _player.value = null; exo?.release(); exo = null
+        ticker?.cancel(); wake.release(); waitForInternet(false); stopService(); leaveHost(); session?.release(); session = null; _player.value = null; exo?.release(); exo = null
         web.open(l, muted = false)
     }
 
@@ -208,7 +220,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val hls = androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(item.localConfiguration!!.uri, item.localConfiguration!!.mimeType) == C.CONTENT_TYPE_HLS
         val source = if (hls) androidx.media3.exoplayer.hls.HlsMediaSource.Factory(data).setPlaylistParserFactory(SoundGroups).setLoadErrorHandlingPolicy(Politely) else DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(Politely)
         p.setMediaSource(source.createMediaSource(item), true)
-        p.prepare()
+        p.prepare(); showTitles()
     }
 
     /** A link that turned out to be a playlist although its address doesn't say so. */
@@ -281,7 +293,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     }
 
     private fun openSession(p: ExoPlayer) {
-        if (session != null) return
+        val car = carHost()
+        if (car != null && (fromCar || car.inCar())) { if (hosted == null) { stopService(); session?.release(); session = null; hosted = car; car.take(Remote(p)) }; return }
+        leaveHost(); if (session != null) return
         session = runCatching {
             MediaSession.Builder(context, Remote(p)).setId("tv").setSessionActivity(
                 android.app.PendingIntent.getActivity(context, 2, Intent(context, com.israeliradio.app.MainActivity::class.java).setAction(ACTION_TV), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT),
@@ -295,10 +309,24 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
             .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             .removeAll(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM).build()
         override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
-        override fun seekToNext() { zap(1) }
-        override fun seekToPrevious() { zap(-1) }
-        override fun seekToNextMediaItem() { zap(1) }
-        override fun seekToPreviousMediaItem() { zap(-1) }
+        override fun seekToNext() { zap(1, fromCar) }
+        override fun seekToPrevious() { zap(-1, fromCar) }
+        override fun seekToNextMediaItem() { zap(1, fromCar) }
+        override fun seekToPreviousMediaItem() { zap(-1, fromCar) }
+        // (What is asked of the car's player is a station or a channel by its id, and that has been seen to: nothing is put in here from outside.)
+        override fun setMediaItems(l: List<MediaItem>) = Unit
+        override fun setMediaItems(l: List<MediaItem>, reset: Boolean) = Unit
+        override fun setMediaItems(l: List<MediaItem>, at: Int, position: Long) = Unit
+        override fun setMediaItem(i: MediaItem) = Unit
+        override fun setMediaItem(i: MediaItem, position: Long) = Unit
+        override fun setMediaItem(i: MediaItem, reset: Boolean) = Unit
+        override fun addMediaItem(i: MediaItem) = Unit
+        override fun addMediaItem(at: Int, i: MediaItem) = Unit
+        override fun addMediaItems(l: List<MediaItem>) = Unit
+        override fun addMediaItems(at: Int, l: List<MediaItem>) = Unit
+        override fun replaceMediaItem(at: Int, i: MediaItem) = Unit
+        override fun replaceMediaItems(from: Int, to: Int, l: List<MediaItem>) = Unit
+        override fun prepare() = Unit
         override fun play() { resume() }
         override fun setPlayWhenReady(playWhenReady: Boolean) { if (playWhenReady) resume() else this@TvEngine.pause() }
         override fun pause() { this@TvEngine.pause() }
@@ -308,8 +336,10 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     // ---------------------------------------------------------------- the viewer's buttons
 
     /** The next (+1) or previous (−1) channel, going round at the ends. */
-    fun zap(delta: Int) {
-        val shown = repo.channels.value; val now = _state.value.channel?.id
+    fun zap(delta: Int) = zap(delta, false)
+    private fun zap(delta: Int, car: Boolean) {
+        fun play(c: TvChannel) = start(c, null, if (car) true else _state.value.soundOnly && !fromCar, car)
+        val shown = repo.channels.value.let { l -> if (car) l.filter { c -> c.sources.any { it.web == null } } else l }; val now = _state.value.channel?.id
         // (A list of one leads nowhere, and one without the channel that is on would jump: then all channels.)
         val list = shown.associateBy { it.id }.let { m -> zapList.mapNotNull { m[it] } }.takeIf { l -> l.size > 1 && l.any { it.id == now } } ?: shown
         if (list.isEmpty()) return
@@ -344,7 +374,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         // Live TV isn't paused for later: after a moment it goes on with what is on now.
         if (pausedAt > 0 && now() - pausedAt > 8_000) p.seekToDefaultPosition()
         pausedAt = 0; autoPaused = false
-        p.playWhenReady = true
+        p.playWhenReady = true; showTitles()
         startTicking()
     }
 
@@ -358,7 +388,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         val s = _state.value; val c = s.channel ?: return; if (i !in c.sources.indices) return
         again(c, i, s.tried + s.source); picked = i
     }
-    private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
+    private fun again(c: TvChannel, source: Int, tried: Set<Int>) { start(c, source, _state.value.soundOnly, fromCar); _state.update { it.copy(tried = tried + source) } }
     private var picked: Int? = null
     private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return
         picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == repo.best(c)) null else linkKey(l)) } } }
@@ -481,7 +511,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         report.close(c)
         leaving?.cancel(); asleep = false
         ticker?.cancel(); stepJob?.cancel(); autoPaused = false; wake.release()
-        stopService()
+        stopService(); leaveHost()
         session?.release(); session = null
         _player.value = null; web.close()
         exo?.release(); exo = null
@@ -489,7 +519,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         waitForInternet(false)
     }
 
-    private fun startService() { runCatching { context.startService(Intent(context, TvService::class.java)) }.onFailure { Diag.log("tv", "sound-only service: ${it.javaClass.simpleName}") } }
+    private fun startService() { if (hosted == null) runCatching { context.startService(Intent(context, TvService::class.java)) }.onFailure { Diag.log("tv", "sound-only service: ${it.javaClass.simpleName}") } }
     private fun stopService() { runCatching { context.stopService(Intent(context, TvService::class.java)) } }
 
     // ---------------------------------------------------------------- trouble

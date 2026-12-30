@@ -121,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         vm.onForeground()
         container.tv.onForeground()
         // (After the first screen: once a day, newer copies of lists from a link.)
-        lifecycleScope.launch { kotlinx.coroutines.delay(6_000); runCatching { container.lookForNewerLists() } }
+        container.appScope.launch { kotlinx.coroutines.delay(6_000); runCatching { container.lookForNewerLists() } }
     }
 
     override fun onStop() {

@@ -84,11 +84,10 @@ fun placeColor(country: String): Color = when (country) { "IL" -> PLACE_COLORS[0
 
 /** A category in the app's language, or under the name you gave it; a list's own word stays as it is. */
 @Composable
-fun categoryName(key: String, own: Map<String, String> = emptyMap()): String = own[key] ?: when (key) {
-    "general" -> stringResource(R.string.cat_general); "news" -> stringResource(R.string.cat_news); "entertainment" -> stringResource(R.string.cat_entertainment); "movies" -> stringResource(R.string.cat_movies)
-    "kids" -> stringResource(R.string.cat_kids); "sports" -> stringResource(R.string.cat_sports); "documentary" -> stringResource(R.string.cat_documentary); "music" -> stringResource(R.string.cat_music)
-    "lifestyle" -> stringResource(R.string.cat_lifestyle); "culture" -> stringResource(R.string.cat_culture); "religion" -> stringResource(R.string.cat_religion); "weather" -> stringResource(R.string.cat_weather)
-    "shopping" -> stringResource(R.string.cat_shopping); "" -> stringResource(R.string.cat_other); else -> key
+fun categoryName(key: String, own: Map<String, String> = emptyMap()): String = own[key] ?: categoryWord(key)?.let { stringResource(it) } ?: key
+/** The app's own word for a category; null: the list's own name stands. */
+fun categoryWord(key: String): Int? = when (key) {
+    "general" -> R.string.cat_general; "news" -> R.string.cat_news; "entertainment" -> R.string.cat_entertainment; "movies" -> R.string.cat_movies; "kids" -> R.string.cat_kids; "sports" -> R.string.cat_sports; "documentary" -> R.string.cat_documentary; "music" -> R.string.cat_music; "lifestyle" -> R.string.cat_lifestyle; "culture" -> R.string.cat_culture; "religion" -> R.string.cat_religion; "weather" -> R.string.cat_weather; "shopping" -> R.string.cat_shopping; "" -> R.string.cat_other; else -> null
 }
 
 fun categoryIcon(key: String): Int = when (key) {
