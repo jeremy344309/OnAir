@@ -191,13 +191,13 @@ class Build221Test {
         fun apart(a: TvChannel, b: TvChannel) = assertEquals("${a.name} / ${b.name}", 2, Joined.of(listOf(list("A", 1, a), list("B", 2, b))).channels.size)
         fun same(a: TvChannel, b: TvChannel) = assertEquals("${a.name} / ${b.name}", 1, Joined.of(listOf(list("A", 1, a), list("B", 2, b))).channels.size)
         apart(ch("a", "News 24", "US"), ch("b", "News 24", "FR")); apart(ch("a", "Harbor 5"), ch("b", "Harbor 5+")); apart(ch("a", "Harbor", guide = "h"), ch("b", "Kite", guide = "h")); apart(ch("a", "Harbor", number = 5), ch("b", "Kite", number = 5))
-        apart(ch("a", "!!"), ch("b", "??")); apart(ch("a", "Harbor"), ch("b", "Harbor HD")); apart(ch("a", "Harbor"), ch("b", "Harbor", group = "Israel - Backups"))
+        apart(ch("a", "!!"), ch("b", "??")); apart(ch("a", "Harbor"), ch("b", "Harbor", group = "Israel - Backups"))
         same(ch("a", "Harbor", guide = "h"), ch("b", "Harbor", guide = "other")); same(ch("a", "Harbor", guide = "h"), ch("b", "Harbor FHD", guide = "H")); same(ch("a", "Harbor HD | הנמל HD", guide = "h"), ch("b", "Harbor | הנמל", guide = "h")); same(ch("a", "Harbor", "IL"), ch("b", "harbor", null))
-        same(ch("a", "Harbor", group = "X - Backups"), ch("b", "Harbor", group = "Y - Backups"))
-        // Inside one list nothing is joined; where two would do, none does; numbers and guides decide before names.
-        assertEquals(3, Joined.of(listOf(list("A", 1, ch("a", "Harbor", number = 1), ch("a2", "Harbor", number = 2)), list("B", 2, ch("b", "Harbor")))).channels.size)
-        val byNumber = Joined.of(listOf(list("A", 1, ch("a", "Harbor", number = 1), ch("a2", "Harbor", number = 2)), list("B", 2, ch("b", "Harbor", number = 2), ch("b2", "Harbor", number = 1)))); assertEquals("a2", byNumber.shown("b")); assertEquals("a", byNumber.shown("b2"))
-        val quality = Joined.of(listOf(list("A", 1, ch("a", "Harbor HD", guide = "h")), list("B", 2, ch("b", "Harbor", guide = "h"), ch("b2", "Harbor HD", guide = "h")))); assertEquals(listOf("a", "b"), ids(quality)); assertEquals("a", quality.shown("b2"))
+        same(ch("a", "Harbor"), ch("b", "Harbor HD")); same(ch("a", "Harbor", group = "X - Backups"), ch("b", "Harbor", group = "Y - Backups"))
+        // Two guide channels of one name stay two in a list; where two would do, none does; numbers and guides decide before names.
+        assertEquals(3, Joined.of(listOf(list("A", 1, ch("a", "Harbor", number = 1, guide = "h1"), ch("a2", "Harbor", number = 2, guide = "h2")), list("B", 2, ch("b", "Harbor")))).channels.size)
+        val byNumber = Joined.of(listOf(list("A", 1, ch("a", "Harbor", number = 1, guide = "h1"), ch("a2", "Harbor", number = 2, guide = "h2")), list("B", 2, ch("b", "Harbor", number = 2, guide = "h2"), ch("b2", "Harbor", number = 1, guide = "h1")))); assertEquals("a2", byNumber.shown("b")); assertEquals("a", byNumber.shown("b2"))
+        val quality = Joined.of(listOf(list("A", 1, ch("a", "Harbor HD", guide = "h")), list("B", 2, ch("b", "Harbor", guide = "h"), ch("b2", "Harbor HD", guide = "h")))); assertEquals(listOf("a"), ids(quality)); assertEquals("a", quality.shown("b2"))
         // A list that names no country can't tie two countries together.
         val chain = Joined.of(listOf(list("A", 1, ch("a", "News", "US")), list("B", 2, ch("b", "News")), list("C", 3, ch("c", "News", "IL")))); assertEquals(listOf("a", "c"), ids(chain)); assertEquals("US", chain.channels[0].country)
     }
@@ -303,7 +303,7 @@ class Build221Test {
         assertEquals(listOf("tv:M", "tv:H"), p.favorites); assertEquals(setOf("tv:H"), p.hidden); assertEquals("tv:H", p.last); assertEquals("he", p.channels["tv:H"]!!.audio)
         assertEquals(setOf("tv:H"), two.view(two.adopt(TvPrefs(hidden = setOf("tv:H")))).hidden); assertEquals(TvPrefs(favorites = listOf("tv:Z")), one.adopt(TvPrefs(favorites = listOf("tv:Z"))))
         // Two channels it could be: then it is neither.
-        assertEquals(listOf("tv:H@lx"), Joined.of(listOf(list("A", 1, ch("tv:H", "Harbor", number = 1), ch("tv:H@la-2", "Harbor", number = 2)))).adopt(TvPrefs(favorites = listOf("tv:H@lx"))).favorites)
+        assertEquals(listOf("tv:H@lx"), Joined.of(listOf(list("A", 1, ch("tv:H", "Harbor", number = 1, guide = "h1"), ch("tv:H@la-2", "Harbor", number = 2, guide = "h2")))).adopt(TvPrefs(favorites = listOf("tv:H@lx"))).favorites)
         // Added again after everything was removed: only the new list's own channels take them.
         assertEquals(listOf("tv:H"), one.adopt(TvPrefs(favorites = listOf("tv:H@lc4")), setOf("tv:H")).favorites); assertEquals(listOf("tv:H@lc4"), one.adopt(TvPrefs(favorites = listOf("tv:H@lc4")), setOf("tv:M")).favorites)
     }
