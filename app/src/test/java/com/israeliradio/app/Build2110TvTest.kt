@@ -162,7 +162,7 @@ class Build2110TvTest {
         for (w in words) assertTrue(w, com.israeliradio.app.tv.TvPlaces.category(w) in known)
         for (c in listOf("Israel", "USA", "UK", "International", "United States", "ישראל")) assertNotNull(c, com.israeliradio.app.tv.TvPlaces.country(c))
         // The words at the end of a name that don't matter, and those that do.
-        val same = listOf("Harbor", "HARBOR SD", "Harbor HD", "Harbor FHD", "Harbor UHD", "Harbor 4K", "Harbor 1080p", "Harbor 720p", "Harbor HEVC", "Harbor H265", "Harbor 50 fps", "Harbor backup", "Harbor spare", "Harbor alt", "Harbor mirror", "Harbor source 2", "Harbor server 3", "Harbor link 2", "Harbor (720p)", "Harbor [Backup 2]")
+        val same = listOf("Harbor", "HARBOR SD", "Harbor HD", "Harbor FHD", "Harbor UHD", "Harbor 4K", "Harbor 1080p", "Harbor 720p", "Harbor HEVC", "Harbor H265", "Harbor 50 fps", "Harbor backup", "Harbor spare", "Harbor alt 2", "Harbor mirror 2", "Harbor (alt)", "Harbor (mirror)", "US| Harbor", "Harbor source 2", "Harbor server 3", "Harbor link 2", "Harbor (720p)", "Harbor [Backup 2]")
         fun one(l: List<String>) = joined(l.withIndex().joinToString("\n") { (i, n) -> "#EXTINF:-1,$n\nhttps://h$i.example.org/a.m3u8" }).channels.map { it.name }
         assertEquals(listOf("Harbor"), one(same)); assertEquals(5, one(listOf("Harbor", "Harbor 1", "Harbor 2", "Harbor+", "Harbor Kids")).size)
         for (q in listOf("1920x1080" to 1080, "1080p" to 1080, "4K" to 2160, "FHD" to 1080, "HD" to 720, "SD" to 480, "2160" to 2160)) assertEquals(q.first, q.second, com.israeliradio.app.tv.TvQuality.read(q.first))
@@ -179,7 +179,11 @@ class Build2110TvTest {
         assertEquals(2, names("News 5 | חדשות 5", "News 5 | חדשות אחרות").size); assertEquals(1, names("News 5 | חדשות 5", "חדשות 5 | News 5 HD").size)
         assertEquals(1, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל").size); assertEquals(3, names("tvg-id=\"n.il\"::Harbor", "tvg-id=\"n.il\"::הנמל", "tvg-id=\"n.il\"::Lighthouse").size)
     }
-    @Test fun townsWithTheSameNameStayApart() { assertEquals(2, names("group-title=\"Bay\"::Local", "group-title=\"Hill\"::Local").size) }
+    @Test fun townsWithTheSameNameStayApart() {
+        fun c(i: Int, group: String, id: String? = null) = TvChannel("c$i", null, "Local", id, null, group, listOf(TvSource("https://h$i.example.org/a.m3u8")), category = group)
+        fun n(vararg c: TvChannel) = Joined.of(listOf(TvList("A", "A", null, 1, c.toList(), emptyList()))).channels.size
+        assertEquals(2, n(c(1, "Bay"), c(2, "Hill"))); assertEquals(1, n(c(1, "Bay", "l.il"), c(2, "Hill", "l.il"))); assertEquals(1, n(c(1, "News"), c(2, "Movies")))
+    }
     @Test fun aLongNameTakesNoTime() {
         val t = System.nanoTime(); Joined.shortName("Harbor (" + "HD ".repeat(20_000) + "x"); Joined.shortName("a" + " -".repeat(40_000)); assertTrue((System.nanoTime() - t) / 1_000_000 < 1_500)
     }

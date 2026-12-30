@@ -129,8 +129,13 @@ address. The entries needn't stand together. OnAir makes one channel of them.
 
 What counts as the same channel
 - The same name. Capital letters, accents and these words at its end don't matter:
-  SD, HD, FHD, UHD, 4K, 1080p, 720p, HEVC, H265, 50 fps, backup, spare, alt, mirror,
-  "source 2", "server 3", "link 2", also in brackets: "Harbor (720p)", "Harbor [Backup 2]"
+  SD, HD, FHD, UHD, 4K, 1080p, 720p, HEVC, H265, 50 fps, backup, spare,
+  "source 2", "server 3", "link 2", "alt 2", "mirror 2"
+  In brackets they also count without a number: "Harbor (720p)", "Harbor [Backup 2]",
+  "Harbor (alt)", "Harbor (mirror)"
+- A name in one language and the same name in both: "Harbor" and "Harbor | הנמל".
+- A country before the name counts as the country: "US| Harbor" is "Harbor" with
+  tvg-country="US".
 - The same tvg-id, when one entry has a Hebrew name and the other an English one.
 
 What stays apart
@@ -138,6 +143,9 @@ What stays apart
   "Harbor+", "Harbor" and "Harbor Kids".
 - The same name with different tvg-ids, different countries or different languages. So two
   different channels that happen to have the same name need different tvg-ids or countries.
+- The same name in two groups of your own ("Local" in "Bay" and "Local" in "Hill"), unless
+  both have the same tvg-id. Groups with the category words of section 4 don't keep channels
+  apart.
 
 Which link opens first
 1. The best picture. A link without x-quality (and no word such as HD in its name) counts as HD.

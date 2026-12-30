@@ -119,9 +119,9 @@ class Joined(
         /** A name without what it says at its end about the picture or that it is a spare. Never empty when the name isn't. */
         private fun stem(side: String): String {
             // (Small raised letters, as many lists write "HD", are ordinary ones here. A name longer than this isn't one.)
-            val whole = java.text.Normalizer.normalize(side.take(200), java.text.Normalizer.Form.NFKC)
-            var t = whole.replace(IN_BRACKETS, " ").trim(); if (t.none { it.isLetterOrDigit() }) return whole.trim()
-            while (true) { val n = t.replace(AT_THE_END, "").trim(); if (n == t || n.none { it.isLetterOrDigit() }) return t; t = n }
+            val whole = side.take(200).let { s -> if (s.all { it < '\u0080' || it in 'א'..'ת' }) s else java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC) }
+            var t = (if (whole.any { it == '(' || it == '[' }) whole.replace(IN_BRACKETS, " ") else whole).trim(); if (t.none { it.isLetterOrDigit() }) return whole.trim()
+            while (true) { val n = AT_THE_END.find(t, (t.length - 40).coerceAtLeast(0))?.let { t.substring(0, it.range.first).trim() } ?: return t; if (n == t || n.none { it.isLetterOrDigit() }) return t; t = n }
         }
 
         /** What a name says: the country written before it ("US| Harbor", "UK: Harbor"), and what the channel is called in Latin and in Hebrew letters. */
@@ -133,7 +133,10 @@ class Joined(
         private val GAP = Regex("(?<=\\p{L}) (?=\\d)")
         /** "Harbor5" and "Harbor 5" are written the same way. */
         private fun core(side: String) = plain(stem(side)).replace(GAP, "")
-        internal fun called(name: String): Called {
+        /** (Asked several times for each name while lists are joined: remembered for the last ones.) */
+        internal fun called(name: String): Called = names[name] ?: work(name).also { if (names.size > 20_000) names.clear(); names[name] = it }
+        private val names = java.util.concurrent.ConcurrentHashMap<String, Called>()
+        private fun work(name: String): Called {
             val (country, sides) = CountryPrefix.of(name.take(400)); val l = sides.filter { !ONLY_PICTURE.matches(it) }.ifEmpty { sides }
             fun part(hebrew: Boolean) = l.filter { hasHebrew(it) == hebrew }.map(::core).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
             return Called(country, part(false), part(true))
@@ -141,9 +144,10 @@ class Joined(
         /** The name as it is shown when several entries are one channel. */
         internal fun shortName(name: String): String = name.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ") { stem(it).ifEmpty { it } }
         /** A guide id without what it says about the picture ("news5hd.il", "News5.il@HD" → "news5.il"). */
-        private fun coreId(id: String?): String? = id?.trim()?.lowercase()?.replace(FEED, "")?.ifEmpty { null }?.let { x -> val dot = x.lastIndexOf('.').takeIf { it > 0 } ?: x.length
-            x.substring(0, dot).replace(Regex("[^\\p{L}\\p{N}+]"), "").let { n -> n.replace(Regex("(uhd|fhd|hd|sd|4k)$"), "").ifEmpty { n } } + x.substring(dot) }
+        private fun coreId(id: String?): String? = id?.trim()?.lowercase()?.let { if ('@' in it) it.replace(FEED, "") else it }?.ifEmpty { null }?.let { x -> val dot = x.lastIndexOf('.').takeIf { it > 0 } ?: x.length
+            x.substring(0, dot).filter { it.isLetterOrDigit() || it == '+' }.let { n -> (ID_PICTURE.firstOrNull(n::endsWith)?.let(n::removeSuffix) ?: n).ifEmpty { n } } + x.substring(dot) }
         // ("news5.il@HD" is the same channel; "news5.il@Arabic" isn't.)
+        private val ID_PICTURE = listOf("uhd", "fhd", "hd", "sd", "4k")
         private val FEED = Regex("@(?:sd|hd|fhd|uhd|4k)$")
         private fun digits(s: String) = s.filter { it.isDigit() || it == '+' }
 
