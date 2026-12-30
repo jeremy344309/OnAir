@@ -1717,4 +1717,33 @@
     <string name="trial_no_updates">זו אפליקציית הבדיקה. גרסאות חדשות מתקינים ידנית.</string>
     <string name="web_lost">אי אפשר היה עוד לקרוא את רשימות הדפים שלך, והן אבדו. יש לייבא אותן שוב.</string>
     <string name="web_old">רכיב האינטרנט של המכשיר (Android System WebView) ישן. דפים עם וידאו משלהם עובדים. נגנים שבתוך מסגרת אפשר להציג רק כמו שהם. עדכון בחנות Play עוזר.</string>
+    <string name="songs_title">שיר בשידור עכשיו</string>
+    <string name="songs_desc">אילו תחנות משמיעות שיר או אמן ברגע זה</string>
+    <string name="songs_find_fmt">אילו תחנות משמיעות עכשיו \"%1$s\"</string>
+    <string name="songs_hint">שיר או אמן</string>
+    <string name="songs_how">אפשר להקליד שיר, אמן או שניהם, למשל Love Me Do או Nirvana. יוצגו התחנות שמשמיעות אותו ברגע זה, ולחיצה אחת מפעילה את התחנה. טעויות הקלדה קטנות לא מפריעות.</string>
+    <string name="songs_none">אף תחנה לא מכריזה על זה כרגע. השירים מתחלפים כל כמה דקות, והדף בודק שוב בעצמו.</string>
+    <string name="songs_offline">אי אפשר להגיע לחיפוש השירים כרגע.</string>
+    <string name="songs_like">דומים</string>
+    <string name="songs_just">התחיל עכשיו</string>
+    <string name="songs_note">התחנות מכריזות בעצמן על השירים. ייתכן ששיר הסתיים ממש עכשיו, ותחנה שלא מכריזה לא תימצא. מה שמקלידים נשלח לשירות החיפוש, ושום דבר אחר.</string>
+    <string name="search_every">הכול</string>
+    <string name="tvnow_title">בטלוויזיה עכשיו</string>
+    <string name="tvnow_desc">למצוא מה משודר ברגע זה, למשל סרט או נושא</string>
+    <string name="tvnow_hint">סרט, תוכנית או נושא</string>
+    <string name="tvnow_how">אפשר להקליד סרט, תוכנית או נושא, למשל \"מיניונים\" או \"הר געש\". החיפוש עובר על שמות ותיאורים, גם בשפות אחרות. קודם מה שמשודר עכשיו, ואחריו 12 השעות הבאות.</string>
+    <string name="tvnow_none">אין בלוח השידורים משהו שקשור לזה עכשיו או ב-12 השעות הבאות.</string>
+    <string name="tvnow_no_guide">החיפוש הזה קורא את לוח השידורים, ולאף אחד מהערוצים שלך עדיין אין לוח. מוסיפים לוח בהגדרות הטלוויזיה.</string>
+    <string name="tvnow_soon">ב-12 השעות הבאות</string>
+    <string name="tvnow_names_fmt">חיפשנו גם: %1$s</string>
+    <plurals name="songs_now">
+        <item quantity="one">תחנה אחת משמיעה את זה עכשיו</item>
+        <item quantity="two">שתי תחנות משמיעות את זה עכשיו</item>
+        <item quantity="other">%d תחנות משמיעות את זה עכשיו</item>
+    </plurals>
+    <plurals name="tvnow_left">
+        <item quantity="one">נשארה דקה אחת</item>
+        <item quantity="two">נשארו שתי דקות</item>
+        <item quantity="other">נשארו %d דקות</item>
+    </plurals>
 </resources>

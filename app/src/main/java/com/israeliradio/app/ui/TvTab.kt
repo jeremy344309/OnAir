@@ -96,6 +96,7 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     var menu by remember { mutableStateOf<Pair<TvChannel, Boolean>?>(null) }
     var options by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
+    var onNow by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { val last = repo.lastToStart() ?: return@LaunchedEffect; if (tv.state.value.channel == null && !c.isRadioPlaying() && c.stopWeb == null && !c.tvTest.state.value.running) { tv.play(last); watching = true } }
     if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet(onSettings) else LoadingBox() }; return }
@@ -131,16 +132,17 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
         // Every list keeps its place for when you come back from watching.
         holder.SaveableStateProvider("tv:$key") {
             when {
-                searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onPlace = { place = it; searching = false }, onMore = more, onPlay = play)
+                searching && onNow && place.isEmpty() -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.search_word), { searching = false }); PillSwitch(listOf(stringResource(R.string.search_every), stringResource(R.string.tvnow_title)), 1, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { onNow = it == 1 }; TvNowPage(play) }
+                searching -> TvSearchPage(place, onClose = { searching = false }, onFilter = { filtering = true }, onPlace = { place = it; searching = false }, onMore = more, onNow = { onNow = true }, onPlay = play)
                 place == MAP_PLACE -> Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.world_map), { place = "" }); val p by repo.prefs.collectAsStateWithLifecycle(); map(com.israeliradio.app.data.MapFilter(languages = p.filter.languages, picture = p.filter.picture)) }
                 place.isNotEmpty() -> TvPlacePage(place, onBack = { place = "" }, onSearch = { searching = true }, onFilter = { filtering = true }, onSettings = onSettings, onMore = more, onPlay = play)
                 else -> Column(Modifier.fillMaxSize()) {
                     OnAirTopBar(stringResource(if (Here.COMPUTER && guide) R.string.tab_guide else R.string.tab_tv)) {
-                        IconButton(onClick = { searching = true }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
+                        IconButton(onClick = { onNow = false; searching = true }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_tv)) }
                         WordButton(stringResource(R.string.tv_settings), R.drawable.ic_settings, onSettings)
                     }
                     if (!Here.COMPUTER) PillSwitch(listOf(stringResource(R.string.channels_word), stringResource(R.string.tab_guide)), if (guide) 1 else 0, Modifier.padding(horizontal = 20.dp)) { guide = it == 1 }
-                    if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
+                    if (guide) TvGuidePage(onFilter = { filtering = true }, onMore = { more(it, false) }, onPlay = play) else TvHome(onNow = { onNow = true; searching = true }, onPlace = { place = it }, onFilter = { filtering = true }, onMore = more, onPlay = play)
                 }
             }
         }
@@ -175,7 +177,7 @@ private const val MANY_COUNTRIES = 12
 /** The first page: your favorites, then every country or category. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvHome(onNow: () -> Unit, onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container; val repo = c.tvChannels
     val prefs by repo.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     val channels by repo.channels.collectAsStateWithLifecycle()
@@ -191,6 +193,7 @@ private fun TvHome(onPlace: (String) -> Unit, onFilter: () -> Unit, onMore: (TvC
     val many = rememberBrowse(false).countries.size > 2; val cards = cardColumns(); val wide = cardColumns(330)
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "keep") { KeepLists() }
+        item(key = "now") { FindRow(R.string.tvnow_title, stringResource(R.string.tvnow_desc), onClick = onNow) }
         item(key = "web") { WebEntry() }
         for ((title, row) in listOf(R.string.tab_favorites to favorites, R.string.tv_watched_lately to recent)) if (row.isNotEmpty()) item(key = "row:$title") {
             Column {
@@ -362,7 +365,7 @@ internal object HoldHints {
 
 /** Search over channels and programmes; inside a country or a category only there. */
 @Composable
-private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Unit, onPlace: (String) -> Unit, onMore: (TvChannel, Boolean) -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
+private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Unit, onPlace: (String) -> Unit, onMore: (TvChannel, Boolean) -> Unit, onNow: () -> Unit, onPlay: (TvChannel, List<TvChannel>) -> Unit) {
     val c = LocalContext.current.container
     val prefs by c.tvChannels.prefs.collectAsStateWithLifecycle(); val st by c.tv.state.collectAsStateWithLifecycle()
     var q by rememberSaveable { mutableStateOf("") }
@@ -379,6 +382,7 @@ private fun TvSearchPage(place: String, onClose: () -> Unit, onFilter: () -> Uni
     val where = if (place.startsWith("c:")) placeName(place.substring(2)) else if (place.startsWith("k:")) categoryName(place.substring(2), prefs.groupNames) else null
     Column(Modifier.fillMaxSize()) {
         OnAirTopBar(if (where != null) stringResource(R.string.search_in_fmt, where) else stringResource(R.string.search_word), onClose) { if (prefs.filter.active) FilterButton(Modifier.padding(end = 12.dp), onFilter) }
+        if (place.isEmpty()) PillSwitch(listOf(stringResource(R.string.search_every), stringResource(R.string.tvnow_title)), 0, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { if (it == 1) onNow() }
         SearchField(q, { q = it }, stringResource(R.string.search_tv), Modifier.padding(horizontal = 20.dp))
         if (q.trim().length >= 2 && looked == q && found.isEmpty() && programs.isEmpty() && places.isEmpty()) { if (prefs.filter.active) NothingLeft() else MessageBox(stringResource(R.string.nothing_found)) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {

@@ -38,5 +38,7 @@
   {"on": "newweb14", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.WebChannelsTest#phone", "size": "1080x2424", "density": 420, "limit": 1200, "gpu": "swangle_indirect"},
   {"on": "newweb16", "api": 36, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.WebChannelsTest#phone", "size": "1080x2424", "density": 420, "limit": 1200, "gpu": "swangle_indirect"},
   {"on": "newwebbox", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.WebChannelsTest#box", "size": "1920x1080", "density": 320, "limit": 1500},
-  {"on": "newtrial", "apk": "trial", "id": ".trial", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "size": "1080x2424", "density": 420}
+  {"on": "newtrial", "apk": "trial", "id": ".trial", "api": 34, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "size": "1080x2424", "density": 420},
+  {"on": "newfind16", "api": 36, "target": "google_apis", "arch": "x86_64", "profile": "pixel_7", "tests": "com.israeliradio.app.OnAirSearchDeviceTest", "size": "1080x2424", "density": 420, "limit": 1000, "gpu": "swangle_indirect"},
+  {"on": "newfindbox", "api": 30, "target": "android-tv", "arch": "x86", "profile": "tv_1080p", "tests": "com.israeliradio.app.OnAirSearchDeviceTest", "size": "1920x1080", "density": 320, "limit": 1000, "gpu": "swiftshader_indirect"}
 ]

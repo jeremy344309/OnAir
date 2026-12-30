@@ -350,6 +350,31 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
         ).use { c -> takeShown(shown, limit) { if (c.moveToNext()) TvProgram(joined.shown(c.getString(0)), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4)) else null } }
     }
 
+    /** What answers a search in the guide: what is on at this moment, and what comes in the next [HOURS_SOON] hours. */
+    class NowFound(val live: List<TvProgram>, val soon: List<TvProgram>)
+
+    /**
+     * Looks for [q] in titles and descriptions; [names]: what it is called in other languages (titles only).
+     * On the air first: a title before a description, then what still lasts longest.
+     */
+    suspend fun onNow(q: String, names: List<String> = emptyList(), now: Long = System.currentTimeMillis()): NowFound = withContext(Dispatchers.IO) {
+        val words = com.israeliradio.app.data.WordMatch.words(q).filter { it.length >= 2 }.take(6); if (words.isEmpty()) return@withContext NowFound(emptyList(), emptyList())
+        fun like(w: String) = "%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val args = ArrayList<String>(); val or = ArrayList<String>()
+        for (f in listOf("p.t", "p.d")) { or += words.joinToString(" AND ", "(", ")") { "$f LIKE ? ESCAPE '\\'" }; args += words.map(::like) }
+        for (n in names.take(24)) { or += "p.t LIKE ? ESCAPE '\\'"; args += like(n) }
+        val shown = repo.channels.value.mapTo(HashSet()) { it.id }; val joined = repo.joined.value; val until = now + HOURS_SOON * 3600_000L
+        val found = HashMap<Pair<String, Long>, TvProgram>()
+        db.readableDatabase.rawQuery("SELECT l.c, p.s, p.e, p.t, p.d FROM program p JOIN guide u ON u.g = p.g AND u.gen = p.gen JOIN link l ON l.g = p.g AND l.gid = p.ch WHERE p.e > ? AND p.s < ? AND (${or.joinToString(" OR ")}) ORDER BY l.rank, p.s LIMIT 4000", (listOf(now.toString(), until.toString()) + args).toTypedArray()).use { c ->
+            while (c.moveToNext()) { val id = joined.shown(c.getString(0)); if (id in shown) found.putIfAbsent(id to c.getLong(1), TvProgram(id, c.getLong(1), c.getLong(2), c.getString(3), c.getString(4))) }
+        }
+        // Typing mistakes and accents: looked for among the titles that are on now.
+        for ((id, l) in programs(now, now + 1, null, texts = false)) if (id in shown) for (p in l) if (p.on(now) && (id to p.start) !in found && com.israeliradio.app.data.WordMatch.score(q, p.title) > 0) found[id to p.start] = p
+        fun rank(p: TvProgram): Int { val t = maxOf(com.israeliradio.app.data.WordMatch.score(q, p.title), names.maxOfOrNull { n -> com.israeliradio.app.data.WordMatch.score(n, p.title, typos = false).let { if (it >= com.israeliradio.app.data.WordMatch.PHRASE) it else 0 } } ?: 0); return if (t > 0) 10 + t else com.israeliradio.app.data.WordMatch.score(q, p.text.orEmpty(), typos = false) }
+        val good = found.values.map { it to rank(it) }.filter { it.second > 0 }
+        NowFound(good.filter { it.first.on(now) }.sortedWith(compareByDescending<Pair<TvProgram, Int>> { it.second }.thenByDescending { it.first.end }).map { it.first }.take(200), good.filter { it.first.start > now }.sortedWith(compareBy<Pair<TvProgram, Int>> { it.first.start }.thenByDescending { it.second }).map { it.first }.take(100))
+    }
+
     /** Guide channels to pick from by hand: (id, name). */
     suspend fun guideChannels(q: String, limit: Int = 80): List<Pair<String, String>> = withContext(Dispatchers.IO) {
         db.readableDatabase.rawQuery("SELECT DISTINCT id, name FROM names WHERE name LIKE ? OR id LIKE ? ORDER BY name LIMIT $limit", arrayOf("%${q.trim()}%", "%${q.trim()}%"))
@@ -411,6 +436,7 @@ class TvGuide(private val context: Context, private val repo: TvRepository, priv
             if (p.size <= 2 || p.all { x -> x.all { it.isDigit() } } || ':' in host) return host.lowercase()
             return p.takeLast(if (p.last().length == 2 && p[p.size - 2] in SECOND) 3 else 2).joinToString(".")
         }
+        const val HOURS_SOON = 12
         private val SECOND = setOf("co", "com", "org", "net", "ac", "gov", "edu", "muni", "k12")
         fun hostOf(link: String): String = (runCatching { java.net.URI(link).host }.getOrNull() ?: runCatching { okhttp3.HttpUrl.Companion.run { link.toHttpUrlOrNull() }?.host }.getOrNull())?.removePrefix("www.") ?: "?"
     }

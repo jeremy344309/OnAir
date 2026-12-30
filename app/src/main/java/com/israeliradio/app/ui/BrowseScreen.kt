@@ -71,6 +71,8 @@ sealed interface BrowseRoute {
     data class LanguageRoute(val name: String, val label: String) : BrowseRoute
     data object MyStreams : BrowseRoute
     data object Map : BrowseRoute
+    /** Which stations play a song now. */
+    data class OnAir(val q: String) : BrowseRoute
     data class CountryRow(val code: String, val kind: com.israeliradio.app.data.CountryPage.Kind?) : BrowseRoute
 }
 
@@ -145,6 +147,7 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
         is BrowseRoute.LanguageRoute -> r.label
         BrowseRoute.MyStreams -> stringResource(R.string.my_streams)
         BrowseRoute.Map -> stringResource(if (mapHasTv()) R.string.world_map else R.string.radio_map)
+        is BrowseRoute.OnAir -> stringResource(R.string.songs_title)
         is BrowseRoute.CountryRow -> "${flagEmoji(r.code)} " + kindLabel(r.kind)
     }
 
@@ -162,7 +165,9 @@ fun BrowseScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<String>
             MediaMapScreen(vm, player, favoriteIds, onWatch = onMapWatch)
             return@Column
         }
+        (route as? BrowseRoute.OnAir)?.let { SongsOnAirPage(vm, player, favoriteIds, it.q); return@Column }
         SearchField(query, { query = it }, stringResource(if (route == BrowseRoute.Countries) R.string.search_country else R.string.search_hint), Modifier.padding(horizontal = 20.dp)) { focus.clearFocus() }
+        if (route == BrowseRoute.Home) { val w = query.trim(); FindRow(R.string.songs_title, if (w.length >= 3) stringResource(R.string.songs_find_fmt, own(w)) else stringResource(R.string.songs_desc)) { focus.clearFocus(); query = ""; go(BrowseRoute.OnAir(if (w.length >= 3) w else "")) } }
         Spacer(Modifier.height(8.dp))
 
         val rowFor: @Composable (Station) -> Unit = { st ->

@@ -156,7 +156,7 @@ class WebPlayer(private val activity: Activity, private val script: String) {
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (sample == null && asked.size < 300 && r.url.scheme == "https") r.url.host?.let { asked += "https://" + it.lowercase(java.util.Locale.ROOT) }
             // (Tests: made-up pages, answered here, so that no real website is ever asked.)
-            testPages?.let { return page(it(r.url.toString())) }
+            if (sample == null) testPages?.let { return page(it(r.url.toString())) }
             val s = sample ?: return null
             return if (r.url.toString() == SAMPLE) WebResourceResponse("text/html", "utf-8", s.inputStream()) else WebResourceResponse("text/plain", "utf-8", ByteArray(0).inputStream())
         }

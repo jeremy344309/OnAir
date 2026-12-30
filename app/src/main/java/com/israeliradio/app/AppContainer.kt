@@ -78,6 +78,8 @@ class AppContainer(context: Context) {
     val catalog: StationCatalog = StationCatalog.load(context)
     val registry = StationRegistry(catalog.stations)
     val radioBrowser = RadioBrowserClient(http, contactAgent)
+    val songsOnAir = com.israeliradio.app.data.SongsOnAir(http, contactAgent, radioBrowser)
+    val titleNames = com.israeliradio.app.data.TitleNames(http, contactAgent)
     val tuneIn = com.israeliradio.app.data.TuneInClient(http, ScheduleBrowserUa)
     val directory = StationDirectory(catalog, radioBrowser, registry, tuneIn)
     val resolver = com.israeliradio.app.playback.StreamResolver(http, tuneIn)

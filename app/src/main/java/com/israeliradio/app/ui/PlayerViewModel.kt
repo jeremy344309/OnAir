@@ -642,6 +642,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _favNow.value = lines.mapNotNull { (id, line) -> line?.let { id to it } }.toMap()
     }
 
+    /** Songs the app knows of by itself, from stations with their own song pages and from your favorites. */
+    suspend fun ownSongs(q: String): List<com.israeliradio.app.data.SongHit> = kotlinx.coroutines.withTimeoutOrNull(9_000) { coroutineScope {
+        val now = java.time.Instant.now(); val u = user.value
+        val mine = (u.favorites + u.myStreams + c.catalog.stations.filter { it.kanSongChannel() != null || it.radiusFeed() != null }).distinctBy { it.id }.take(60)
+        mine.map { st -> async { var song: com.israeliradio.app.songinfo.RawSong? = null; runCatching { lineFor(st, now, false) { song = it } }; song?.let { s ->
+            val m = maxOf(com.israeliradio.app.data.WordMatch.score(q, "${s.artist} ${s.title}"), com.israeliradio.app.data.WordMatch.score(q, s.title), com.israeliradio.app.data.WordMatch.score(q, s.artist))
+            if (m > 0) com.israeliradio.app.data.SongHit(st, s.artist, s.title, null, m, com.israeliradio.app.data.SongHit.Source.OWN) else null } } }.awaitAll().filterNotNull()
+    } }.orEmpty()
+
     private suspend fun lineFor(st: Station, now: java.time.Instant, he: Boolean, onSong: (com.israeliradio.app.songinfo.RawSong) -> Unit): String? {
         c.nowPlaying.value?.takeIf { it.stationId == st.id }?.let { np ->
             np.song?.let { s -> onSong(com.israeliradio.app.songinfo.RawSong(listOfNotNull(s.artist, s.artistHe, s.artistEn).distinct().joinToString(", "), s.title)); val sh = songHebrew(s); return "${s.displayArtist(sh)} – ${s.displayTitle(sh)}" }

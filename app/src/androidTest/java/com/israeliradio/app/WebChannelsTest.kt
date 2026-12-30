@@ -52,7 +52,7 @@ class WebChannelsTest {
     /** What stands in the middle of the picture: the film, not the page around it. */
     private fun clean(name: String) { val b = s.ins.uiAutomation.takeScreenshot() ?: return; val p = b.getPixel(b.width / 2, b.height / 2 - 4); s.log("$name: middle ${Integer.toHexString(p)}, top ${Integer.toHexString(b.getPixel(b.width / 2, 40))}"); val corner = b.getPixel(6, b.height / 2); s.must(corner != 0xFFAA1144.toInt() && p != 0xFF888888.toInt(), "$name: the picture alone") }
 
-    private suspend fun prepare() { s.noUpdates(ctx); store.lists.first { it != null }; for (l in store.lists.value.orEmpty()) store.removeList(l.id); WebPlayer.testPages = ::answer; WebChannelsActivity.testStay = null; s.log("browser ${android.webkit.WebView.getCurrentWebViewPackage()?.versionName}, apart ${WebPlayer.apart()}, silence ${androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MUTE_AUDIO)}, early script ${androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)}") }
+    private suspend fun prepare() { s.noUpdates(ctx); s.sh("settings put secure immersive_mode_confirmations confirmed"); store.lists.first { it != null }; for (l in store.lists.value.orEmpty()) store.removeList(l.id); WebPlayer.testPages = ::answer; WebChannelsActivity.testStay = null; s.log("browser ${android.webkit.WebView.getCurrentWebViewPackage()?.versionName}, apart ${WebPlayer.apart()}, silence ${androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MUTE_AUDIO)}, early script ${androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)}") }
     private fun done() { WebPlayer.testPages = null; s.log("== done, ${s.problems.size} problems"); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty()) }
 
     @Test fun phone() = runBlocking {
@@ -83,15 +83,15 @@ class WebChannelsTest {
                 sc.close()
             }
             open().use {
-                s.step("the app's own sample") { val n = asked.size; delay(1_200); s.reach("Test picture and sound"); s.tap("Test picture and sound"); plays("the sample"); s.shot("20_sample"); s.must(asked.size == n, "without the internet"); s.back(); delay(6_000); s.back(); delay(500) }
+                s.step("the app's own sample") { val n = asked.size; delay(1_200); s.reach("Test picture and sound"); s.tap("Test picture and sound"); plays("the sample"); s.shot("20_sample"); s.must(asked.size == n, "without the internet"); s.back(); delay(800); s.must(a().watching == null, "Back leads to the list") }
             }
             s.step("add a page, take back, remove") {
-                open().use { delay(1_200); s.reach("Add page"); s.tap("Add page"); delay(800); s.shot("21_add"); s.back(); s.back(); s.tap("About this list"); delay(700); s.shot("22_about"); s.seen("far.example.net"); s.tap("Take back"); s.must(until(4_000) { store.lists.value!![0].players.isEmpty() }, "taken back"); s.tap("Remove this list"); delay(500); s.tap("Remove this list"); s.must(until(4_000) { store.lists.value!!.isEmpty() }, "list removed") }
+                open().use { delay(1_200); s.reach("Add page"); s.tap("Add page"); delay(800); s.shot("21_add"); s.tap("Cancel"); delay(500); s.dev.swipe(s.w / 2, s.h / 3, s.w / 2, s.h - 200, 20); delay(600); s.tap("About this list"); delay(700); s.shot("22_about"); s.seen("far.example.net"); s.tap("Take back"); s.must(until(4_000) { store.lists.value!![0].players.isEmpty() }, "taken back"); s.tap("Remove this list"); delay(500); s.tap("Remove this list"); s.must(until(4_000) { store.lists.value!!.isEmpty() }, "list removed") }
             }
-            s.step("in no report") { val r = Diag.buildReport(ctx, "").readText().lowercase(); for (w in listOf("example.org", "example.net", "lecture hall", "campus events")) s.must(w !in r, "\"$w\" isn't in the report") }
+            s.step("in no report") { val r = Diag.buildReport(ctx, "").readText().lowercase(); for (w in listOf("example.org", "example.net", "lecture hall", "campus events")) { s.must(w !in r, "\"$w\" isn't in the report"); r.lineSequence().filter { w in it }.take(2).forEach { s.log("   " + it.take(160)) } } }
             s.step("Hebrew and large letters") {
                 store.save(com.israeliradio.app.web.WebRules.read(list) { com.israeliradio.app.web.WebStore.newId() }, "רשימה", null); s.sh("settings put system font_scale 1.6"); c.user.setAppLanguage("iw"); ui { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("iw")) }; delay(2_000)
-                open().use { delay(2_500); s.shot("30_he_list"); s.up(.5f); s.shot("31_he_more"); it.onActivity { x -> x.watch(store.lists.value!![0].channels[0].id); act = x }; plays("in Hebrew"); s.shot("32_he_buttons") }
+                open().use { it.onActivity { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("iw")) }; delay(3_500); s.shot("30_he_list"); s.up(.5f); s.shot("31_he_more"); it.onActivity { x -> x.watch(store.lists.value!![0].channels[0].id); act = x }; plays("in Hebrew"); s.shot("32_he_buttons") }
             }
         } finally { s.sh("settings put system font_scale 1.0"); c.user.setAppLanguage(""); ui { androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList()) }; for (l in store.lists.value.orEmpty()) store.removeList(l.id) }
         done()

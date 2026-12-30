@@ -178,7 +178,11 @@ fun BoxMain(vm: PlayerViewModel) {
                         BoxSection.RADIO -> { val u by vm.user.collectAsStateWithLifecycle(); BrowseScreen(vm, player, u.favorites.map { it.id }.toSet(), u.myStreams, noMap = true) }
                         BoxSection.TV, BoxSection.GUIDE -> BoxTvSection(place) { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }
                         BoxSection.LIBRARY -> LibraryScreen(vm, player)
-                        BoxSection.SEARCH -> BoxSearch(vm, watch)
+                        BoxSection.SEARCH -> { var kind by rememberSaveable { mutableIntStateOf(0) }; val u by vm.user.collectAsStateWithLifecycle()
+                            Column(Modifier.fillMaxSize()) {
+                                Row(Modifier.padding(bottom = 10.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(R.string.search_every, R.string.songs_title, R.string.tvnow_title).forEachIndexed { i, t -> BoxChip(stringResource(t), kind == i) { kind = i } } }
+                                when (kind) { 1 -> SongsOnAirPage(vm, player, u.favorites.map { it.id }.toSet()); 2 -> TvNowPage { ch, from -> tv.zapList = from.map { it.id }; watch(ch) }; else -> BoxSearch(vm, watch) }
+                            } }
                         BoxSection.SETTINGS -> BoxSettings(vm, tvSettings, { tvSettings = it }) { if (!onMenu) { toMenu = true; runCatching { menu.requestFocus() } } else section = BoxSection.HOME }
                     }
                 }
