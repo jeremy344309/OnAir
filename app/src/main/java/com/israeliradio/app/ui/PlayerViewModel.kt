@@ -198,7 +198,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun refresh() {
         val p = controller ?: return
         // (A TV channel has the player's place in the car: the radio rests meanwhile.)
-        if (p.currentMediaItem?.mediaMetadata?.mediaType == androidx.media3.common.MediaMetadata.MEDIA_TYPE_TV_CHANNEL) { _ui.value = _ui.value.copy(playing = false, wantsToPlay = false, buffering = false, error = null); return }
+        if (p.currentMediaItem != null && c.registry[p.currentMediaItem!!.mediaId] == null && c.tvHasThePlayer()) { _ui.value = _ui.value.copy(playing = false, wantsToPlay = false, buffering = false, error = null); return }
         val id = p.currentMediaItem?.mediaId
         val st = id?.let { c.registry[it] }
         val meta = p.mediaMetadata

@@ -60,7 +60,7 @@ class CarTvDeviceTest {
         main { c.tv.play(harbor, null, false) }; s.must(until(30_000) { st.picture && st.playing }, "with the picture"); for (ms in listOf(400, -400, 2_500, 0)) { main { c.tv.sync.setChannel(harbor.id, ms) }; delay(400); main { c.tv.applySync() }; delay(6_000); s.must(until(12_000) { st.playing && !st.buffering }, "sound moved by $ms ms: it plays (${st.step})") }
         // A key made on another machine opens here too.
         s.must(ListLock.keyOf("made up words 12") == "RspDINCyB6HbezoUKrdYxblUCr12CDQVkCzRTVcnxqU=" && ListLock.keyOf("מילים שהמצאנו 12") == "JpCptLGzR/d5K8h0Qpm2mH6xqsrAVp670TsiBNK1PWw=", "a password gives the same key on every device")
-        ask(radio.id); delay(2_000); main { c.tv.stop(); b.stop(); b.release() }; runCatching { scene.close() }; for (l in tv.lists.value) tv.remove(l.id); tv.edit { TvPrefs() }; server.close(); assertTrue(s.report.toString().lines().filter { it.contains("PROBLEM") }.joinToString("\n"), !s.report.contains("PROBLEM"))
+        ask(radio.id); delay(2_000); main { c.tv.stop(); b.stop(); b.release() }; runCatching { scene.close() }; for (l in tv.lists.value) tv.remove(l.id); tv.edit { TvPrefs() }; server.close(); assertTrue(s.problems.joinToString("\n"), s.problems.isEmpty())
     }
     private suspend fun AppContainer.isRadioPlayingNow() = main { isRadioPlaying() }
 }
