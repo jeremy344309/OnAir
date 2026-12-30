@@ -96,7 +96,7 @@ fun LazyRow(modifier: Modifier = Modifier, state: LazyListState = rememberLazyLi
 private fun Arrow(on: Boolean, forward: Boolean, modifier: Modifier, go: () -> Unit) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     AnimatedVisibility(on, modifier.padding(horizontal = 6.dp), enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.size(38.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = go), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp).rotate(if (forward != rtl) 0f else 180f), tint = MaterialTheme.colorScheme.onSurface) }
+        Box(Modifier.size(38.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = go), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_chevron_right), androidx.compose.ui.res.stringResource(if (forward) R.string.row_forward else R.string.row_back), Modifier.size(22.dp).rotate(if (forward != rtl) 0f else 180f), tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
 

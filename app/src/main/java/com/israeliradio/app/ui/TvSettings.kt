@@ -589,7 +589,7 @@ private fun TestPage(ofList: String? = null) {
             if (run.running) SettingsGroup(null) {
                 Text(stringResource(R.string.testing_fmt, run.done, run.total), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                 LinearProgressIndicator({ if (run.total == 0) 0f else run.done / run.total.toFloat() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                SettingsNote(if (run.waiting) stringResource(R.string.check_waits_long) else run.leftMs?.let { if (it < 30_000) stringResource(R.string.check_nearly) else stringResource(R.string.check_left_fmt, aboutTime(it)) } ?: "")
+                SettingsNote(if (run.waiting) stringResource(R.string.check_waits_long) else if (run.resting) stringResource(R.string.check_rests) else run.leftMs?.let { if (it < 30_000) stringResource(R.string.check_nearly) else stringResource(R.string.check_left_fmt, aboutTime(it)) } ?: "")
                 SettingsButtons { OutlinedButton(onClick = { test.stop() }, modifier = Modifier.boxFirst()) { Text(stringResource(R.string.test_stop)) } }
             } else {
                 run.stopped?.let { SettingsNote(stringResource(when (it) { com.israeliradio.app.tv.ChannelTest.Stopped.BY_YOU -> R.string.check_by_you; com.israeliradio.app.tv.ChannelTest.Stopped.RECORDING -> R.string.check_by_recording; com.israeliradio.app.tv.ChannelTest.Stopped.TOO_LONG -> R.string.check_by_time; com.israeliradio.app.tv.ChannelTest.Stopped.OFFLINE -> R.string.check_by_offline })) }

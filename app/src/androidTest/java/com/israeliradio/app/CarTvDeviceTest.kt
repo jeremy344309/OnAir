@@ -55,7 +55,7 @@ class CarTvDeviceTest {
         ask("tvch/" + harbor.id); s.must(until(30_000) { st.playing && st.channel?.id == harbor.id }, "and TV again"); s.must(until(5_000) { !c.isRadioPlayingNow() }, "the radio is silent meanwhile")
 
         // The check goes on beside it, and leaves the service alone that plays.
-        main { c.tvTest.start(tv.all.value) }; delay(1_500); s.log("check: ${c.tvTest.state.value}"); s.must(until(150_000) { !c.tvTest.state.value.running }, "the check comes to an end"); s.log("check: ${c.tvTest.state.value}"); s.must(c.tvTest.state.value.done > 5, "it looked at ${c.tvTest.state.value.done}"); s.must(st.playing, "and the channel plays on")
+        main { c.tvTest.start(tv.all.value) }; delay(1_500); s.log("check: ${c.tvTest.state.value}"); s.must(until(60_000) { c.tvTest.state.value.resting && c.tvTest.state.value.done >= 1 }, "the others are looked at, the service that plays waits: ${c.tvTest.state.value}"); s.must(st.playing, "and the channel plays on"); main { c.tv.stop() }; s.must(until(90_000) { !c.tvTest.state.value.running }, "then the rest: ${c.tvTest.state.value}"); s.must(c.tvTest.state.value.done == c.tvTest.state.value.total, "all of them")
         // The sound moved, with the picture on.
         main { c.tv.play(harbor, null, false) }; s.must(until(30_000) { st.picture && st.playing }, "with the picture"); for (ms in listOf(400, -400, 2_500, 0)) { main { c.tv.sync.setChannel(harbor.id, ms) }; delay(400); main { c.tv.applySync() }; delay(6_000); s.must(until(12_000) { st.playing && !st.buffering }, "sound moved by $ms ms: it plays (${st.step})") }
         // A key made on another machine opens here too.

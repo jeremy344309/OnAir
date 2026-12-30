@@ -63,11 +63,11 @@ class LinkRound<L>(
     fun makeWay(site: String) { running[site]?.cancel() }
 
     /** @param onWait true while the round waits for the internet */
-    suspend fun run(links: List<L>, onWait: (Boolean) -> Unit = {}, onDone: suspend (L, Tried) -> Unit) = coroutineScope {
+    suspend fun run(links: List<L>, onWait: (Boolean) -> Unit = {}, /** true: what is left belongs to websites that rest or are in use */ onRest: (Boolean) -> Unit = {}, onDone: suspend (L, Tried) -> Unit) = coroutineScope {
         val queue = ArrayDeque(links); val busy = HashSet<String>(); val answers = Channel<Answer<L>>(Channel.UNLIMITED); val silent = ArrayList<Answer<L>>()
         val nowhere = HashMap<String, Int>()
         // Times in a row a website said "too many", when it may be asked again, and the pause it needs between two links.
-        val tooMany = HashMap<String, Int>(); val free = HashMap<String, Long>(); val pause = HashMap<String, Long>(); var leftSince = 0L
+        val tooMany = HashMap<String, Int>(); val free = HashMap<String, Long>(); val pause = HashMap<String, Long>(); var leftSince = 0L; var rests = false
         var active = 0; var blockedUntil = Long.MIN_VALUE
         val again = HashSet<L>()
         // (Silent once is asked once more: a short hole in the connection also makes good links silent. And without a connection
@@ -96,7 +96,7 @@ class LinkRound<L>(
                 if (host(l) != "?" && (nowhere[host(l)] ?: 0) >= 3) { onDone(l, Tried.Bad(LinkResult.Why.NOT_THERE)); continue }
                 if ((tooMany[s] ?: 0) >= mostRests) { onDone(l, Tried.NotNow()); continue }
                 busy += s; active++
-                leftSince = 0
+                leftSince = 0; if (rests) { rests = false; onRest(false) }
                 launch { val t = now(); var r: Tried? = null; val ask = launch { r = check(l) }; running[s] = ask; ask.join(); running.remove(s); answers.send(Answer(l, r ?: Tried.BrokenOff, t, now())) }
             }
             if (active == 0) {
@@ -104,6 +104,7 @@ class LinkRound<L>(
                 if (queue.isEmpty()) continue
                 // Only websites are left that rest or are in use. Those in use aren't waited for without end.
                 if (queue.all { site(it) in used }) { if (leftSince == 0L) leftSince = now(); if (now() - leftSince > leaveMs) { val l = queue.toList(); queue.clear(); for (x in l) onDone(x, Tried.NotNow()) } } else leftSince = 0
+                if (!rests) { rests = true; onRest(true) }
                 delay(minOf(waitMs, 1_000)); continue
             }
             val a = answers.receive(); active--; busy -= site(a.link)
@@ -147,7 +148,7 @@ class ChannelTest(
     enum class Stopped { BY_YOU, RECORDING, TOO_LONG, OFFLINE }
 
     /** A check that runs or has run: what was asked for stays the same while it lasts. */
-    data class Run(val total: Int = 0, val done: Int = 0, val fine: Int = 0, val running: Boolean = false, /** waits for the internet */ val waiting: Boolean = false, val finishedAt: Long = 0, val stopped: Stopped? = null, /** milliseconds it will still take, by how it went so far */ val leftMs: Long? = null)
+    data class Run(val total: Int = 0, val done: Int = 0, val fine: Int = 0, val running: Boolean = false, /** waits for the internet */ val waiting: Boolean = false, /** what is left belongs to the service you watch, or one that asked for a rest */ val resting: Boolean = false, val finishedAt: Long = 0, val stopped: Stopped? = null, /** milliseconds it will still take, by how it went so far */ val leftMs: Long? = null)
     private val _run = MutableStateFlow(Run())
     val state: StateFlow<Run> = _run.asStateFlow()
     private var job: Job? = null
@@ -189,7 +190,7 @@ class ChannelTest(
         begin(d.waiting.mapNotNull { by[it] }, maxOf(d.asked, d.waiting.size))
     }
 
-    fun stop(why: Stopped = Stopped.BY_YOU) { val j = job ?: return; if (!j.isActive) return; _run.update { if (it.running) it.copy(running = false, waiting = false, stopped = why) else it }; j.cancel() }
+    fun stop(why: Stopped = Stopped.BY_YOU) { val j = job ?: return; if (!j.isActive) return; _run.update { if (it.running) it.copy(running = false, waiting = false, resting = false, stopped = why) else it }; j.cancel() }
 
     private fun begin(links: List<Link>, asked: Int?, aside: Boolean = false) {
         val sc = scope ?: return; val r = repo ?: return
@@ -207,7 +208,7 @@ class ChannelTest(
             fun tell() { val got = HashMap(fresh); if (aside) r.links.put(got, r.links.data.value.waiting.filter { it !in got }) else r.links.put(got, left.toList(), total); fresh.clear(); told = System.currentTimeMillis(); val spent = told - began; say(me) { it.copy(done = before + done, fine = fine, leftMs = if (done < 24) timeFor(links).takeIf { done == 0 } ?: it.leftMs else spent * left.size / done) } }
             tell(); var end: Stopped? = null
             try {
-                LinkRound<Link>({ it.site }, { it.host }, leave = { watched()?.let { setOf(TvGuide.siteOf(it)) } ?: emptySet() }, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.also { round = it }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }) { l, t ->
+                LinkRound<Link>({ it.site }, { it.host }, leave = { watched()?.let { setOf(TvGuide.siteOf(it)) } ?: emptySet() }, together = { if (plays()) 3 else 8 }, mostRests = if (aside) 1 else 6, control = { alwaysThere() }) { check(it.s) }.also { round = it }.run(links, onWait = { w -> say(me) { it.copy(waiting = w) } }, onRest = { w -> if (w) tell(); say(me) { it.copy(resting = w) } }) { l, t ->
                     val now = System.currentTimeMillis(); done++
                     // (What couldn't be asked now stays on the list of what is left: "Continue" takes it up again.)
                     if (t !is Tried.NotNow) left -= l.key
@@ -225,7 +226,7 @@ class ChannelTest(
                 round = null
                 withContext(NonCancellable) { tell(); r.links.save() }
             }
-            say(me) { it.copy(running = false, waiting = false, finishedAt = System.currentTimeMillis(), stopped = it.stopped ?: end, leftMs = null) }
+            say(me) { it.copy(running = false, waiting = false, resting = false, finishedAt = System.currentTimeMillis(), stopped = it.stopped ?: end, leftMs = null) }
             Diag.log("tv", "channel check: $fine of $done links answered" + whys.entries.sortedByDescending { it.value }.joinToString("") { ", ${it.value} ${it.key}" } + (if (left.isNotEmpty()) "; ${left.size} left (${_run.value.stopped?.name?.lowercase()})" else ""))
         }
     }

@@ -126,7 +126,7 @@ class Build2110DeviceTest {
             s.step("Hebrew") {
                 language("he"); s.front(); delay(1_000); s.tap("הגדרות"); delay(900); s.shot("50_he_settings"); s.up(); s.shot("51_he_whats_new"); s.dev.swipe(s.w / 2, s.h / 3, s.w / 2, s.h * 3 / 4, 20); s.tap("נגן וצליל"); delay(700); s.shot("52_he_player"); s.back(); s.back(); s.tap("טלוויזיה"); delay(1_200); s.shot("53_he_tv")
                 main { c.tv.play(channel("Pier")) }; shown("Pier"); s.dev.findObject(androidx.test.uiautomator.By.desc("הפסקת הצפייה"))?.let { s.dev.click(s.w * 2 / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("54_he_web"); s.tap("עוד"); delay(800); s.shot("55_he_menu"); s.tap("עריכת הערוץ"); delay(700); s.shot("56_he_edit"); s.back(); s.back(); s.back(); main { c.tv.stop() }; delay(500)
-                s.tap("חיפוש"); delay(900); s.shot("57_he_search"); s.back(); s.back(); language("en")
+                s.tap("חיפוש"); delay(900); s.shot("57_he_search"); s.back(); delay(600); s.shot("58_after_search"); s.log("in front after one Back: ${s.dev.currentPackageName}"); language("en")
             }
         } finally { runCatching { language("en") }; main { c.tv.stop() }; delay(1_000); scenario.close(); done() }
     }

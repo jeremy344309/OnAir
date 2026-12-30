@@ -997,7 +997,7 @@
     <string name="ck_page_empty">The page is empty.</string>
     <string name="ck_page_remote">The remote\'s arrows stopped working on this page.</string>
     <string name="ck_page_stuck_fmt">The screen stood still for %s seconds.</string>
-    <string name="ck_page_nameless_fmt">%d buttons can\'t be read aloud for people who don\'t see the screen.</string>
+    <string name="ck_page_nameless_fmt">Buttons that can\'t be read aloud for people who don\'t see the screen: %d.</string>
     <string name="ck_grown_fmt">The app used %d MB more after two rounds.</string>
     <string name="ck_broke">This step couldn\'t be tested.</string>
     <plurals name="ck_problems">
@@ -1708,4 +1708,7 @@
     <string name="ck_window">The window didn\'t open or close as it should.</string>
     <string name="ck_window_still">The picture stood still in that window, or after it.</string>
     <string name="ck_page_back">Back didn\'t lead to the page before.</string>
+    <string name="check_rests">What is left belongs to the service you are watching, or to one that asked for a rest. It goes on by itself.</string>
+    <string name="row_forward">Further along the row</string>
+    <string name="row_back">Back along the row</string>
 </resources>

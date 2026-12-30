@@ -85,7 +85,7 @@ fun ArtistLine(
                         name, url,
                         Modifier.offset(x = step * i).size(size).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                             .then(if (onOpen != null) Modifier.clickable { onOpen(url) } else Modifier),
-                        description = name,
+                        description = name.ifBlank { compactLabel ?: stringResource(R.string.person_picture) },
                     )
                 }
             }

@@ -1748,4 +1748,7 @@
     <string name="ck_window">החלון לא נפתח או לא נסגר כמו שצריך.</string>
     <string name="ck_window_still">התמונה נעצרה בחלון הזה או אחריו.</string>
     <string name="ck_page_back">חזרה לא הובילה לעמוד הקודם.</string>
+    <string name="check_rests">מה שנשאר שייך לשירות שצופים בו עכשיו, או לשירות שביקש הפסקה. הבדיקה תמשיך לבד.</string>
+    <string name="row_forward">המשך השורה</string>
+    <string name="row_back">חזרה בשורה</string>
 </resources>
