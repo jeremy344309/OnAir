@@ -106,8 +106,16 @@ internal object WebView2 {
         folder.mkdirs(); val r = l.getFunction("CreateCoreWebView2EnvironmentWithOptions").invokeInt(arrayOf<Any?>(Pointer.NULL, WString(folder.absolutePath), Pointer.NULL, h.me)); h.handed()
         if (r != 0) { Diag.log("tv", "web player: no browser (${Integer.toHexString(r)})"); done(null) }
     }
+    private var spare: Pair<Pointer, Pointer>? = null
+    /** The browser takes a moment to start (the very first time much longer): it is started when web channels are in sight, and rests when they aren't. */
+    fun warm(on: Boolean) = WebThread.post {
+        if (!on) { spare?.let { (c, h) -> c.com(24); c.free(); Win.destroy(h) }; spare = null; return@post }
+        if (spare != null || version() == null) return@post
+        environment { e -> if (e == null || spare != null) return@environment; val h = Win.child()
+            val made = Told("6c4819f3c9b742608127c9f5bde7f68c") { _, c -> if (c == null) Win.destroy(h) else { c.com(1); c.com(4, 0); spare = c to h } }; e.com(3, h, made.me); made.handed() }
+    }
     /** The browser stopped as a whole: the next page starts a new one. */
-    fun lost() { around?.free(); around = null }
+    fun lost() { around?.free(); around = null; spare = null }
 }
 
 /** The child window the page stands in, and what Windows can do with it. (On the web thread, but for [Holes].) */
@@ -141,7 +149,7 @@ internal object Win {
         if (holes.isEmpty()) { f("SetWindowRgn", w, Pointer.NULL, 1); return }
         fun rect(a: IntArray) = g.getFunction("CreateRectRgn").invokePointer(arrayOf<Any?>(a[0], a[1], a[2], a[3]))
         val all = rect(intArrayOf(0, 0, width, height))
-        for (h in holes) { val r = rect(h); g.getFunction("CombineRgn").invokeInt(arrayOf<Any?>(all, all, r, 4)); g.getFunction("DeleteObject").invokeInt(arrayOf<Any?>(r)) }
+        for (h in holes) { val round = minOf(h.getOrElse(4) { 0 } * 2, h[2] - h[0], h[3] - h[1]); val r = if (round < 4) rect(h) else g.getFunction("CreateRoundRectRgn").invokePointer(arrayOf<Any?>(h[0], h[1], h[2] + 1, h[3] + 1, round, round)); g.getFunction("CombineRgn").invokeInt(arrayOf<Any?>(all, all, r, 4)); g.getFunction("DeleteObject").invokeInt(arrayOf<Any?>(r)) }
         f("SetWindowRgn", w, all, 1)
     }
     fun focus(w: Pointer) { f("SetFocus", w) }
@@ -149,3 +157,5 @@ internal object Win {
 
 /** The version of this computer's browser for web channels; null: it has none. */
 fun version2(): String? = WebView2.version()
+/** Starts the browser before it is needed, or lets it rest. */
+fun warmBrowser(on: Boolean) { if (Windows.here) WebView2.warm(on) }

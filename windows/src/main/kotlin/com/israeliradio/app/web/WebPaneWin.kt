@@ -99,7 +99,7 @@ class WinPane(private val ears: WebEvents) : WebPane {
 
     /** The app's own test film, and the tests' made-up pages: nothing of them goes online. */
     private fun answers(v: Pointer, e: Pointer) {
-        v.face("db75dfc7a8574632a3986969dde26c0a")?.let { it.com(123, WString("*"), 0, -1); it.free() } ?: v.com(57, WString("*"), 0)
+        val both = v.face("db75dfc7a8574632a3986969dde26c0a")?.let { f -> f.com(123, WString("*"), 0, -1).also { f.free() } }; if (both != 0) { Diag.log("tv", "web player: asks of frames can't be answered (${both?.let(Integer::toHexString)})"); v.com(57, WString("*"), 0) }
         on(v, 55, "ab00b74c15f1464680e8e76341d25d71") { _, a -> a ?: return@on; val q = a.gives(3) ?: return@on; val u = q.text(3).orEmpty(); q.free()
             val x = sample?.let { s -> if (u == WebPlayer.SAMPLE) WebPlayer.Companion.Answer(s) else WebPlayer.Companion.Answer(ByteArray(0), "text/plain") } ?: WebPlayer.testPages?.invoke(u) ?: WebPlayer.Companion.Answer(ByteArray(0))
             val m = Memory(x.body.size.coerceAtLeast(1).toLong()).apply { write(0, x.body, 0, x.body.size) }; val stream = Function.getFunction("shlwapi", "SHCreateMemStream").invokePointer(arrayOf<Any?>(m, x.body.size))
@@ -151,7 +151,7 @@ object WebStage {
         val x = a.x + g.left; val y = a.y + g.top; val c = a.clip; val out = ArrayList<IntArray>()
         // What the page around it hides (it was scrolled away), and what lies on it.
         if (c[0] > x) out += intArrayOf(0, 0, c[0] - x, g.height); if (c[2] < x + g.width) out += intArrayOf(c[2] - x, 0, g.width, g.height); if (c[1] > y) out += intArrayOf(0, 0, g.width, c[1] - y); if (c[3] < y + g.height) out += intArrayOf(0, c[3] - y, g.width, g.height)
-        for (h in holes.values) if (h.window === a.window && h.r[2] > x && h.r[0] < x + g.width && h.r[3] > y && h.r[1] < y + g.height) out += intArrayOf(h.r[0] - x, h.r[1] - y, h.r[2] - x, h.r[3] - y)
+        for (h in holes.values) if (h.window === a.window && h.r[2] > x && h.r[0] < x + g.width && h.r[3] > y && h.r[1] < y + g.height) out += intArrayOf(h.r[0] - x, h.r[1] - y, h.r[2] - x, h.r[3] - y, h.r[4])
         return WinPane.Spot(hwnd, intArrayOf(x, y, g.width, g.height), intArrayOf(0, g.pageTop - g.top, g.width, g.pageTop - g.top + g.pageHeight), out)
     }
     private var last = ""
@@ -169,10 +169,10 @@ object WebStage {
     private fun edges(c: LayoutCoordinates): IntArray = c.boundsInWindow().let { intArrayOf(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt()) }
 
     /** Something that lies on the picture: there the picture is left out. */
-    fun hole(m: Modifier): Modifier = m.composed {
-        val w = LocalOwnWindow.current ?: return@composed Modifier; val me = remember { Any() }
+    fun hole(m: Modifier, corner: androidx.compose.ui.unit.Dp): Modifier = m.composed {
+        val w = LocalOwnWindow.current ?: return@composed Modifier; val me = remember { Any() }; val round = with(androidx.compose.ui.platform.LocalDensity.current) { corner.toPx().roundToInt() }
         DisposableEffect(me) { onDispose { holes -= me; apply() } }
-        Modifier.onGloballyPositioned { c -> val r = edges(c); val was = holes[me]; if (r[2] <= r[0] || r[3] <= r[1]) { if (was != null) { holes -= me; apply() } } else if (was == null || !was.r.contentEquals(r)) { holes[me] = Hole(w, r); apply() } }
+        Modifier.onGloballyPositioned { c -> val r = edges(c) + round; val was = holes[me]; if (r[2] <= r[0] || r[3] <= r[1]) { if (was != null) { holes -= me; apply() } } else if (was == null || !was.r.contentEquals(r)) { holes[me] = Hole(w, r); apply() } }
     }
 
     // ------------------------------------------------------------ mouse and keys

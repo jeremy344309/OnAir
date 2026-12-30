@@ -53,7 +53,7 @@ fun TvTrouble(tv: TvEngine, st: TvState, modifier: Modifier = Modifier, buttons:
     val waiting = st.buffering || st.step != null && !st.playing
     if (!waiting && !st.gaveUp) return
     Column(
-        modifier.overPicture().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = if (late || st.gaveUp) .66f else 0f)).padding(horizontal = 20.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier.overPicture(20.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = if (late || st.gaveUp) .66f else 0f)).padding(horizontal = 20.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
     ) {
         if (!st.gaveUp) CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)

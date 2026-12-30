@@ -106,7 +106,7 @@ private fun Arrow(on: Boolean, forward: Boolean, modifier: Modifier, go: () -> U
 fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, sheetState: SheetState? = null, shape: Shape = RoundedCornerShape(24.dp), containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow, dragHandle: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
         com.israeliradio.app.win.InPane(620.dp) {
-            Surface(modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = 860.dp).padding(vertical = 24.dp).overPicture(), shape = shape, color = containerColor, shadowElevation = 18.dp, tonalElevation = 0.dp) {
+            Surface(modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = 860.dp).padding(vertical = 24.dp).overPicture(24.dp), shape = shape, color = containerColor, shadowElevation = 18.dp, tonalElevation = 0.dp) {
                 Box { Column(Modifier.padding(top = 18.dp), content = content); Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { com.israeliradio.app.win.Tool(R.drawable.ic_close, androidx.compose.ui.res.stringResource(R.string.close), size = 34.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onDismissRequest) } } }
         }
     }
@@ -118,8 +118,8 @@ fun Scrolls(state: ScrollState, modifier: Modifier = Modifier) { if (state.maxVa
 
 /** A window over the page: Esc closes the newest one first, wherever the keys are. */
 @Composable
-fun Dialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) { androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.ui.window.Dialog(onDismissRequest, properties) { Box(Modifier.overPicture(), propagateMinConstraints = true) { content() } } }
+fun Dialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) { androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.ui.window.Dialog(onDismissRequest, properties) { Box(Modifier.overPicture(24.dp), propagateMinConstraints = true) { content() } } }
 @Composable
 fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier, dismissButton: @Composable (() -> Unit)? = null, icon: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null) {
-    androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, modifier.overPicture(), dismissButton, icon, title, text)
+    androidx.activity.compose.BackHandler(onBack = onDismissRequest); androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, modifier.overPicture(28.dp), dismissButton, icon, title, text)
 }

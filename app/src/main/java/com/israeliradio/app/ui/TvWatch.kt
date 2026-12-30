@@ -167,7 +167,7 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
         androidx.compose.animation.AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             CappedText(1.3f) {
                 Box(Modifier.fillMaxSize()) {
-                    Row(Modifier.align(Alignment.TopStart).padding(10.dp).overPicture().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onBack).heightIn(min = 40.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.align(Alignment.TopStart).padding(10.dp).overPicture(50.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onBack).heightIn(min = 40.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(22.dp), tint = Color.White); Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.channels_word), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
@@ -177,7 +177,7 @@ private fun PictureBox(st: TvState, info: TvStreamInfo?, modifier: Modifier, pic
                         streamTag(info, st.soundOnly), color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         modifier = Modifier.align(if (subtitles) Alignment.TopEnd else Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.tv_quality_open), onClick = onDetails).padding(horizontal = 12.dp, vertical = 9.dp),
                     )
-                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).overPicture().size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onFull), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.full_screen), Modifier.size(24.dp), tint = Color.White) }
+                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).overPicture(22.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f)).clickable(role = Role.Button, onClick = onFull), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fullscreen), stringResource(R.string.full_screen), Modifier.size(24.dp), tint = Color.White) }
                 }
             }
         }
@@ -264,7 +264,7 @@ private fun PanelTitle(text: String, onClose: () -> Unit) {
 
 @Composable
 private fun PlayPause(st: TvState, onClick: () -> Unit) {
-    Box(Modifier.overPicture().size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.overPicture(32.dp).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(painterResource(if (st.wantsToPlay) R.drawable.ic_pause else R.drawable.ic_play), stringResource(if (st.wantsToPlay) R.string.pause else R.string.play), Modifier.size(34.dp), tint = Color.White)
     }
 }
@@ -340,7 +340,7 @@ internal fun FullScreenTv(
                     .semantics { onClick(showLabel) { if (locked) unlockShown = true else bars = !bars; true } },
             )
             TvTrouble(tv, st, Modifier.align(Alignment.Center))
-            note?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp).overPicture().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .7f)).padding(horizontal = 18.dp, vertical = 8.dp)) }
+            note?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp).overPicture(50.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .7f)).padding(horizontal = 18.dp, vertical = 8.dp)) }
             androidx.compose.animation.AnimatedVisibility(bars && !locked && panel == null, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 Row(Modifier.overPicture().fillMaxWidth().background(Color.Black.copy(alpha = .62f)).displayCutoutPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back), tint = Color.White) }

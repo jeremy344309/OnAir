@@ -112,6 +112,9 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     val goes by androidx.compose.runtime.rememberUpdatedState(go); LaunchedEffect(Unit) { acts.asked.collect { goes(it) } }
     val looked by c.tvChannels.looked.collectAsStateWithLifecycle(); val notSaved = stringResource(R.string.list_not_saved); val added = stringResource(R.string.list_added); val updated = stringResource(R.string.list_updated)
     looked?.takeIf { it.first == "drop" }?.second?.let { p -> com.israeliradio.app.ui.PreviewDialog(p, onClose = { c.tvChannels.looked.value = null }) { q, update -> c.tvChannels.looked.value = null; c.appScope.launch { val r = runCatching { c.tvChannels.apply(q, update) }; android.widget.Toast.makeText(ctx, if (!r.isSuccess) notSaved else if (update) updated else added, android.widget.Toast.LENGTH_LONG).show() } } }
+    // Web channels are in sight: their browser is ready before the first one is opened. It rests a minute after TV was left.
+    val webs by c.tvChannels.channels.collectAsStateWithLifecycle(); val anyWeb = remember(webs) { webs.any { x -> x.sources.any { it.web != null } } }; val near = tvOn && anyWeb && (place == Place.TV || place == Place.GUIDE || tvState.web != null)
+    LaunchedEffect(near) { if (near) com.israeliradio.app.web.warmBrowser(true) else { kotlinx.coroutines.delay(60_000); com.israeliradio.app.web.warmBrowser(false) } }
     val watching = tvOn && place == Place.TV && nav.watching.value && tvState.channel != null
     // The guide has a place of its own in the bar at the side.
     LaunchedEffect(place) { if (place == Place.TV) { if (!nav.watching.value) nav.guide.value = false } else if (place == Place.GUIDE) { nav.guide.value = true; nav.place.value = ""; nav.searching.value = false } }
@@ -190,7 +193,7 @@ private fun SideItem(p: Place, on: Boolean, wide: Boolean, go: () -> Unit) {
 /** The name of a button, a moment after the mouse came to rest on it. */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = { Surface(Modifier.overPicture(), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelMedium) } }, delayMillis = 450, content = content)
+fun Tip(text: String, content: @Composable () -> Unit) = TooltipArea(tooltip = { Surface(Modifier.overPicture(8.dp), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelMedium) } }, delayMillis = 450, content = content)
 
 /** The channel's picture in the corner while you are elsewhere in the app. */
 @Composable
@@ -198,7 +201,7 @@ private fun SmallPicture(modifier: Modifier, st: com.israeliradio.app.tv.TvState
     val tv = LocalContext.current.container.tv
     Surface(modifier.width(320.dp).height(180.dp), shape = RoundedCornerShape(16.dp), shadowElevation = 14.dp, color = Color.Black) {
         Box { TvPicture(Modifier.fillMaxSize(), forceFit = true); Box(Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.open_tv), onClick = onOpen)); com.israeliradio.app.ui.TvTrouble(tv, st, Modifier.align(Alignment.Center), buttons = false)
-            Row(Modifier.align(Alignment.TopEnd).padding(6.dp).overPicture()) { Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White, back = Color.Black.copy(alpha = .55f), onClick = onClose) } }
+            Row(Modifier.align(Alignment.TopEnd).padding(6.dp).overPicture(20.dp)) { Tool(R.drawable.ic_close, stringResource(R.string.close), tint = Color.White, back = Color.Black.copy(alpha = .55f), onClick = onClose) } }
     }
 }
 
@@ -207,5 +210,5 @@ private fun SmallPicture(modifier: Modifier, st: com.israeliradio.app.tv.TvState
 private fun Notes(modifier: Modifier) {
     var text by remember { mutableStateOf<String?>(null) }; var last by remember { mutableStateOf("") }; var n by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { android.widget.Toast.shower = java.util.function.Consumer { text = it; last = it; n++ } }; LaunchedEffect(n) { if (text != null) { kotlinx.coroutines.delay(4_000); text = null } }
-    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) { Surface(Modifier.overPicture(), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp) { Text(last, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium) } }
+    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) { Surface(Modifier.overPicture(14.dp), color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp) { Text(last, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium) } }
 }

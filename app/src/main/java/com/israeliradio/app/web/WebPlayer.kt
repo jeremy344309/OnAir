@@ -105,7 +105,7 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
 
     @Volatile private var loaded = false; @Volatile private var ready = false; private var shown = false; private var paused = false; private var asking = false; private var askedAt = 0L
     private var requests = 0; private var tries = 0; private var lastSeq = -1; private var moves = 0; private var lastMove = 0L; private var lastOpen = -1L; private var canOpen = false; private var lastAsk = 0L
-    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var steadySince = 0L; private var startedAt = 0L
+    private var said = "waiting"; private var frameCode = 0; private var soundAt = 0L; private var retried = false; private var steadySince = 0L; private var startedAt = 0L; @Volatile private var loadedAt = 0L
 
     private fun now() = SystemClock.elapsedRealtime()
     private inline fun set(block: (WebShow) -> WebShow) { _state.value = block(_state.value) }
@@ -133,13 +133,13 @@ class WebPlayer(private val scope: CoroutineScope, private val script: String, p
     private inner class Ears : WebEvents {
         var of: WebPane? = null
         private val mine get() = of != null && _pane.value === of
-        override fun mayGo(url: String): Boolean = if (sample != null) url == SAMPLE else WebRules.mayGo(this@WebPlayer.url, page, url, opening = !loaded && !ready && now() - startedAt < 60_000)
+        override fun mayGo(url: String): Boolean = if (sample != null) url == SAMPLE else WebRules.mayGo(this@WebPlayer.url, page, url, opening = !ready && (!loaded || now() - loadedAt < 1_500) && now() - startedAt < 60_000)
         override fun begun() {
             if (!mine) return
             // The page starts over: so does what is known about it.
             loaded = false; canOpen = false; lastOpen = -1; if (shown && !ready) { shown = false; requests = 0; lastMove = now(); set { it.copy(step = WebShow.Step.OPENING, original = false, byItself = false) }; of?.clean(true) }
         }
-        override fun done() { if (!mine) return; loaded = true; if (!ready) lastMove = now()
+        override fun done() { if (!mine) return; loaded = true; loadedAt = now(); if (!ready) lastMove = now()
             // A page that loaded itself anew hears again how things stand.
             if (shown || ready) { say("present"); say(if (_state.value.muted) "mute" else "sound"); if (volume < 1f) say("volume:$volume"); if (_state.value.original) say("bare") } }
         override fun failed(why: Int, code: Int) { if (mine) fail(why, code) }
