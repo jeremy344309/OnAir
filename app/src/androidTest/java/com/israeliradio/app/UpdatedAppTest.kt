@@ -19,7 +19,7 @@ class UpdatedAppTest {
     private val s = Screen(ctx, "upd")
 
     @Test fun kept() = runBlocking {
-        val c = ctx.container; val sc = ActivityScenario.launch(MainActivity::class.java); c.tvChannels.awaitLoaded(); c.positions.awaitLoaded(); delay(5_000); s.shot("01_after_update")
+        val c = ctx.container; s.noUpdates(ctx); val sc = ActivityScenario.launch(MainActivity::class.java); c.tvChannels.awaitLoaded(); c.positions.awaitLoaded(); delay(5_000); s.shot("01_after_update")
         val all = c.tvChannels.all.value; val p = c.tvChannels.prefs.value; fun name(id: String?) = c.tvChannels.find(id)?.name
         s.must(c.tvChannels.lists.value.size == 3, "the three lists are untouched"); s.must(all.map { it.name } == listOf("North One", "Harbor TV", "Kite Kids", "Metro Desk", "Old Hall", "Moss Radio Vision", "Morning Tide"), "each channel once: ${all.map { it.name }}")
         // (2.3 already shows each channel once: there the second press on "the same" channel took it out again, and hiding one hides it.)

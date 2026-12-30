@@ -102,7 +102,7 @@ class Build2110DeviceTest {
             }
             step("a web channel") {
                 main { c.tv.play(channel("Pier")) }; shown("Pier"); s.front(); s.dev.findObject(androidx.test.uiautomator.By.desc("Stop watching"))?.let { s.dev.click(s.w / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("20_web"); s.must(s.gone("Sound only"), "no sound only for a page")
-                s.tap("More"); delay(800); s.shot("21_web_menu"); s.tap("Stream details"); delay(800); s.shot("22_web_details"); s.seen("Kind of link"); s.back(); delay(500)
+                s.tap("More"); delay(800); s.shot("21_web_menu"); delay(2_500); s.shot("21b_web_menu"); delay(4_000); s.shot("21c_web_menu"); s.tap("Stream details"); delay(3_500); s.shot("22_web_details"); s.seen("Kind of link"); s.back(); delay(500)
                 s.tap("Page as it is"); delay(2_000); s.shot("23_as_it_is"); s.must(st.web?.original == true, "the page itself"); s.tap("Only the picture"); s.must(until(4_000) { st.web?.original == false && st.playing }, "and the picture again"); delay(1_200); s.shot("24_picture_again")
                 s.dev.setOrientationLeft(); delay(3_500); s.shot("25_full"); s.must(st.playing, "on its side it goes on: ${st.web}"); s.dev.setOrientationNatural(); delay(2_500); s.dev.unfreezeRotation()
                 s.back(); delay(1_200); s.shot("26_small_bar"); s.must(st.playing, "in the small bar it goes on")
@@ -128,7 +128,7 @@ class Build2110DeviceTest {
                 main { c.tv.play(channel("Pier")) }; shown("Pier"); s.dev.findObject(androidx.test.uiautomator.By.desc("הפסקת הצפייה"))?.let { s.dev.click(s.w * 2 / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("54_he_web"); s.tap("עוד"); delay(800); s.shot("55_he_menu"); s.tap("עריכת הערוץ"); delay(700); s.shot("56_he_edit"); s.back(); s.back(); s.back(); main { c.tv.stop() }; delay(500)
                 s.tap("חיפוש"); delay(900); s.shot("57_he_search"); s.back(); s.back(); language("en")
             }
-        } finally { runCatching { language("en") }; scenario.close(); done() }
+        } finally { runCatching { language("en") }; main { c.tv.stop() }; delay(1_000); scenario.close(); done() }
     }
 
     @Test fun box() = runBlocking {

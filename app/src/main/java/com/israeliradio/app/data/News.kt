@@ -20,7 +20,7 @@ object News {
         for (raw in text.lineSequence()) {
             val l = raw.trim()
             if (l.startsWith("# ")) { points = ArrayList(); val w = l.drop(2).trim().split(' '); out += Version(w[0], w.getOrElse(1) { "" }, points) }
-            else if (l.startsWith("- ") && out.isNotEmpty()) l.drop(2).trim().take(400).takeIf { it.isNotEmpty() }?.let { points += it }
+            else if (l.startsWith("- ") && out.isNotEmpty()) l.drop(2).replace("**", "").replace("`", "").trim().take(400).takeIf { it.isNotEmpty() }?.let { points += it }
         }
         return out
     }
