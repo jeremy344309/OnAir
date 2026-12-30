@@ -159,6 +159,7 @@ internal object Win {
         for (h in holes) { val round = minOf(h.getOrElse(4) { 0 } * 2, h[2] - h[0], h[3] - h[1]); val r = if (round < 4) rect(h) else g.getFunction("CreateRoundRectRgn").invokePointer(arrayOf<Any?>(h[0], h[1], h[2] + 1, h[3] + 1, round, round)); g.getFunction("CombineRgn").invokeInt(arrayOf<Any?>(all, all, r, 4)); g.getFunction("DeleteObject").invokeInt(arrayOf<Any?>(r)) }
         f("SetWindowRgn", w, all, 1)
     }
+    fun standsIn(w: Pointer, p: Pointer): Boolean = f("IsWindowVisible", w) != 0 && Pointer.nativeValue(u.getFunction("GetParent").invokePointer(arrayOf<Any?>(w))) == Pointer.nativeValue(p)
     fun tell(w: Pointer): String { val m = Memory(16); f("GetWindowRect", w, m); val v = Memory(16); val reg = g.getFunction("CreateRectRgn").invokePointer(arrayOf<Any?>(0, 0, 0, 0)); val kind = f("GetWindowRgn", w, reg); g.getFunction("GetRgnBox").invokeInt(arrayOf<Any?>(reg, v)); g.getFunction("DeleteObject").invokeInt(arrayOf<Any?>(reg)); return "exists ${f("IsWindow", w)} visible ${f("IsWindowVisible", w)} parent ${u.getFunction("GetParent").invokePointer(arrayOf<Any?>(w))} rect ${(0..3).map { m.getInt(it * 4L) }} region $kind ${(0..3).map { v.getInt(it * 4L) }}" }
     fun focus(w: Pointer) { f("SetFocus", w) }
 }

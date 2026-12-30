@@ -125,10 +125,19 @@ class WinPane(private val ears: WebEvents) : WebPane {
     /** (On the web thread.) */
     internal fun put(s: Spot) {
         val h = host ?: return; if (gone) return; placed = s
+        if (s.window == null) { drawnIn = null }
         if (s.window == null) { if (inside != null) { Win.into(h, null); inside = null } else Win.hide(h); return }
         if (inside == null || Pointer.nativeValue(inside) != Pointer.nativeValue(s.window)) { Win.into(h, s.window); inside = s.window }
+        val moved = drawnIn == null || Pointer.nativeValue(drawnIn) != Pointer.nativeValue(s.window)
         val b = s.box; Win.cut(h, b[2], b[3], s.holes); Win.place(h, b[0], b[1], b[2], b[3])
-        controller?.let { c -> val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); if (zoom != s.zoom) { zoom = s.zoom; c.com(8, zoom) }; c.com(6, r); c.com(23) }
+        controller?.let { c -> val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); if (zoom != s.zoom) { zoom = s.zoom; c.com(8, zoom) }; c.com(6, r); c.com(23); if (moved) { drawnIn = s.window; again = 2 } }
+    }
+    private var drawnIn: Pointer? = null; private var again = 0
+    /** (On the web thread, now and then.) It stands where it should; and in another window the browser is made to draw anew, which it sometimes forgets. */
+    internal fun right() {
+        val h = host ?: return; val s = placed ?: return; val c = controller ?: return; if (gone || s.window == null) return
+        if (!Win.standsIn(h, s.window)) { Diag.log("tv", "web player: put back in its window"); inside = null; put(s); return }
+        if (again > 0) { again--; val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); r.setInt(12, s.page[3] + 1); c.com(6, r); r.setInt(12, s.page[3]); c.com(6, r); c.com(23) }
     }
 }
 
@@ -137,14 +146,17 @@ val LocalOwnWindow = staticCompositionLocalOf<java.awt.Window?> { null }
 
 /** Where in the app's windows the page is shown, and what lies on it. On the screen's thread. */
 object WebStage {
-    private class Place(val window: java.awt.Window) { var x = 0; var y = 0; var w = 0; var h = 0; var clip = intArrayOf(0, 0, 0, 0); var there = false }
+    private class Place(val window: java.awt.Window) { var x = 0; var y = 0; var w = 0; var h = 0; var clip = intArrayOf(0, 0, 0, 0); var there = false; var at: LayoutCoordinates? = null }
     private class Hole(val window: java.awt.Window, var r: IntArray)
     private val places = ArrayList<Place>(); private val holes = LinkedHashMap<Any, Hole>(); private var pane: WinPane? = null; private var due = false
     /** Esc and F11 while the keys are with the page. */
     var key: ((Int) -> Unit)? = null
 
-    internal fun show(p: WinPane) { pane = p; listen; apply() }
-    internal fun over(p: WinPane) { if (pane === p) pane = null }
+    /** Now and then looked at anew: Windows and the page of the app don't tell every change, and a black picture must never stay. */
+    private val look = javax.swing.Timer(700) { val p = pane; if (p != null) { for (a in places) a.at?.takeIf { it.isAttached }?.let { a.read(it) }; now(); WebThread.post { p.right() } } }
+    private fun Place.read(c: LayoutCoordinates) { val p = c.positionInWindow(); x = p.x.roundToInt(); y = p.y.roundToInt(); w = c.size.width; h = c.size.height; clip = edges(c) }
+    internal fun show(p: WinPane) { pane = p; listen; apply(); look.start() }
+    internal fun over(p: WinPane) { if (pane === p) { pane = null; look.stop() } }
     /** Many changes of one moment are one. */
     fun apply() { if (due) return; due = true; EventQueue.invokeLater { due = false; now() } }
 
@@ -174,7 +186,7 @@ object WebStage {
             val seen = object : java.awt.event.ComponentAdapter() { override fun componentShown(e: java.awt.event.ComponentEvent?) = apply(); override fun componentHidden(e: java.awt.event.ComponentEvent?) = apply() }
             w.addComponentListener(seen); places += a; apply(); onDispose { w.removeComponentListener(seen); places -= a; atOnce() }
         }
-        return Modifier.onGloballyPositioned { c -> val p = c.positionInWindow(); a.x = p.x.roundToInt(); a.y = p.y.roundToInt(); a.w = c.size.width; a.h = c.size.height; a.clip = edges(c); a.there = true; apply() }
+        return Modifier.onGloballyPositioned { c -> val p = c.positionInWindow(); a.x = p.x.roundToInt(); a.y = p.y.roundToInt(); a.w = c.size.width; a.h = c.size.height; a.clip = edges(c); a.there = true; a.at = c; apply() }
     }
     private fun edges(c: LayoutCoordinates): IntArray = c.boundsInWindow().let { intArrayOf(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt()) }
 
