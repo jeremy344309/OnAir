@@ -38,7 +38,7 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
     }
     /** Pages one level further down, to look at. */
     private fun more() {
-        fun see(place: Place, name: String, vararg presses: String) { t.go(place); Thread.sleep(500); for (p in presses) { if (!t.press(p)) return; Thread.sleep(700) }; Thread.sleep(900); t.shot("more-$name"); repeat(3) { t.esc() } }
+        fun see(place: Place, name: String, vararg presses: String) { t.go(place); if (place == Place.RADIO) t.go(place); Thread.sleep(500); for (p in presses) { if (!t.press(p)) return; Thread.sleep(700) }; Thread.sleep(900); t.shot("more-$name"); repeat(3) { t.esc() } }
         t.ui { t.vm.addStream("Pier Radio", "${site.base}/pier.mp3") }; t.until(20.0) { t.vm.ui.value.playing }; Thread.sleep(1_000)
         if (c.tvChannels.channels.value.isEmpty()) { runBlocking { c.tvChannels.add(site.list(), "Test list", null) }; t.until(10.0) { c.tvChannels.channels.value.isNotEmpty() } }
         t.focus(); see(Place.SETTINGS, "computer", "This computer"); see(Place.SETTINGS, "player", "Player and sound"); see(Place.SETTINGS, "eq", "Player and sound", "Equalizer"); see(Place.SETTINGS, "player-look", "Player and sound", "Player look"); see(Place.SETTINGS, "viz", "Player and sound", "Player look", "Moving sound picture"); see(Place.SETTINGS, "look", "Look and Home"); see(Place.SETTINGS, "home", "Look and Home", "Home page"); see(Place.SETTINGS, "help", "Backup and help"); see(Place.SETTINGS, "about", "Backup and help", "About OnAir")
