@@ -42,26 +42,11 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk apks/new.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/new-test.apk
       # The files of a release, one for each kind of processor (signed with the test key here).
       - name: Build the release files
-        if: contains(steps.which.outputs.devices, '"apk"')
+        if: contains(steps.which.outputs.devices, '"newrel')
         run: |
           ./gradlew --no-daemon assembleRelease -PperChip > rel.txt 2>&1 || { grep -E '^e: |went wrong' -A5 rel.txt | head -40; exit 1; }
           for c in arm64-v8a armeabi-v7a x86_64; do cp app/build/outputs/apk/release/app-$c-release.apk apks/rel-$c.apk; ls -l apks/rel-$c.apk; unzip -Z1 apks/rel-$c.apk 'lib/*'; done
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "system-images;android-3[78]" | cut -c1-90 | sort -u || true
-      # The test app: another app to Android, installed beside the real one. Never a release: it goes to a branch of its own for a moment.
-      - name: Build the test app
-        if: contains(github.event.head_commit.message, '[trial')
-        env: { KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}", KEY_ALIAS: "${{ secrets.KEY_ALIAS }}", TOKEN: "${{ github.token }}" }
-        run: |
-          test -n "$KEYSTORE_BASE64"; echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.jks"
-          KEYSTORE_FILE="$RUNNER_TEMP/k.jks" VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.11-test$GITHUB_RUN_NUMBER" ./gradlew --no-daemon assembleTrial -PperChip > trial.txt 2>&1 || { grep -E '^e: |went wrong' -A5 trial.txt | head -40; exit 1; }
-          rm -f "$RUNNER_TEMP/k.jks"; mkdir -p t; b="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
-          for c in arm64-v8a armeabi-v7a x86_64; do
-            f=t/OnAir-TEST-$c.apk; cp app/build/outputs/apk/trial/app-$c-trial.apk $f; "$b/aapt2" dump badging $f | grep -E "^package|application-label:" | tee -a t/info.txt
-            "$b/aapt2" dump badging $f | grep -q "^package: name='com.israeliradio.app.trial'"; "$b/apksigner" verify --print-certs $f | grep -i "SHA-256" | head -1 | tee -a t/info.txt
-          done
-          cp t/OnAir-TEST-x86_64.apk apks/rel-trial.apk
-          cd t; echo "$GITHUB_SHA" > SOURCE.txt; git init -q; git add -A; git -c user.name=device-bot -c user.email=device-bot@users.noreply.github.com commit -qm "Test app of $GITHUB_SHA"
-          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:trial-app
       - name: Build the older versions with the same test key
         if: steps.which.outputs.old != ''
         run: |
@@ -74,8 +59,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks, retention-days: 1 }
 
+  # (A job of its own: it is the only one that sees the signing key.)
+  trial:
+    if: contains(github.event.head_commit.message, '[trial')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      # The test app: another app to Android, installed beside the real one. Never a release: it goes to a branch of its own for a moment.
+      - name: Build the test app
+        env: { KEYSTORE_BASE64: "${{ secrets.KEYSTORE_BASE64 }}", KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}", KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}", KEY_ALIAS: "${{ secrets.KEY_ALIAS }}", TOKEN: "${{ github.token }}" }
+        run: |
+          chmod +x gradlew; test -n "$KEYSTORE_BASE64"; echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/k.jks" VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.11-test$GITHUB_RUN_NUMBER" ./gradlew --no-daemon assembleTrial -PperChip > trial.txt 2>&1 || { grep -E '^e: |went wrong' -A5 trial.txt | head -40; exit 1; }
+          rm -f "$RUNNER_TEMP/k.jks"; mkdir -p t; b="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          for c in arm64-v8a armeabi-v7a x86_64; do
+            f=t/OnAir-TEST-$c.apk; cp app/build/outputs/apk/trial/app-$c-trial.apk $f; "$b/aapt2" dump badging $f | grep -E "^package|application-label:" | tee -a t/info.txt
+            "$b/aapt2" dump badging $f | grep -q "^package: name='com.israeliradio.app.trial'"; "$b/apksigner" verify --print-certs $f | grep -i "SHA-256" | head -1 | tee -a t/info.txt
+          done
+          mkdir up; cp t/OnAir-TEST-x86_64.apk up/rel-trial.apk
+          cd t; echo "$GITHUB_SHA" > SOURCE.txt; git init -q; git add -A; git -c user.name=device-bot -c user.email=device-bot@users.noreply.github.com commit -qm "Test app of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:trial-app
+      - uses: actions/upload-artifact@v4
+        with: { name: trial, path: up, retention-days: 1 }
+
   check:
-    needs: build
+    needs: [build, trial]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -85,6 +98,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apks, path: apks }
+      - uses: actions/download-artifact@v4
+        if: matrix.apk == 'trial'
+        with: { name: trial, path: apks }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
