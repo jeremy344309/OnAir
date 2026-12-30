@@ -29,6 +29,8 @@
   }
   const trim = p => p.length > 1 ? p.replace(/\/$/, '') : p;
   const advert = (f, u) => AD.test([f.id, f.name, f.title, u.hostname, u.pathname].join(' '));
+  // (Large enough for a player; in a small window less is enough.)
+  const big = f => f.clientWidth >= Math.min(150, innerWidth * .4) && f.clientHeight >= Math.min(85, innerWidth * .225);
   const able = f => f.hasAttribute('allowfullscreen') || /fullscreen|autoplay/i.test(f.allow || '');
   function visible(f) { const s = getComputedStyle(f); return s.visibility === 'visible' && s.display !== 'none' && +s.opacity > 0; }
   function central(f) {
@@ -42,7 +44,7 @@
   function playerFrame() {
     const l = frames().map(f => [f, address(f)]).filter(x => x[1] && fine(x[1].origin));
     if (cfg.frame) { const own = l.filter(x => trim(x[1].pathname) === cfg.frame); if (own.length) return own.length === 1 ? own[0][0] : null; }
-    let m = l.filter(x => !advert(x[0], x[1]) && x[0].clientWidth >= 150 && x[0].clientHeight >= 85);
+    let m = l.filter(x => !advert(x[0], x[1]) && big(x[0]));
     if (any) {
       const t = m.filter(x => { const s = tells(x[0]); return s && s.state.video; }).sort((a, b) => room(b[0]) - room(a[0]));
       if (t.length) return t[0][0];
@@ -57,7 +59,7 @@
   // The only frame that can be a player on a website that isn't allowed (yet).
   function stranger() {
     if (any) return null;
-    const l = frames().map(f => [f, address(f)]).filter(x => x[1] && !sites.has(x[1].origin) && x[0].clientWidth >= 150 && x[0].clientHeight >= 85 && !advert(x[0], x[1]) && visible(x[0]));
+    const l = frames().map(f => [f, address(f)]).filter(x => x[1] && !sites.has(x[1].origin) && big(x[0]) && !advert(x[0], x[1]) && visible(x[0]));
     let m = l.filter(x => able(x[0])); if (!m.length) m = l.filter(x => central(x[0]));
     return m.length === 1 ? m[0] : null;
   }

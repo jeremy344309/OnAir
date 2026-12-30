@@ -74,6 +74,9 @@ object PlaybackGate {
     }
 }
 
+/** No page is laid out narrower than this (in the pages' own pixels): a smaller picture is drawn smaller. */
+const val PAGE_WIDTH = 360
+
 /**
  * Where the picture is: a window of 16:9 in the middle, in pixels. The page itself is higher than the
  * window: a phone held upright keeps its whole height, and on its side the page gets room above and

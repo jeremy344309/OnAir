@@ -119,15 +119,15 @@ class WinPane(private val ears: WebEvents) : WebPane {
     }
 
     /** Where it stands: [window] null: nowhere; [box] its place, [page] the page's place in it, [seen] what of it isn't hidden by the page around it, [holes] what lies on it. */
-    internal class Spot(val window: Pointer?, val box: IntArray, val page: IntArray, val holes: List<IntArray>)
-    private var placed: Spot? = null; private var inside: Pointer? = null
+    internal class Spot(val window: Pointer?, val box: IntArray, val page: IntArray, val holes: List<IntArray>, /** below 1: a page of ordinary width, drawn smaller */ val zoom: Double = 1.0)
+    private var placed: Spot? = null; private var zoom = 1.0; private var inside: Pointer? = null
     /** (On the web thread.) */
     internal fun put(s: Spot) {
         val h = host ?: return; if (gone) return; placed = s
         if (s.window == null) { if (inside != null) { Win.into(h, null); inside = null } else Win.hide(h); return }
         if (inside == null || Pointer.nativeValue(inside) != Pointer.nativeValue(s.window)) { Win.into(h, s.window); inside = s.window }
         val b = s.box; Win.cut(h, b[2], b[3], s.holes); Win.place(h, b[0], b[1], b[2], b[3])
-        controller?.let { c -> val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); c.com(6, r); c.com(23) }
+        controller?.let { c -> val r = Memory(16); for (i in 0..3) r.setInt(i * 4L, s.page[i]); if (zoom != s.zoom) { zoom = s.zoom; c.com(8, zoom) }; c.com(6, r); c.com(23) }
     }
 }
 
@@ -155,7 +155,7 @@ object WebStage {
         // What the page around it hides (it was scrolled away), and what lies on it.
         if (c[0] > x) out += intArrayOf(0, 0, c[0] - x, g.height); if (c[2] < x + g.width) out += intArrayOf(c[2] - x, 0, g.width, g.height); if (c[1] > y) out += intArrayOf(0, 0, g.width, c[1] - y); if (c[3] < y + g.height) out += intArrayOf(0, c[3] - y, g.width, g.height)
         for (h in holes.values) if (h.window === a.window && h.r[2] > x && h.r[0] < x + g.width && h.r[3] > y && h.r[1] < y + g.height) out += intArrayOf(h.r[0] - x, h.r[1] - y, h.r[2] - x, h.r[3] - y, h.r[4])
-        return WinPane.Spot(hwnd, intArrayOf(x, y, g.width, g.height), intArrayOf(0, g.pageTop - g.top, g.width, g.pageTop - g.top + g.pageHeight), out)
+        return WinPane.Spot(hwnd, intArrayOf(x, y, g.width, g.height), intArrayOf(0, g.pageTop - g.top, g.width, g.pageTop - g.top + g.pageHeight), out, (g.width / scale / PAGE_WIDTH).coerceIn(.2, 1.0))
     }
     private var last = ""
     private fun now() { val p = pane ?: return; val s = spot(p); val sign = "${System.identityHashCode(p)} ${Pointer.nativeValue(s.window)} ${s.box.toList()} ${s.page.toList()} ${s.holes.map { it.toList() }}"; if (sign == last) return; last = sign; WebThread.post { p.put(s) } }

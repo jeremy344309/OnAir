@@ -179,25 +179,30 @@ class AndroidPane(app: Context, private val ears: WebEvents) : WebPane {
 class PictureWindow(context: Context, private val web: WebView) : ViewGroup(context) {
     private var clean = true
     private var g: PictureGeometry? = null
+    /** A small picture (the bar at the bottom, a card) is a page of ordinary width drawn smaller: on one as narrow as that no website would have room for its player. */
+    private var k = 1f
     init { setBackgroundColor(android.graphics.Color.BLACK); addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
 
     fun setClean(on: Boolean) { if (clean != on) { clean = on; requestLayout(); invalidate() } }
 
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h)
-        val p = PictureGeometry(w, h, (240 * resources.displayMetrics.density).roundToInt(), clean); g = p
+        val least = PAGE_WIDTH * resources.displayMetrics.density; k = if (w > 0 && w < least) least / w else 1f
+        val p = PictureGeometry((w * k).roundToInt(), (h * k).roundToInt(), (240 * resources.displayMetrics.density).roundToInt(), clean); g = p
         web.measure(MeasureSpec.makeMeasureSpec(p.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(p.pageHeight, MeasureSpec.EXACTLY))
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { g?.let { if (web.parent === this) web.layout(it.left, it.pageTop, it.left + it.width, it.pageTop + it.pageHeight) } }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { g?.let { if (web.parent !== this) return@let
+        web.pivotX = 0f; web.pivotY = 0f; web.scaleX = 1 / k; web.scaleY = 1 / k; val x = (it.left / k).roundToInt(); val y = (it.pageTop / k).roundToInt()
+        web.layout(x, y, x + it.width, y + it.pageHeight) } }
 
     override fun dispatchDraw(c: Canvas) {
         val p = g ?: return; val save = c.save()
-        c.clipRect(p.left, p.top, p.left + p.width, p.top + p.height); super.dispatchDraw(c); c.restoreToCount(save)
+        c.clipRect(p.left / k, p.top / k, (p.left + p.width) / k, (p.top + p.height) / k); super.dispatchDraw(c); c.restoreToCount(save)
     }
 
     /** Touches reach the page only while it is shown as it is, and only where it is seen. */
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean = if (clean || e.actionMasked == MotionEvent.ACTION_DOWN && g?.includes(e.x, e.y) != true) false else super.dispatchTouchEvent(e)
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean = if (clean || e.actionMasked == MotionEvent.ACTION_DOWN && g?.includes(e.x * k, e.y * k) != true) false else super.dispatchTouchEvent(e)
 }
 
 /** Forgets what the web channels' pages stored on this device. */
