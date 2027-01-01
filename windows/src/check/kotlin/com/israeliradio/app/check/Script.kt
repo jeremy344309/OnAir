@@ -1,5 +1,6 @@
 package com.israeliradio.app.check
 
+import androidx.compose.ui.semantics.getOrNull
 import com.israeliradio.app.RadioApp
 import com.israeliradio.app.TestTv
 import com.israeliradio.app.container
@@ -138,6 +139,7 @@ class Script(private val t: Tester, private val app: RadioApp, private val site:
         t.ui { c.tv.stop() }; com.israeliradio.app.web.warmBrowser(false); Thread.sleep(3_500); val left = ProcessHandle.current().descendants().filter { it.info().command().orElse("").contains("msedgewebview2", true) }.count(); t.check("after closing, nothing of the browser stays", left == 0L, "$left processes"); com.israeliradio.app.web.WebPlayer.testPages = null
     }
     /** Every way through the pictures of a song without a finger. */
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun pictures() {
         val open = androidx.compose.runtime.mutableStateOf(true); val l = (1..4).map { com.israeliradio.app.ui.ViewerImage("android.resource://com.israeliradio.app/drawable/ic_radio?$it", "Picture number $it") }
         val frame = t.ui { androidx.compose.ui.awt.ComposeWindow().apply { setSize(900, 700); setLocationRelativeTo(null); setContent { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides app) { androidx.compose.material3.MaterialTheme { if (open.value) com.israeliradio.app.ui.ImageViewer(l, 0) { open.value = false } } } }; isVisible = true; toFront() } }
