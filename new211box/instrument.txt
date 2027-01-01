@@ -1,0 +1,8 @@
+
+com.israeliradio.app.Build2110DeviceTest:.
+
+Time: 123.403
+
+OK (1 test)
+
+

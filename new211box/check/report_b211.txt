@@ -1,0 +1,36 @@
+ok: the preview says what repeats and which line is empty (2, [18])
+ok: lists are there
+ok: one channel with three links: [(Moss Kids, 3)]
+ok: the Full HD one opens first (1)
+== settings
+ok: menu: Settings (Settings)
+places: [Player and sound / Quality, equalizer, pictures, songs, lyrics, TV / Channel lists, guide, order, small pictures, Language / English / עברית, Backup and help / Save your choices, updates, send a report, What changed in each version / The versions before this one too]
+ok: the places can be reached
+on: Channel lists / 2 lists, 18 channels. Add, update or remove
+ok: the remote is in the page
+back on: Player and sound / Quality, equalizer, pictures, songs, lyrics
+top: Search settings
+   (17 s)
+== search
+ok: menu: Search (Search)
+on: Song on air
+   (5 s)
+== a web channel
+ok: Pier shows its picture after 3.5 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=null, original=false, byItself=false, width=640, height=360)
+ok: menu: Home (Home)
+ok: the picture fills the screen
+more: Page as it is / With its text and its own buttons
+ok: the remote is in the menu
+rows: [Page as it is / With its text and its ow, Start again / Opens the channel anew, Stream details / Steady, Edit channel / Country, schedule, order,]
+edit: Fix country or category / Israel, News
+ok: it goes on: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=true, original=false, byItself=false, width=640, height=360)
+   (43 s)
+== a page that waits for its button
+ok: shown as it is: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=null, original=true, byItself=true, width=0, height=0)
+ok: the remote pressed the page's button: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=true, original=false, byItself=false, width=640, height=360)
+   (34 s)
+== a newer version
+ok: menu: Home (Home)
+ok: the remote is on its button (Update now)
+   (8 s)
+== done, 0 problems

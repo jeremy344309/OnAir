@@ -1,0 +1,253 @@
+01-01 03:45:00.218  3952  3952 I Finsky  : [2] VerifyApps: Install-time verification requested for package com.israeliradio.app, PackageManager id = 2, Verifier id = 467f84fb-0dc8-417a-8b88-77f9ec4e2969
+01-01 03:45:00.224  3952  4011 I Finsky  : [302] VerifyApps: Anti-malware verification task started for package=com.israeliradio.app
+01-01 03:45:00.727  3952  4011 I Finsky  : [302] VerifyApps: chooseScanResult for package=com.israeliradio.app with timeout=15000ms
+01-01 03:45:00.728  3952  4023 I Finsky  : [313] VerifyApps: Starting APK Analysis scan for com.israeliradio.app.
+01-01 03:45:00.729  3952  4023 I Finsky  : [313] VerifyApps: APK Analysis scan skipped for com.israeliradio.app.
+01-01 03:45:00.729  3952  4011 I Finsky  : [302] VerifyApps: firstScanResult for package=com.israeliradio.app: 0
+01-01 03:45:01.043  3952  4161 I Finsky  : [372] VerifyApps: Verification package=com.israeliradio.app, id=2, response=0, upload_requested=false, enable_ecm=false
+01-01 03:45:01.048  3952  4161 I Finsky  : [372] VerifyApps: PAM result saving to datastore delayed for package: com.israeliradio.app
+01-01 03:45:01.049  3952  4011 I Finsky  : [302] VerifyApps: overallScanResult for package=com.israeliradio.app: 0
+01-01 03:45:01.049  3952  4011 I Finsky  : [302] VerifyApps: chooseScanResult returning verdict 0 for package=com.israeliradio.app
+01-01 03:45:01.050  3952  4011 I Finsky  : [302] VerifyApps: Starting required split types check for com.israeliradio.app.
+01-01 03:45:01.052  3952  4011 I Finsky  : [302] VerifyApps: Required split types check successful for com.israeliradio.app.
+01-01 03:45:01.057  3952  3952 I Finsky  : [2] VerifyApps: Install-time verification complete: id=2, package_name=com.israeliradio.app
+01-01 03:45:01.093   465   519 V BackupManagerService: [UserID:0] restoreAtInstall pkg=com.israeliradio.app token=3 restoreSet=0
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+01-01 03:45:01.115   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 (has extras) } to com.google.android.tv/com.android.tv.receiver.PackageIntentsReceiver
+01-01 03:45:01.118  1154  1154 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.israeliradio.app. Reason: package android.intent.action.PACKAGE_ADDED
+01-01 03:45:01.123   660   660 D AvrcpMediaPlayerList: Name of package changed: com.israeliradio.app
+01-01 03:45:01.170  3952  3952 I Finsky  : [2] AIM: AppInfoCacheUpdater -> invalidating apps: [com.israeliradio.app]
+01-01 03:45:01.173  3952  4021 I Finsky  : [311] AIM: AppInfoManager-Perf > OnDeviceAppInfo > cacheHitCount=0, cacheMissCount=1. Missed  in cache (limit 10) : [com.israeliradio.app]
+01-01 03:45:01.174  3952  4027 I Finsky  : [317] AIM: AppInfoManager-Perf > OnDeviceAppInfo > cacheHitCount=0, cacheMissCount=1. Missed  in cache (limit 10) : [com.israeliradio.app]
+01-01 03:45:01.203  3952  4027 I Finsky  : [317] AIM: AppInfoManager-Perf > ItemModel > CacheSize=89, cacheHitCount=0, cacheMissCount=1, total appsWithNoServerDataCount=76. Missed  in cache (limit 10) : [com.israeliradio.app]
+01-01 03:45:01.203  3952  4027 I Finsky  : [317] ItemStore: Not cached: com.israeliradio.app
+01-01 03:45:01.208  3952  4021 I Finsky  : [311] AIM: AppInfoManager-Perf > ItemModel > CacheSize=89, cacheHitCount=0, cacheMissCount=1, total appsWithNoServerDataCount=76. Missed  in cache (limit 10) : [com.israeliradio.app]
+01-01 03:45:01.208  3952  4021 I Finsky  : [311] ItemStore: Not cached: com.israeliradio.app
+01-01 03:45:01.229  1021  4404 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+01-01 03:45:01.232  1021  4404 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+01-01 03:45:01.265  3952  3952 I Finsky  : [2] VerifyApps: Install-time verification requested for package com.israeliradio.app.test, PackageManager id = 3, Verifier id = b03c7e4c-dcbb-45fd-bff8-2a89d2e3b81c
+01-01 03:45:01.270  3952  4011 I Finsky  : [302] VerifyApps: Anti-malware verification task started for package=com.israeliradio.app.test
+01-01 03:45:01.352  3952  4027 E Finsky  : [317] ItemStore: getItems RPC failed for item com.israeliradio.app
+01-01 03:45:01.372  3952  4021 E Finsky  : [311] ItemStore: getItems RPC failed for item com.israeliradio.app
+01-01 03:45:01.379  3952  4011 I Finsky  : [302] VerifyApps: chooseScanResult for package=com.israeliradio.app.test with timeout=15000ms
+01-01 03:45:01.379  3952  4023 I Finsky  : [313] VerifyApps: Starting APK Analysis scan for com.israeliradio.app.test.
+01-01 03:45:01.380  3952  4023 I Finsky  : [313] VerifyApps: APK Analysis scan skipped for com.israeliradio.app.test.
+01-01 03:45:01.380  3952  4011 I Finsky  : [302] VerifyApps: firstScanResult for package=com.israeliradio.app.test: 0
+01-01 03:45:01.857  3952  4161 I Finsky  : [372] VerifyApps: Verification package=com.israeliradio.app.test, id=3, response=0, upload_requested=false, enable_ecm=false
+01-01 03:45:01.860  3952  4161 I Finsky  : [372] VerifyApps: PAM result saving to datastore delayed for package: com.israeliradio.app.test
+01-01 03:45:01.860  3952  4011 I Finsky  : [302] VerifyApps: overallScanResult for package=com.israeliradio.app.test: 0
+01-01 03:45:01.860  3952  4011 I Finsky  : [302] VerifyApps: chooseScanResult returning verdict 0 for package=com.israeliradio.app.test
+01-01 03:45:01.862  3952  4011 I Finsky  : [302] VerifyApps: Starting required split types check for com.israeliradio.app.test.
+01-01 03:45:01.862  3952  4011 I Finsky  : [302] VerifyApps: Required split types check successful for com.israeliradio.app.test.
+01-01 03:45:01.866  3952  3952 I Finsky  : [2] VerifyApps: Install-time verification complete: id=3, package_name=com.israeliradio.app.test
+01-01 03:45:01.887   465   519 V BackupManagerService: [UserID:0] restoreAtInstall pkg=com.israeliradio.app.test token=4 restoreSet=0
+01-01 03:45:01.905  1154  1154 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.israeliradio.app.test. Reason: package android.intent.action.PACKAGE_ADDED
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+01-01 03:45:01.906   465   502 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 (has extras) } to com.google.android.tv/com.android.tv.receiver.PackageIntentsReceiver
+01-01 03:45:01.912   660   660 D AvrcpMediaPlayerList: Name of package changed: com.israeliradio.app.test
+01-01 03:45:01.921  1021  4422 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+01-01 03:45:01.921  1021  4425 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.israeliradio.app.test flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+01-01 03:45:01.922  1021  4424 I FontLog : Package com.israeliradio.app.test has no metadata [CONTEXT service_id=132 ]
+01-01 03:45:01.925  3952  3952 I Finsky  : [2] AIM: AppInfoCacheUpdater -> invalidating apps: [com.israeliradio.app.test]
+01-01 03:45:01.925  3952  4021 I Finsky  : [311] AIM: AppInfoManager-Perf > OnDeviceAppInfo > cacheHitCount=0, cacheMissCount=1. Missed  in cache (limit 10) : [com.israeliradio.app.test]
+01-01 03:45:01.940  3952  4027 I Finsky  : [317] AIM: AppInfoManager-Perf > ItemModel > CacheSize=90, cacheHitCount=0, cacheMissCount=1, total appsWithNoServerDataCount=77. Missed  in cache (limit 10) : [com.israeliradio.app.test]
+01-01 03:45:01.940  3952  4027 I Finsky  : [317] ItemStore: Not cached: com.israeliradio.app.test
+01-01 03:45:01.941  3952  4023 I Finsky  : [313] AIM: AppInfoManager-Perf > ItemModel > CacheSize=90, cacheHitCount=0, cacheMissCount=1, total appsWithNoServerDataCount=77. Missed  in cache (limit 10) : [com.israeliradio.app.test]
+01-01 03:45:01.941  3952  4023 I Finsky  : [313] ItemStore: Not cached: com.israeliradio.app.test
+01-01 03:45:02.044  4449  4449 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 03:45:02.046  4449  4449 I AndroidRuntime: Using default boot image
+01-01 03:45:02.046  4449  4449 I AndroidRuntime: Leaving lock profiling enabled
+01-01 03:45:02.068  3952  4025 E Finsky  : [315] ItemStore: getItems RPC failed for item com.israeliradio.app.test
+01-01 03:45:02.071  3952  4027 E Finsky  : [317] ItemStore: getItems RPC failed for item com.israeliradio.app.test
+01-01 03:45:02.102  4449  4449 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+01-01 03:45:02.105   465  1309 I ActivityManager: Force stopping com.israeliradio.app appid=10076 user=0: start instr
+01-01 03:45:02.110   465   503 I ActivityManager: Start proc 4462:com.israeliradio.app/u0a76 for added application com.israeliradio.app
+01-01 03:45:02.138  4462  4462 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.israeliradio.app]: x86, null instrumentation[com.israeliradio.app.test]: null, null
+01-01 03:45:02.140  4462  4462 D nativeloader: classloader namespace configured for unbundled vendor apk. library_path=/data/app/~~4-tR08N-mAgmuiH3sNW_Mw==/com.israeliradio.app.test-Puh3iqGtmyT4qLDM0e4JHg==/lib/x86:/data/app/~~N_NHdovoAuJGnFLbAXP3sA==/com.israeliradio.app-Xma9yX4M3-7gQEK0JJ9iQw==/lib/x86:/data/app/~~4-tR08N-mAgmuiH3sNW_Mw==/com.israeliradio.app.test-Puh3iqGtmyT4qLDM0e4JHg==/base.apk!/lib/x86:/data/app/~~N_NHdovoAuJGnFLbAXP3sA==/com.israeliradio.app-Xma9yX4M3-7gQEK0JJ9iQw==/base.apk!/lib/x86:/vendor/lib
+01-01 03:45:02.145  4462  4462 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:02.785  4462  4462 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:03.419  4462  4462 I AndroidJUnitRunner: newApplication com.israeliradio.app.RadioApp
+01-01 03:45:03.442  4462  4462 I TetheringManager: registerTetheringEventCallback:com.israeliradio.app
+01-01 03:45:03.745  4462  4483 I TestRunner: started: box(com.israeliradio.app.Build2110DeviceTest)
+01-01 03:45:04.484   660   660 D AvrcpMediaPlayerList: Name of package changed: com.israeliradio.app
+01-01 03:45:04.897   465  3513 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=com.israeliradio.app/.MainActivity} from uid 10076
+01-01 03:45:05.029  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: PRE_ON_CREATE
+01-01 03:45:05.223  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: CREATED
+01-01 03:45:05.223  4462  4462 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=com.israeliradio.app.MainActivity@f050d87
+01-01 03:45:05.244  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: STARTED
+01-01 03:45:05.244  4462  4462 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=com.israeliradio.app.MainActivity@f050d87
+01-01 03:45:05.245  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: RESUMED
+01-01 03:45:05.245  4462  4462 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=com.israeliradio.app.MainActivity@f050d87
+01-01 03:45:05.284  4462  4462 I ExoPlayerImpl: Init c05d680 [AndroidXMedia3/1.11.2] [generic_x86, AOSP TV on x86, Google, 30]
+01-01 03:45:05.357  1272  1272 D NowPlayingListener: MediaController {packageName = com.israeliradio.app, state = 0}
+01-01 03:45:05.357  2508  2508 D WargMsAppMgr: A new media session detected: com.israeliradio.app
+01-01 03:45:05.359  2508  2508 D WargMsAppMgr: Creating media session app info for package name: com.israeliradio.app
+01-01 03:45:05.359   660   660 D AvrcpMediaPlayerList: onActiveSessionsChanged: controller: com.israeliradio.app
+01-01 03:45:05.362   660   660 I AvrcpMediaPlayerList: Adding wrapped media player: com.israeliradio.app at key: 1
+01-01 03:45:05.370  2508  2508 W BasicMediaStatusFactory: com.israeliradio.app's media session has no metadata
+01-01 03:45:05.374  2508  2508 W BasicMediaStatusFactory: com.israeliradio.app's media session has no metadata
+01-01 03:45:05.387  2508  2508 W BasicMediaStatusFactory: com.israeliradio.app's media session has no metadata
+01-01 03:45:06.430   465   501 D ArtManagerInternalImpl: /data/misc/iorapd/com.israeliradio.app/1/com.israeliradio.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+01-01 03:45:06.435   465   501 I ActivityTaskManager: Displayed com.israeliradio.app/.MainActivity: +1s532ms
+01-01 03:45:06.566  2508  2508 W BasicMediaStatusFactory: com.israeliradio.app's media session has no metadata
+01-01 03:45:06.594   465  2420 D ConnectivityService: requestNetwork for uid/pid:10076/4462 NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ]
+01-01 03:45:06.594   465   611 D UntrustedWifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:06.594   465   611 D WifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:06.594   465   644 D Ethernet: got request NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:06.888  4462  4473 I sraeliradio.ap: JIT allocated 73KB for compiled code of void com.israeliradio.app.ui.BoxMainKt.BoxMain(com.israeliradio.app.ui.PlayerViewModel, androidx.compose.runtime.Composer, int)
+01-01 03:45:06.888  4462  4473 I sraeliradio.ap: JIT allocated 63KB for stack maps of void com.israeliradio.app.ui.BoxMainKt.BoxMain(com.israeliradio.app.ui.PlayerViewModel, androidx.compose.runtime.Composer, int)
+01-01 03:45:06.888  4462  4473 I sraeliradio.ap: Compiler allocated 8992KB to compile void com.israeliradio.app.ui.BoxMainKt.BoxMain(com.israeliradio.app.ui.PlayerViewModel, androidx.compose.runtime.Composer, int)
+01-01 03:45:09.483  4462  4592 D ProfileInstaller: Installing profile for com.israeliradio.app
+01-01 03:45:11.618  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: PAUSED
+01-01 03:45:11.618  4462  4462 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=com.israeliradio.app.MainActivity@f050d87
+01-01 03:45:11.623  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: STOPPED
+01-01 03:45:11.623  4462  4462 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=com.israeliradio.app.MainActivity@f050d87
+01-01 03:45:11.649  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@f050d87 in: DESTROYED
+01-01 03:45:11.659  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: PRE_ON_CREATE
+01-01 03:45:11.669  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: CREATED
+01-01 03:45:11.672  4462  4462 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=com.israeliradio.app.MainActivity@9937acb
+01-01 03:45:11.675  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: STARTED
+01-01 03:45:11.675  4462  4462 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=com.israeliradio.app.MainActivity@9937acb
+01-01 03:45:11.675  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: RESUMED
+01-01 03:45:11.675  4462  4462 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=com.israeliradio.app.MainActivity@9937acb
+01-01 03:45:12.082  4462  4473 I sraeliradio.ap: JIT allocated 55KB for stack maps of void com.israeliradio.app.ui.BoxMainKt.BoxMain(com.israeliradio.app.ui.PlayerViewModel, androidx.compose.runtime.Composer, int)
+01-01 03:45:12.083  4462  4473 I sraeliradio.ap: Compiler allocated 8580KB to compile void com.israeliradio.app.ui.BoxMainKt.BoxMain(com.israeliradio.app.ui.PlayerViewModel, androidx.compose.runtime.Composer, int)
+01-01 03:45:16.270  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:16.913  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 7 lines
+01-01 03:45:17.603  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:17.796  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:18.389  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:18.979  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:19.551  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:20.118  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:20.694  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:20.864  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:21.031  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:23.381  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:23.392  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:23.835  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:23.844  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:24.251  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:24.263  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:24.673  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:24.682  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:25.093  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:25.100  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:25.508  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:25.515  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:25.919  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:25.926  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:26.319  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:26.326  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:26.721  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:26.730  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:27.271  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:27.280  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:27.689  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:27.702  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:28.118  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:28.128  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:28.551  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:28.560  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:30.285  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:30.293  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:30.295  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:31.607  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:31.619  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:45:32.884  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 4 lines
+01-01 03:45:33.786  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:33.794  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:34.083  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:34.090  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:45:34.735  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:34.895  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:35.452  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:35.615  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:35.777  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:39.734  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:39.864   465   503 I ActivityManager: Start proc 4694:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.israeliradio.app/org.chromium.content.app.SandboxedProcessService0:0}
+01-01 03:45:39.875   465   492 D ConnectivityService: requestNetwork for uid/pid:10076/4462 NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ]
+01-01 03:45:39.875   465   611 D UntrustedWifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:39.875   465   611 D WifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:39.875   465   644 D Ethernet: got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] with score 60 and providerId 2
+01-01 03:45:43.565  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:44.890  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:45.582  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:45.765  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:46.324  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:46.891  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:47.485  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:48.053  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:48.220  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:48.380  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:50.598  4462  4473 I sraeliradio.ap: Compiler allocated 5065KB to compile void com.israeliradio.app.ui.BoxTvKt.BoxWatch(com.israeliradio.app.ui.BoxKeys, kotlin.jvm.functions.Function0, androidx.compose.runtime.Composer, int)
+01-01 03:45:57.844  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:45:59.620  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:00.004  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:00.474  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:01.008  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:01.657  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:01.803  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:02.506  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:02.845  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:03.471  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:04.290  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:06.029  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:07.284  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:07.437  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:08.505  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:09.004  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:09.401  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:09.870  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:10.491  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:11.286  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:12.274  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:13.376  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:13.949  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:14.719  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:14.894  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:15.533  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:16.108  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:16.858  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:16.903  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:17.324  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:17.802  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:19.728  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:20.544  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 2 lines
+01-01 03:46:23.986  4462  4476 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:46:58.093   465   615 D ConnectivityService: releasing NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] (release request)
+01-01 03:46:59.751  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:46:59.766  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 4 lines
+01-01 03:47:00.419  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:00.432  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 4 lines
+01-01 03:47:01.091  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:01.252  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:01.412  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:01.573  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:05.228  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:05.835  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:47:05.988  4462  4483 D UiDevice: Retrieving nodes with selector: BySelector [PKG='\Qcom.israeliradio.app\E', FOCUSED='true'].
+01-01 03:47:05.993  4462  4483 I chatty  : uid=10076(com.israeliradio.app) identical 1 line
+01-01 03:47:06.870   465  3563 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=com.israeliradio.app.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity} from uid 10076
+01-01 03:47:06.873  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: PAUSED
+01-01 03:47:06.874  4462  4462 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=com.israeliradio.app.MainActivity@9937acb
+01-01 03:47:06.877   465   503 I ActivityManager: Start proc 4767:com.israeliradio.app.test/u0a77 for pre-top-activity {com.israeliradio.app.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity}
+01-01 03:47:07.025  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: STOPPED
+01-01 03:47:07.025  4462  4462 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=com.israeliradio.app.MainActivity@9937acb
+01-01 03:47:07.060  4462  4462 D LifecycleMonitor: Lifecycle status change: com.israeliradio.app.MainActivity@9937acb in: DESTROYED
+01-01 03:47:07.110   465   615 D ConnectivityService: releasing NetworkRequest [ TRACK_DEFAULT id=34, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.israeliradio.app] ] (release request)
+01-01 03:47:07.145  4462  4483 I TestRunner: finished: box(com.israeliradio.app.Build2110DeviceTest)
+01-01 03:47:07.153   465  1309 I ActivityManager: Force stopping com.israeliradio.app appid=10076 user=0: finished inst
+01-01 03:47:07.154   465  1309 I ActivityManager: Killing 4462:com.israeliradio.app/u0a76 (adj 0): stop com.israeliradio.app due to finished inst
+01-01 03:47:07.156  4449  4449 D AndroidRuntime: Shutting down VM
+01-01 03:47:07.368  1272  1272 D NowPlayingListener: onActiveSessionsChanged() called with: controllers = [[]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.israeliradio.app

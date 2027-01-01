@@ -1,0 +1,49 @@
+01-01 03:45:04.178 I/CheckLog( 4462): ok: the preview says what repeats and which line is empty (2, [18])
+01-01 03:45:04.885 I/CheckLog( 4462): ok: lists are there
+01-01 03:45:04.886 I/CheckLog( 4462): ok: one channel with three links: [(Moss Kids, 3)]
+01-01 03:45:04.887 I/CheckLog( 4462): ok: the Full HD one opens first (1)
+01-01 03:45:16.118 I/CheckLog( 4462): == settings
+01-01 03:45:21.048 I/CheckLog( 4462): ok: menu: Settings (Settings)
+01-01 03:45:22.901 I/CheckLog( 4462): picture 60_settings
+01-01 03:45:26.984 I/CheckLog( 4462): places: [Player and sound / Quality, equalizer, pictures, songs, lyrics, TV / Channel lists, guide, order, small pictures, Language / English / עברית, Backup and help / Save your choices, updates, send a report, What changed in each version / The versions before
+01-01 03:45:26.985 I/CheckLog( 4462): ok: the places can be reached
+01-01 03:45:26.985 I/CheckLog( 4462): picture 61_settings_down
+01-01 03:45:30.001 I/CheckLog( 4462): picture 62_tv
+01-01 03:45:30.294 I/CheckLog( 4462): on: Channel lists / 2 lists, 18 channels. Add, update or remove
+01-01 03:45:30.299 I/CheckLog( 4462): ok: the remote is in the page
+01-01 03:45:31.622 I/CheckLog( 4462): back on: Player and sound / Quality, equalizer, pictures, songs, lyrics
+01-01 03:45:33.795 I/CheckLog( 4462): top: Search settings
+01-01 03:45:33.796 I/CheckLog( 4462): picture 63_top
+01-01 03:45:33.931 I/CheckLog( 4462):    (17 s)
+01-01 03:45:33.931 I/CheckLog( 4462): == search
+01-01 03:45:35.784 I/CheckLog( 4462): ok: menu: Search (Search)
+01-01 03:45:37.634 I/CheckLog( 4462): picture 64_search
+01-01 03:45:39.459 I/CheckLog( 4462): picture 65_song
+01-01 03:45:39.742 I/CheckLog( 4462): on: Song on air
+01-01 03:45:39.743 I/CheckLog( 4462):    (5 s)
+01-01 03:45:39.744 I/CheckLog( 4462): == a web channel
+01-01 03:45:43.412 I/CheckLog( 4462): ok: Pier shows its picture after 3.5 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=null, original=false, byItself=false, width=640, height=360)
+01-01 03:45:48.412 I/CheckLog( 4462): ok: menu: Home (Home)
+01-01 03:45:53.201 I/CheckLog( 4462): picture 66_web
+01-01 03:45:56.117 I/CheckLog( 4462): ok: the picture fills the screen
+01-01 03:45:57.398 I/CheckLog( 4462): picture 67_bar
+01-01 03:46:05.513 I/CheckLog( 4462): picture 68_more
+01-01 03:46:07.286 I/CheckLog( 4462): more: Page as it is / With its text and its own buttons
+01-01 03:46:08.849 I/CheckLog( 4462): ok: the remote is in the menu
+01-01 03:46:17.172 I/CheckLog( 4462): rows: [Page as it is / With its text and its ow, Start again / Opens the channel anew, Stream details / Steady, Edit channel / Country, schedule, order,]
+01-01 03:46:19.272 I/CheckLog( 4462): picture 69_edit
+01-01 03:46:20.619 I/CheckLog( 4462): edit: Fix country or category / Israel, News
+01-01 03:46:23.567 I/CheckLog( 4462): ok: it goes on: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=true, original=false, byItself=false, width=640, height=360)
+01-01 03:46:23.567 I/CheckLog( 4462):    (43 s)
+01-01 03:46:23.568 I/CheckLog( 4462): == a page that waits for its button
+01-01 03:46:54.408 I/CheckLog( 4462): ok: shown as it is: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=null, original=true, byItself=true, width=0, height=0)
+01-01 03:46:55.409 I/CheckLog( 4462): picture 70_press
+01-01 03:46:57.068 I/CheckLog( 4462): ok: the remote pressed the page's button: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=false, heard=true, original=false, byItself=false, width=640, height=360)
+01-01 03:46:57.771 I/CheckLog( 4462): picture 71_pressed
+01-01 03:46:58.081 I/CheckLog( 4462):    (34 s)
+01-01 03:46:58.081 I/CheckLog( 4462): == a newer version
+01-01 03:47:01.583 I/CheckLog( 4462): ok: menu: Home (Home)
+01-01 03:47:04.934 I/CheckLog( 4462): picture 72_update
+01-01 03:47:05.995 I/CheckLog( 4462): ok: the remote is on its button (Update now)
+01-01 03:47:06.867 I/CheckLog( 4462):    (8 s)
+01-01 03:47:07.145 I/CheckLog( 4462): == done, 0 problems
