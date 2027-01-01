@@ -138,7 +138,7 @@ fun MediaMapScreen(vm: PlayerViewModel, player: PlayerUi, favoriteIds: Set<Strin
     if (stack.isNotEmpty()) StationStackSheet(stack, favoriteIds, player.station?.id, onDismiss = { stack = emptyList() }, onPlay = { vm.play(it, stack) }, onToggleFavorite = { vm.toggleFavorite(it) })
     country?.let { k ->
         val l = shown?.tv?.fit?.get(k)
-        if (l != null) CountryChannels(k, l, under, onClose = { country = null }, onRadio = { country = null; stack = under }) { ch -> country = null; listing = false; onWatch(); c.tv.zapList = l.map { it.id }; if (c.tv.state.value.channel?.id != ch.id || c.tv.state.value.gaveUp) c.tv.play(ch) else c.tv.resume(); vm.openTv() }
+        if (l != null) CountryChannels(k, l, under, onClose = { country = null }, onRadio = { country = null; stack = under }) { ch -> if (ch.isVideo) { c.tv.play(ch); return@CountryChannels }; country = null; listing = false; onWatch(); c.tv.zapList = l.map { it.id }; if (c.tv.state.value.channel?.id != ch.id || c.tv.state.value.gaveUp) c.tv.play(ch) else c.tv.resume(); vm.openTv() }
         else if (shown != null) androidx.compose.runtime.LaunchedEffect(k) { country = null }
     }
     if (listing && country == null) CountryList(shown?.tv?.fit.orEmpty(), onClose = { listing = false }) { country = it; under = emptyList() }

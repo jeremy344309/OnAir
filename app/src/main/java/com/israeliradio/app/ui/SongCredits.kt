@@ -1,5 +1,15 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -339,7 +349,15 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, /** something to press fo
     if (images.isEmpty()) return
     Dialog(onDismissRequest = onClose, properties = wholeWindow()) {
         val pager = rememberPagerState(initialPage = start.coerceIn(0, images.lastIndex)) { images.size }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // A finger swipes; a mouse, a keyboard and a remote have arrows, arrow keys and the wheel.
+        val scope = rememberCoroutineScope(); val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val keys = remember { androidx.compose.ui.focus.FocusRequester() }
+        fun go(by: Int) { val to = pager.targetPage + by; if (to in images.indices) scope.launch { pager.animateScrollToPage(to) } }
+        LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
+        Box(Modifier.fillMaxSize().background(Color.Black)
+            .onPreviewKeyEvent { e -> val side = when (e.key) { Key.DirectionRight -> if (rtl) -1 else 1; Key.DirectionLeft -> if (rtl) 1 else -1; Key.PageDown -> 1; Key.PageUp -> -1; else -> 0 }; if (side != 0 && e.type == KeyEventType.KeyDown) go(side); side != 0 }
+            .pointerInput(images.size) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
+                val d = e.changes.first().scrollDelta; e.changes.forEach { it.consume() }; if (!pager.isScrollInProgress) (if (d.y != 0f) d.y else if (rtl) -d.x else d.x).let { if (it != 0f) go(if (it > 0) 1 else -1) } } } }
+            .focusRequester(keys).focusable()) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { images[it].url }) { page ->
                 ZoomableImage(images[page], onClose)
             }
@@ -353,6 +371,12 @@ fun ImageViewer(images: List<ViewerImage>, start: Int, /** something to press fo
                 cur?.let { extra(it) }
                 if (images.size > 1) Text("${pager.currentPage + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
+            if (images.size > 1 && (com.israeliradio.app.Here.COMPUTER || LocalBox.current)) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize()) { for (right in listOf(false, true)) {
+                val by = if (right != rtl) 1 else -1; if (pager.targetPage + by !in images.indices) continue
+                Box(Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart).padding(16.dp).size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .2f)).clickable(role = androidx.compose.ui.semantics.Role.Button) { go(by) }, contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.israeliradio.app.R.drawable.ic_chevron_right), androidx.compose.ui.res.stringResource(if (by > 0) com.israeliradio.app.R.string.next_picture else com.israeliradio.app.R.string.previous_picture), Modifier.size(34.dp).graphicsLayer { rotationZ = if (right) 0f else 180f }, tint = Color.White)
+                }
+            } } }
             FilledTonalButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
                 Text(androidx.compose.ui.res.stringResource(com.israeliradio.app.R.string.close))
             }

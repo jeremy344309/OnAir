@@ -102,7 +102,7 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
     /** The language the app is shown in: names are put in order by it. */
     fun shownIn(hebrew: Boolean) { this.hebrew.value = hebrew }
 
-    private val settled = combine(combine(_joined, _prefs) { j, p -> j to j.view(p).channels.filterValues { it.placed } }.distinctUntilChanged(), links.data.map { it.pages }.distinctUntilChanged()) { (j, own), pages -> j to asPages(corrected(j.channels, own), pages, links::key) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Joined.NONE to emptyList())
+    private val settled = combine(combine(_joined, _prefs) { j, p -> j to j.view(p).channels.filterValues { it.placed } }.distinctUntilChanged(), links.data.map { it.pages }.distinctUntilChanged()) { (j, own), pages -> j to asPages(corrected(videosApart(j.channels), own), pages, links::key) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, Joined.NONE to emptyList())
     /** Every channel once, backups included, in the lists' order. */
     val all: StateFlow<List<TvChannel>> = settled.map { it.second }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -562,6 +562,15 @@ class TvRepository(private val context: Context, private val http: OkHttpClient,
 
         /** Links that turned out to be web pages are opened as pages. */
         fun asPages(all: List<TvChannel>, pages: Set<String>, key: (TvSource) -> String = ::linkKey): List<TvChannel> = if (pages.isEmpty()) all else all.map { c -> if (c.sources.none { it.web == null && key(it) in pages }) c else c.copy(sources = c.sources.map { s -> if (s.web == null && key(s) in pages) com.israeliradio.app.web.WebRules.tidy(s.url)?.let { s.copy(url = it, web = com.israeliradio.app.web.WebPage(guessed = true), listed = s.url) } ?: s else s }) }
+
+        /**
+         * Links to YouTube are never opened as a broadcast or as a web channel: its page is not OnAir's to change. A channel
+         * that has other links plays those; one that has nothing else opens in YouTube.
+         */
+        fun videosApart(all: List<TvChannel>): List<TvChannel> = all.map { c ->
+            val on = c.sources.map { com.israeliradio.app.web.YouTubeLink.of(it.url) != null }
+            if (on.none { it }) c else if (on.all { it }) c.copy(sources = c.sources.map { s -> if (s.web != null) s else s.copy(web = com.israeliradio.app.web.WebPage()) }) else c.copy(sources = c.sources.filterIndexed { i, _ -> !on[i] })
+        }
 
         /** The channels with your own words on where they belong. */
         fun corrected(all: List<TvChannel>, own: Map<String, ChannelMemory>): List<TvChannel> = if (own.isEmpty()) all else all.map { c ->

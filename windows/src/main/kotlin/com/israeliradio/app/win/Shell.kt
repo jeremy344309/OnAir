@@ -100,9 +100,9 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     var side by rememberSaveable { mutableStateOf(true) }; var more by remember { mutableStateOf(false) }; val favorites = remember(user.favorites) { user.favorites.map { it.id }.toSet() }; val saved = remember(user.savedSongs) { user.savedSongs.map { it.song.key }.toSet() }
     val holder = rememberSaveableStateHolder(); RecordingEnds(vm)
     var large by rememberSaveable { mutableStateOf(false) }; LaunchedEffect(player.station == null) { if (player.station == null) large = false }
-    val playTv: (TvChannel, List<TvChannel>) -> Unit = { ch, from -> tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.from.value = if (place == Place.TV) "" else place.name; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
+    val playTv: (TvChannel, List<TvChannel>) -> Unit = play@{ ch, from -> if (ch.isVideo) { tv.play(ch); return@play }; tv.zapList = from.map { it.id }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); nav.from.value = if (place == Place.TV) "" else place.name; tvSettings = false; nav.guide.value = false; nav.watching.value = true; place = Place.TV }
     var tvSettingsAt by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { vm.openPlayerEvents.collect { side = true } }; LaunchedEffect(Unit) { vm.openTvEvents.collect { if (nav.from.value != "map") nav.from.value = ""; nav.watching.value = true; place = Place.TV } }
+    LaunchedEffect(Unit) { vm.openTvEvents.collect { if (nav.from.value != "map") nav.from.value = ""; nav.watching.value = true; place = Place.TV } }
     LaunchedEffect(tvOn) { if (!tvOn) { tv.stop(); if (place == Place.TV) place = Place.HOME } }
     // (The search leads back to where it was opened.)
     var before by rememberSaveable { mutableStateOf(Place.HOME) }; val radioCountry = rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,6 +137,8 @@ fun Shell(vm: PlayerViewModel, acts: WindowActs) {
     val style = com.israeliradio.app.ui.theme.LocalOnAirStyle.current; val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background).then(style.backdrop?.let { Modifier.background(it) } ?: Modifier)) {
         val w = maxWidth; val h = maxHeight; val full = false; val tvPlays = tvState.channel != null && !player.wantsToPlay; val wideNav = w >= 1180.dp; val showsPlayer = player.station != null && !watching && !large && !tvPlays && side && w >= 1020.dp; val panel = if (w >= 1500.dp) 430.dp else 380.dp
+        // (A narrow window has no room beside the page: there the large player opens.)
+        val narrow by androidx.compose.runtime.rememberUpdatedState(w < 1020.dp); LaunchedEffect(Unit) { vm.openPlayerEvents.collect { if (narrow) large = true else side = true } }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (!full) { SideBar(place, wideNav, tvOn, go); VerticalDivider(color = scheme.outlineVariant.copy(alpha = .35f)) }

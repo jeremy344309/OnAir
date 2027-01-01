@@ -1,5 +1,9 @@
 package com.israeliradio.app.desk
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll as across
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Indication
@@ -47,4 +51,17 @@ fun Modifier.verticalScroll(state: ScrollState, enabled: Boolean = true, flingBe
         if (e.type == PointerEventType.Press && at) { held = true; p.consume(); fun to(y: Float) { val f = (y / size.height).coerceIn(0f, 1f); scope.launch { state.scrollTo((f * state.maxValue).toInt()) } }; to(p.position.y); while (true) { val n = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: break; n.consume(); if (!n.pressed) break; to(n.position.y) }; held = false }
     } } }
     bar.scrolls(state, enabled, flingBehavior, reverseScrolling)
+}
+
+/** A row that is longer than its place: a mouse pulls it along or turns the wheel over it, and a thin line shows that there is more. */
+fun Modifier.horizontalScroll(state: ScrollState, enabled: Boolean = true, flingBehavior: FlingBehavior? = null, reverseScrolling: Boolean = false): Modifier = composed {
+    val c = MaterialTheme.colorScheme.onSurface; val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    drawWithContent {
+        drawContent(); val most = state.maxValue; if (!enabled || most <= 0 || most == Int.MAX_VALUE) return@drawWithContent
+        val w = size.width; val long = (w * w / (w + most)).coerceAtLeast(36.dp.toPx()); val x = (w - long) * state.value / most; drawRoundRect(c.copy(alpha = .22f), Offset(if (rtl) w - long - x else x, size.height - 3.dp.toPx()), Size(long, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+    }.pointerInput(rtl, enabled) { awaitPointerEventScope { while (true) {
+        val e = awaitPointerEvent(); if (!enabled || e.type != PointerEventType.Scroll) continue; val d = e.changes.first().scrollDelta; if (d.x != 0f || d.y == 0f || e.changes.any { it.isConsumed }) continue
+        // (At its end the wheel goes on to the page.)
+        if (if (d.y > 0) state.canScrollForward else state.canScrollBackward) { state.dispatchRawDelta(d.y * 60.dp.toPx()); e.changes.forEach { it.consume() } }
+    } } }.draggable(rememberDraggableState { d -> state.dispatchRawDelta(if (rtl) d else -d) }, Orientation.Horizontal, enabled).across(state, enabled, flingBehavior, reverseScrolling)
 }

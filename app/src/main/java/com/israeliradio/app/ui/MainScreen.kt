@@ -83,13 +83,14 @@ fun MainScreen(vm: PlayerViewModel) {
     val fullTv = rememberFullTv(onWatchPage)
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     // Back on another tab goes Home first (instead of closing the app).
-    androidx.activity.compose.BackHandler(enabled = tab != Tab.FAVORITES && !showPlayer) { showSettings = false; tab = Tab.FAVORITES }
+    androidx.activity.compose.BackHandler(enabled = tab != Tab.FAVORITES && !(showPlayer && player.station != null)) { showSettings = false; tab = Tab.FAVORITES }
     // Back from a channel that was opened on the radio tab's map leads to that map.
     val radioOnMap = remember { mutableStateOf(false) }
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(Unit) { vm.openPlayerEvents.collect { showPlayer = true } }
     LaunchedEffect(Unit) { vm.openTvEvents.collect { showPlayer = false; showTvSettings = false; searchFrom = null; if (ctx.container.user.tvTab.value) { if (nav.from.value != "map") nav.from.value = ""; nav.watching.value = true; tab = Tab.TV } } }
-    val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = { ch, from ->
+    val playTv: (com.israeliradio.app.tv.TvChannel, List<com.israeliradio.app.tv.TvChannel>) -> Unit = play@{ ch, from ->
+        if (ch.isVideo) { tv.play(ch); return@play } // (opens in YouTube)
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
         // (The search stays open under it and is there again afterwards.)

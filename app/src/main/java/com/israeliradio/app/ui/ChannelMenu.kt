@@ -41,7 +41,7 @@ import com.israeliradio.app.tv.TvState
  */
 @Composable
 internal fun ChannelMenu(channel: TvChannel, inFavorites: Boolean = false, watching: TvState? = null, onInfo: (() -> Unit)? = null, onClose: () -> Unit) {
-    val c = LocalContext.current.container; val repo = c.tvChannels; val tv = c.tv; val prefs by repo.prefs.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current; val c = ctx.container; val repo = c.tvChannels; val tv = c.tv; val prefs by repo.prefs.collectAsStateWithLifecycle()
     val all by repo.all.collectAsStateWithLifecycle()
     val ch = remember(channel, prefs, all) { repo.find(channel.id) ?: channel }; val st = watching?.takeIf { it.channel?.id == channel.id }; val web = st?.web
     var page by remember { mutableStateOf("") }; val back = { page = "" }; val toEdit = { page = "edit" }
@@ -78,7 +78,7 @@ internal fun ChannelMenu(channel: TvChannel, inFavorites: Boolean = false, watch
             if (spare > 0) SettingsRow(stringResource(R.string.link_choice), (if (st.source == 0) stringResource(R.string.source_main) else stringResource(R.string.source_backup_fmt, st.source)) + ", " + pluralStringResource(R.plurals.backups_n, spare, spare), R.drawable.ic_link) { page = "source" }
             if (web == null && !st.soundOnly) SettingsRow(stringResource(R.string.picture_size), sizeOptions().first { it.value == st.size }.label, R.drawable.ic_fullscreen) { page = "size" }
             SettingsRow(stringResource(R.string.stream_details), info?.let { healthWord(it.health) }, R.drawable.ic_info) { if (onInfo != null) onInfo() else page = "details" }
-            if (!LocalBox.current) SettingsRow(stringResource(R.string.last_channel), stringResource(R.string.last_channel_desc), R.drawable.ic_replay) { tv.lastChannel(); onClose() }
+            if (!LocalBox.current) SettingsRow(stringResource(R.string.last_channel), stringResource(R.string.last_channel_desc), R.drawable.ic_replay) { if (!tv.lastChannel()) android.widget.Toast.makeText(ctx, ctx.getString(R.string.no_last_channel), android.widget.Toast.LENGTH_LONG).show(); onClose() }
         }
         SettingsRow(stringResource(R.string.edit_channel), stringResource(R.string.edit_channel_desc), R.drawable.sym_edit, chevron = true) { page = "edit" }
         if (st != null && !LocalBox.current) SettingsRow(stringResource(R.string.close_channel), stringResource(R.string.close_channel_desc), R.drawable.ic_stop) { tv.stop(); onClose() }

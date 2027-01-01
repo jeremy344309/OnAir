@@ -142,6 +142,7 @@ class AppContainer(context: Context) {
     val tvGuide by lazy { com.israeliradio.app.tv.TvGuide(context.applicationContext, tvChannels, tvHttp, appScope) }
     private val tvEngine: Lazy<com.israeliradio.app.tv.TvEngine> = lazy { com.israeliradio.app.tv.TvEngine(context.applicationContext, tvChannels, tvHttp).also { e ->
         e.pauseRadio = { pausePlayer?.invoke() }; e.isPage = { tvTest.isPage(it) }
+        e.openVideo = { ch -> ch.sources.firstNotNullOfOrNull { com.israeliradio.app.web.YouTubeLink.of(it.url) }?.let { pausePlayer?.invoke(); if (e.state.value.channel != null) e.pause(); com.israeliradio.app.ui.openUrl(context.applicationContext, it.address) } }
         e.opening = { ch, source -> tvTest.makeWay(ch.sources.getOrNull(source)?.url); tvThumbs.channelOpened(ch, source) }
         e.loadedFrom = { host -> tvThumbs.playsFrom(host) }
         e.guideNote = { id -> tvGuide.sourceOf(id)?.let { (host, rank) -> "from $host, " + when (rank) { 0 -> "picked by hand"; 1 -> "by its id"; else -> "by its name" } } ?: "none" }

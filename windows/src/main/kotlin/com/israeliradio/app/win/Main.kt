@@ -86,7 +86,7 @@ internal fun RadioApp.keep() { kotlinx.coroutines.runBlocking { kotlinx.coroutin
 fun FrameWindowScope.Inside(a: RadioApp, vm: PlayerViewModel, state: WindowState, content: @Composable () -> Unit) {
     val chosen by AppCompatDelegate.now.collectAsState(); val locale = remember(chosen) { uiLocale(chosen) }
     val rtl = locale.language == "he" || locale.language == "iw"; val conf = remember(locale, state.size) { android.content.res.Configuration().apply { setLocale(locale); screenWidthDp = state.size.width.value.toInt(); screenHeightDp = state.size.height.value.toInt() } }
-    val ctx = remember(a, locale) { a.createConfigurationContext(android.content.res.Configuration().apply { setLocale(locale) }) }; LaunchedEffect(rtl) { a.container.tvChannels.shownIn(rtl) }
+    val ctx = remember(a, locale) { a.createConfigurationContext(android.content.res.Configuration().apply { setLocale(locale) }) }; LaunchedEffect(rtl) { a.container.tvChannels.shownIn(rtl); vm.wordsChanged() }
     val theme by vm.theme.collectAsState(); val look by vm.look.collectAsState()
     CompositionLocalProvider(com.israeliradio.app.web.LocalOwnWindow provides window, LocalContext provides ctx, LocalConfiguration provides conf, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         OnAirTheme(theme, look) { val bar = MaterialTheme.colorScheme.background.toArgb(); val dark = com.israeliradio.app.ui.theme.LocalOnAirStyle.current.dark; LaunchedEffect(bar, dark) { repeat(3) { Windows.titleBar(window, dark, bar and 0xFFFFFF); delay(300) } }; CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content) }

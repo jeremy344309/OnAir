@@ -179,8 +179,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onForeground() {
         inBackground = false
-        if (controller?.isConnected != true) connect()
+        if (controller?.isConnected != true) connect() else refresh()
     }
+
+    /** The app speaks another language now: so do the names in the bar. */
+    fun wordsChanged() = refresh()
 
     private fun releaseIfIdle() {
         val mc = controller ?: return

@@ -101,7 +101,8 @@ fun TvTab(nav: TvNav, full: Boolean, onFull: (Boolean) -> Unit, onSettings: () -
     if (all.isEmpty()) { Column(Modifier.fillMaxSize()) { OnAirTopBar(stringResource(R.string.tab_tv)); if (loaded && lists.isEmpty()) NoChannelsYet() else LoadingBox() }; return }
 
     // CH+ and a swipe go through the list you came from.
-    val play: (TvChannel, List<TvChannel>) -> Unit = { ch, from ->
+    val play: (TvChannel, List<TvChannel>) -> Unit = play@{ ch, from ->
+        if (ch.isVideo) { tv.play(ch); return@play } // (opens in YouTube)
         tv.zapList = from.map { it.id }
         if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume()
         watching = true // (the search stays as it is, for the way back)

@@ -86,6 +86,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     var zapList: List<String> = emptyList()
     /** A channel is about to open (before anything is loaded): small pictures from its website stop first. */
     var opening: (TvChannel, Int) -> Unit = { _, _ -> }
+    /** A channel whose links all lead to YouTube (set by the app): it opens there instead. */
+    var openVideo: (TvChannel) -> Unit = {}
     /** The website the channel's pieces really come from. */
     var loadedFrom: (String) -> Unit = {}
     /** For the log: which guide a channel's schedule comes from (set by the app). */
@@ -133,8 +135,9 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     /** @param source one of its links; null: the one you picked for it once, else the first */
     fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly && !fromCar) = start(channel, source, soundOnly, false)
     private fun start(chosen: TvChannel, source: Int?, soundOnly: Boolean, car: Boolean) {
+        if (!car && chosen.isVideo) { openVideo(chosen); return }
         // (A web page plays only while it is seen.)
-        val channel = if (car) chosen.copy(sources = chosen.sources.filter { it.web == null }) else chosen
+        val channel = if (car || asleep) chosen.copy(sources = chosen.sources.filter { it.web == null }) else chosen
         if (channel.sources.isEmpty()) return; fromCar = car
         val mem = repo.memory(channel.id)
         order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel), { repo.height(channel, it) }) { i -> repo.isDead(channel.sources[i]) }
@@ -342,7 +345,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun zap(delta: Int) = zap(delta, false)
     private fun zap(delta: Int, car: Boolean) {
         fun play(c: TvChannel) = start(c, null, if (car) true else _state.value.soundOnly && !fromCar, car)
-        val shown = repo.channels.value.let { l -> if (car) l.filter { c -> c.sources.any { it.web == null } } else l }; val now = _state.value.channel?.id
+        val shown = repo.channels.value.let { l -> if (car || asleep) l.filter { c -> c.sources.any { it.web == null } } else l.filter { !it.isVideo } }; val now = _state.value.channel?.id
         // (A list of one leads nowhere, and one without the channel that is on would jump: then all channels.)
         val list = shown.associateBy { it.id }.let { m -> zapList.mapNotNull { m[it] } }.takeIf { l -> l.size > 1 && l.any { it.id == now } } ?: shown
         if (list.isEmpty()) return
@@ -555,14 +558,16 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 }
                 Step.BACKUP -> {
                     val at = order.indexOf(_state.value.source)
-                    val next = order.getOrNull(at + 1)
                     delay(waitMs)
+                    // (With the screen off nobody would see a web page: a broadcast among the links, or none.)
+                    val next = order.drop(at + 1).firstOrNull { i -> !asleep || _state.value.channel?.sources?.getOrNull(i)?.web == null }
+                    if (next == null && asleep) { p.stop(); _state.update { it.copy(buffering = false, playing = false, step = Step.GIVE_UP) }; return@launch }
                     if (next != null && _state.value.channel?.sources?.getOrNull(next)?.web != null) { turn(next); return@launch }
                     if (next != null) { _state.update { it.copy(source = next, tried = it.tried + it.source) }; _state.value.channel?.let { opening(it, next) }; stats.reset(); newLink(); load(p); report.link(next) }
                 }
                 Step.GIVE_UP, Step.REFUSED -> { // (A web page may still be left among its links.)
                     val rest = order.drop(order.indexOf(_state.value.source) + 1).firstOrNull { i -> _state.value.channel?.sources?.getOrNull(i)?.web != null }
-                    if (step == Step.GIVE_UP && rest != null) { turn(rest); return@launch }
+                    if (step == Step.GIVE_UP && rest != null && !asleep) { turn(rest); return@launch }
                     p.stop(); _state.update { it.copy(buffering = false, playing = false) } }
                 Step.WAIT_FOR_INTERNET -> waitForInternet(true)
             }
@@ -646,8 +651,8 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
                 asked = l.url; val id = _state.value.channel?.id
                 scope.launch { val page = isPage(l); if (_state.value.let { it.channel?.id != id || it.channel?.sources?.getOrNull(it.source)?.url != l.url }) return@launch
                     // (Nobody sees a page from the car: there the channel's next link has its turn.)
-                    if (page && fromCar) { repo.links.page(l, true); launch { repo.links.save() } }
-                    if (page && !fromCar) becomesPage(l) else trouble(why, e.errorCodeName.removePrefix("ERROR_CODE_").lowercase()) }
+                    if (page && (fromCar || asleep)) { repo.links.page(l, true); launch { repo.links.save() } }
+                    if (page && !fromCar && !asleep) becomesPage(l) else trouble(why, e.errorCodeName.removePrefix("ERROR_CODE_").lowercase()) }
                 return
             }
             // (Only the kind of error: messages can hold the link.)

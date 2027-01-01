@@ -1751,4 +1751,11 @@
     <string name="check_rests">מה שנשאר שייך לשירות שצופים בו עכשיו, או לשירות שביקש הפסקה. הבדיקה תמשיך לבד.</string>
     <string name="row_forward">המשך השורה</string>
     <string name="row_back">חזרה בשורה</string>
+    <string name="cant_open_link">אין במכשיר הזה אפליקציה שיכולה לפתוח את הקישור.</string>
+    <string name="next_picture">התמונה הבאה</string>
+    <string name="previous_picture">התמונה הקודמת</string>
+    <string name="later_word">מאוחר יותר</string>
+    <string name="earlier_word">מוקדם יותר</string>
+    <string name="no_last_channel">עוד לא נצפה ערוץ אחר.</string>
+    <string name="drop_unknown">OnAir לא יכולה לפתוח קובץ כזה. אפשר קובצי מוזיקה ווידאו, תיקיות ורשימות ערוצים (.m3u).</string>
 </resources>

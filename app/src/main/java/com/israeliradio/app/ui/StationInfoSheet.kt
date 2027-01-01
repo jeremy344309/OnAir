@@ -212,7 +212,7 @@ fun StationInfoSheet(
                 )
                 station.homepage?.takeIf { it.startsWith("http") }?.let { url ->
                     InfoRow(stringResource(R.string.info_website), Uri.parse(url).host?.removePrefix("www.") ?: url, link = true) {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        openUrl(ctx, url)
                     }
                 }
             }

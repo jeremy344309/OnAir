@@ -99,7 +99,7 @@ fun BoxMain(vm: PlayerViewModel) {
         // (Unless something else was started, or another page opened, in the meantime.)
         if (tv.state.value.channel == null && !c.isRadioPlaying() && !c.tvTest.state.value.running && section == BoxSection.HOME) { tv.play(last); watching = true; byItself = true; delay(20_000); byItself = false }
     }
-    val watch: (TvChannel) -> Unit = { ch -> if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); radio = false; watching = true }
+    val watch: (TvChannel) -> Unit = watch@{ ch -> if (ch.isVideo) { tv.play(ch); return@watch }; if (tv.state.value.channel?.id != ch.id || tv.state.value.gaveUp) tv.play(ch) else tv.resume(); radio = false; watching = true }
 
     // Keys that mean the same everywhere: channel numbers, channel up and down for the radio, play and pause.
     val number = remember { NumberEntry() }

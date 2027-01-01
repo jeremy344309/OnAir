@@ -1711,4 +1711,11 @@
     <string name="check_rests">What is left belongs to the service you are watching, or to one that asked for a rest. It goes on by itself.</string>
     <string name="row_forward">Further along the row</string>
     <string name="row_back">Back along the row</string>
+    <string name="cant_open_link">Nothing on this device can open that link.</string>
+    <string name="next_picture">Next picture</string>
+    <string name="previous_picture">Previous picture</string>
+    <string name="later_word">Later</string>
+    <string name="earlier_word">Earlier</string>
+    <string name="no_last_channel">No other channel was watched yet.</string>
+    <string name="drop_unknown">OnAir can\'t open this kind of file. It takes music and video files, folders, and channel lists (.m3u).</string>
 </resources>

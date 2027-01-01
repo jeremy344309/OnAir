@@ -1,4 +1,6 @@
 # 2.11.0 2026-12-31
+- Windows: a song's pictures can be changed with arrows, keys and the mouse wheel. Rows and the guide's timeline can be moved with the mouse.
+- A YouTube link in a channel list opens in YouTube.
 - Android Auto has a TV tab: choose a channel and listen to it. The screen shows the programme and the channel.
 - The channel check goes on while you watch or listen, asks busy services more slowly, and can check one list only.
 - A channel list can be locked with a password and put online. Every device then takes new copies of it by itself.

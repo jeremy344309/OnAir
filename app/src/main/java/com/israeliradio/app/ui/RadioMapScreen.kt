@@ -281,7 +281,7 @@ private class MapWebClient(
         if (u.host == MAP_HOST) return false
         // Links in the map's credits open in the browser, never inside the map.
         if (request.hasGesture() && (u.scheme == "https" || u.scheme == "http")) {
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            openUrl(context, u.toString())
         }
         return true
     }

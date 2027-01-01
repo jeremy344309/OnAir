@@ -1,5 +1,6 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -215,7 +216,10 @@ private fun MovingWords(vm: PlayerViewModel, song: SongInfo?, station: Station, 
     }
     if (follow == Follow.YES) Text(stringResource(R.string.lyrics_shift_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().boxScroll(list) { hold = true; moved++ }, state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {
+        // (The wheel, and the bar at the side, are no drag.)
+        val byMouse = if (!com.israeliradio.app.Here.COMPUTER) Modifier else Modifier.pointerInput(key) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); val x = e.changes.first().position.x
+            if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll || e.changes.first().pressed && (x > size.width - 16.dp.toPx() || x < 16.dp.toPx())) { hold = true; moved++ } } } }
+        LazyColumn(Modifier.fillMaxSize().then(byMouse).boxScroll(list) { hold = true; moved++ }, state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 260.dp)) {
             itemsIndexed(words.lines, key = { i, _ -> i }) { i, l ->
                 WordLine(l.text.ifEmpty { "♪" }, i == line, sung = line >= 0 && i < line, still = line < 0, onClick = if (isFile) ({ vm.seekTo((l.at * 1000).toLong()); hold = false }) else null)
             }

@@ -29,7 +29,7 @@ fun dropped(a: RadioApp, acts: WindowActs, files: List<File>) {
     c.appScope.launch {
         files.filter { it.isDirectory }.forEach { c.localFiles.addFolder(android.provider.DocumentsContract.treeOf(it)); acts.go(Place.MEDIA) }
         files.firstOrNull { it.extension.lowercase() in setOf("m3u", "m3u8") }?.let { f -> runCatching { c.tvChannels.previewFile(android.net.Uri.fromFile(f)) }.onSuccess { c.tvChannels.looked.value = "drop" to it }.onFailure { if (it is com.israeliradio.app.tv.LockedList) c.tvChannels.asking.value = "drop" to it else say(com.israeliradio.app.ui.problemText(it as? Exception ?: Exception(it))) } }
-        val songs = files.filter { it.isFile && it.extension.lowercase() in SONGS }.take(200).sortedBy { it.name.lowercase() }; if (songs.isEmpty()) return@launch
+        val songs = files.filter { it.isFile && it.extension.lowercase() in SONGS }.take(200).sortedBy { it.name.lowercase() }; if (songs.isEmpty()) { if (files.none { it.isDirectory || it.extension.lowercase() in setOf("m3u", "m3u8") }) withContext(Dispatchers.Main) { say(com.israeliradio.app.R.string.drop_unknown) }; return@launch }
         val l = songs.map { f -> val tree = android.provider.DocumentsContract.treeOf(f.parentFile); com.israeliradio.app.data.LocalFile(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.idOf(f)).toString(), f.name, f.parentFile.name, size = f.length(), modified = f.lastModified()).toStation() }
         withContext(Dispatchers.Main) { l.forEach { c.registry.remember(it) }; a.player.setMediaItems(l.map { androidx.media3.common.MediaItem.Builder().setMediaId(it.id).build() }, 0, androidx.media3.common.C.TIME_UNSET); a.player.playWhenReady = true; a.player.prepare() }
     }

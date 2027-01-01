@@ -1,5 +1,10 @@
 package com.israeliradio.app.ui
 
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
@@ -390,14 +395,20 @@ internal fun GuideGrid(
         val scroll = remember(side) { ScrollableState { d -> val old = side.x; side.x = (old + d).coerceIn(0f, side.max); side.x - old } }
         fun at(px: Float) = from + (px / perMin * 60_000f).toLong()
         val leftDay by remember(side, zone) { derivedStateOf { Instant.ofEpochMilli(at(side.x + 1f)).atZone(zone).toLocalDate() } }
-        Column(Modifier.fillMaxSize().scrollable(scroll, Orientation.Horizontal, reverseDirection = ScrollableDefaults.reverseDirection(dir, Orientation.Horizontal, false))) {
+        // (A mouse pulls it along, or presses the arrows beside the hours.)
+        val pull = if (!com.israeliradio.app.Here.COMPUTER) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> side.x = (side.x + if (dir == androidx.compose.ui.unit.LayoutDirection.Rtl) d else -d).coerceIn(0f, side.max) }, Orientation.Horizontal)
+        val arrows = androidx.compose.runtime.rememberCoroutineScope()
+        Column(Modifier.fillMaxSize().scrollable(scroll, Orientation.Horizontal, reverseDirection = ScrollableDefaults.reverseDirection(dir, Orientation.Horizontal, false)).then(pull)) {
             // The day in words (it changes when you scroll past midnight) and the half hours.
             Text(
                 dayName(leftDay) + if (dayLabel) " · " + stringResource(R.string.israel_time) else "",
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Row(Modifier.fillMaxWidth().padding(start = 16.dp).height(30.dp * grow), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(names))
+                if (!com.israeliradio.app.Here.COMPUTER) Spacer(Modifier.width(names)) else Row(Modifier.width(names), androidx.compose.foundation.layout.Arrangement.End) { for (on in listOf(false, true)) {
+                    val can = if (on) side.x < side.max else side.x > 0f
+                    androidx.compose.material3.IconButton(onClick = { arrows.launch { animate(side.x, (side.x + width * if (on) .7f else -.7f).coerceIn(0f, side.max)) { v, _ -> side.x = v } } }, enabled = can, modifier = Modifier.size(30.dp)) {
+                        Icon(painterResource(R.drawable.ic_chevron_right), stringResource(if (on) R.string.later_word else R.string.earlier_word), Modifier.size(22.dp).graphicsLayer { rotationZ = if (on != (dir == androidx.compose.ui.unit.LayoutDirection.Rtl)) 0f else 180f }) } } }
                 TimeRuler(side, from, to, zone, perMin, width, now)
             }
             Box(Modifier.weight(1f)) {

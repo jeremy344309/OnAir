@@ -128,7 +128,7 @@ class Build2110DeviceTest {
                 main { c.tv.play(channel("Pier")) }; shown("Pier"); s.dev.findObject(androidx.test.uiautomator.By.desc("הפסקת הצפייה"))?.let { s.dev.click(s.w * 2 / 3, it.visibleBounds.centerY()) }; delay(1_800); s.shot("54_he_web"); s.tap("עוד"); delay(800); s.shot("55_he_menu"); s.tap("עריכת הערוץ"); delay(700); s.shot("56_he_edit"); s.back(); s.back(); s.back(); main { c.tv.stop() }; delay(500)
                 s.tap("חיפוש"); delay(900); s.shot("57_he_search"); s.back(); delay(600); s.shot("58_after_search"); s.log("in front after one Back: ${s.dev.currentPackageName}"); language("en")
             }
-        } finally { runCatching { language("en") }; main { c.tv.stop() }; delay(1_000); scenario.close(); done() }
+        } finally { runCatching { language("en") }; main { c.tv.stop() }; delay(1_000); runCatching { scenario.close() }; done() }
     }
 
     @Test fun box() = runBlocking {
@@ -150,6 +150,6 @@ class Build2110DeviceTest {
                 main { c.tv.play(channel("Press")) }; s.must(until(90_000) { st.web?.original == true }, "shown as it is: ${st.web}"); delay(1_000); s.shot("70_press"); for (i in 0 until 4) { s.key(ok); if (until(4_000) { st.web?.original == false && st.web?.width?.let { it > 0 } == true }) break; s.key(down) }; s.must(st.web?.original == false && st.playing, "the remote pressed the page's button: ${st.web}"); delay(700); s.shot("71_pressed")
             }
             s.step("a newer version") { main { c.tv.stop() }; delay(1_500); section("Home"); main { c.updates.pretend(Updates.State.Available(Updates.Release("9.1.0", 990, "https://example.org/x.apk", 1, "# 9.1.0 2027-02-02\n- The first new thing.\n- Another one."))) }; delay(1_500); s.shot("72_update"); s.must("Update now" in s.focused(), "the remote is on its button (${s.focused()})"); s.key(KeyEvent.KEYCODE_BACK); delay(600); main { c.updates.pretend(Updates.State.Idle) } }
-        } finally { scenario.close(); done() }
+        } finally { runCatching { scenario.close() }; done() }
     }
 }

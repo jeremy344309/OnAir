@@ -224,17 +224,17 @@ fun PreviewDialog(p: ListPreview, onClose: () -> Unit, onApply: (ListPreview, up
 /** One line of text, asked for in a dialog. */
 @Composable
 internal fun TextDialog(title: String, start: String, hint: String, type: KeyboardType, ok: String, onClose: () -> Unit, note: String? = null, allowEmpty: Boolean = false, onText: (String) -> Unit) {
-    var t by rememberSaveable { mutableStateOf(start) }
+    var t by rememberSaveable { mutableStateOf(start) }; val fine = (allowEmpty || t.isNotBlank()) && (type != KeyboardType.Number || t.isBlank() || t.trim().toIntOrNull() != null)
     AlertDialog(
         onDismissRequest = onClose, title = { Text(title) },
         text = {
             Column {
                 note?.let { Text(it, modifier = Modifier.padding(bottom = 8.dp)) }
                 OutlinedTextField(t, { t = it }, singleLine = true, placeholder = { Text(hint) }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = type, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (allowEmpty || t.isNotBlank()) { onClose(); onText(t.trim()) } }), modifier = Modifier.fillMaxWidth().boxFirst())
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (fine) { onClose(); onText(t.trim()) } }), modifier = Modifier.fillMaxWidth().boxFirst())
             }
         },
-        confirmButton = { TextButton(enabled = allowEmpty || t.isNotBlank(), onClick = { onClose(); onText(t.trim()) }) { Text(ok) } },
+        confirmButton = { TextButton(enabled = fine, onClick = { onClose(); onText(t.trim()) }) { Text(ok) } },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }

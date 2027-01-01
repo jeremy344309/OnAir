@@ -72,6 +72,8 @@ data class TvChannel(
     val names: List<String> get() = sides.ifEmpty { listOf(name) }
     /** Every link of it is a web page. */
     val isWeb: Boolean get() = sources.isNotEmpty() && sources.all { it.web != null }
+    /** Every link of it is a video on YouTube: it opens in YouTube. */
+    val isVideo: Boolean get() = sources.isNotEmpty() && sources.all { it.web != null && com.israeliradio.app.web.YouTubeLink.of(it.url) != null }
 }
 
 /** A playlist you added: from a file ([url] null) or a link. */

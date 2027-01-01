@@ -105,8 +105,10 @@ fun SongArt(song: SongInfo?, station: Station?, size: Dp, corner: Dp = size * 0.
 
 private data class ArtKey(val url: String?, val station: Station?)
 
+/** Opens a page outside the app; where nothing can (some TV boxes), that is said instead of nothing happening. */
 internal fun openUrl(ctx: android.content.Context, url: String) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { android.widget.Toast.makeText(ctx, ctx.getString(com.israeliradio.app.R.string.cant_open_link), android.widget.Toast.LENGTH_LONG).show() }
 }
 
 @Composable

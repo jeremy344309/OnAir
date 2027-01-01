@@ -194,6 +194,6 @@ private fun TvKeys(st: TvState) { val tv = LocalContext.current.container.tv
 @Composable
 private fun TvTools(acts: WindowActs, st: TvState, watching: Boolean, wide: Boolean) {
     val tv = LocalContext.current.container.tv; val level by tv.level.collectAsStateWithLifecycle()
-    Tool(R.drawable.sym_headphones, stringResource(R.string.sound_only), on = st.soundOnly, switch = true) { tv.setSoundOnly(!st.soundOnly) }; Volume(level.first, level.second, { tv.volume = it }, { tv.muted = !tv.muted }, wide)
+    if (st.web == null) Tool(R.drawable.sym_headphones, stringResource(R.string.sound_only), on = st.soundOnly, switch = true) { tv.setSoundOnly(!st.soundOnly) }; Volume(level.first, level.second, { tv.volume = it }, { tv.muted = !tv.muted }, wide)
     Tool(R.drawable.ic_pip, stringResource(R.string.mini_window), onClick = acts.mini); if (watching) Tool(R.drawable.ic_fullscreen, stringResource(R.string.full_screen)) { acts.setFull(true) }; Tool(R.drawable.ic_stop, stringResource(R.string.stop_tv)) { tv.stop() }
 }

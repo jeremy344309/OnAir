@@ -301,7 +301,7 @@ internal fun FullScreenTv(
     LaunchedEffect(unlockShown, unlockAsked) { if (unlockShown) { delay(3_000); unlockShown = false } }
     LaunchedEffect(note) { if (note != null) { delay(1_200); note = null } }
     BackHandler { when { locked -> unlockShown = true; panel != null -> panel = null; asItIs && st.web?.byItself != true -> tv.web.player.original(false); else -> onExit() } }
-    val volume = stringResource(R.string.volume_fmt); val fits = stringResource(R.string.size_fit); val fills = stringResource(R.string.size_fill)
+    val volume = stringResource(R.string.volume_fmt); val fits = stringResource(R.string.size_fit); val fills = stringResource(R.string.size_fill); val noLast = stringResource(R.string.no_last_channel)
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val size by rememberUpdatedState(st.size)
     Row(Modifier.fillMaxSize().background(Color.Black)) {
@@ -364,7 +364,7 @@ internal fun FullScreenTv(
                     BoxWithConstraints(Modifier.overPicture().fillMaxWidth().background(Color.Black.copy(alpha = .72f)).displayCutoutPadding()) {
                         Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween) {
                             BarButton(R.drawable.sym_queue_music, R.string.channels_word) { panel = Panel.CHANNELS }
-                            BarButton(R.drawable.ic_replay, R.string.last_channel) { tv.lastChannel(); poke++ }
+                            BarButton(R.drawable.ic_replay, R.string.last_channel) { if (!tv.lastChannel()) note = noLast; poke++ }
                             BarButton(R.drawable.ic_guide, R.string.tab_guide) { onExit(); onGuide() }
                             if (st.subtitles.isNotEmpty()) BarButton(R.drawable.sym_lyrics, R.string.subtitles_word) { tracks = true }
                             if (st.web == null) BarButton(if (st.soundOnly) R.drawable.ic_tv else R.drawable.sym_headphones, if (st.soundOnly) R.string.show_picture else R.string.sound_only) { tv.setSoundOnly(!st.soundOnly); poke++ }

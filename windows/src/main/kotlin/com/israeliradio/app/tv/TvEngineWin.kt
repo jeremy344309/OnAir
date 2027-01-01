@@ -51,7 +51,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
         fun come(p: Mpv, f: Frame, still: () -> Boolean) { val before = next.getAndSet(p to f); if (before != null) { before.second.close(); return }; java.awt.EventQueue.invokeLater { val n = next.getAndSet(null) ?: return@invokeLater; if (still()) show(n.second) else n.second.close() } }
         internal fun show(f: Frame?) { val was = now.value; now.value = f; was?.close() }
     }
-    var pauseRadio: () -> Unit = {}; var zapList: List<String> = emptyList(); var opening: (TvChannel, Int) -> Unit = { _, _ -> }; var loadedFrom: (String) -> Unit = {}; var guideNote: suspend (String) -> String? = { null }
+    var pauseRadio: () -> Unit = {}; var zapList: List<String> = emptyList(); /** A channel whose links all lead to YouTube (set by the app): it opens there instead. */ var openVideo: (TvChannel) -> Unit = {}; var opening: (TvChannel, Int) -> Unit = { _, _ -> }; var loadedFrom: (String) -> Unit = {}; var guideNote: suspend (String) -> String? = { null }
 
     private var mpv: Mpv? = null; private var session: Relay.Session? = null
     /** Channels that are web pages. */
@@ -82,7 +82,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     // ------------------------------------------------------------ opening a channel
     fun play(channel: TvChannel, source: Int? = null, soundOnly: Boolean = _state.value.soundOnly) {
-        if (channel.sources.isEmpty()) return; val mem = repo.memory(channel.id)
+        if (channel.sources.isEmpty()) return; if (channel.isVideo) { openVideo(channel); return }; val mem = repo.memory(channel.id)
         order = fallbackOrder(channel.sources, source ?: mem.link?.let { k -> channel.sources.indexOfFirst { linkKey(it) == k } }?.takeIf { it >= 0 } ?: repo.opens(channel), { repo.height(channel, it) }) { i -> repo.isDead(channel.sources[i]) }
         opening(channel, order.first()); pauseRadio(); val before = _state.value.channel; if (before != null && before.id != channel.id) previousId = before.id; if (before != null) closed(before)
         backJob?.cancel(); recovery.opened(order.size - 1); stepJob?.cancel(); pausedAt = 0; picked = null; limit = null; askedPage = null; freeze.reset(); _frame.show(null); _info.value = null; val page = channel.sources[order.first()].web != null
@@ -155,7 +155,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
 
     // ------------------------------------------------------------ the viewer's buttons
     fun zap(delta: Int) {
-        val shown = repo.channels.value; val now = _state.value.channel?.id; val list = shown.associateBy { it.id }.let { m -> zapList.mapNotNull { m[it] } }.takeIf { l -> l.size > 1 && l.any { it.id == now } } ?: shown; if (list.isEmpty()) return
+        val shown = repo.channels.value.filter { !it.isVideo }; val now = _state.value.channel?.id; val list = shown.associateBy { it.id }.let { m -> zapList.mapNotNull { m[it] } }.takeIf { l -> l.size > 1 && l.any { it.id == now } } ?: shown; if (list.isEmpty()) return
         val i = list.indexOfFirst { it.id == now }; if (i < 0) repo.beside(now, delta)?.let { play(it); return }; play(list[if (i < 0) 0 else (i + delta).mod(list.size)])
     }
     fun lastChannel(): Boolean { val id = previousId ?: repo.prefs.value.recent.firstOrNull { it != _state.value.channel?.id } ?: return false; play(repo.find(id) ?: return false); return true }
@@ -171,7 +171,7 @@ class TvEngine(private val context: Context, private val repo: TvRepository, htt
     fun useSource(i: Int) { val s = _state.value; val c = s.channel ?: return; if (i !in c.sources.indices) return; again(c, i, s.tried + s.source); picked = i }
     private fun again(c: TvChannel, source: Int, tried: Set<Int>) { play(c, source); _state.update { it.copy(tried = tried + source) } }
     private fun keepPicked() { val s = _state.value; val c = s.channel ?: return; val i = picked ?: return; picked = null; if (i == s.source) c.sources.getOrNull(i)?.let { l -> repo.remember(c.id) { m -> m.copy(link = if (i == repo.best(c)) null else linkKey(l)) } } }
-    fun setSoundOnly(on: Boolean) { val p = mpv ?: return; _state.update { it.copy(soundOnly = on, picture = if (on) false else it.picture) }; freeze.reset(); if (on) _frame.show(null); p.later { set("vid", if (on) "no" else "auto") } }
+    fun setSoundOnly(on: Boolean) { if (web.on) return; val p = mpv ?: return; _state.update { it.copy(soundOnly = on, picture = if (on) false else it.picture) }; freeze.reset(); if (on) _frame.show(null); p.later { set("vid", if (on) "no" else "auto") } }
     fun setHeight(h: Int?) {
         if (mpv == null || _state.value.chosenHeight == h && session?.height == h) return; Diag.log("tv", "${label(_state.value.channel)}: picture ${if (h == null) "automatic" else "${h}p"}, by hand"); limit = null; val s = session
         _state.update { it.copy(chosenHeight = h) }; if (s == null) return; s.height = h; s.limit = null; if (s.versions.size > 1 && s.choose(s.versions, s.now) !== s.now) { val p = _state.value.picture; load(); _state.update { it.copy(picture = p) } }
