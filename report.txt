@@ -1,0 +1,45 @@
+installed in 71 s, there: True, 505 MB
+2027-01-01 04:31:40.161   WebView2: 0
+start 1: window after 6.1 s (True)
+  8 MB in use, 0.0 s of processor
+  380 MB in use, 15.1 s of processor
+  closed after 1.0 s
+start 2: window after 5.9 s (True)
+  8 MB in use, 0.0 s of processor
+  372 MB in use, 13.2 s of processor
+  started twice: 1 windows
+  closed after 1.0 s
+start 3: window after 4.2 s (True)
+  411 MB in use, 11.8 s of processor
+  8 MB in use, 0.0 s of processor
+a song by Open with: 01-01 04:32:40 [app] 1 files were dropped / 01-01 04:32:40 [play] a file of yours (#3e97dcb0)
+  asked to close: True
+updated over itself: runs again True, a new one True
+  \OnAir TEST\files
+  \OnAir TEST\local
+  \OnAir TEST\prefs
+  \OnAir TEST\running
+  \OnAir TEST\running.port
+  \OnAir TEST\files\datastore
+  \OnAir TEST\files\lists
+  \OnAir TEST\files\logos
+  \OnAir TEST\files\diag_play.log
+  \OnAir TEST\files\diag.log
+  \OnAir TEST\files\tv_prefs.json
+  \OnAir TEST\files\datastore\user.preferences_pb
+  \OnAir TEST\files\lists\foryou_eco99_fm100_fm102_fm103_galatz_galgalatz_kan_bet_kan_gimel_6b6d2fcd.json
+  \OnAir TEST\files\lists\trending__english__hebrew__3f9413a0.json
+  \OnAir TEST\local\tv
+  \OnAir TEST\local\tv_guide.db
+  \OnAir TEST\local\tv_guide.db-shm
+  \OnAir TEST\local\tv_guide.db-wal
+  \OnAir TEST\prefs\diag.json
+  \OnAir TEST\prefs\life.json
+  \OnAir TEST\prefs\life.json.new
+  \OnAir TEST\prefs\life.json.old
+  \OnAir TEST\prefs\music.json
+  \OnAir TEST\prefs\stations_online.json
+  \OnAir TEST\prefs\ui.json
+  \OnAir TEST\prefs\window.json
+  \OnAir TEST\prefs\window.json.old
+removed: True; your data stays: True

@@ -1,0 +1,94 @@
+./models/effnet.onnx: OK
+./models/heads.bin: OK
+./models/voice.onnx: OK
+./models/yamnet.onnx: OK
+./native/ANGLE-LICENSE.txt: OK
+./native/SOURCE-angle.txt: OK
+./native/SOURCE.txt: OK
+./native/libEGL.dll: OK
+./native/libGLESv2.dll: OK
+./native/libmpv-2.dll: OK
+> Task :createRuntimeImage
+> Task :prepareAppResources
+> Task :compileKotlin
+> Task :slim
+> Task :unpackDefaultComposeDesktopJvmApplicationResources
+
+> Task :downloadWix
+Download https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip
+
+> Task :unzipWix
+
+> Task :compileKotlin
+
+The generated 'copy()' will change its visibility in future releases.
+
+To suppress the warning do one of the following:
+- Annotate the data class with the '@ConsistentCopyVisibility' annotation.
+- Use the '-Xconsistent-data-class-copy-visibility' compiler flag.
+- Annotate the data class with the '@ExposedCopyVisibility' annotation 
+  (Discouraged, but can be used to keep binary compatibility).
+
+To learn more, see the documentation of the '@ConsistentCopyVisibility' and '@ExposedCopyVisibility' annotations.
+
+This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KT-11914.
+
+> Task :compileJava
+> Task :classes
+> Task :jar
+
+> Task :createDistributableImpl
+The distribution is written to D:\a\OnAir\OnAir\windows\build\compose\binaries\main\app
+
+> Task :createDistributable
+gradle/actions: Writing build results to D:\a\_temp\.gradle-actions\build-results\__run_2-1798777553737.json
+
+[Incubating] Problems report is available at: file:///D:/a/OnAir/OnAir/windows/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 2m 45s
+18 actionable tasks: 17 executed, 1 from cache
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.2.1/userguide/configuration_cache_enabling.html
+total 29480
+drwxr-xr-x 1 runneradmin 197121        0 Jan  1 04:28 .
+drwxr-xr-x 1 runneradmin 197121        0 Jan  1 04:28 ..
+-rw-r--r-- 1 runneradmin 197121 14680064 Jan  1 04:28 classes.jsa
+-rwxr-xr-x 1 runneradmin 197121 15489656 Jan  1 04:26 jvm.dll
+True
+True
+-rw-r--r-- 1 runneradmin 197121 68157440 Jan  1 04:29 build/compose/binaries/main/app/OnAir/app/start.jsa
+
+Preprocessing-rwxr-xr-x 1 runneradmin 197121 258467730 Jan  1 04:30 build/OnAir-TEST-Setup.exe
+1	build/compose/binaries/main/app/OnAir/OnAir.exe
+375	build/compose/binaries/main/app/OnAir/app
+1	build/compose/binaries/main/app/OnAir/licenses
+126	build/compose/binaries/main/app/OnAir/runtime
+total 234428
+-rw-r--r-- 1 runneradmin 197121 100866692 Jan  1 04:28 libraries-8dee29d0337f4e8a742134e2ca6fe173.jar
+-rw-r--r-- 1 runneradmin 197121  68157440 Jan  1 04:29 start.jsa
+-rwxr-xr-x 1 runneradmin 197121  13290496 Jan  1 04:28 skiko-windows-x64.dll
+-rw-r--r-- 1 runneradmin 197121  12117071 Jan  1 04:28 OnAir-6837513f26a525465b9f3b1fa562fb20.jar
+-rw-r--r-- 1 runneradmin 197121   5208280 Jan  1 04:28 foundation-desktop-1.13.0-11f837e4da643f1e475c3a887da4ad3.jar
+-rw-r--r-- 1 runneradmin 197121   5032069 Jan  1 04:28 material3-desktop-1.13.0-03f86fbccc9c0959b8677f63dcae022.jar
+-rw-r--r-- 1 runneradmin 197121   3902192 Jan  1 04:28 icudtl.dat
+-rw-r--r-- 1 runneradmin 197121   3812062 Jan  1 04:28 ui-desktop-1.13.0-9b9f1ffe50c4fee01531acdb1e8aad7c.jar
+-rw-r--r-- 1 runneradmin 197121   2054329 Jan  1 04:28 runtime-desktop-1.13.0-dc4c6a69e4386723b8cd654caf218b6.jar
+-rw-r--r-- 1 runneradmin 197121   2002589 Jan  1 04:28 jna-5.17.0-8fc1e1f239ec4511e8d9e5a433f6244.jar
+-rw-r--r-- 1 runneradmin 197121   1994658 Jan  1 04:28 javacpp-1.5.12-windows-x86_64-4a5387f9884aa026a9a34d4458374641.jar
+-rw-r--r-- 1 runneradmin 197121   1853315 Jan  1 04:28 kotlin-stdlib-2.4.21-16295f9a23d9d5828a2ac2385e0ded0.jar
+-rw-r--r-- 1 runneradmin 197121   1577052 Jan  1 04:28 kotlinx-coroutines-core-jvm-1.11.0-41a5e9a2f2c9affb9d9ab254be5a984f.jar
+-rw-r--r-- 1 runneradmin 197121   1484716 Jan  1 04:28 material-desktop-1.13.0-42bed7b528cc5af95d6859163d54dad.jar
+-rw-r--r-- 1 runneradmin 197121   1378617 Jan  1 04:28 jna-platform-5.17.0-e0aec295de31af32a380e56a5263be.jar
+-rw-r--r-- 1 runneradmin 197121   1312308 Jan  1 04:28 skiko-awt-0.156.1-dbc8476d3c666d598af3cff3fadf6d.jar
+-rw-r--r-- 1 runneradmin 197121   1050687 Jan  1 04:28 datastore-preferences-external-protobuf-1.2.0-80e72813e22e9695eaf82ff9ccb727e0.jar
+-rw-r--r-- 1 runneradmin 197121    914238 Jan  1 04:28 collection-jvm-1.6.0-5c83ba2e8758868955f1b1526ecc73.jar
+-rw-r--r-- 1 runneradmin 197121    823245 Jan  1 04:28 lwjgl-3.3.6-bcce9e5119bfdcbdeec6675bf6b257d.jar
+-rw-r--r-- 1 runneradmin 197121    789531 Jan  1 04:28 okhttp-4.12.0-6acba053af88fed87e71c6c29911d7c.jar
+-rw-r--r-- 1 runneradmin 197121    694336 Jan  1 04:28 kotlinx-datetime-jvm-0.7.1-70b44e22ebc7eebfa53f7d1941af072.jar
+-rw-r--r-- 1 runneradmin 197121    689353 Jan  1 04:28 foundation-layout-desktop-1.13.0-2bb0e65625bf124532e71aed535fe6a.jar
+-rw-r--r-- 1 runneradmin 197121    655234 Jan  1 04:28 ui-graphics-desktop-1.13.0-3d97065a4471498d3d5c6c6b2bede.jar
+-rw-r--r-- 1 runneradmin 197121    580362 Jan  1 04:28 ui-text-desktop-1.13.0-dea6be9e863683be257ebb74167aa7c6.jar
+-rw-r--r-- 1 runneradmin 197121    515488 Jan  1 04:28 javacpp-1.5.12-c1c15f1fb4b117ba1dff91090e9badd.jar
+-rw-r--r-- 1 runneradmin 197121    508348 Jan  1 04:28 jsoup-1.22.1-65c793f2362dd13d13355e558ea56f0.jar
+-rw-r--r-- 1 runneradmin 197121    505239 Jan  1 04:28 animation-desktop-1.13.0-c6adfebe99a87f814b26942bd6a9c03e.jar
+-rw-r--r-- 1 runneradmin 197121    416403 Jan  1 04:28 kotlinx-serialization-core-jvm-1.13.0-ee12f7d4c62b70fc37ee34f4e175369.jar
+-rw-r--r-- 1 runneradmin 197121    408148 Jan  1 04:28 animation-core-desktop-1.13.0-0a562d8bd4544bef25b5f99d02b6f39.jar
