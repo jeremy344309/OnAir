@@ -1,0 +1,36 @@
+01-01 03:45:50.261 I/CheckLog( 4627): ok: channels are there
+01-01 03:45:51.393 I/CheckLog( 4627): ok: TV is one of the tabs: [Favorites, Song info, TV, Stations]
+01-01 03:45:51.400 I/CheckLog( 4627): ok: the stations played lately are under Browse: [Recent, 🇮🇱 Israel, 🇺🇸 United States, Genres, Countries]
+01-01 03:45:51.411 I/CheckLog( 4627): ok: favorites first, then the rest: [North One, Harbor TV, By country, By category]
+01-01 03:45:51.432 I/CheckLog( 4627): ok: countries: [🇮🇱 Israel, 🇫🇷 France, 🇬🇧 United Kingdom, 🇺🇸 United States, International]
+01-01 03:45:51.434 I/CheckLog( 4627): ok: Israel, without the web channel: [North One, Harbor TV, Kite Kids, Silent Hill Walks, Goal Line, Court and Field]
+01-01 03:45:51.438 I/CheckLog( 4627): ok: categories: [General, News, Entertainment, Movies and series, Kids, Sports, Documentary, Music, Lifestyle, Culture, Weather]
+01-01 03:45:51.948 I/CheckLog( 4627): ok: a channel plays: North One | צפון אחת null
+01-01 03:45:51.979 I/CheckLog( 4627): ok: its sound only, and the car sees it playing
+01-01 03:45:51.983 I/CheckLog( 4627): ok: the car reads (North One, null)
+01-01 03:45:51.985 I/CheckLog( 4627): titles: (North One, null)
+01-01 03:45:51.985 I/CheckLog( 4627): ok: one player for the car, not two
+01-01 03:45:52.013 I/CheckLog( 4627): ok: what is on: [North One]
+01-01 03:45:52.766 I/CheckLog( 4627): ok: Next leads to the other favorite: Harbor TV | טלוויזיית הנמל
+01-01 03:45:52.767 I/CheckLog( 4627): ok: (Harbor TV, null)
+01-01 03:45:53.020 I/CheckLog( 4627): ok: Pause
+01-01 03:45:53.272 I/CheckLog( 4627): ok: and on again
+01-01 03:45:59.808 I/CheckLog( 4627): picture phone_beside
+01-01 03:46:00.196 I/CheckLog( 4627): ok: it plays on when the app opens
+01-01 03:46:07.905 I/CheckLog( 4627): picture phone_watching
+01-01 03:46:08.299 I/CheckLog( 4627): ok: the radio takes over: TV is closed
+01-01 03:46:08.755 I/CheckLog( 4627): ok: the car sees the station: galgalatz
+01-01 03:46:08.760 I/CheckLog( 4627): station plays: true
+01-01 03:46:09.537 I/CheckLog( 4627): ok: and TV again
+01-01 03:46:09.724 I/CheckLog( 4627): ok: the radio is silent meanwhile
+01-01 03:46:11.308 I/CheckLog( 4627): check: Run(total=8, done=6, fine=4, running=true, waiting=false, resting=true, finishedAt=0, stopped=null, leftMs=10800)
+01-01 03:46:11.309 I/CheckLog( 4627): ok: the others are looked at, the service that plays waits: Run(total=8, done=6, fine=4, running=true, waiting=false, resting=true, finishedAt=0, stopped=null, leftMs=10800)
+01-01 03:46:11.310 I/CheckLog( 4627): ok: and the channel plays on
+01-01 03:46:14.613 I/CheckLog( 4627): ok: then the rest: Run(total=8, done=8, fine=6, running=false, waiting=false, resting=false, finishedAt=1798775174400, stopped=null, leftMs=null)
+01-01 03:46:14.613 I/CheckLog( 4627): ok: all of them
+01-01 03:46:15.969 I/CheckLog( 4627): ok: with the picture
+01-01 03:46:22.495 I/CheckLog( 4627): ok: sound moved by 400 ms: it plays (null)
+01-01 03:46:28.978 I/CheckLog( 4627): ok: sound moved by -400 ms: it plays (null)
+01-01 03:46:35.398 I/CheckLog( 4627): ok: sound moved by 2500 ms: it plays (null)
+01-01 03:46:41.832 I/CheckLog( 4627): ok: sound moved by 0 ms: it plays (null)
+01-01 03:47:00.016 I/CheckLog( 4627): ok: a password gives the same key on every device

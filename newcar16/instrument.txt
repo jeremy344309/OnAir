@@ -1,0 +1,8 @@
+
+com.israeliradio.app.CarTvDeviceTest:.
+
+Time: 119.068
+
+OK (1 test)
+
+

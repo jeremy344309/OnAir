@@ -1,0 +1,34 @@
+ok: channels are there
+ok: TV is one of the tabs: [Favorites, Song info, TV, Stations]
+ok: the stations played lately are under Browse: [Recent, 🇮🇱 Israel, 🇺🇸 United States, Genres, Countries]
+ok: favorites first, then the rest: [North One, Harbor TV, By country, By category]
+ok: countries: [🇮🇱 Israel, 🇫🇷 France, 🇬🇧 United Kingdom, 🇺🇸 United States, International]
+ok: Israel, without the web channel: [North One, Harbor TV, Kite Kids, Silent Hill Walks, Goal Line, Court and Field]
+ok: categories: [General, News, Entertainment, Movies and series, Kids, Sports, Documentary, Music, Lifestyle, Culture, Weather]
+ok: a channel plays: North One | צפון אחת null
+ok: its sound only, and the car sees it playing
+ok: the car reads (North One, null)
+titles: (North One, null)
+ok: one player for the car, not two
+ok: what is on: [North One]
+ok: Next leads to the other favorite: Harbor TV | טלוויזיית הנמל
+ok: (Harbor TV, null)
+ok: Pause
+ok: and on again
+ok: it plays on when the app opens
+ok: the radio takes over: TV is closed
+ok: the car sees the station: galgalatz
+station plays: true
+ok: and TV again
+ok: the radio is silent meanwhile
+check: Run(total=8, done=6, fine=4, running=true, waiting=false, resting=true, finishedAt=0, stopped=null, leftMs=10800)
+ok: the others are looked at, the service that plays waits: Run(total=8, done=6, fine=4, running=true, waiting=false, resting=true, finishedAt=0, stopped=null, leftMs=10800)
+ok: and the channel plays on
+ok: then the rest: Run(total=8, done=8, fine=6, running=false, waiting=false, resting=false, finishedAt=1798775174400, stopped=null, leftMs=null)
+ok: all of them
+ok: with the picture
+ok: sound moved by 400 ms: it plays (null)
+ok: sound moved by -400 ms: it plays (null)
+ok: sound moved by 2500 ms: it plays (null)
+ok: sound moved by 0 ms: it plays (null)
+ok: a password gives the same key on every device
