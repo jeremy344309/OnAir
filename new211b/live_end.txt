@@ -1,0 +1,130 @@
+01-01 03:45:41.230 I/CheckLog( 4618): ok: the preview says what repeats and which line is empty (2, [18])
+01-01 03:45:42.073 I/CheckLog( 4618): ok: lists are there
+01-01 03:45:42.074 I/CheckLog( 4618): ok: one channel with three links: [(Moss Kids, 3)]
+01-01 03:45:42.075 I/CheckLog( 4618): ok: the Full HD one opens first (1)
+01-01 03:45:53.638 I/CheckLog( 4618): == home
+01-01 03:45:53.639 I/CheckLog( 4618): picture 01_home
+01-01 03:45:55.502 I/CheckLog( 4618): the card is there
+01-01 03:45:56.199 I/CheckLog( 4618):    (2 s)
+01-01 03:45:56.200 I/CheckLog( 4618): == settings
+01-01 03:45:57.219 I/CheckLog( 4618): picture 02_settings
+01-01 03:45:57.516 I/CheckLog( 4618): ok: shows "Player and sound"
+01-01 03:45:57.528 I/CheckLog( 4618): ok: shows "TV"
+01-01 03:45:57.537 I/CheckLog( 4618): ok: shows "Look and Home"
+01-01 03:45:57.547 I/CheckLog( 4618): ok: shows "Car"
+01-01 03:45:57.558 I/CheckLog( 4618): ok: shows "Backup and help"
+01-01 03:46:03.483 I/CheckLog( 4618): picture 03_whats_new
+01-01 03:46:09.317 I/CheckLog( 4618): ok: shows "What's new in"
+01-01 03:46:10.294 I/CheckLog( 4618): picture 04_versions
+01-01 03:46:13.572 I/CheckLog( 4618): picture 05_Player_and_sound
+01-01 03:46:17.184 I/CheckLog( 4618): picture 05_Player_and_sound_2
+01-01 03:46:20.452 I/CheckLog( 4618): picture 05_Look_and_Home
+01-01 03:46:24.136 I/CheckLog( 4618): picture 05_Look_and_Home_2
+01-01 03:46:27.477 I/CheckLog( 4618): picture 05_Backup_and_help
+01-01 03:46:31.044 I/CheckLog( 4618): picture 05_Backup_and_help_2
+01-01 03:46:40.297 I/CheckLog( 4618): picture 06_background
+01-01 03:46:41.112 I/CheckLog( 4618): ok: shows "Follows the mood"
+01-01 03:46:44.977 I/CheckLog( 4618):    (48 s)
+01-01 03:46:44.978 I/CheckLog( 4618): == TV inside the settings
+01-01 03:46:54.341 I/CheckLog( 4618): picture 07_tv_settings
+01-01 03:46:55.275 I/CheckLog( 4618): picture 08_lists
+01-01 03:47:02.296 I/CheckLog( 4618): picture 09_several
+01-01 03:47:02.521 I/CheckLog( 4618): ok: shows "Moss Kids"
+01-01 03:47:08.675 I/CheckLog( 4618): ok: shows "Player and sound"
+01-01 03:47:14.139 I/CheckLog( 4618): picture 10_search_settings
+01-01 03:47:15.220 I/CheckLog( 4618): picture 11_found
+01-01 03:47:17.469 I/CheckLog( 4618): ok: back leads to the search
+01-01 03:47:26.825 I/CheckLog( 4618): ok: shows "Channel lists, guide"
+01-01 03:47:32.231 I/CheckLog( 4618): picture 12_tv_off
+01-01 03:47:37.932 I/CheckLog( 4618): ok: shows "TV is hidden from the tabs"
+01-01 03:47:38.434 I/CheckLog( 4618): ok: and it is back
+01-01 03:47:42.816 I/CheckLog( 4618):    (57 s)
+01-01 03:47:42.817 I/CheckLog( 4618): == TV
+01-01 03:47:47.140 I/CheckLog( 4618): picture 13_tv
+01-01 03:47:47.370 I/CheckLog( 4618): ok: the gear
+01-01 03:47:49.275 I/CheckLog( 4618): picture 14_israel
+01-01 03:47:49.545 I/CheckLog( 4618): ok: no gear inside a country
+01-01 03:48:04.721 I/CheckLog( 4618): picture 15_menu
+01-01 03:48:04.928 I/CheckLog( 4618): ok: shows "Add to favorites"
+01-01 03:48:05.631 I/CheckLog( 4618): ok: no Close
+01-01 03:48:07.384 I/CheckLog( 4618): picture 16_edit
+01-01 03:48:07.599 I/CheckLog( 4618): ok: shows "Fix country or category"
+01-01 03:48:13.160 I/CheckLog( 4618): ok: shows "Hide"
+01-01 03:48:18.349 I/CheckLog( 4618): picture 17_only_web
+01-01 03:48:21.928 I/lowmemorykiller(  220): lmkd data connection established
+01-01 03:48:21.955 I/lowmemorykiller(  220): Wakeup counter is reset from 22 to 0
+01-01 03:48:21.955 I/lowmemorykiller(  220): Using psi monitors for memory pressure detection
+01-01 03:48:21.955 I/lowmemorykiller(  220): Properties reinitilized
+01-01 03:48:21.955 I/lowmemorykiller( 5381): lmkd updated properties successfully
+01-01 03:48:21.955 I/lowmemorykiller(  220): lmkd data connection dropped
+01-01 03:48:21.955 I/lowmemorykiller(  220): closing lmkd data connection
+01-01 03:48:23.027 I/CheckLog( 4618): picture 18_filter_end
+01-01 03:48:25.082 I/CheckLog( 4618):    (42 s)
+01-01 03:48:25.083 I/CheckLog( 4618): == a web channel
+01-01 03:48:27.793 W/chromium( 4618): [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+01-01 03:48:31.783 I/CheckLog( 4618): ok: Pier shows its picture after 4.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+01-01 03:48:39.346 I/CheckLog( 4618): picture 20_web
+01-01 03:48:41.132 I/CheckLog( 4618): ok: no sound only for a page
+01-01 03:48:44.405 I/CheckLog( 4618): picture 21_web_menu
+01-01 03:48:47.717 I/CheckLog( 4618): picture 21b_web_menu
+01-01 03:48:52.475 I/CheckLog( 4618): picture 21c_web_menu
+01-01 03:48:58.919 I/CheckLog( 4618): picture 22_web_details
+01-01 03:49:00.865 I/CheckLog( 4618): ok: shows "Kind of link"
+01-01 03:49:07.645 I/CheckLog( 4618): picture 23_as_it_is
+01-01 03:49:08.119 I/CheckLog( 4618): ok: the page itself
+01-01 03:49:08.691 I/CheckLog( 4618): ok: and the picture again
+01-01 03:49:09.895 I/CheckLog( 4618): picture 24_picture_again
+01-01 03:49:14.763 I/CheckLog( 4618): picture 25_full
+01-01 03:49:15.493 I/CheckLog( 4618): ok: on its side it goes on: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=true, original=false, byItself=false, width=640, height=360)
+01-01 03:49:24.204 I/CheckLog( 4618): picture 26_small_bar
+01-01 03:49:25.149 I/CheckLog( 4618): ok: in the small bar it goes on
+01-01 03:49:25.150 I/CheckLog( 4618):    (60 s)
+01-01 03:49:25.179 I/CheckLog( 4618): == a player in a frame
+01-01 03:49:43.181 I/CheckLog( 4618): SHOWN "[{\"phase\":\"buffering\",\"w\":640,\"h\":360,\"seq\":0,\"muted\":false,\"depth\":1,\"video\":true,\"needs\":\"\",\"open\":true},358,560,\"complete\",[0,0,358.0952453613281,560,\"fixed\",\"visible\",358,560]]"
+01-01 03:49:45.684 I/CheckLog( 4618): ok: Framed shows its picture after 0.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=true, original=false, byItself=false, width=640, height=360)
+01-01 03:49:54.230 I/CheckLog( 4618): picture 27_framed
+01-01 03:49:54.814 I/CheckLog( 4618):    (29 s)
+01-01 03:49:54.815 I/CheckLog( 4618): == a page that waits for its button
+01-01 03:50:47.266 I/CheckLog( 4618): ok: shown as it is, by itself: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=true, byItself=true, width=0, height=0)
+01-01 03:50:53.202 I/CheckLog( 4618): picture 28_press
+01-01 03:50:53.792 I/CheckLog( 4618): pressed: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=true, byItself=true, width=0, height=0)
+01-01 03:50:58.122 I/CheckLog( 4618): picture 29_pressed
+01-01 03:50:58.675 I/CheckLog( 4618):    (63 s)
+01-01 03:50:58.676 I/CheckLog( 4618): == the first page is gone: the next link
+01-01 03:51:02.890 I/CheckLog( 4618): ok: its other link: 1, WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+01-01 03:51:02.890 I/CheckLog( 4618): picture 30_backup
+01-01 03:51:03.825 I/CheckLog( 4618):    (5 s)
+01-01 03:51:03.829 I/CheckLog( 4618): == one search
+01-01 03:51:10.394 I/CheckLog( 4618): picture 31_radio
+01-01 03:51:15.261 I/CheckLog( 4618): picture 32_everything
+01-01 03:51:15.548 I/CheckLog( 4618): ok: shows "Moss Kids"
+01-01 03:51:17.134 I/CheckLog( 4618): picture 33_on_tv
+01-01 03:51:19.524 I/CheckLog( 4618): picture 34_song
+01-01 03:51:24.074 I/CheckLog( 4618): picture 35_countries
+01-01 03:51:26.391 I/CheckLog( 4618): ok: shows "Countries"
+01-01 03:51:34.324 I/CheckLog( 4618): picture 36_from_tv
+01-01 03:51:38.855 I/CheckLog( 4618): ok: Pier shows its picture after 3.5 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+01-01 03:51:41.795 I/CheckLog( 4618): picture 37_back_in_search
+01-01 03:51:43.185 I/CheckLog( 4618): ok: back from watching: the search again
+01-01 03:51:46.916 I/CheckLog( 4618):    (43 s)
+01-01 03:51:46.916 I/CheckLog( 4618): == a newer version
+01-01 03:51:51.133 I/CheckLog( 4618): picture 40_update
+01-01 03:51:56.860 I/CheckLog( 4618): ok: shows "The first new thing"
+01-01 03:51:56.863 I/CheckLog( 4618): ok: shows "Update now"
+01-01 03:52:01.155 I/CheckLog( 4618): ok: later: quiet
+01-01 03:52:02.148 I/CheckLog( 4618): picture 41_home_card
+01-01 03:52:02.369 I/CheckLog( 4618):    (15 s)
+01-01 03:52:02.369 I/CheckLog( 4618): == Hebrew
+01-01 03:52:10.520 I/CheckLog( 4618): picture 50_he_settings
+01-01 03:52:14.432 I/CheckLog( 4618): picture 51_he_whats_new
+01-01 03:52:17.756 I/CheckLog( 4618): picture 52_he_player
+01-01 03:52:23.405 I/CheckLog( 4618): picture 53_he_tv
+01-01 03:52:27.647 I/CheckLog( 4618): ok: Pier shows its picture after 4.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+01-01 03:52:42.841 I/CheckLog( 4618): picture 54_he_web
+01-01 03:52:44.868 I/CheckLog( 4618): picture 55_he_menu
+01-01 03:52:50.934 I/CheckLog( 4618): picture 56_he_edit
+01-01 03:53:04.099 I/CheckLog( 4618): picture 57_he_search
+01-01 03:53:06.952 I/CheckLog( 4618): picture 58_after_search
+01-01 03:53:07.149 I/CheckLog( 4618): in front after one Back: com.israeliradio.app
+01-01 03:53:10.660 I/CheckLog( 4618):    (68 s)
+01-01 03:54:00.851 I/CheckLog( 4618): == done, 0 problems

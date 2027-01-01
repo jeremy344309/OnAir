@@ -1,0 +1,68 @@
+ok: the preview says what repeats and which line is empty (2, [18])
+ok: lists are there
+ok: one channel with three links: [(Moss Kids, 3)]
+ok: the Full HD one opens first (1)
+== home
+the card is there
+   (2 s)
+== settings
+ok: shows "Player and sound"
+ok: shows "TV"
+ok: shows "Look and Home"
+ok: shows "Car"
+ok: shows "Backup and help"
+ok: shows "What's new in"
+ok: shows "Follows the mood"
+   (48 s)
+== TV inside the settings
+ok: shows "Moss Kids"
+ok: shows "Player and sound"
+ok: back leads to the search
+ok: shows "Channel lists, guide"
+ok: shows "TV is hidden from the tabs"
+ok: and it is back
+   (57 s)
+== TV
+ok: the gear
+ok: no gear inside a country
+ok: shows "Add to favorites"
+ok: no Close
+ok: shows "Fix country or category"
+ok: shows "Hide"
+   (42 s)
+== a web channel
+ok: Pier shows its picture after 4.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+ok: no sound only for a page
+ok: shows "Kind of link"
+ok: the page itself
+ok: and the picture again
+ok: on its side it goes on: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=true, original=false, byItself=false, width=640, height=360)
+ok: in the small bar it goes on
+   (60 s)
+== a player in a frame
+SHOWN "[{\"phase\":\"buffering\",\"w\":640,\"h\":360,\"seq\":0,\"muted\":false,\"depth\":1,\"video\":true,\"needs\":\"\",\"open\":true},358,560,\"complete\",[0,0,358.0952453613281,560,\"fixed\",\"visible\",358,560]]"
+ok: Framed shows its picture after 0.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=true, original=false, byItself=false, width=640, height=360)
+   (29 s)
+== a page that waits for its button
+ok: shown as it is, by itself: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=true, byItself=true, width=0, height=0)
+pressed: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=true, byItself=true, width=0, height=0)
+   (63 s)
+== the first page is gone: the next link
+ok: its other link: 1, WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+   (5 s)
+== one search
+ok: shows "Moss Kids"
+ok: shows "Countries"
+ok: Pier shows its picture after 3.5 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+ok: back from watching: the search again
+   (43 s)
+== a newer version
+ok: shows "The first new thing"
+ok: shows "Update now"
+ok: later: quiet
+   (15 s)
+== Hebrew
+ok: Pier shows its picture after 4.0 s: WebShow(step=SHOWN, why=null, code=0, muted=false, canMute=true, heard=null, original=false, byItself=false, width=640, height=360)
+in front after one Back: com.israeliradio.app
+   (68 s)
+== done, 0 problems
