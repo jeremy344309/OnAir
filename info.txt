@@ -1,0 +1,9 @@
+package: name='com.israeliradio.app.trial' versionCode='1097' versionName='2.11-test97' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+application-label:'OnAir TEST'
+V2 Signer: certificate SHA-256 digest: 48ad69a9b1442fa9e91aff284e53c3b90724b9f59ac0d1703b500e4d8ccbc743
+package: name='com.israeliradio.app.trial' versionCode='1097' versionName='2.11-test97' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+application-label:'OnAir TEST'
+V2 Signer: certificate SHA-256 digest: 48ad69a9b1442fa9e91aff284e53c3b90724b9f59ac0d1703b500e4d8ccbc743
+package: name='com.israeliradio.app.trial' versionCode='1097' versionName='2.11-test97' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+application-label:'OnAir TEST'
+V2 Signer: certificate SHA-256 digest: 48ad69a9b1442fa9e91aff284e53c3b90724b9f59ac0d1703b500e4d8ccbc743
