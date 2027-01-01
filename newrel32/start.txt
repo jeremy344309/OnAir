@@ -1,0 +1,8 @@
+x86,armeabi-v7a,armeabi
+Performing Streamed Install
+Success
+    primaryCpuAbi=armeabi-v7a
+    versionName=2.11-dev
+5912
+5912
+5912
